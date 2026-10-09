@@ -1,0 +1,15 @@
+# صلّح على Netlify
+# Netlify يستضيف الواجهة (React) فقط. الخادم (Express + PostgreSQL + الملفات + المهام الدورية) يعمل على
+# خدمة Node منفصلة (Render / Railway / خادم VPS)، وNetlify يمرر له /api و /uploads بنفس النطاق.
+# قبل النشر: أضف في Netlify → Site configuration → Environment variables:
+#   SALLAH_API_URL = https://عنوان-خادم-صلّح
+# وعلى الخادم اضبط APP_URL على عنوان موقع Netlify (مثل https://sallah.netlify.app أو نطاقك الخاص).
+# ملفا _redirects و _headers (التوجيه وترويسات الأمان) يُولّدان تلقائيًا أثناء البناء: client/scripts/netlify-redirects.mjs
+
+[build]
+  base = "client"
+  command = "npm ci && npm run build:netlify"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

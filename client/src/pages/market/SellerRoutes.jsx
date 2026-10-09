@@ -1,0 +1,648 @@
+import { useState } from 'react';
+import { Link, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  LayoutDashboard, Package, PlusCircle, ClipboardList, Wallet, Eye, Pencil, Pause, Play, Trash2, Upload, FileText, X, ArrowUp, ArrowDown, Send, Landmark,
+  AlertTriangle, Plus,
+} from 'lucide-react';
+import { DashboardShell } from '../../components/Dashboard.jsx';
+import {
+  Alert, Badge, Button, Checkbox, ConfirmModal, EmptyState, ErrorAlert, PageLoader, Pagination, Segmented, SelectField, StatCard, TextArea, TextField, useForm, cx,
+} from '../../components/ui.jsx';
+import { ListingCard, ListingStatusBadge } from '../../components/market/MarketUI.jsx';
+import NotFound from '../NotFound.jsx';
+import { useI18n } from '../../lib/i18n.jsx';
+import { useCatalog } from '../../lib/catalog.js';
+import { useToast } from '../../lib/toast.jsx';
+import { get, post, patch, put, del, upload } from '../../lib/api.js';
+import { errorMessage } from '../../lib/messages.js';
+import { formatDate, formatNumber } from '../../lib/format.js';
+import { useMarketMeta, unitLabel, conditionLabel, money, LISTING_STATUS } from '../../lib/market.js';
+import { usePageTitle } from '../../lib/usePageTitle.js';
+
+const ELIGIBILITY = {
+  company_not_created: ['أنشئ ملف منشأتك أولًا ثم وثّقها بالسجل التجاري لتبدأ البيع.', 'Create and verify your business profile to start selling.', '/company/onboarding'],
+  company_not_verified: ['البيع في صلّح Market متاح للمنشآت الموثّقة فقط. أكمل توثيق منشأتك بالسجل التجاري.', 'Selling is open to verified businesses only. Complete your CR verification.', '/company/verification'],
+  company_suspended: ['حساب منشأتك موقوف حاليًا.', 'Your business account is suspended.', '/company'],
+  market_seller_suspended: ['تم إيقاف منشأتك عن البيع في صلّح Market. تواصل مع الإدارة.', 'Your business is suspended from selling on Sallah Market.', '/contact'],
+};
+
+function useOverview() {
+  return useQuery({ queryKey: ['market-seller-overview'], queryFn: () => get('/market/seller/overview') });
+}
+
+function EligibilityAlert({ eligibility }) {
+  const { tr } = useI18n();
+  if (!eligibility || eligibility.canSell) return null;
+  const [ar, en, to] = ELIGIBILITY[eligibility.reason] || ELIGIBILITY.company_not_verified;
+  return <Alert tone="warning" className="mb-5" action={<Button size="sm" variant="secondary" to={to}>{tr('المتابعة', 'Continue')}</Button>}>{tr(ar, en)}</Alert>;
+}
+
+function SellerOverview() {
+  const { tr, locale } = useI18n();
+  usePageTitle(tr('لوحة البائع', 'Seller dashboard'));
+  const { data, isLoading, error } = useOverview();
+  if (isLoading) return <PageLoader />;
+  if (error) return <ErrorAlert error={error} />;
+  const s = data.stats;
+  const n = (v) => formatNumber(v, locale);
+  return (
+    <div className="space-y-5">
+      <EligibilityAlert eligibility={data.eligibility} />
+      {data.company && data.eligibility.canSell && !data.payoutAccount && (
+        <Alert tone="info" action={<Button size="sm" to="/market/seller/payouts">{tr('إضافة الحساب', 'Add account')}</Button>}>
+          {tr('أضف حساب الآيبان لاستلام مستحقاتك من الصفقات المكتملة.', 'Add your IBAN to receive payouts from completed deals.')}
+        </Alert>
+      )}
+      {data.payoutAccount?.status === 'rejected' && <Alert tone="error">{tr('حساب الاستلام يحتاج تعديلًا — راجع صفحة المستحقات.', 'Your payout account needs changes — see Payouts.')}</Alert>}
+      {s && (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label={tr('طلبات جديدة', 'New requests')} value={n(s.newInquiries)} icon={ClipboardList} tone="coral" />
+            <StatCard label={tr('بانتظار التجهيز/التسليم', 'To fulfil')} value={n(s.toFulfil)} icon={Package} tone="amber" />
+            <StatCard label={tr('إعلانات منشورة', 'Live listings')} value={n(s.listingsPublished)} hint={tr(`${n(s.listingsPending)} قيد المراجعة`, `${s.listingsPending} in review`)} icon={Eye} tone="green" />
+            <StatCard label={tr('نزاعات مفتوحة', 'Open disputes')} value={n(s.disputed)} icon={AlertTriangle} tone="red" />
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            <StatCard label={tr('مبيعات مكتملة', 'Completed sales')} value={money(s.sales, locale)} hint={tr(`${n(s.completed)} صفقة`, `${s.completed} deals`)} icon={Wallet} tone="brand" />
+            <StatCard label={tr('مستحقات بانتظار التحويل', 'Payouts pending')} value={money(s.pendingPayout, locale)} icon={Landmark} tone="violet" />
+            <StatCard label={tr('تم تحويله لك', 'Paid out to you')} value={money(s.paidOut, locale)} hint={tr(`عمولة صلّح: ${money(s.commission, locale)}`, `Sallah commission: ${money(s.commission, locale)}`)} icon={Wallet} tone="slate" />
+          </div>
+        </>
+      )}
+      <div className="card p-5">
+        <h2 className="font-sans text-lg font-bold">{tr('كيف تُحسب مستحقاتك؟', 'How payouts are calculated')}</h2>
+        <p className="mt-2 text-[15px] text-slate-700">
+          {tr(
+            `يدفع المشتري لصلّح، وبعد اكتمال الطلب يُخصم ${data.commissionPercent}% من قيمة البضاعة كعمولة ويُحوَّل الباقي (مع رسوم التوصيل إن وجدت) إلى حساب الآيبان المعتمد. مثال: بيع بقيمة 1,000 ريال ← تستلم ${formatNumber(1000 - data.commissionPercent * 10, locale)} ريال.`,
+            `The buyer pays Sallah. When the order completes, ${data.commissionPercent}% of the goods value is deducted as commission and the rest (plus any delivery fee) is transferred to your verified IBAN. Example: a SAR 1,000 sale → you receive SAR ${1000 - data.commissionPercent * 10}.`
+          )}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button to="/market/seller/listings/new"><PlusCircle className="size-4.5" /> {tr('إعلان جديد', 'New listing')}</Button>
+          <Button variant="secondary" to="/market/orders?role=seller&status=action">{tr('طلبات تحتاج إجراء', 'Orders needing action')}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SellerListings() {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [status, setStatus] = useState('all');
+  const [page, setPage] = useState(1);
+  const [toDelete, setToDelete] = useState(null);
+  usePageTitle(tr('إعلاناتي', 'My listings'));
+  const key = ['market-seller-listings', status, page];
+  const { data, isLoading, error } = useQuery({ queryKey: key, queryFn: () => get(`/market/seller/listings?status=${status}&page=${page}`) });
+  async function act(id, action) {
+    try {
+      await post(`/market/seller/listings/${id}/${action}`);
+      qc.invalidateQueries({ queryKey: ['market-seller-listings'] });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          value={status}
+          onChange={(v) => { setStatus(v); setPage(1); }}
+          options={[{ value: 'all', label: tr('الكل', 'All') }, ...['published', 'pending_review', 'draft', 'rejected', 'paused', 'sold_out', 'removed'].map((s) => ({ value: s, label: tr(LISTING_STATUS[s][0], LISTING_STATUS[s][1]) }))]}
+        />
+        <Button to="/market/seller/listings/new"><PlusCircle className="size-4.5" /> {tr('إعلان جديد', 'New listing')}</Button>
+      </div>
+      <ErrorAlert error={error} />
+      {isLoading ? <PageLoader /> : data?.listings.length ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {data.listings.map((l) => (
+              <div key={l.id} className="flex flex-col gap-2">
+                <ListingCard listing={l} to={`/market/seller/listings/${l.id}`} showStatus />
+                {l.statusReason && ['rejected', 'removed'].includes(l.status) && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{l.statusReason}</p>}
+                <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" variant="secondary" to={`/market/seller/listings/${l.id}`}><Pencil className="size-4" /> {tr('تعديل', 'Edit')}</Button>
+                  <Button size="sm" variant="ghost" to={`/market/l/${l.id}`}><Eye className="size-4" /> {formatNumber(l.views ?? 0, locale)}</Button>
+                  {['published', 'sold_out'].includes(l.status) && <Button size="sm" variant="ghost" onClick={() => act(l.id, 'pause')}><Pause className="size-4" /> {tr('إيقاف', 'Pause')}</Button>}
+                  {l.status === 'paused' && <Button size="sm" variant="ghost" onClick={() => act(l.id, 'resume')}><Play className="size-4" /> {tr('تفعيل', 'Resume')}</Button>}
+                  {['draft', 'rejected'].includes(l.status) && <Button size="sm" variant="danger-soft" onClick={() => setToDelete(l)}><Trash2 className="size-4" /></Button>}
+                  {l.openOrders > 0 && <Badge tone="amber">{tr(`${l.openOrders} طلب مفتوح`, `${l.openOrders} open orders`)}</Badge>}
+                </div>
+              </div>
+            ))}
+          </div>
+          <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
+        </>
+      ) : (
+        <EmptyState icon={Package} title={tr('لا توجد إعلانات', 'No listings')} description={tr('اعرض فائض منشأتك من مواد ومعدات ليصل لمنشآت تبحث عنه.', 'List your surplus materials and equipment for businesses looking for them.')} action={<Button to="/market/seller/listings/new">{tr('أضف أول إعلان', 'Add your first listing')}</Button>} />
+      )}
+      <ConfirmModal
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        title={tr('حذف الإعلان', 'Delete listing')}
+        message={tr(`سيُحذف «${toDelete?.title}» نهائيًا مع صوره.`, `“${toDelete?.title}” and its photos will be deleted.`)}
+        confirmLabel={tr('حذف', 'Delete')}
+        onConfirm={async () => {
+          try {
+            await del(`/market/seller/listings/${toDelete.id}`);
+            qc.invalidateQueries({ queryKey: ['market-seller-listings'] });
+          } catch (err) {
+            toast.error(errorMessage(err, locale));
+          }
+          setToDelete(null);
+        }}
+      />
+    </div>
+  );
+}
+
+// ——— محرر الإعلان ———
+const EMPTY = {
+  categoryId: '', title: '', material: '', description: '', condition: 'new', grade: '', specs: [], unit: 'ton', quantity: '', minOrderQty: '', unitPrice: '',
+  priceNegotiable: false, vatIncluded: true, cityId: '', areaId: '', pickupAvailable: true, deliveryAvailable: false, deliveryNotes: '', pickupAddress: '',
+  availableFrom: '', availableUntil: '',
+};
+
+function fromListing(l) {
+  return {
+    categoryId: String(l.categoryId), title: l.title, material: l.material || '', description: l.description || '', condition: l.condition, grade: l.grade || '',
+    specs: l.specs || [], unit: l.unit, quantity: String(l.quantityAvailable), minOrderQty: String(l.minOrderQty), unitPrice: String(l.unitPrice),
+    priceNegotiable: l.priceNegotiable, vatIncluded: l.vatIncluded, cityId: String(l.cityId), areaId: l.areaId ? String(l.areaId) : '',
+    pickupAvailable: l.pickupAvailable, deliveryAvailable: l.deliveryAvailable, deliveryNotes: l.deliveryNotes || '', pickupAddress: l.pickupAddress || '',
+    availableFrom: l.availableFrom || '', availableUntil: l.availableUntil || '',
+  };
+}
+
+function toBody(v) {
+  return {
+    ...v,
+    categoryId: Number(v.categoryId),
+    cityId: Number(v.cityId),
+    areaId: v.areaId ? Number(v.areaId) : null,
+    specs: v.specs.filter((s) => s.label.trim() && s.value.trim()),
+    quantity: v.quantity,
+    minOrderQty: v.minOrderQty,
+    unitPrice: v.unitPrice,
+    availableFrom: v.availableFrom || null,
+    availableUntil: v.availableUntil || null,
+  };
+}
+
+function ImagesManager({ listing, onChange }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const { meta } = useMarketMeta();
+  const [busy, setBusy] = useState(false);
+  const max = meta ? 10 : 10;
+  async function onFiles(files) {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      for (const f of [...files].slice(0, 6)) form.append('photos', f);
+      const res = await upload(`/market/seller/listings/${listing.id}/images`, form);
+      onChange(res.listing);
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function move(idx, d) {
+    const ids = listing.images.map((i) => i.id);
+    const j = idx + d;
+    if (j < 0 || j >= ids.length) return;
+    [ids[idx], ids[j]] = [ids[j], ids[idx]];
+    const res = await put(`/market/seller/listings/${listing.id}/images/order`, { ids });
+    onChange(res.listing);
+  }
+  return (
+    <section className="card p-5">
+      <h2 className="font-sans text-lg font-bold">{tr('الصور', 'Photos')}</h2>
+      <p className="mb-3 text-sm text-slate-600">{tr('صور حقيقية للمادة نفسها. أول صورة هي الغلاف. تُزال بيانات الموقع من الصور تلقائيًا.', 'Real photos of the actual material. The first photo is the cover. Location metadata is removed automatically.')}</p>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        {listing.images.map((img, idx) => (
+          <div key={img.id} className="group relative overflow-hidden rounded-xl bg-ink-50">
+            <img src={img.url} alt="" className="aspect-square w-full object-cover" />
+            {idx === 0 && <span className="absolute start-1 top-1 rounded bg-ink-900/80 px-1.5 text-[11px] font-bold text-white">{tr('الغلاف', 'Cover')}</span>}
+            <div className="absolute inset-x-1 bottom-1 flex justify-between">
+              <span className="flex gap-1">
+                <button type="button" className="rounded bg-white/90 p-1" onClick={() => move(idx, -1)} aria-label={tr('تقديم', 'Move earlier')}><ArrowUp className="size-3.5" /></button>
+                <button type="button" className="rounded bg-white/90 p-1" onClick={() => move(idx, 1)} aria-label={tr('تأخير', 'Move later')}><ArrowDown className="size-3.5" /></button>
+              </span>
+              <button
+                type="button"
+                className="rounded bg-white/90 p-1 text-red-600"
+                aria-label={tr('حذف الصورة', 'Delete photo')}
+                onClick={async () => {
+                  try {
+                    onChange((await del(`/market/seller/listings/${listing.id}/images/${img.id}`)).listing);
+                  } catch (err) {
+                    toast.error(errorMessage(err, locale));
+                  }
+                }}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+          </div>
+        ))}
+        {listing.images.length < max && (
+          <label className={cx('flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-500 hover:border-brand-400 hover:text-brand-700', busy && 'opacity-60')}>
+            <Upload className="size-5" />
+            {busy ? tr('جارِ الرفع...', 'Uploading...') : tr('إضافة صور', 'Add photos')}
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple className="sr-only" disabled={busy} onChange={(e) => { onFiles(e.target.files); e.target.value = ''; }} />
+          </label>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function DocumentsManager({ listing, onChange }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [title, setTitle] = useState('');
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="card p-5">
+      <h2 className="font-sans text-lg font-bold">{tr('شهادات ومستندات (اختياري)', 'Certificates & documents (optional)')}</h2>
+      <p className="mb-3 text-sm text-slate-600">{tr('مثل شهادة المطابقة أو تقرير الفحص. تظهر للمستخدمين المسجلين فقط، ولا تكتب فيها أرقام تواصل.', 'e.g. conformity certificate or inspection report. Visible to signed-in users only.')}</p>
+      {listing.documents.length > 0 && (
+        <ul className="mb-3 space-y-1.5">
+          {listing.documents.map((d) => (
+            <li key={d.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+              <span className="flex items-center gap-2"><FileText className="size-4" /> {d.title}</span>
+              <button type="button" className="text-red-600" aria-label={tr('حذف', 'Delete')} onClick={async () => onChange((await del(`/market/seller/listings/${listing.id}/documents/${d.id}`)).listing)}><Trash2 className="size-4" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {listing.documents.length < 5 && (
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <TextField label={tr('عنوان المستند', 'Document title')} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
+          <div>
+            <label className="label" htmlFor="doc-file">{tr('الملف (PDF أو صورة)', 'File (PDF or image)')}</label>
+            <input id="doc-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] || null)} className="block w-full text-sm" />
+          </div>
+          <Button
+            variant="secondary"
+            loading={busy}
+            disabled={!file || title.trim().length < 2}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const form = new FormData();
+                form.append('title', title);
+                form.append('file', file);
+                onChange((await upload(`/market/seller/listings/${listing.id}/documents`, form)).listing);
+                setTitle('');
+                setFile(null);
+              } catch (err) {
+                toast.error(errorMessage(err, locale));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <Upload className="size-4" /> {tr('رفع', 'Upload')}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ListingForm({ initial, listingId, onSaved }) {
+  const { tr, L, locale } = useI18n();
+  const { categories, meta } = useMarketMeta();
+  const { cities, cityById } = useCatalog();
+  const f = useForm(initial);
+  const v = f.values;
+  const city = cityById(v.cityId);
+  const set = (k, val) => f.setValues((s) => ({ ...s, [k]: val }));
+  const contactError = f.meta?.contactKinds;
+  const prohibited = f.error?.code === 'prohibited_item' ? f.error.data?.terms : null;
+
+  return (
+    <form
+      className="space-y-5"
+      noValidate
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const ok = await f.submit(async (vals) => {
+          const res = listingId ? await patch(`/market/seller/listings/${listingId}`, toBody(vals)) : await post('/market/seller/listings', toBody(vals));
+          onSaved(res.listing);
+          return true;
+        });
+        // عند الخطأ: نُظهر أول حقل فيه مشكلة (أو رسالة الخطأ أعلى النموذج)
+        if (!ok) {
+          setTimeout(() => {
+            const target = form.querySelector('[aria-invalid="true"], [role="alert"]') || form;
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 50);
+        }
+      }}
+    >
+      {prohibited ? (
+        <Alert tone="error" title={tr('الإعلان يحتوي مادة ممنوعة', 'This listing contains a prohibited item')}>
+          {prohibited.map((t) => `${t.term}${t.reasonAr ? ` — ${tr(t.reasonAr, t.reasonEn || t.reasonAr)}` : ''}`).join('، ')}
+        </Alert>
+      ) : (
+        <ErrorAlert error={f.error} />
+      )}
+      {contactError && <Alert tone="warning">{tr('لا تكتب أرقام جوال أو بريدًا أو روابط في الإعلان — التواصل يتم عبر صلّح حتى اكتمال الصفقة.', 'Don’t put phone numbers, emails or links in the listing — communication happens on Sallah until the deal completes.')}</Alert>}
+
+      <section className="card space-y-4 p-5">
+        <h2 className="font-sans text-lg font-bold">{tr('المادة', 'Material')}</h2>
+        <SelectField label={tr('التصنيف ونوع المادة', 'Category & material type')} required value={v.categoryId} onChange={f.set('categoryId')} error={f.errors.categoryId}>
+          <option value="">{tr('اختر...', 'Choose...')}</option>
+          {categories.map((c) =>
+            c.children.length ? (
+              <optgroup key={c.id} label={L(c)}>
+                {c.children.map((ch) => <option key={ch.id} value={ch.id}>{L(ch)}</option>)}
+              </optgroup>
+            ) : (
+              <option key={c.id} value={c.id}>{L(c)}</option>
+            )
+          )}
+        </SelectField>
+        <TextField label={tr('عنوان الإعلان', 'Listing title')} required value={v.title} onChange={f.set('title')} error={f.errors.title} maxLength={120} placeholder={tr('مثال: حديد تسليح فائض مقاس 16 ملم', 'e.g. Surplus rebar 16 mm')} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TextField label={tr('نوع المادة تحديدًا', 'Material type')} value={v.material} onChange={f.set('material')} error={f.errors.material} maxLength={80} />
+          <SelectField label={tr('الحالة', 'Condition')} value={v.condition} onChange={f.set('condition')} error={f.errors.condition}>
+            {(meta?.conditions || []).map((c) => <option key={c} value={c}>{conditionLabel(c, tr)}</option>)}
+          </SelectField>
+          <TextField label={tr('الجودة / الدرجة', 'Quality / grade')} value={v.grade} onChange={f.set('grade')} error={f.errors.grade} maxLength={60} />
+        </div>
+        <TextArea rows={5} label={tr('الوصف', 'Description')} value={v.description} onChange={f.set('description')} error={f.errors.description} maxLength={5000} hint={tr('مصدر المادة، حالتها، طريقة التخزين، وأي عيوب.', 'Origin, condition, storage and any defects.')} />
+        <fieldset>
+          <legend className="label">{tr('المواصفات', 'Specifications')}</legend>
+          {f.errors.specs && <p className="mb-2 text-sm text-red-600">{tr('المواصفات لا يجب أن تحتوي وسائل تواصل', 'Specs must not contain contact details')}</p>}
+          <div className="space-y-2">
+            {v.specs.map((s, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1.4fr_auto] gap-2">
+                <input className="input" placeholder={tr('البند (مثل: المقاس)', 'Label (e.g. size)')} value={s.label} maxLength={60} onChange={(e) => set('specs', v.specs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                <input className="input" placeholder={tr('القيمة', 'Value')} value={s.value} maxLength={200} onChange={(e) => set('specs', v.specs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+                <Button variant="ghost" size="icon" onClick={() => set('specs', v.specs.filter((_, j) => j !== i))} aria-label={tr('حذف', 'Remove')}><X className="size-4" /></Button>
+              </div>
+            ))}
+          </div>
+          {v.specs.length < 30 && <Button size="sm" variant="soft" className="mt-2" onClick={() => set('specs', [...v.specs, { label: '', value: '' }])}><Plus className="size-4" /> {tr('إضافة مواصفة', 'Add spec')}</Button>}
+        </fieldset>
+      </section>
+
+      <section className="card space-y-4 p-5">
+        <h2 className="font-sans text-lg font-bold">{tr('الكمية والسعر', 'Quantity & price')}</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <SelectField label={tr('الوحدة', 'Unit')} value={v.unit} onChange={f.set('unit')} error={f.errors.unit}>
+            {(meta?.units || []).map((u) => <option key={u} value={u}>{unitLabel(u, tr)}</option>)}
+          </SelectField>
+          <TextField label={tr('الكمية المتاحة', 'Available quantity')} type="number" inputMode="decimal" min="0" step="any" required value={v.quantity} onChange={f.set('quantity')} error={f.errors.quantity} hint={listingId ? tr('لا تشمل الكميات المحجوزة في طلبات قائمة', 'Excludes quantities reserved in open orders') : null} />
+          <TextField label={tr('أقل كمية للطلب', 'Minimum order')} type="number" inputMode="decimal" min="0" step="any" required value={v.minOrderQty} onChange={f.set('minOrderQty')} error={f.errors.minOrderQty} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label={tr(`السعر للوحدة (ريال / ${unitLabel(v.unit, tr)})`, `Price per ${unitLabel(v.unit, tr)} (SAR)`)} type="number" inputMode="decimal" min="0.01" step="any" required value={v.unitPrice} onChange={f.set('unitPrice')} error={f.errors.unitPrice} />
+          <div className="space-y-3 pt-7">
+            <Checkbox label={tr('السعر قابل للتفاوض', 'Price is negotiable')} checked={v.priceNegotiable} onChange={f.set('priceNegotiable')} />
+            <Checkbox label={tr('السعر شامل ضريبة القيمة المضافة', 'Price includes VAT')} checked={v.vatIncluded} onChange={f.set('vatIncluded')} />
+          </div>
+        </div>
+        {v.unitPrice && v.quantity && (
+          <p className="rounded-xl bg-ink-50 p-3 text-sm text-slate-700">
+            {tr(
+              `بيع الكمية كاملة = ${money(Math.round(Number(v.unitPrice) * Number(v.quantity) * 100) / 100, locale)} — عمولة صلّح ${meta?.commissionPercent ?? 10}% على الصفقات المكتملة فقط.`,
+              `Selling everything = ${money(Math.round(Number(v.unitPrice) * Number(v.quantity) * 100) / 100, locale)} — Sallah commission ${meta?.commissionPercent ?? 10}% on completed deals only.`
+            )}
+          </p>
+        )}
+      </section>
+
+      <section className="card space-y-4 p-5">
+        <h2 className="font-sans text-lg font-bold">{tr('الموقع والاستلام', 'Location & fulfilment')}</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField label={tr('المدينة', 'City')} required value={v.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '' }))} error={f.errors.cityId}>
+            <option value="">{tr('اختر...', 'Choose...')}</option>
+            {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
+          </SelectField>
+          {city?.areas?.length > 0 && (
+            <SelectField label={tr('الحي (اختياري)', 'District (optional)')} value={v.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
+              <option value="">—</option>
+              {city.areas.map((a) => <option key={a.id} value={a.id}>{L(a)}</option>)}
+            </SelectField>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <Checkbox label={tr('استلام من موقعنا', 'Pickup from our site')} checked={v.pickupAvailable} onChange={f.set('pickupAvailable')} />
+          <Checkbox label={tr('نوفر التوصيل', 'We deliver')} checked={v.deliveryAvailable} onChange={f.set('deliveryAvailable')} />
+        </div>
+        {f.errors.pickupAvailable && <p className="text-sm text-red-600">{tr('اختر الاستلام أو التوصيل (أو كليهما)', 'Choose pickup, delivery or both')}</p>}
+        {v.deliveryAvailable && <TextArea rows={2} label={tr('تفاصيل التوصيل (المناطق، المدة، التكلفة التقريبية)', 'Delivery details (areas, timing, approximate cost)')} value={v.deliveryNotes} onChange={f.set('deliveryNotes')} error={f.errors.deliveryNotes} maxLength={500} />}
+        {v.pickupAvailable && <TextArea rows={2} label={tr('عنوان الاستلام (خاص — يظهر للمشتري بعد الدفع فقط)', 'Pickup address (private — shown to the buyer after payment)')} value={v.pickupAddress} onChange={f.set('pickupAddress')} error={f.errors.pickupAddress} maxLength={300} />}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField label={tr('متاح من تاريخ (اختياري)', 'Available from (optional)')} type="date" value={v.availableFrom} onChange={f.set('availableFrom')} error={f.errors.availableFrom} />
+          <TextField label={tr('متاح حتى تاريخ (اختياري)', 'Available until (optional)')} type="date" value={v.availableUntil} onChange={f.set('availableUntil')} error={f.errors.availableUntil} />
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={f.submitting}>{listingId ? tr('حفظ التعديلات', 'Save changes') : tr('حفظ ومتابعة لإضافة الصور', 'Save and add photos')}</Button>
+        {listingId && meta?.requireListingReview && <p className="self-center text-sm text-slate-500">{tr('تعديل العنوان أو الوصف أو التصنيف لإعلان منشور يعيده للمراجعة.', 'Changing title, description or category of a live listing sends it back to review.')}</p>}
+      </div>
+    </form>
+  );
+}
+
+function NewListing() {
+  const { tr } = useI18n();
+  const navigate = useNavigate();
+  const { data } = useOverview();
+  const { meta } = useMarketMeta();
+  usePageTitle(tr('إعلان جديد', 'New listing'));
+  if (data && !data.eligibility.canSell) return <EligibilityAlert eligibility={data.eligibility} />;
+  return (
+    <div className="space-y-5">
+      {meta?.rulesAr && (
+        <details className="card p-4">
+          <summary className="cursor-pointer font-bold">{tr('قواعد السوق قبل النشر', 'Market rules before listing')}</summary>
+          <p className="mt-2 whitespace-pre-line text-sm text-slate-700">{tr(meta.rulesAr, meta.rulesEn || meta.rulesAr)}</p>
+        </details>
+      )}
+      <ListingForm initial={EMPTY} onSaved={(l) => navigate(`/market/seller/listings/${l.id}`, { replace: true })} />
+    </div>
+  );
+}
+
+function EditListing() {
+  const { id } = useParams();
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const key = ['market-seller-listing', id];
+  const { data, isLoading, error } = useQuery({ queryKey: key, queryFn: () => get(`/market/seller/listings/${id}`), retry: false });
+  const [submitting, setSubmitting] = useState(false);
+  usePageTitle(tr('تعديل الإعلان', 'Edit listing'));
+  if (isLoading) return <PageLoader />;
+  if (error?.status === 404) return <NotFound />;
+  if (error) return <ErrorAlert error={error} />;
+  const l = data.listing;
+  const update = (listing) => {
+    qc.setQueryData(key, { listing });
+    qc.invalidateQueries({ queryKey: ['market-seller-listings'] });
+  };
+  const canSubmit = ['draft', 'rejected'].includes(l.status);
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <ListingStatusBadge status={l.status} />
+          <span className="text-sm text-slate-500">{tr('آخر تحديث', 'Updated')} {formatDate(l.updatedAt, locale)}</span>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" to={`/market/l/${l.id}`}><Eye className="size-4" /> {tr('معاينة', 'Preview')}</Button>
+          {canSubmit && (
+            <Button
+              size="sm"
+              loading={submitting}
+              onClick={async () => {
+                setSubmitting(true);
+                try {
+                  const res = await post(`/market/seller/listings/${l.id}/submit`);
+                  update(res.listing);
+                  toast.success(res.listing.status === 'published' ? tr('تم نشر الإعلان.', 'Listing published.') : tr('أُرسل الإعلان للمراجعة.', 'Sent for review.'));
+                } catch (err) {
+                  toast.error(errorMessage(err, locale));
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              <Send className="size-4" /> {tr('إرسال للنشر', 'Submit for publishing')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {l.status === 'pending_review' && <Alert tone="info">{tr('الإعلان قيد مراجعة فريق صلّح وسيصلك إشعار عند النشر.', 'Your listing is being reviewed; you’ll be notified when it’s live.')}</Alert>}
+      {['rejected', 'removed'].includes(l.status) && l.statusReason && <Alert tone="error" title={tr('ملاحظة الإدارة', 'Admin note')}>{l.statusReason}</Alert>}
+      {l.flaggedTerms?.length > 0 && <Alert tone="warning">{tr('يحتوي الإعلان كلمات تحتاج مراجعة الإدارة قبل النشر:', 'This listing contains terms that need admin review:')} {l.flaggedTerms.map((t) => t.term).join('، ')}</Alert>}
+      <ImagesManager listing={l} onChange={update} />
+      <ListingForm key={l.updatedAt} initial={fromListing(l)} listingId={l.id} onSaved={(x) => { update(x); toast.success(tr('تم الحفظ.', 'Saved.')); }} />
+      <DocumentsManager listing={l} onChange={update} />
+    </div>
+  );
+}
+
+// ——— المستحقات وحساب الاستلام ———
+function SellerPayouts() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  usePageTitle(tr('المستحقات', 'Payouts'));
+  const acct = useQuery({ queryKey: ['market-payout-account'], queryFn: () => get('/market/seller/payout-account') });
+  const payouts = useQuery({ queryKey: ['market-payouts'], queryFn: () => get('/market/seller/payouts') });
+  const a = acct.data?.account;
+  const f = useForm({ beneficiaryName: a?.beneficiaryName || '', bankName: a?.bankName || '', iban: '' });
+  const STATUS = { pending: ['بانتظار التحويل', 'Pending', 'amber'], on_hold: ['معلّق', 'On hold', 'red'], paid: ['تم التحويل', 'Paid', 'green'], cancelled: ['ملغي', 'Cancelled', 'slate'] };
+  const HOLD = {
+    payout_account_missing: tr('أضف حساب الآيبان', 'Add your IBAN'),
+    payout_account_unverified: tr('بانتظار اعتماد حساب الآيبان', 'Waiting for IBAN verification'),
+  };
+  const ACCT = { pending: ['قيد المراجعة', 'In review', 'amber'], verified: ['معتمد', 'Verified', 'green'], rejected: ['يحتاج تعديل', 'Needs changes', 'red'] };
+  return (
+    <div className="space-y-5">
+      <section className="card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-sans text-lg font-bold">{tr('حساب استلام المستحقات (IBAN)', 'Payout account (IBAN)')}</h2>
+          {a && <Badge tone={ACCT[a.status][2]}>{tr(ACCT[a.status][0], ACCT[a.status][1])}</Badge>}
+        </div>
+        <p className="mt-1 text-sm text-slate-600">{tr('يجب أن يكون الحساب باسم المنشأة المسجلة. يُحفظ الرقم مشفّرًا وتراجعه الإدارة قبل أي تحويل. تغيير الحساب يعلّق المستحقات حتى يُعتمد من جديد.', 'The account must be in the registered business’s name. It is stored encrypted and reviewed by the admin before any transfer. Changing it holds payouts until re-verified.')}</p>
+        {a && (
+          <dl className="mt-3 grid gap-2 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-3">
+            <div><dt className="text-slate-500">{tr('المستفيد', 'Beneficiary')}</dt><dd className="font-semibold">{a.beneficiaryName}</dd></div>
+            <div><dt className="text-slate-500">{tr('البنك', 'Bank')}</dt><dd className="font-semibold">{a.bankName || '—'}</dd></div>
+            <div><dt className="text-slate-500">IBAN</dt><dd className="ltr font-mono font-semibold">{a.ibanMasked}</dd></div>
+          </dl>
+        )}
+        {a?.status === 'rejected' && a.reviewNote && <Alert tone="error" className="mt-3">{a.reviewNote}</Alert>}
+        <form
+          className="mt-4 grid gap-3 sm:grid-cols-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            f.submit(async (v) => {
+              await put('/market/seller/payout-account', v);
+              f.setValues((s) => ({ ...s, iban: '' }));
+              qc.invalidateQueries({ queryKey: ['market-payout-account'] });
+              qc.invalidateQueries({ queryKey: ['market-seller-overview'] });
+              toast.success(tr('تم حفظ الحساب وإرساله للمراجعة.', 'Account saved and sent for review.'));
+            });
+          }}
+        >
+          <TextField label={tr('اسم المستفيد (كما في البنك)', 'Beneficiary name (as at the bank)')} required value={f.values.beneficiaryName} onChange={f.set('beneficiaryName')} error={f.errors.beneficiaryName} maxLength={150} />
+          <TextField label={tr('اسم البنك', 'Bank name')} value={f.values.bankName} onChange={f.set('bankName')} error={f.errors.bankName} maxLength={80} />
+          <TextField label="IBAN" required dir="ltr" placeholder="SA00 0000 0000 0000 0000 0000" value={f.values.iban} onChange={f.set('iban')} error={f.errors.iban} maxLength={40} autoComplete="off" />
+          <div className="sm:col-span-3">
+            <ErrorAlert error={f.error} className="mb-2" />
+            <Button type="submit" loading={f.submitting}>{a ? tr('تحديث الحساب', 'Update account') : tr('حفظ الحساب', 'Save account')}</Button>
+          </div>
+        </form>
+      </section>
+
+      <section className="card p-5">
+        <h2 className="mb-3 font-sans text-lg font-bold">{tr('سجل المستحقات', 'Payout history')}</h2>
+        <ErrorAlert error={payouts.error} />
+        {payouts.isLoading ? <PageLoader /> : payouts.data?.payouts.length ? (
+          <div className="-mx-5 overflow-x-auto px-5">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead className="text-start text-slate-500">
+                <tr><th className="py-2 text-start">{tr('الطلب', 'Order')}</th><th className="text-start">{tr('المبلغ', 'Amount')}</th><th className="text-start">{tr('الحالة', 'Status')}</th><th className="text-start">{tr('مرجع التحويل', 'Reference')}</th><th className="text-start">{tr('التاريخ', 'Date')}</th></tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {payouts.data.payouts.map((p) => (
+                  <tr key={p.id}>
+                    <td className="py-2"><Link className="link ltr font-mono" to={`/market/orders/${p.orderRef}`}>{p.orderRef}</Link></td>
+                    <td className="font-semibold tabular-nums">{money(p.amount, locale)}</td>
+                    <td><Badge tone={STATUS[p.status][2]}>{tr(STATUS[p.status][0], STATUS[p.status][1])}</Badge>{p.holdReason && <span className="block text-xs text-slate-500">{HOLD[p.holdReason] || p.holdReason}</span>}</td>
+                    <td className="ltr font-mono text-xs">{p.reference || '—'}</td>
+                    <td>{formatDate(p.paidAt || p.createdAt, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">{tr('ستظهر هنا مستحقات الصفقات المكتملة.', 'Payouts for completed deals will appear here.')}</p>
+        )}
+        <p className="mt-3 text-xs text-slate-500">{tr('التحويل حاليًا بتحويل بنكي تنفذه إدارة صلّح وتسجل رقمه المرجعي هنا.', 'Payouts are currently bank transfers made by the Sallah team, with the reference recorded here.')}</p>
+      </section>
+    </div>
+  );
+}
+
+export default function SellerRoutes() {
+  const { tr } = useI18n();
+  const { data } = useOverview();
+  const nav = [
+    { to: '/market/seller', end: true, label: tr('نظرة عامة', 'Overview'), icon: LayoutDashboard },
+    { to: '/market/seller/listings', end: true, label: tr('إعلاناتي', 'My listings'), icon: Package },
+    { to: '/market/seller/listings/new', label: tr('إعلان جديد', 'New listing'), icon: PlusCircle },
+    { to: '/market/orders?role=seller', label: tr('طلبات البيع', 'Sales orders'), icon: ClipboardList, badge: data?.stats?.newInquiries },
+    { to: '/market/seller/payouts', label: tr('المستحقات', 'Payouts'), icon: Wallet },
+  ];
+  return (
+    <DashboardShell title={tr('لوحة البائع — صلّح Market', 'Seller dashboard — Sallah Market')} subtitle={data?.company?.name} nav={nav}>
+      <Routes>
+        <Route index element={<SellerOverview />} />
+        <Route path="listings" element={<SellerListings />} />
+        <Route path="listings/new" element={<NewListing />} />
+        <Route path="listings/:id" element={<EditListing />} />
+        <Route path="payouts" element={<SellerPayouts />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </DashboardShell>
+  );
+}

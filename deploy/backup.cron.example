@@ -1,0 +1,6 @@
+# نسخة احتياطية يومية الساعة 3 فجرًا (crontab -e للمستخدم salah)
+0 3 * * * cd /opt/salah/server && /usr/bin/node scripts/backup.js >> /opt/salah/server/data/backup.log 2>&1
+
+# انسخ النسخ الاحتياطية والملفات المرفوعة (العامة والخاصة) خارج السيرفر (مثال باستخدام rclone إلى تخزين سحابي مشفّر)
+# الملفات المرفوعة في data/storage (public/... و private/...) عند STORAGE_DRIVER=local
+30 3 * * * rclone sync /opt/salah/server/data/backups remote:salah-backups/db && rclone sync /opt/salah/server/data/storage remote:salah-backups/storage

@@ -1,0 +1,55 @@
+# صلّح على Render — ملف "Blueprint" ينشئ كل شيء مرة واحدة:
+#   خدمة الموقع (الواجهة + الخادم) + قاعدة PostgreSQL + قرص دائم للملفات المرفوعة.
+# الخطط المدفوعة الافتراضية مقصودة: الخطة المجانية تمنع إرسال البريد (SMTP) وتحذف الملفات
+# وقاعدة البيانات المجانية تنتهي بعد 30 يومًا. الدليل الكامل: deploy/DEPLOY-AR.md
+services:
+  - type: web
+    name: sallah
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    healthCheckPath: /readyz
+    autoDeployTrigger: commit
+    disk:
+      name: sallah-data
+      mountPath: /app/server/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render يضع وسيطًا واحدًا أمام الخادم — ضروري لعناوين الزوار الحقيقية في حدود المحاولات
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sallah-db
+          property: connectionString
+      - key: RUN_JOBS
+        value: "true"
+      # البريد (Gmail بكلمة مرور التطبيقات، أو أي مزود SMTP آخر) — مطلوب للتسجيل واستعادة كلمة المرور
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # الدفع (ميسّر): ابدأ بمفتاح sk_test_ ثم sk_live_ بعد تفعيل حسابك
+      - key: MOYASAR_SECRET_KEY
+        sync: false
+      - key: MOYASAR_WEBHOOK_SECRET
+        generateValue: true
+
+databases:
+  - name: sallah-db
+    databaseName: sallah
+    user: sallah
+    region: frankfurt
+    postgresMajorVersion: "17"

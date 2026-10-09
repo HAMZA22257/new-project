@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sallah-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "sallah-db",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "db:local", "--prefix", "server"],
+      "port": 54329
+    },
+    {
+      "name": "sallah-api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--watch", "server/src/index.js"],
+      "port": 4000
+    },
+    {
+      "name": "sallah-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "client"],
+      "port": 5173
+    }
+  ]
+}

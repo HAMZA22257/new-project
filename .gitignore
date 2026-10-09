@@ -1,0 +1,10 @@
+node_modules/
+client/dist/
+server/data/
+server/.env
+.env
+*.log
+.DS_Store
+# نسخ احتياطية قديمة وملفات شخصية — لا تُرفع أبدًا
+.backups/
+profile/

@@ -1,0 +1,103 @@
+// تشغيل بيئة التطوير كاملة: npm run dev (أو دبل كليك على START-SALLAH.bat)
+//   1) قاعدة PostgreSQL محلية (إن لم يُحدد DATABASE_URL في server/.env)
+//   2) الخادم على 4000
+//   3) الواجهة على 5173
+// تُشغَّل البرامج بـ node مباشرة (بدون npm) لتجنب مشاكل npm.cmd في بعض أجهزة ويندوز.
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER = path.join(ROOT, 'server');
+const CLIENT = path.join(ROOT, 'client');
+const API_PORT = '4000';
+const WEB_URL = 'http://localhost:5173';
+const procs = [];
+
+function start(name, args, cwd, env = {}) {
+  const p = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+  const prefix = `[${name}] `;
+  p.stdout.on('data', (d) => process.stdout.write(String(d).replace(/^(?=.)/gm, prefix)));
+  p.stderr.on('data', (d) => process.stderr.write(String(d).replace(/^(?=.)/gm, prefix)));
+  p.on('exit', (code) => {
+    if (p.restarting) return;
+    console.log(`${prefix}exited (${code})`);
+    shutdown();
+  });
+  procs.push(p);
+  return p;
+}
+
+/** إيقاف العملية وكل ما تحتها (على ويندوز node --watch يشغّل عملية فرعية للخادم) */
+function killTree(p) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+  else p.kill('SIGINT');
+}
+
+function usesExternalDb() {
+  if (process.env.DATABASE_URL) return true;
+  const envFile = path.join(SERVER, '.env');
+  return fs.existsSync(envFile) && /^\s*DATABASE_URL\s*=\s*\S+/m.test(fs.readFileSync(envFile, 'utf8'));
+}
+
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  for (const p of procs.reverse()) if (p.exitCode == null) killTree(p);
+  setTimeout(() => process.exit(0), 1500);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+function ping(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: 2000 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+console.log('\nSallah is starting... please wait (about 20-40 seconds). Keep this window open.\n');
+
+if (!usesExternalDb()) {
+  const db = start('DB ', ['scripts/local-db.js'], SERVER);
+  await new Promise((resolve) => {
+    db.stdout.on('data', (d) => String(d).includes('READY') && resolve());
+  });
+}
+// الخادم دائمًا على 4000 (الواجهة تمرر طلبات /api إليه) — لا نرث PORT من البيئة
+const startApi = () => start('API', ['--watch', 'src/index.js'], SERVER, { PORT: API_PORT });
+let api = startApi();
+start('WEB', [path.join(CLIENT, 'node_modules', 'vite', 'bin', 'vite.js')], CLIENT);
+
+// عند تعديل server/.env (مثل إعداد البريد أو الدفع من SETUP-SALLAH.bat) يُعاد تشغيل الخادم تلقائيًا
+fs.watchFile(path.join(SERVER, '.env'), { interval: 2000 }, (cur, prev) => {
+  if (stopping || cur.mtimeMs === prev.mtimeMs) return;
+  console.log('\n[API] settings changed (server/.env) — restarting the server...\n');
+  const old = api;
+  old.restarting = true;
+  procs.splice(procs.indexOf(old), 1);
+  killTree(old);
+  setTimeout(() => {
+    if (!stopping) api = startApi();
+  }, 1500);
+});
+
+// رسالة واضحة عندما يصبح الموقع جاهزًا فعلًا (الواجهة + الخادم + قاعدة البيانات)
+for (let i = 0; i < 180 && !stopping; i++) {
+  if (await ping(`${WEB_URL}/api/settings`)) {
+    const line = '='.repeat(56);
+    console.log(`\n${line}\n  Sallah is READY:   ${WEB_URL}\n  Sallah Market:     ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${line}\n`);
+    break;
+  }
+  await new Promise((r) => setTimeout(r, 1000));
+}

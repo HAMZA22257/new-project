@@ -1,0 +1,22 @@
+{
+  "name": "sallah",
+  "private": true,
+  "version": "2.0.0",
+  "description": "صلّح (Sallah) — Saudi service marketplace: verified companies, search, requests, reviews and subscriptions",
+  "scripts": {
+    "setup": "npm install --prefix server && npm install --prefix client",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build --prefix client",
+    "start": "npm start --prefix server",
+    "test": "npm test --prefix server",
+    "migrate": "npm run migrate --prefix server",
+    "owner": "npm run owner --prefix server --",
+    "backup": "npm run backup --prefix server",
+    "restore": "npm run restore --prefix server --",
+    "openapi": "npm run openapi --prefix server",
+    "audit:deps": "npm audit --omit=dev --prefix server && npm audit --omit=dev --prefix client"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

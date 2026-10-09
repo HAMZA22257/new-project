@@ -1,0 +1,194 @@
+import { sql } from '../db/index.js';
+import { searchTokens, escapeLike } from '../lib/text.js';
+import { riyadhNow, isOpenAt } from '../lib/time.js';
+import { findService, findCategory, findCity, findArea } from './catalog.js';
+import { companyCard } from './companies.js';
+import { features } from './settings.js';
+
+// البحث في قاعدة البيانات مباشرة (PostgreSQL) — كل الفلاتر والترتيب في الخادم.
+// الترتيب العضوي عادل: لا تتقدم شركة لأنها دفعت. الشركات المميزة (Pro) تظهر في قسم منفصل ومُعلَّم بوضوح.
+
+export const PAGE_SIZE = 12;
+export const SORTS = ['best', 'rating', 'price', 'nearest', 'experience', 'popular'];
+
+function priceSubquery(q, { serviceId, typeId, categoryId }) {
+  const scope = serviceId
+    ? q`cs.service_id = ${serviceId} ${typeId ? q`AND cs.service_type_id = ${typeId}` : q``}`
+    : q`cs.service_id IN (SELECT id FROM services WHERE category_id = ${categoryId})`;
+  return q`JOIN (
+    SELECT cs.company_id,
+           MIN(CASE WHEN pr.price_type = 'quote' THEN NULL ELSE COALESCE(pr.amount_min, pr.amount_max) END) AS price_from
+    FROM company_services cs LEFT JOIN prices pr ON pr.company_service_id = cs.id
+    WHERE ${scope}
+    GROUP BY cs.company_id
+  ) o ON o.company_id = c.id`;
+}
+
+function distanceExpr(q, lat, lng) {
+  return q`(6371 * 2 * asin(sqrt(
+    power(sin(radians(COALESCE(c.lat, cc.lat) - ${lat}) / 2), 2) +
+    cos(radians(${lat})) * cos(radians(COALESCE(c.lat, cc.lat))) * power(sin(radians(COALESCE(c.lng, cc.lng) - ${lng}) / 2), 2))))`;
+}
+
+async function resolveFilters(p) {
+  const service = p.service ? await findService(p.service) : null;
+  const category = !service && p.category ? await findCategory(p.category) : null;
+  const city = p.city ? await findCity(p.city) : null;
+  const area = city && p.area ? await findArea(city.id, p.area) : null;
+  const typeId = service && p.type && service.types.some((t) => t.id === p.type) ? p.type : null;
+
+  // نقطة المرجع للمسافة: موقع المستخدم، ثم الحي، ثم مركز المدينة
+  let origin = null;
+  if (p.lat != null && p.lng != null) origin = { lat: p.lat, lng: p.lng, source: 'device' };
+  else if (area?.lat != null) origin = { lat: area.lat, lng: area.lng, source: 'area' };
+  else if (city?.lat != null) origin = { lat: city.lat, lng: city.lng, source: 'city' };
+
+  return { service, category, city, area, typeId, origin };
+}
+
+function buildWhere(q, p, f, tokens, mode, price) {
+  const where = [q`c.status = 'verified'`];
+
+  if (f.city) {
+    if (f.area) {
+      where.push(q`(c.area_id = ${f.area.id} OR EXISTS (
+        SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ${f.city.id}
+          AND (sa.area_id IS NULL OR sa.area_id = ${f.area.id})))`);
+    } else {
+      where.push(q`(c.city_id = ${f.city.id} OR EXISTS (
+        SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ${f.city.id}))`);
+    }
+  }
+
+  if (tokens.length) {
+    const parts = tokens.map((t) => q`c.search_text LIKE ${`%${escapeLike(t)}%`}`);
+    where.push(parts.reduce((acc, part) => (mode === 'strict' ? q`${acc} AND ${part}` : q`${acc} OR ${part}`)));
+  }
+
+  if (p.priceMin != null) where.push(q`${price()} IS NOT NULL AND ${price()} >= ${p.priceMin}`);
+  if (p.priceMax != null) where.push(q`${price()} IS NOT NULL AND ${price()} <= ${p.priceMax}`);
+  if (p.rating) where.push(q`c.rating_count > 0 AND c.rating_avg >= ${p.rating}`);
+  if (p.verified) where.push(q`c.cr_verified_at IS NOT NULL`);
+  if (p.contactVerified) where.push(q`c.phone_verified_at IS NOT NULL`);
+  if (p.accepting) where.push(q`c.accepts_requests`);
+
+  if (p.openNow) {
+    const now = riyadhNow();
+    const prev = (now.day + 6) % 7;
+    where.push(q`EXISTS (SELECT 1 FROM company_hours h WHERE h.company_id = c.id AND NOT h.is_closed AND (
+      (h.day = ${now.day} AND h.opens <= h.closes AND ${now.time} >= h.opens AND ${now.time} < h.closes) OR
+      (h.day = ${now.day} AND h.opens > h.closes AND ${now.time} >= h.opens) OR
+      (h.day = ${prev} AND h.opens > h.closes AND ${now.time} < h.closes)))`);
+  }
+
+  if (f.origin && p.distance) {
+    where.push(q`COALESCE(c.lat, cc.lat) IS NOT NULL AND ${distanceExpr(q, f.origin.lat, f.origin.lng)} <= ${p.distance}`);
+  }
+
+  return where.reduce((acc, part) => q`${acc} AND ${part}`);
+}
+
+function orderBy(q, sort, f) {
+  const bayes = q`((c.rating_count * c.rating_avg + 5 * 3.5) / (c.rating_count + 5))`;
+  const trust = q`((c.cr_verified_at IS NOT NULL)::int * 0.25 + (c.phone_verified_at IS NOT NULL)::int * 0.1)`;
+  switch (sort) {
+    case 'rating':
+      return q`c.rating_avg DESC, c.rating_count DESC`;
+    case 'price':
+      return q`price_from ASC NULLS LAST`;
+    case 'nearest':
+      return f.origin ? q`distance_km ASC NULLS LAST` : q`${bayes} + ${trust} DESC`;
+    case 'experience':
+      return q`c.founded_year ASC NULLS LAST`;
+    case 'popular':
+      return q`(
+        (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id
+           AND sr.status IN ('accepted', 'in_progress', 'completed') AND sr.updated_at > now() - interval '90 days') * 3 +
+        (SELECT COUNT(*) FROM company_events e WHERE e.company_id = c.id AND e.day >= current_date - 30)
+      ) DESC, c.last_active_at DESC NULLS LAST`;
+    default:
+      return q`score DESC, ${bayes} + ${trust} DESC`;
+  }
+}
+
+async function runSearch(p, f, tokens, mode) {
+  const q = sql;
+  const hasPriceJoin = !!(f.service || f.category);
+  const price = () => (hasPriceJoin ? q`o.price_from` : q`c.min_price`);
+  const join = () =>
+    hasPriceJoin ? priceSubquery(q, { serviceId: f.service?.id, typeId: f.typeId, categoryId: f.category?.id }) : q``;
+  const where = () => buildWhere(q, p, f, tokens, mode, price);
+  const score = () =>
+    tokens.length
+      ? tokens.map((t) => q`(c.search_text LIKE ${`%${escapeLike(t)}%`})::int`).reduce((a, b) => q`${a} + ${b}`)
+      : q`0`;
+  const distance = () =>
+    f.origin
+      ? q`CASE WHEN COALESCE(c.lat, cc.lat) IS NULL THEN NULL ELSE ${distanceExpr(q, f.origin.lat, f.origin.lng)} END`
+      : q`NULL::float8`;
+
+  const [{ n: total }] = await q`
+    SELECT COUNT(*)::int AS n FROM companies c LEFT JOIN cities cc ON cc.id = c.city_id ${join()} WHERE ${where()}`;
+  const rows = await q`
+    SELECT c.*, ${price()} AS price_from, ${score()} AS score, ${distance()} AS distance_km, (c.lat IS NULL) AS distance_approx
+    FROM companies c LEFT JOIN cities cc ON cc.id = c.city_id ${join()}
+    WHERE ${where()}
+    ORDER BY ${orderBy(q, p.sort, f)}, c.id ASC
+    LIMIT ${PAGE_SIZE} OFFSET ${(p.page - 1) * PAGE_SIZE}`;
+
+  let featured = [];
+  if (p.page === 1 && (await features()).featuredListings) {
+    // الشركات المميزة: مشتركة في Pro وتطابق نفس الفلاتر — بترتيب دوري عادل يتغير يوميًا
+    featured = await q`
+      SELECT c.*, ${price()} AS price_from, ${distance()} AS distance_km, (c.lat IS NULL) AS distance_approx
+      FROM companies c LEFT JOIN cities cc ON cc.id = c.city_id ${join()}
+      WHERE ${where()} AND c.plan = 'pro' AND c.plan_expires_at > now()
+        AND EXISTS (SELECT 1 FROM subscriptions s JOIN plans pl ON pl.id = s.plan_id
+                    WHERE s.company_id = c.id AND s.status = 'active' AND COALESCE((pl.features->>'featured')::boolean, true))
+      ORDER BY md5(c.id::text || current_date::text)
+      LIMIT 2`;
+  }
+  return { total, rows, featured };
+}
+
+export async function searchCompanies(p, { userId = null } = {}) {
+  const f = await resolveFilters(p);
+  const tokens = p.q ? searchTokens(p.q) : [];
+  let result = await runSearch(p, f, tokens, 'strict');
+  let relaxed = false;
+  if (result.total === 0 && tokens.length > 1) {
+    result = await runSearch(p, f, tokens, 'relaxed');
+    relaxed = true;
+  }
+
+  const ids = [...new Set([...result.rows, ...result.featured].map((r) => r.id))];
+  const hours = ids.length ? await sql`SELECT * FROM company_hours WHERE company_id IN ${sql(ids)}` : [];
+  const favs =
+    userId && ids.length
+      ? new Set((await sql`SELECT company_id FROM favorites WHERE user_id = ${userId} AND company_id IN ${sql(ids)}`).map((x) => x.company_id))
+      : new Set();
+  const now = riyadhNow();
+  const card = (row, extra = {}) =>
+    companyCard(row, {
+      distanceKm: row.distance_km != null ? Math.round(row.distance_km * 10) / 10 : null,
+      distanceApprox: row.distance_km != null ? row.distance_approx : undefined,
+      openNow: isOpenAt(hours.filter((h) => h.company_id === row.id), now),
+      isFavorite: favs.has(row.id),
+      ...extra,
+    });
+
+  const brief = (x) => (x ? { id: x.id, slug: x.slug, nameAr: x.nameAr, nameEn: x.nameEn } : null);
+  return {
+    total: result.total,
+    page: p.page,
+    pageSize: PAGE_SIZE,
+    relaxed,
+    service: brief(f.service),
+    category: brief(f.category),
+    city: brief(f.city),
+    area: brief(f.area),
+    origin: f.origin ? { source: f.origin.source } : null,
+    featured: result.featured.map((row) => card(row, { featured: true })),
+    results: result.rows.map((row) => card(row)),
+  };
+}

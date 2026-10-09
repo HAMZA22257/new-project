@@ -1,0 +1,5 @@
+# سكربتات لينكس يجب أن تبقى بنهايات أسطر LF حتى تعمل داخل Docker
+*.sh text eol=lf
+Dockerfile text eol=lf
+# ملفات ويندوز للتشغيل المحلي
+*.bat text eol=crlf

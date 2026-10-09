@@ -1,0 +1,203 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+
+/*
+  نظام الألوان "سدو ونخيل": أربعة ألوان أساسية تأتي من إعدادات المظهر في لوحة الإدارة
+  (‎--brand ‎--pop ‎--sun ‎--canvas) وكل الدرجات تُشتق منها تلقائيًا بـ color-mix.
+  brand = أخضر النخيل (الأزرار والروابط)، pop = أحمر السدو، sun = زعفراني (النجوم)، ink = نيلي ليل الصحراء (العناوين).
+*/
+:root {
+  --brand: #0e6b57;
+  --pop: #b4363c;
+  --sun: #e0a12a;
+  --canvas: #f5f7f3;
+  --ink: #1e2945;
+  --sand: #a8834e;
+}
+
+@theme {
+  /* خط واحد واضح وبسيط لكل الموقع (العناوين والنصوص) — IBM Plex Sans Arabic */
+  --font-sans: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, "Segoe UI", Tahoma, sans-serif;
+  --font-display: "IBM Plex Sans Arabic", ui-sans-serif, system-ui, "Segoe UI", Tahoma, sans-serif;
+
+  --color-brand-50: color-mix(in oklab, var(--brand) 7%, white);
+  --color-brand-100: color-mix(in oklab, var(--brand) 14%, white);
+  --color-brand-200: color-mix(in oklab, var(--brand) 28%, white);
+  --color-brand-300: color-mix(in oklab, var(--brand) 46%, white);
+  --color-brand-400: color-mix(in oklab, var(--brand) 66%, white);
+  --color-brand-500: color-mix(in oklab, var(--brand) 86%, white);
+  --color-brand-600: var(--brand);
+  --color-brand-700: color-mix(in oklab, var(--brand) 82%, black);
+  --color-brand-800: color-mix(in oklab, var(--brand) 66%, black);
+  --color-brand-900: color-mix(in oklab, var(--brand) 52%, black);
+  --color-brand-950: color-mix(in oklab, var(--brand) 36%, black);
+
+  --color-coral-50: color-mix(in oklab, var(--pop) 7%, white);
+  --color-coral-100: color-mix(in oklab, var(--pop) 15%, white);
+  --color-coral-200: color-mix(in oklab, var(--pop) 32%, white);
+  --color-coral-300: color-mix(in oklab, var(--pop) 55%, white);
+  --color-coral-400: color-mix(in oklab, var(--pop) 78%, white);
+  --color-coral-500: var(--pop);
+  --color-coral-600: color-mix(in oklab, var(--pop) 85%, black);
+  --color-coral-700: color-mix(in oklab, var(--pop) 70%, black);
+
+  --color-accent-50: color-mix(in oklab, var(--sun) 10%, white);
+  --color-accent-100: color-mix(in oklab, var(--sun) 22%, white);
+  --color-accent-400: var(--sun);
+  --color-accent-500: color-mix(in oklab, var(--sun) 88%, black);
+  --color-accent-600: color-mix(in oklab, var(--sun) 72%, black);
+  --color-accent-800: color-mix(in oklab, var(--sun) 45%, black);
+
+  --color-ink-50: color-mix(in oklab, var(--ink) 6%, white);
+  --color-ink-100: color-mix(in oklab, var(--ink) 12%, white);
+  --color-ink-200: color-mix(in oklab, var(--ink) 25%, white);
+  --color-ink-500: color-mix(in oklab, var(--ink) 70%, white);
+  --color-ink-700: var(--ink);
+  --color-ink-900: color-mix(in oklab, var(--ink) 70%, black);
+
+  --color-sand-50: color-mix(in oklab, var(--sand) 9%, white);
+  --color-sand-100: color-mix(in oklab, var(--sand) 18%, white);
+  --color-sand-500: var(--sand);
+  --color-sand-700: color-mix(in oklab, var(--sand) 70%, black);
+
+  --color-canvas: var(--canvas);
+  --color-whatsapp: #1b9e4f;
+
+  --shadow-card: 0 1px 2px rgb(30 41 69 / 0.05), 0 8px 24px -12px rgb(30 41 69 / 0.14);
+  --shadow-lift: 0 2px 6px rgb(30 41 69 / 0.06), 0 24px 48px -20px rgb(30 41 69 / 0.28);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-canvas text-slate-700 antialiased;
+    font-size: 16px;
+    line-height: 1.8;
+  }
+  h1, h2 {
+    font-family: var(--font-display);
+    color: var(--ink);
+    line-height: 1.35;
+    font-weight: 700;
+  }
+  h3, h4 {
+    color: var(--ink);
+    line-height: 1.45;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-brand-300);
+    outline-offset: 2px;
+  }
+  input, select, textarea, button {
+    font: inherit;
+  }
+  input[type="email"], input[type="tel"], input[type="url"], .ltr {
+    direction: ltr;
+    text-align: start;
+  }
+  [dir="rtl"] input[type="email"], [dir="rtl"] input[type="tel"], [dir="rtl"] input[type="url"] {
+    text-align: right;
+  }
+  ::selection {
+    background: var(--color-accent-100);
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+  .card {
+    @apply rounded-2xl border border-ink-100 bg-white;
+    box-shadow: var(--shadow-card);
+  }
+  .input {
+    @apply block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 placeholder:text-slate-400
+      transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-500;
+  }
+  .input-error {
+    @apply border-rose-400 focus:border-rose-500 focus:ring-rose-100;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-slate-700;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800;
+  }
+  .chip-active {
+    @apply border-brand-600 bg-brand-600 text-white hover:bg-brand-700 hover:text-white;
+  }
+  .link {
+    @apply font-medium text-brand-700 underline-offset-4 hover:underline;
+  }
+  /* خلفية القسم الرئيسي: تدرج هادئ من لون الصفحة إلى الأبيض مع لمسة نخيل خفيفة */
+  .hero-bg {
+    background:
+      radial-gradient(900px 420px at 100% 0%, color-mix(in oklab, var(--brand) 9%, transparent), transparent 70%),
+      radial-gradient(700px 380px at 0% 100%, color-mix(in oklab, var(--sun) 10%, transparent), transparent 70%),
+      linear-gradient(180deg, var(--canvas), #ffffff);
+  }
+  .soft-bg {
+    background:
+      radial-gradient(520px 260px at 100% 0%, color-mix(in oklab, var(--pop) 8%, transparent), transparent 70%),
+      linear-gradient(180deg, #ffffff, color-mix(in oklab, var(--sand) 7%, white));
+  }
+  .safe-bottom {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+  /* صلّح Market: هوية B2B مميزة — ليل نيلي مع شبكة هندسية خفيفة ولمسة زعفران، بنفس ألوان صلّح */
+  .market-hero {
+    background:
+      radial-gradient(700px 320px at 0% 0%, color-mix(in oklab, var(--sun) 22%, transparent), transparent 70%),
+      radial-gradient(600px 300px at 100% 100%, color-mix(in oklab, var(--brand) 35%, transparent), transparent 70%),
+      linear-gradient(160deg, color-mix(in oklab, var(--ink) 80%, black), var(--ink));
+  }
+  .market-grid {
+    background-image:
+      linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .market-bar {
+    background: color-mix(in oklab, var(--ink) 92%, black);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .spec-row {
+    @apply flex items-baseline justify-between gap-4 border-b border-dashed border-ink-100 py-2 text-[15px] last:border-0;
+  }
+}
+
+/* حركة واحدة مقصودة: ظهور لوحة البحث عند فتح الرئيسية */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* بدون حركة: المحتوى يظهر مباشرة */
+.animate-rise {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

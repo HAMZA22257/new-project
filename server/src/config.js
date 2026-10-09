@@ -1,0 +1,185 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+// كل الإعدادات والأسرار تأتي من متغيرات البيئة فقط (أو ملف .env محلي غير مرفوع للمستودع).
+// لا تُخزن أي كلمة مرور أو مفتاح API في قاعدة البيانات أو في كود الواجهة.
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const SERVER_ROOT = path.resolve(__dirname, '..');
+
+const envFile = path.join(SERVER_ROOT, '.env');
+if (fs.existsSync(envFile) && !process.env.SALLAH_SKIP_ENV_FILE) {
+  process.loadEnvFile(envFile);
+}
+
+const env = process.env;
+const isProd = env.NODE_ENV === 'production';
+const isTest = env.NODE_ENV === 'test';
+
+function resolvePath(p, fallback) {
+  const value = p || fallback;
+  return path.isAbsolute(value) ? value : path.resolve(SERVER_ROOT, value);
+}
+
+function bool(v, fallback) {
+  if (v === undefined || v === '') return fallback;
+  return ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase());
+}
+
+function int(v, fallback) {
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function list(v) {
+  return String(v || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const dataDir = resolvePath(env.DATA_DIR, './data');
+fs.mkdirSync(dataDir, { recursive: true });
+
+// في التطوير فقط: مفتاح سري يُنشأ تلقائيًا ويُحفظ محليًا. في الإنتاج إلزامي من البيئة.
+function loadSecret() {
+  if (env.SECRET_KEY) return env.SECRET_KEY;
+  if (isProd) return '';
+  const file = path.join(dataDir, '.dev-secret');
+  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim();
+  const generated = crypto.randomBytes(48).toString('base64url');
+  fs.writeFileSync(file, generated, { mode: 0o600 });
+  return generated;
+}
+
+// في التطوير: إن لم يُحدد DATABASE_URL نستخدم قاعدة PostgreSQL المحلية التي يشغلها scripts/local-db.js
+function loadDatabaseUrl() {
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  if (isProd) return '';
+  const file = path.join(dataDir, '.local-db-url');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
+}
+
+// على Render يُضبط RENDER_EXTERNAL_URL تلقائيًا (https://NAME.onrender.com) — يُستخدم إن لم يُحدد APP_URL (مثل قبل ربط الدومين)
+const hostUrl = (env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+const appUrl = (env.APP_URL || hostUrl || (isProd ? '' : 'http://localhost:5173')).replace(/\/+$/, '');
+const apiPublicUrl = (env.API_PUBLIC_URL || appUrl).replace(/\/+$/, '');
+
+export const config = {
+  isProd,
+  isTest,
+  env: env.NODE_ENV || 'development',
+  port: int(env.PORT, 4000),
+  host: env.HOST || (isProd ? '0.0.0.0' : '127.0.0.1'),
+  appUrl,
+  // العنوان الذي تصل منه خوادم الدفع إلى الـ API (إشعارات ميسّر)
+  apiPublicUrl,
+  allowedOrigins: Array.from(
+    new Set(
+      [appUrl, hostUrl, ...list(env.EXTRA_ORIGINS)]
+        .filter(Boolean)
+        .map((s) => s.replace(/\/+$/, ''))
+        .concat(isProd ? [] : ['http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4000', 'http://127.0.0.1:4000'])
+    )
+  ),
+  trustProxy: int(env.TRUST_PROXY, 0),
+  secretKey: loadSecret(),
+  dataDir,
+  clientDist: resolvePath(env.CLIENT_DIST, '../client/dist'),
+  logLevel: env.LOG_LEVEL || (isTest ? 'error' : 'info'),
+
+  database: {
+    url: loadDatabaseUrl(),
+    poolMax: int(env.DATABASE_POOL_MAX, 10),
+    // require = يجب أن يكون الاتصال مشفرًا (مزودو PostgreSQL المُدارة)
+    ssl: env.DATABASE_SSL || (isProd ? 'prefer' : 'disable'),
+  },
+
+  storage: {
+    driver: env.STORAGE_DRIVER || 'local',
+    localDir: resolvePath(env.STORAGE_DIR, path.join(dataDir, 'storage')),
+    s3: {
+      bucket: env.S3_BUCKET || '',
+      region: env.S3_REGION || 'auto',
+      endpoint: env.S3_ENDPOINT || '',
+      accessKeyId: env.S3_ACCESS_KEY_ID || '',
+      secretAccessKey: env.S3_SECRET_ACCESS_KEY || '',
+      forcePathStyle: bool(env.S3_FORCE_PATH_STYLE, false),
+    },
+  },
+
+  session: {
+    rememberDays: int(env.SESSION_REMEMBER_DAYS, 30),
+    shortHours: int(env.SESSION_SHORT_HOURS, 12),
+    idleDays: int(env.SESSION_IDLE_DAYS, 14),
+    adminHours: int(env.SESSION_ADMIN_HOURS, 8),
+    // تدوير رمز الجلسة دوريًا (يحد من عمر أي رمز مسروق)
+    rotateMinutes: int(env.SESSION_ROTATE_MINUTES, 60),
+  },
+
+  adminRequireMfa: isProd ? true : bool(env.ADMIN_REQUIRE_MFA, true),
+  emailDomainCheck: isTest ? false : bool(env.EMAIL_DOMAIN_CHECK, true),
+  runJobs: bool(env.RUN_JOBS, !isTest),
+
+  smtp: {
+    host: env.SMTP_HOST || '',
+    port: int(env.SMTP_PORT, 587),
+    secure: bool(env.SMTP_SECURE, false),
+    user: env.SMTP_USER || '',
+    pass: env.SMTP_PASS || '',
+    from: env.SMTP_FROM || 'صلّح <no-reply@localhost>',
+  },
+  // في التطوير فقط: طباعة الرسائل في نافذة الخادم بدل إرسالها (مرفوض في الإنتاج)
+  devMailLog: !isProd && !isTest && bool(env.DEV_MAIL_LOG, true),
+
+  sms: {
+    provider: env.SMS_PROVIDER || '',
+    token: env.SMS_TOKEN || '',
+    sender: env.SMS_SENDER || '',
+    accountSid: env.SMS_ACCOUNT_SID || '',
+  },
+  devSmsLog: !isProd && !isTest && bool(env.DEV_SMS_LOG, true),
+
+  wathq: {
+    apiKey: env.WATHQ_API_KEY || '',
+    baseUrl: (env.WATHQ_BASE_URL || 'https://api.wathq.sa/v5/commercialregistration').replace(/\/+$/, ''),
+  },
+
+  moyasar: {
+    secretKey: env.MOYASAR_SECRET_KEY || '',
+    webhookSecret: env.MOYASAR_WEBHOOK_SECRET || '',
+    apiBase: (isTest && env.MOYASAR_API_BASE) || 'https://api.moyasar.com/v1',
+  },
+
+  clamav: {
+    host: env.CLAMAV_HOST || '',
+    port: int(env.CLAMAV_PORT, 3310),
+    // إن كان الفحص مُعدًا وتعذر الوصول له: نرفض الرفع (true) أو نقبله بحالة "لم يُفحص" (false)
+    failClosed: bool(env.CLAMAV_FAIL_CLOSED, true),
+  },
+};
+
+export function assertProductionConfig() {
+  if (!config.isProd) return;
+  const problems = [];
+  if (!config.secretKey || config.secretKey.length < 32) problems.push('SECRET_KEY missing or shorter than 32 characters');
+  if (!config.appUrl.startsWith('https://')) problems.push('APP_URL must start with https:// in production');
+  if (!config.database.url) problems.push('DATABASE_URL is required in production');
+  if (config.storage.driver === 's3') {
+    const s = config.storage.s3;
+    if (!s.bucket || !s.accessKeyId || !s.secretAccessKey) problems.push('S3_BUCKET / S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY are required for STORAGE_DRIVER=s3');
+  } else if (config.storage.driver !== 'local') {
+    problems.push('STORAGE_DRIVER must be "local" or "s3"');
+  }
+  if (config.moyasar.secretKey && !config.moyasar.webhookSecret) problems.push('MOYASAR_WEBHOOK_SECRET is required when MOYASAR_SECRET_KEY is set');
+  if (!config.trustProxy) {
+    // تحذير فقط: خلف Render/Railway/Nginx بدون TRUST_PROXY يرى الخادم عنوان الوسيط لكل الزوار فتشترك حدود المحاولات بينهم
+    console.warn('[sallah] TRUST_PROXY is 0 — behind a hosting proxy (Render, Railway, Nginx) set TRUST_PROXY=1 so rate limits use the real visitor IP.');
+  }
+  if (problems.length) {
+    console.error('\n[sallah] Production configuration is incomplete:\n - ' + problems.join('\n - ') + '\n');
+    process.exit(1);
+  }
+}

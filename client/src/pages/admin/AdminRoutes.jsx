@@ -1,0 +1,153 @@
+import { Routes, Route } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import {
+  LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown,
+  Palette, CreditCard, PlugZap, FileText, Wallet, Store,
+} from 'lucide-react';
+import AdminSite from './AdminSite.jsx';
+import AdminMarket from './AdminMarket.jsx';
+import AdminBilling from './AdminBilling.jsx';
+import AdminSystem from './AdminSystem.jsx';
+import { BarChart, DashboardShell } from '../../components/Dashboard.jsx';
+import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../components/ui.jsx';
+import { AdminCompanies, AdminCompany } from './AdminCompanies.jsx';
+import { AdminCatalog, AdminCities } from './AdminCatalog.jsx';
+import { AdminUsers, AdminUser, AdminReports, AdminReviews, AdminRequests, AdminMessages, AdminAudit } from './AdminLists.jsx';
+import NotFound from '../NotFound.jsx';
+import { useI18n } from '../../lib/i18n.jsx';
+import { useAuth } from '../../lib/auth.jsx';
+import { get } from '../../lib/api.js';
+import { formatNumber } from '../../lib/format.js';
+import { usePageTitle } from '../../lib/usePageTitle.js';
+
+function Growth({ label, g }) {
+  const { tr, locale } = useI18n();
+  const change = (cur, prev) => (prev === 0 ? (cur > 0 ? 100 : 0) : Math.round(((cur - prev) / prev) * 100));
+  const rows = [
+    [tr('اليوم', 'Today'), g.today, null],
+    [tr('هذا الأسبوع', 'This week'), g.week, change(g.week, g.prevWeek)],
+    [tr('هذا الشهر', 'This month'), g.month, change(g.month, g.prevMonth)],
+  ];
+  return (
+    <div className="card p-5">
+      <h3 className="font-bold">{label}</h3>
+      <dl className="mt-3 space-y-2">
+        {rows.map(([name, value, pct]) => (
+          <div key={name} className="flex items-center justify-between text-[15px]">
+            <dt className="text-slate-600">{name}</dt>
+            <dd className="flex items-center gap-2 font-bold tabular-nums">
+              {formatNumber(value, locale)}
+              {pct != null && (
+                <span className={cx('flex items-center gap-0.5 text-xs font-semibold', pct >= 0 ? 'text-emerald-600' : 'text-red-600')} dir="ltr">
+                  {pct >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
+                  {pct > 0 ? '+' : ''}{pct}%
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function AdminHome() {
+  const { tr, locale } = useI18n();
+  usePageTitle(tr('لوحة الإدارة', 'Admin'));
+  const { data, isLoading, error } = useQuery({ queryKey: ['admin-stats'], queryFn: () => get('/admin/stats'), refetchInterval: 60_000 });
+  if (isLoading) return <PageLoader />;
+  if (error) return <ErrorAlert error={error} />;
+  const t = data.totals;
+  const n = (v) => formatNumber(v, locale);
+  return (
+    <div className="space-y-6">
+      {(t.companiesPending > 0 || t.reportsOpen > 0 || t.messagesNew > 0 || t.documentsPending > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {t.companiesPending > 0 && <Button to="/admin/companies?status=pending" variant="soft">{tr(`${t.companiesPending} شركة بانتظار المراجعة`, `${t.companiesPending} companies awaiting review`)}</Button>}
+          {t.documentsPending > 0 && <Button to="/admin/companies?status=pending" variant="secondary"><FileText className="size-4" /> {tr(`${t.documentsPending} وثيقة سجل للمراجعة`, `${t.documentsPending} CR documents to review`)}</Button>}
+          {t.reportsOpen > 0 && <Button to="/admin/reports" variant="danger-soft">{tr(`${t.reportsOpen} بلاغ مفتوح`, `${t.reportsOpen} open reports`)}</Button>}
+          {t.messagesNew > 0 && <Button to="/admin/messages" variant="secondary">{tr(`${t.messagesNew} رسالة جديدة`, `${t.messagesNew} new messages`)}</Button>}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <StatCard label={tr('المستخدمون', 'Users')} value={n(t.users)} hint={tr(`${n(t.customers)} عميل، ${n(t.companyAccounts)} حساب شركة`, `${t.customers} customers, ${t.companyAccounts} business`)} icon={Users} />
+        <StatCard label={tr('الشركات', 'Companies')} value={n(t.companies)} hint={tr(`${n(t.companiesVerified)} موثّقة، ${n(t.companiesPending)} بانتظار المراجعة`, `${t.companiesVerified} verified, ${t.companiesPending} awaiting review`)} icon={Building2} tone="green" />
+        <StatCard label={tr('اشتراكات Pro فعّالة', 'Active Pro subscriptions')} value={n(t.activeSubscriptions)} hint={tr(`إيرادات هذا الشهر: ${n(t.revenueMonth)} ريال`, `Revenue this month: SAR ${t.revenueMonth}`)} icon={Wallet} tone="violet" />
+        <StatCard label={tr('الخدمات المفعلة', 'Active services')} value={n(t.services)} icon={Tags} tone="slate" />
+        <StatCard label={tr('الطلبات', 'Requests')} value={n(t.requests)} hint={tr(`${n(t.requestsCompleted)} مكتمل`, `${t.requestsCompleted} completed`)} icon={ClipboardList} tone="amber" />
+        <StatCard label={tr('التقييمات', 'Reviews')} value={n(t.reviews)} icon={Star} tone="amber" />
+        <StatCard label={tr('البلاغات المفتوحة', 'Open reports')} value={n(t.reportsOpen)} icon={Flag} tone="red" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        <Growth label={tr('نمو المستخدمين', 'User growth')} g={data.growth.users} />
+        <Growth label={tr('نمو الشركات', 'Company growth')} g={data.growth.companies} />
+        <Growth label={tr('نمو الطلبات', 'Request growth')} g={data.growth.requests} />
+      </div>
+      <div className="card grid gap-6 p-5 md:grid-cols-3">
+        <BarChart data={data.series.users} label={tr('تسجيلات يومية', 'Daily sign-ups')} />
+        <BarChart data={data.series.companies} label={tr('شركات جديدة', 'New companies')} />
+        <BarChart data={data.series.requests} label={tr('طلبات يومية', 'Daily requests')} />
+      </div>
+    </div>
+  );
+}
+
+export default function AdminRoutes() {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+
+  if (user.mfaSetupRequired) {
+    return (
+      <div className="container-page max-w-2xl py-12">
+        <Alert tone="warning" title={tr('فعّل التحقق بخطوتين للمتابعة', 'Enable two-step verification to continue')} action={<Button to="/account/security">{tr('تفعيل الآن', 'Enable now')}</Button>}>
+          {tr('لحماية المنصة، لا يمكن الوصول للوحة الإدارة إلا بعد تفعيل التحقق بخطوتين عبر تطبيق المصادقة.', 'For platform safety, the admin panel requires two-step verification.')}
+        </Alert>
+      </div>
+    );
+  }
+
+  const nav = [
+    { to: '/admin', end: true, label: tr('الإحصائيات', 'Overview'), icon: LayoutDashboard },
+    { to: '/admin/companies', label: tr('الشركات', 'Companies'), icon: Building2 },
+    { to: '/admin/users', label: tr('المستخدمون', 'Users'), icon: Users },
+    { to: '/admin/reports', label: tr('البلاغات', 'Reports'), icon: Flag },
+    { to: '/admin/reviews', label: tr('التقييمات', 'Reviews'), icon: Star },
+    { to: '/admin/requests', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
+    { to: '/admin/market', label: tr('إدارة صلّح Market', 'Sallah Market'), icon: Store },
+    { to: '/admin/catalog', label: tr('التصنيفات والخدمات', 'Categories & services'), icon: Tags },
+    { to: '/admin/cities', label: tr('المدن', 'Cities'), icon: MapPin },
+    { to: '/admin/billing', label: tr('الباقات والمدفوعات', 'Plans & payments'), icon: CreditCard },
+    { to: '/admin/site', label: tr('محتوى الموقع والمظهر', 'Site content & theme'), icon: Palette },
+    { to: '/admin/messages', label: tr('رسائل التواصل', 'Messages'), icon: Mail },
+    { to: '/admin/system', label: tr('التكاملات والإشعارات', 'Integrations & notices'), icon: PlugZap },
+    { to: '/admin/audit', label: tr('سجل العمليات', 'Audit log'), icon: History },
+  ];
+
+  return (
+    <DashboardShell
+      title={tr('لوحة إدارة صلّح', 'Sallah admin')}
+      subtitle={<span className="flex items-center gap-1.5 text-sm"><ShieldAlert className="size-4 text-amber-600" /> {tr('كل إجراء هنا يُسجل في سجل العمليات.', 'Every action here is recorded in the audit log.')}</span>}
+      nav={nav}
+    >
+      <Routes>
+        <Route index element={<AdminHome />} />
+        <Route path="companies" element={<AdminCompanies />} />
+        <Route path="companies/:id" element={<AdminCompany />} />
+        <Route path="users" element={<AdminUsers />} />
+        <Route path="users/:id" element={<AdminUser />} />
+        <Route path="reports" element={<AdminReports />} />
+        <Route path="reviews" element={<AdminReviews />} />
+        <Route path="requests" element={<AdminRequests />} />
+        <Route path="market/*" element={<AdminMarket />} />
+        <Route path="catalog" element={<AdminCatalog />} />
+        <Route path="cities" element={<AdminCities />} />
+        <Route path="messages" element={<AdminMessages />} />
+        <Route path="billing" element={<AdminBilling />} />
+        <Route path="site" element={<AdminSite />} />
+        <Route path="system" element={<AdminSystem />} />
+        <Route path="audit" element={<AdminAudit />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </DashboardShell>
+  );
+}

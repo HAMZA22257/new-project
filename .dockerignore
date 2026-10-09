@@ -1,0 +1,14 @@
+# لا تدخل صورة الإنتاج: أسرار، بيانات، ملفات شخصية، ومجلدات مبنية/مثبتة محليًا
+**/node_modules
+client/dist
+server/data
+server/.env
+.env
+*.env.local
+.backups
+profile
+.claude
+.git
+*.log
+*.bat
+scripts/dev.mjs

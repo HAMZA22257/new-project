@@ -1,0 +1,41 @@
+{
+  "name": "sallah-server",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Sallah (صلّح) — REST API: Express 5 + PostgreSQL",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "db:local": "node scripts/local-db.js",
+    "migrate": "node src/db/migrate-cli.js",
+    "owner": "node scripts/owner.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
+    "openapi": "node scripts/openapi.js",
+    "test": "node scripts/run-tests.js",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1147.0",
+    "argon2": "^0.45.1",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.7.1",
+    "helmet": "^8.3.0",
+    "multer": "^2.4.0",
+    "nodemailer": "^10.0.15",
+    "postgres": "^3.4.9",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.5",
+    "zod": "^3.25.76",
+    "zod-to-json-schema": "^3.24.6"
+  },
+  "devDependencies": {
+    "embedded-postgres": "18.4.0-beta.17"
+  }
+}
