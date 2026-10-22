@@ -3,11 +3,11 @@ import { HttpError } from '../lib/errors.js';
 import { normalizeArabic, searchTokens, escapeLike, buildSearchText } from '../lib/text.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { toSar } from '../lib/money.js';
-import { publicUrl } from '../integrations/storage.js';
+import { publicUrl, thumbUrl } from '../integrations/storage.js';
 import { findCity, findArea } from './catalog.js';
 import { log } from '../lib/logger.js';
 
-// صلّح Market: التصنيفات، المواد الممنوعة، أهلية البائع والمشتري، عرض الإعلانات، والبحث.
+// فزعة ماركت: التصنيفات، المواد الممنوعة، أهلية البائع والمشتري، عرض الإعلانات، والبحث.
 
 export const UNITS = ['kg', 'ton', 'piece', 'meter', 'm2', 'm3', 'liter', 'roll', 'pallet', 'box', 'set', 'lot'];
 export const CONDITIONS = ['new', 'like_new', 'used', 'refurbished', 'scrap'];
@@ -130,12 +130,14 @@ export function assertNoContactInfo(fields) {
 }
 
 // ——— الأهلية ———
-/** البائع: شركة موثّقة (نفس نظام التحقق في صلّح) وغير موقوفة في السوق */
+/** البائع: شركة موثّقة (نفس نظام التحقق في فزعة) وغير موقوفة في السوق */
 export function sellerEligibility(company) {
   if (!company) return { canSell: false, reason: 'company_not_created' };
   if (company.status === 'suspended') return { canSell: false, reason: 'company_suspended' };
   if (company.status !== 'verified') return { canSell: false, reason: 'company_not_verified' };
   if (company.market_suspended_at) return { canSell: false, reason: 'market_seller_suspended' };
+  // فزعة ماركت سوق بين المنشآت: الفني المستقل يشتري بس
+  if (company.kind === 'individual') return { canSell: false, reason: 'market_business_only' };
   return { canSell: true, reason: null };
 }
 
@@ -235,6 +237,7 @@ export function listingCard(row, extra = {}) {
     availableUntil: row.available_until,
     status: row.status,
     image: publicUrl(row.cover_key) || null,
+    imageThumb: thumbUrl(row.cover_key) || null,
     imagesCount: row.images_count ?? undefined,
     seller: {
       companyId: row.company_id,
@@ -245,6 +248,7 @@ export function listingCard(row, extra = {}) {
     },
     publishedAt: row.published_at,
     createdAt: row.created_at,
+    fairPrice: row.peer_avg_price != null && Number(row.unit_price_halalas) <= Number(row.peer_avg_price) * 0.9,
     ...extra,
   };
 }
@@ -255,7 +259,10 @@ export function listingSelect(q) {
     l.*, co.name AS company_name, co.slug AS company_slug, co.logo AS company_logo, co.status AS company_status,
     co.cr_verified_at, co.phone_verified_at, co.market_suspended_at AS company_market_suspended_at,
     (SELECT storage_key FROM market_listing_images i WHERE i.listing_id = l.id ORDER BY i.sort_order, i.id LIMIT 1) AS cover_key,
-    (SELECT COUNT(*) FROM market_listing_images i WHERE i.listing_id = l.id)::int AS images_count`;
+    (SELECT COUNT(*) FROM market_listing_images i WHERE i.listing_id = l.id)::int AS images_count,
+    (SELECT avg(o.unit_price_halalas) FROM market_listings o
+      WHERE o.category_id = l.category_id AND o.unit = l.unit AND o.status = 'published' AND o.id <> l.id
+      HAVING COUNT(*) >= 2) AS peer_avg_price`;
 }
 
 /** شروط ظهور الإعلان للعامة: منشور + بائع موثّق وغير موقوف */

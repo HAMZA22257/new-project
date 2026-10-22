@@ -1,18 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, MapPin, LocateFixed, Loader2, Map, Wallet } from 'lucide-react';
+import { Search, MapPin, LocateFixed, Loader2, Map, Wallet, Mic } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
+import { useVoiceInput, understandSpeech } from '../lib/voice.js';
 import { useCatalog, normalize, nearestCity } from '../lib/catalog.js';
+import { useMyLocation } from '../lib/geo.js';
 import { toQuery } from '../lib/api.js';
+import { arCount } from '../lib/format.js';
 import Icon from './Icon.jsx';
+import { Picker, BudgetPicker } from './Picker.jsx';
 import { cx } from './ui.jsx';
 
 const fieldCls =
-  'h-13 w-full rounded-xl border border-slate-200 bg-slate-50 text-base text-slate-900 placeholder:text-slate-500 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:opacity-60';
+  'h-13 w-full rounded-full border border-transparent bg-slate-50 text-base text-slate-900 placeholder:text-slate-500 transition hover:border-[var(--line)] focus:border-brand-400 focus:bg-[var(--input-bg)] focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:opacity-60';
 
 /** البحث بالخدمة + المدينة + الحي + الميزانية (اختياري) */
 export default function SearchBox({ initial = {}, variant = 'hero' }) {
-  const { tr, L } = useI18n();
+  const { tr, L, isAr } = useI18n();
   const { services, cities, serviceBySlug, cityBySlug } = useCatalog();
   const navigate = useNavigate();
   const initService = initial.service ? serviceBySlug(initial.service) : null;
@@ -21,11 +25,23 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
   const [city, setCity] = useState(initial.city || '');
   const [area, setArea] = useState(initial.area || '');
   const [budget, setBudget] = useState(initial.priceMax || '');
-  const [coords, setCoords] = useState(null);
-  const [locating, setLocating] = useState(false);
-  const [locError, setLocError] = useState('');
+  // موقعي ← أقرب مدينة، والنتائج بالأقرب أولًا
+  const { coords, locating, error: locError, locate, clear: clearCoords } = useMyLocation(({ lat, lng }) => {
+    const c = nearestCity(cities, lat, lng);
+    if (c) {
+      setCity(c.slug);
+      setArea('');
+    }
+  });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
+  // أحدث قيمة للنص والمدينة (البحث بالصوت يرسل بعد ما تتحدث الحالة)
+  const textRef = useRef(text);
+  textRef.current = text;
+  const cityRef = useRef(city);
+  cityRef.current = city;
+  const areaRef = useRef(area);
+  areaRef.current = area;
   const areas = cityBySlug(city)?.areas || [];
 
   const suggestions = useMemo(() => {
@@ -42,32 +58,38 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
     setOpen(false);
   }
 
-  function useMyLocation() {
-    setLocError('');
-    if (!navigator.geolocation) return setLocError(tr('المتصفح لا يدعم تحديد الموقع', 'Location not supported'));
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        const c = nearestCity(cities, latitude, longitude);
-        setCoords({ lat: latitude.toFixed(4), lng: longitude.toFixed(4) });
-        if (c) {
-          setCity(c.slug);
-          setArea('');
-        }
-        setLocating(false);
-      },
-      () => {
-        setLocating(false);
-        setLocError(tr('لم نتمكن من تحديد موقعك. اختر المدينة يدويًا.', "Couldn't get your location. Pick a city instead."));
-      },
-      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 }
-    );
-  }
+  // البحث بالصوت: "أبي سباك في الرياض" ← الخدمة والمدينة وندوّر على طول
+  const voice = useVoiceInput({
+    lang: isAr ? 'ar-SA' : 'en-US',
+    onText: (t) => {
+      setText(t);
+      setServiceSlug(null);
+    },
+    onEnd: (said) => {
+      if (!said) return;
+      const got = understandSpeech(said, { services, cities });
+      const nextCity = got.city ? got.city.slug : city;
+      if (got.city) {
+        setCity(got.city.slug);
+        setArea('');
+      }
+      if (got.service) {
+        setText(L(got.service));
+        setServiceSlug(got.service.slug);
+        setTimeout(() => submit(null, { service: got.service.slug, text: L(got.service), city: nextCity }), 350);
+      } else {
+        setText(got.text);
+        setOpen(true);
+      }
+    },
+  });
 
-  function submit(e) {
+  function submit(e, override) {
     e?.preventDefault();
-    let service = serviceSlug;
+    const text = override?.text ?? textRef.current;
+    const city = override?.city ?? cityRef.current;
+    const area = areaRef.current;
+    let service = override?.service ?? serviceSlug;
     const t = normalize(text);
     if (service) {
       const s = serviceBySlug(service);
@@ -109,10 +131,10 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
   const hero = variant === 'hero';
 
   return (
-    <form onSubmit={submit} role="search" className={cx('w-full', hero && 'rounded-2xl bg-white p-2.5 shadow-lift ring-1 ring-ink-100 sm:p-3')}>
+    <form onSubmit={submit} role="search" className={cx('w-full', hero && 'rounded-[32px] bg-white p-2.5 shadow-[var(--shadow-float)] ring-1 ring-[var(--line)] sm:p-3')}>
       <div className="grid gap-2 md:grid-cols-[1.6fr_1fr_1fr_0.8fr_auto]">
         <div className="relative">
-          <label htmlFor="what" className="sr-only">{tr('ماذا تحتاج؟', 'What do you need?')}</label>
+          <label htmlFor="what" className="sr-only">{tr('وش تحتاج؟', 'What do you need?')}</label>
           <Search className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
             id="what"
@@ -127,24 +149,39 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
             onFocus={() => setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 150)}
             onKeyDown={onKeyDown}
-            placeholder={tr('ماذا تحتاج؟ مثال: صيانة مكيفات', 'What do you need? e.g. AC repair')}
-            className={cx(fieldCls, 'ps-11 pe-3')}
+            placeholder={voice.listening ? tr('تكلّم الحين... مثلًا: أبي سباك', 'Speak now... e.g. I need a plumber') : tr('وش تحتاج؟ مثلًا: صيانة مكيفات', 'What do you need? e.g. AC repair')}
+            className={cx(fieldCls, 'ps-11', voice.supported ? 'pe-12' : 'pe-3')}
             role="combobox"
             aria-expanded={open}
             aria-controls="what-list"
             aria-autocomplete="list"
           />
+          {voice.supported && (
+            <button
+              type="button"
+              onClick={voice.listening ? voice.stop : voice.start}
+              aria-pressed={voice.listening}
+              aria-label={voice.listening ? tr('وقّف التسجيل', 'Stop listening') : tr('دوّر بصوتك', 'Search by voice')}
+              title={tr('دوّر بصوتك', 'Search by voice')}
+              className={cx(
+                'absolute end-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full transition',
+                voice.listening ? 'mic-live bg-coral-500 text-white' : 'text-slate-500 hover:bg-brand-50 hover:text-brand-700'
+              )}
+            >
+              <Mic className="size-5" />
+            </button>
+          )}
           {open && suggestions.length > 0 && (
-            <ul id="what-list" role="listbox" className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-80 overflow-auto rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg">
+            <ul id="what-list" role="listbox" className="picker-pop absolute inset-x-0 top-full z-40 mt-2 max-h-80 overflow-auto rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-2 shadow-[var(--shadow-float)]">
               {suggestions.map((s, i) => (
                 <li key={s.id} role="option" aria-selected={i === active}>
                   <button
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(s)}
-                    className={cx('flex w-full items-center gap-3 px-3.5 py-2.5 text-start hover:bg-brand-50', i === active && 'bg-brand-50')}
+                    className={cx('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition hover:bg-brand-50', i === active && 'bg-brand-50')}
                   >
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                    <span className="flex size-9 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
                       <Icon name={s.icon} className="size-4.5" />
                     </span>
                     <span>
@@ -158,69 +195,57 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
           )}
         </div>
 
-        <div className="relative">
-          <label htmlFor="where" className="sr-only">{tr('المدينة', 'City')}</label>
-          <MapPin className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <select
-            id="where"
-            value={city}
-            onChange={(e) => {
-              setCity(e.target.value);
-              setArea('');
-              setCoords(null);
-            }}
-            className={cx(fieldCls, 'appearance-none ps-11 pe-12')}
-          >
-            <option value="">{tr('كل المدن', 'All cities')}</option>
-            {cities.map((c) => (
-              <option key={c.id} value={c.slug}>{L(c)}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={useMyLocation}
-            className="absolute end-1.5 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-brand-600 hover:bg-brand-50"
-            title={tr('استخدم موقعي', 'Use my location')}
-            aria-label={tr('استخدم موقعي', 'Use my location')}
-          >
-            {locating ? <Loader2 className="size-5 animate-spin" /> : <LocateFixed className={cx('size-5', coords && 'text-emerald-600')} />}
-          </button>
-        </div>
+        <Picker
+          label={tr('المدينة', 'City')}
+          icon={MapPin}
+          value={city}
+          onChange={(v) => {
+            setCity(v);
+            setArea('');
+            clearCoords();
+          }}
+          allLabel={tr('كل المدن', 'All cities')}
+          searchable
+          options={cities.map((c) => ({ value: c.slug, label: L(c), hint: c.areas?.length ? tr(`${c.areas.length} ${arCount(c.areas.length, 'حي', 'أحياء')}`, `${c.areas.length} districts`) : undefined }))}
+          header={(close) => (
+            <button
+              type="button"
+              onClick={() => {
+                locate();
+                close();
+              }}
+              className="flex w-full items-center gap-3 rounded-2xl bg-brand-50 px-3 py-2.5 text-start text-[15px] font-semibold text-brand-800 transition hover:bg-brand-100"
+            >
+              <span className="flex size-8 items-center justify-center rounded-xl bg-brand-500 text-white">
+                {locating ? <Loader2 className="size-4.5 animate-spin" /> : <LocateFixed className="size-4.5" />}
+              </span>
+              {tr('استخدم موقعي (أقرب مدينة)', 'Use my location (nearest city)')}
+            </button>
+          )}
+        />
 
-        <div className="relative">
-          <label htmlFor="area" className="sr-only">{tr('الحي', 'District')}</label>
-          <Map className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <select id="area" value={area} onChange={(e) => setArea(e.target.value)} disabled={!areas.length} className={cx(fieldCls, 'appearance-none ps-11 pe-3')}>
-            <option value="">{city && !areas.length ? tr('كل الأحياء', 'All districts') : tr('الحي (اختياري)', 'District (optional)')}</option>
-            {areas.map((a) => (
-              <option key={a.id} value={a.slug}>{L(a)}</option>
-            ))}
-          </select>
-        </div>
+        <Picker
+          label={tr('الحي', 'District')}
+          icon={Map}
+          value={area}
+          onChange={setArea}
+          disabled={!areas.length}
+          allLabel={tr('كل الأحياء', 'All districts')}
+          placeholder={city ? tr('كل الأحياء', 'All districts') : tr('الحي (اختر المدينة أول)', 'District (pick a city first)')}
+          searchable
+          options={areas.map((a) => ({ value: a.slug, label: L(a) }))}
+        />
 
-        <div className="relative">
-          <label htmlFor="budget" className="sr-only">{tr('الميزانية القصوى بالريال', 'Max budget in SAR')}</label>
-          <Wallet className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-          <input
-            id="budget"
-            type="number"
-            inputMode="numeric"
-            min="1"
-            step="1"
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-            placeholder={tr('الميزانية (ريال)', 'Budget (SAR)')}
-            className={cx(fieldCls, 'ps-11 pe-3')}
-          />
-        </div>
+        <BudgetPicker label={tr('الميزانية', 'Budget')} icon={Wallet} value={budget} onChange={setBudget} />
 
-        <button type="submit" className="h-13 shrink-0 rounded-xl bg-brand-600 px-7 text-base font-bold text-white transition hover:bg-brand-700">
-          {tr('ابحث', 'Search')}
+        <button type="submit" className="flex h-13 shrink-0 items-center justify-center gap-2 rounded-full bg-brand-600 px-8 text-base font-bold text-white shadow-[0_12px_24px_-12px] shadow-brand-600/70 transition hover:bg-brand-700 active:scale-[0.98]">
+          <Search className="size-5" aria-hidden="true" />
+          {tr('دوّر', 'Search')}
         </button>
       </div>
       {(locError || coords) && (
         <p className={cx('px-2 pt-2 text-sm', locError ? 'text-red-600' : 'text-emerald-700')}>
-          {locError || tr('تم تحديد موقعك — سنعرض الأقرب أولًا. موقعك لا يُحفظ ولا يُشارك مع الشركات.', "Location found — showing nearest first. It isn't stored or shared.")}
+          {locError || tr('حددنا موقعك — بنعرض لك الأقرب أول. موقعك ما ينحفظ وما نشاركه مع الشركات.', 'Got your location — showing the closest first. We never store or share it.')}
         </p>
       )}
     </form>

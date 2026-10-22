@@ -1,36 +1,31 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, SlidersHorizontal, MessageCircle, ThumbsUp, FileCheck2, ListChecks, Inbox, ShieldCheck, Scale, Users, Target, Mail } from 'lucide-react';
-import { Alert, Button, ErrorAlert, TextArea, TextField, useForm, cx } from '../components/ui.jsx';
-import { tone } from '../lib/palette.js';
+import {
+  Search, SlidersHorizontal, MessageCircle, FileCheck2, ListChecks, Inbox, ShieldCheck, Scale, Users, Target, Mail, BadgeCheck, PhoneCall, CircleCheck, Briefcase,
+} from 'lucide-react';
+import { Alert, Badge, Button, ErrorAlert, TextArea, TextField, useForm, cx } from '../components/ui.jsx';
+import PhoneField from '../components/PhoneField.jsx';
+import PageHero from '../components/PageHero.jsx';
+import { CountUp } from '../components/Motion.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useSite } from '../lib/site.jsx';
+import { useCatalog } from '../lib/catalog.js';
 import { post } from '../lib/api.js';
+import { arCount } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
-function PageHeader({ title, subtitle }) {
-  return (
-    <div className="hero-bg border-b border-ink-100">
-      <div className="container-page py-12 sm:py-16">
-        <h1 className="text-3xl font-bold sm:text-4xl">{title}</h1>
-        {subtitle && <p className="mt-3 max-w-2xl text-lg text-slate-600">{subtitle}</p>}
-      </div>
-    </div>
-  );
-}
-
+/** خطوات متتالية: رقم الخطوة ثم أيقونتها وعنوانها */
 function Steps({ items }) {
   return (
-    <ol className="grid gap-4 sm:grid-cols-2">
+    <ol className="grid gap-4 sm:grid-cols-2" data-reveal>
       {items.map(([IconC, title, text], i) => (
         <li key={title} className="card flex gap-4 p-5">
-          <span className={cx('flex size-12 shrink-0 items-center justify-center rounded-xl', tone(i).soft, tone(i).icon)}>
-            <IconC className="size-6" aria-hidden="true" />
-          </span>
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white tabular-nums">{i + 1}</span>
           <div>
-            <p className={cx('text-sm font-semibold', tone(i).icon)}>{i + 1}</p>
-            <h3 className="text-lg font-bold">{title}</h3>
+            <h3 className="flex items-center gap-2 text-lg font-bold">
+              <IconC className="size-5 text-brand-600" aria-hidden="true" /> {title}
+            </h3>
             <p className="mt-1 text-slate-600">{text}</p>
           </div>
         </li>
@@ -41,19 +36,18 @@ function Steps({ items }) {
 
 export function HowItWorks() {
   const { tr } = useI18n();
-  usePageTitle(tr('كيف يعمل صلّح؟', 'How it works'));
+  usePageTitle(tr('كيف تشتغل فزعة؟', 'How it works'));
   return (
     <>
-      <PageHeader title={tr('كيف يعمل صلّح؟', 'How Sallah works')} subtitle={tr('ببساطة: ابحث، قارن، تواصل، ثم قيّم.', 'Simply: search, compare, contact, then review.')} />
+      <PageHero title={tr('كيف تشتغل فزعة؟', 'How Fazaa works')} subtitle={tr('ببساطة: دوّر، قارن، وبعدين كلّمهم.', 'Search, compare, get in touch. That’s it.')} />
       <div className="container-page space-y-14 py-12">
         <section>
           <h2 className="mb-5 text-2xl font-bold">{tr('للعملاء', 'For customers')}</h2>
           <Steps
             items={[
-              [Search, tr('ابحث عن الخدمة', 'Search for a service'), tr('اكتب ما تحتاجه (مثل: صيانة مكيفات) واختر مدينتك. لا تحتاج حسابًا للبحث.', 'Type what you need and choose your city. No account needed.')],
-              [SlidersHorizontal, tr('قارن بين الشركات', 'Compare companies'), tr('استخدم الفلاتر: السعر، التقييم، المسافة، السجل المتحقق منه، والمفتوح الآن.', 'Filter by price, rating, distance, verification and opening hours.')],
-              [MessageCircle, tr('تواصل أو أرسل طلبًا', 'Contact or send a request'), tr('اتصل أو راسل عبر واتساب مباشرة، أو أرسل طلب خدمة وتابع حالته خطوة بخطوة.', 'Call or WhatsApp directly, or send a request and track its status.')],
-              [ThumbsUp, tr('قيّم التجربة', 'Rate your experience'), tr('بعد إنجاز الطلب يمكنك تقييم الجودة والالتزام والتعامل والسعر.', 'After completion, rate quality, punctuality, conduct and value.')],
+              [Search, tr('دوّر على الخدمة', 'Search for a service'), tr('اكتب وش تحتاج (مثل: صيانة مكيفات) واختر مدينتك. ما تحتاج حساب عشان تدوّر.', 'Tell us what you need and choose your city — no account required.')],
+              [SlidersHorizontal, tr('قارن بين الشركات', 'Compare companies'), tr('استخدم الفلاتر: السعر، التقييم، المسافة، السجل الموثّق، واللي فاتحين الحين.', 'Narrow results by price, rating, distance, verification and opening hours.')],
+              [MessageCircle, tr('كلّمهم أو أرسل طلب', 'Contact or send a request'), tr('اتصل أو راسلهم واتساب على طول، أو أرسل طلب خدمة وتابعه خطوة بخطوة.', 'Call or WhatsApp the company directly, or send a request and follow it step by step.')],
             ]}
           />
         </section>
@@ -61,22 +55,22 @@ export function HowItWorks() {
           <h2 className="mb-5 text-2xl font-bold">{tr('للشركات ومقدمي الخدمات', 'For businesses')}</h2>
           <Steps
             items={[
-              [FileCheck2, tr('سجّل برقم السجل التجاري', 'Register with your CR'), tr('أنشئ حساب شركة وأدخل رقم السجل. نتحقق منه من المصدر الرسمي عند توفره أو عبر مراجعة فريقنا.', 'Create a business account and enter your CR number. We verify it officially or via manual review.')],
-              [ListChecks, tr('أكمل ملفك', 'Complete your profile'), tr('أضف الشعار والوصف والخدمات والأسعار وساعات العمل ومناطق الخدمة والصور.', 'Add logo, description, services, prices, hours, areas and photos.')],
-              [ShieldCheck, tr('المراجعة والنشر', 'Review & publish'), tr('يراجع فريق صلّح ملفك، وبعد الموافقة تظهر شركتك في نتائج البحث.', 'Our team reviews your profile, then it goes live in search.')],
-              [Inbox, tr('استقبل العملاء', 'Get customers'), tr('استقبل الاتصالات ورسائل واتساب وطلبات الخدمة، وتابع إحصائياتك من لوحة التحكم.', 'Receive calls, WhatsApp messages and requests, and track your stats.')],
+              [FileCheck2, tr('سجّل برقم السجل التجاري', 'Register with your CR'), tr('سوّ حساب شركة وأدخل رقم السجل. نتحقق منه من المصدر الرسمي إذا توفر، أو يراجعه فريقنا.', 'Create a business account with your CR number. We verify it through official sources or a manual review.')],
+              [ListChecks, tr('أكمل ملفك', 'Complete your profile'), tr('أضف الشعار والوصف والخدمات والأسعار وأوقات الدوام ومناطق الخدمة والصور.', 'Add your logo, description, services, prices, working hours, service areas and photos.')],
+              [ShieldCheck, tr('المراجعة والنشر', 'Review & publish'), tr('فريق فزعة يراجع ملفك، وبعد الموافقة تطلع شركتك في نتائج البحث.', 'Our team reviews your profile. Once approved, you appear in search results.')],
+              [Inbox, tr('استقبل العملاء', 'Get customers'), tr('تجيك الاتصالات ورسائل الواتساب وطلبات الخدمة، وتتابع إحصائياتك من لوحة التحكم.', 'Receive calls, WhatsApp messages and requests — and track your performance from your dashboard.')],
             ]}
           />
           <div className="mt-6">
-            <Button size="lg" to="/register?type=company">{tr('سجّل شركتك مجانًا', 'List your company free')}</Button>
+            <Button size="lg" to="/register?type=company">{tr('سجّل شركتك مجانًا', 'List your business for free')}</Button>
           </div>
         </section>
         <section className="card p-6">
-          <h2 className="flex items-center gap-2 text-xl font-bold"><Scale className="size-5 text-brand-600" /> {tr('كيف نرتب النتائج؟', 'How we rank results')}</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold"><Scale className="size-5 text-brand-600" /> {tr('كيف نرتّب النتائج؟', 'How we rank results')}</h2>
           <p className="mt-2 text-slate-700">
             {tr(
-              'الترتيب الافتراضي يعتمد على مدى تطابق الشركة مع بحثك، وتقييمات العملاء الموثّقة (مع مراعاة عدد التقييمات)، وحالة التحقق. لا توجد أي نتائج مدفوعة حاليًا، وإذا أضفنا ظهورًا مدفوعًا مستقبلًا سيكون موسومًا بوضوح.',
-              'Default ranking uses relevance, verified customer ratings (weighted by count) and verification status. There are no paid placements; any future sponsored listing will be clearly labeled.'
+              'الترتيب الافتراضي يعتمد على قد إيش الشركة تطابق بحثك، وتقييمات العملاء الموثّقة (مع مراعاة عدد التقييمات)، وحالة التوثيق. ما فيه أي نتائج مدفوعة حاليًا، ولو أضفنا ظهور مدفوع بعدين بيكون عليه علامة واضحة.',
+              'By default, results are ranked by relevance, verified customer ratings (weighted by how many there are) and verification status. Placement is never sold, and any sponsored listing is always clearly labeled.'
             )}
           </p>
         </section>
@@ -86,22 +80,46 @@ export function HowItWorks() {
 }
 
 export function About() {
-  const { tr, isAr } = useI18n();
+  const { tr, isAr, locale } = useI18n();
   const { content } = useSite();
-  usePageTitle(tr('عن صلّح', 'About'));
+  const { services, cities, categories } = useCatalog();
+  usePageTitle(tr('عن فزعة', 'About'));
   const custom = content?.[isAr ? 'aboutAr' : 'aboutEn'];
+  // معنى كل شارة في صفحات الشركات (نفس الشارات وألوانها)
+  const badges = [
+    ['green', BadgeCheck, tr('سجل تجاري موثّق', 'CR verified'), tr('راجعنا السجل التجاري للشركة من مصدر رسمي أو من وثيقة السجل، وتأكدنا إنه ساري.', 'We checked the company’s commercial registration against an official source or its CR document, and confirmed it’s active.')],
+    ['brand', PhoneCall, tr('تواصل موثّق', 'Contact verified'), tr('تأكدنا إن رقم التواصل في صفحة الشركة فعلًا حقها.', 'We confirmed the contact number on the company page really belongs to it.')],
+    ['amber', CircleCheck, tr('تقييمات عملاء موثّقة', 'Verified customer reviews'), tr('كل تقييم كتبه عميل خلّص طلب حقيقي عن طريق فزعة، ومرة وحدة لكل طلب.', 'Every review was written by a customer who completed a real request through Fazaa, once per request.')],
+  ];
+  const numbers = [
+    [services.length, tr(arCount(services.length, 'خدمة', 'خدمات'), 'services')],
+    [categories.length, tr(arCount(categories.length, 'قسم', 'أقسام'), 'categories')],
+    [cities.length, tr(arCount(cities.length, 'مدينة', 'مدن'), 'cities')],
+  ];
   return (
     <>
-      <PageHeader title={tr('عن صلّح', 'About Sallah')} subtitle={tr('حلقة وصل موثوقة ومنظمة بين العميل ومقدم الخدمة.', 'A trusted, organized link between customers and service providers.')} />
+      <PageHero title={tr('عن فزعة', 'About Fazaa')} subtitle={tr('حلقة وصل موثوقة ومنظمة بين العميل ومقدم الخدمة.', 'A trusted, well-organized bridge between customers and service providers.')}>
+        {services.length > 0 && (
+          <dl className="animate-rise mt-8 flex flex-wrap gap-x-10 gap-y-4" style={{ '--delay': '140ms' }}>
+            {numbers.map(([n, label]) => (
+              <div key={label}>
+                <dt className="sr-only">{label}</dt>
+                <dd className="text-3xl font-extrabold text-ink-700"><CountUp value={n} locale={locale} /></dd>
+                <dd className="text-sm text-slate-500">{label}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </PageHero>
       <div className="container-page grid gap-6 py-12 md:grid-cols-3">
         {[
-          [Target, tr('فكرتنا', 'Our idea'), tr('المستخدم لا يبحث عن اسم شركة، بل عن حل لمشكلته. صلّح يجمع مقدمي الخدمات في مكان واحد ليسهل البحث والمقارنة والاختيار.', "People don't search for company names — they search for solutions. Sallah brings providers together to make searching and choosing easy.")],
-          [ShieldCheck, tr('الثقة أولًا', 'Trust first'), tr('نوضح بدقة ما تم التحقق منه في كل شركة، والتقييمات مرتبطة بطلبات حقيقية مكتملة لتقليل التقييمات الوهمية.', 'We show exactly what was verified, and reviews are tied to completed requests to prevent fake ones.')],
-          [Users, tr('صلّح ليس شركة صيانة', "We're not a maintenance company"), tr('صلّح لا يبيع الخدمة بنفسه؛ الاتفاق والتنفيذ يتم مباشرة بينك وبين مقدم الخدمة.', "Sallah doesn't sell services; agreements are made directly between you and the provider.")],
-        ].map(([IconC, title, text], i) => (
+          [Target, tr('فكرتنا', 'Our idea'), tr('الواحد ما يدوّر على اسم شركة، يدوّر على حل لمشكلته. فزعة تجمع مقدمي الخدمات في مكان واحد عشان يسهل عليك البحث والمقارنة والاختيار.', 'People don’t search for company names — they search for solutions. Fazaa brings providers together in one place, so finding the right one is easy.')],
+          [ShieldCheck, tr('الثقة أولًا', 'Trust first'), tr('نوضح لك بالضبط وش تحققنا منه في كل شركة، والتقييمات مربوطة بطلبات حقيقية مكتملة عشان نقلل التقييمات الوهمية.', 'We show exactly what we verified, and every review is tied to a completed request — so fake reviews don’t get in.')],
+          [Users, tr('فزعة مو شركة صيانة', 'A platform, not a contractor'), tr('فزعة ما تبيع الخدمة بنفسها؛ الاتفاق والتنفيذ يكون على طول بينك وبين مقدم الخدمة.', 'Fazaa doesn’t sell services itself — you agree on the work directly with the provider.')],
+        ].map(([IconC, title, text]) => (
           <section key={title} className="card p-6">
-            <span className={cx('flex size-12 items-center justify-center rounded-xl', tone(i).soft, tone(i).icon)}>
-              <IconC className="size-6" aria-hidden="true" />
+            <span className="flex size-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+              <IconC className="size-5.5" aria-hidden="true" />
             </span>
             <h2 className="mt-3 text-xl font-bold">{title}</h2>
             <p className="mt-2 text-slate-700">{text}</p>
@@ -113,6 +131,38 @@ export function About() {
           <div className="whitespace-pre-line text-[17px] leading-loose text-slate-800">{custom}</div>
         </div>
       )}
+
+      <section className="border-y border-slate-200 bg-white py-14" data-reveal>
+        <div className="container-page">
+          <h2 className="text-2xl sm:text-3xl">{tr('وش تعني الشارات؟', 'What the badges mean')}</h2>
+          <p className="mt-1.5 max-w-xl text-slate-600">{tr('الشارات في صفحة كل شركة توضح بالضبط وش تحققنا منه، وما نعطي أي شارة بدون تحقق فعلي.', 'The badges on each company page show exactly what we verified. We never grant one without a real check.')}</p>
+          <ul className="mt-8 grid gap-4 md:grid-cols-3">
+            {badges.map(([tone, IconC, label, text]) => (
+              <li key={label} className="rounded-3xl border border-slate-200 p-5">
+                <Badge tone={tone} icon={IconC}>{label}</Badge>
+                <p className="mt-3 text-slate-700">{text}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <div className="container-page grid gap-4 py-14 md:grid-cols-2" data-reveal>
+        <Link to="/services" className="card lift group flex items-center gap-4 rounded-3xl p-6">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-600 text-white"><Search className="size-6" aria-hidden="true" /></span>
+          <span>
+            <span className="block text-lg font-bold text-ink-700">{tr('تدوّر على خدمة؟', 'Looking for a service?')}</span>
+            <span className="text-slate-600">{tr('تصفّح الخدمات وقارن بين الشركات في مدينتك.', 'Browse services and compare companies in your city.')}</span>
+          </span>
+        </Link>
+        <Link to="/business" className="card lift group flex items-center gap-4 rounded-3xl p-6">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--sun)] text-ink-700"><Briefcase className="size-6" aria-hidden="true" /></span>
+          <span>
+            <span className="block text-lg font-bold text-ink-700">{tr('عندك شركة؟', 'Own a business?')}</span>
+            <span className="text-slate-600">{tr('سجّلها مجانًا وتجيك عملاء جدد.', 'List it for free and get new customers.')}</span>
+          </span>
+        </Link>
+      </div>
     </>
   );
 }
@@ -121,7 +171,7 @@ export function Contact() {
   const { tr, isAr } = useI18n();
   const { user } = useAuth();
   const site = useSite();
-  usePageTitle(tr('تواصل معنا', 'Contact us'));
+  usePageTitle(tr('كلّمنا', 'Contact us'));
   const f = useForm({ name: user?.name || '', email: user?.email || '', phone: '', subject: '', message: '', website: '' });
   const [sent, setSent] = useState(false);
 
@@ -133,19 +183,19 @@ export function Contact() {
 
   return (
     <>
-      <PageHeader title={tr('تواصل معنا', 'Contact us')} subtitle={tr('عندك سؤال أو اقتراح أو مشكلة؟ نسعد بسماعك.', 'Questions, ideas or issues? We would love to hear from you.')} />
+      <PageHero title={tr('كلّمنا', 'Contact us')} subtitle={tr('عندك سؤال أو اقتراح أو مشكلة؟ يسعدنا نسمع منك.', 'Questions, ideas or feedback? We’d love to hear from you.')} />
       <div className="container-page grid gap-8 py-12 lg:grid-cols-[1fr_320px]">
         <div className="card p-6">
           {sent ? (
             <Alert tone="success" title={tr('وصلت رسالتك', 'Message received')}>
-              {tr('شكرًا لتواصلك. سيرد عليك فريق صلّح على بريدك الإلكتروني.', 'Thanks! The Sallah team will reply by email.')}
+              {tr('شكرًا على تواصلك. فريق فزعة بيرد عليك على إيميلك.', 'Thank you! The Fazaa team will get back to you by email.')}
             </Alert>
           ) : (
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
               <ErrorAlert error={f.error} className="sm:col-span-2" />
               <TextField label={tr('الاسم', 'Name')} required value={f.values.name} onChange={f.set('name')} error={f.errors.name} maxLength={80} autoComplete="name" />
               <TextField label={tr('البريد الإلكتروني', 'Email')} type="email" required value={f.values.email} onChange={f.set('email')} error={f.errors.email} autoComplete="email" />
-              <TextField label={tr('الجوال (اختياري)', 'Phone (optional)')} type="tel" value={f.values.phone} onChange={f.set('phone')} error={f.errors.phone} placeholder="05XXXXXXXX" />
+              <PhoneField label={tr('الجوال (اختياري)', 'Phone (optional)')} value={f.values.phone} onChange={f.set('phone')} error={f.errors.phone} />
               <TextField label={tr('الموضوع', 'Subject')} required value={f.values.subject} onChange={f.set('subject')} error={f.errors.subject} maxLength={120} />
               <TextArea className="sm:col-span-2" label={tr('رسالتك', 'Message')} required rows={6} maxLength={3000} value={f.values.message} onChange={f.set('message')} error={f.errors.message} />
               {/* حقل مخفي لاصطياد البرامج الآلية */}
@@ -155,7 +205,7 @@ export function Contact() {
                 </label>
               </div>
               <div className="sm:col-span-2">
-                <Button type="submit" loading={f.submitting}>{tr('إرسال الرسالة', 'Send message')}</Button>
+                <Button type="submit" loading={f.submitting}>{tr('أرسل الرسالة', 'Send message')}</Button>
               </div>
             </form>
           )}
@@ -163,7 +213,7 @@ export function Contact() {
         <aside className="card h-fit p-6">
           <Mail className="size-8 text-brand-600" aria-hidden="true" />
           <h2 className="mt-3 text-lg font-bold">{tr('للشركات', 'Businesses')}</h2>
-          <p className="mt-1 text-slate-600">{tr('لتعديل اسم الشركة أو نقل ملكية سجل تجاري أو حذف حساب شركة، اكتب لنا من هنا مع رقم السجل.', 'To rename a company, claim a CR or delete a business account, write to us with your CR number.')}</p>
+          <p className="mt-1 text-slate-600">{tr('إذا تبي تعدل اسم الشركة أو تنقل ملكية سجل تجاري أو تحذف حساب شركة، اكتب لنا من هنا مع رقم السجل.', 'To rename a company, claim a CR or close a business account, contact us and include your CR number.')}</p>
           {(site.contact?.email || site.contact?.phone || site.contact?.whatsapp) && (
             <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-[15px]">
               {site.contact.email && <div><dt className="text-sm text-slate-500">{tr('البريد', 'Email')}</dt><dd><a className="link" href={`mailto:${site.contact.email}`}><bdi>{site.contact.email}</bdi></a></dd></div>}
@@ -184,26 +234,13 @@ export function Legal({ kind }) {
   const terms = kind === 'terms';
   usePageTitle(terms ? tr('الشروط والأحكام', 'Terms') : tr('سياسة الخصوصية', 'Privacy'));
   const custom = content?.[`${kind}${isAr ? 'Ar' : 'En'}`];
-  if (custom && custom.trim()) {
-    return (
-      <>
-        <PageHeader title={terms ? tr('الشروط والأحكام', 'Terms of use') : tr('سياسة الخصوصية', 'Privacy policy')} />
-        <div className="container-page max-w-3xl py-12">
-          <div className="whitespace-pre-line text-[17px] leading-loose text-slate-800">{custom}</div>
-          <p className="mt-8 text-slate-600">
-            {tr('لأي استفسار:', 'Questions?')} <Link to="/contact" className="link">{tr('تواصل معنا', 'Contact us')}</Link>
-          </p>
-        </div>
-      </>
-    );
-  }
   const sections = terms
     ? [
-        [tr('طبيعة الخدمة', 'The service'), tr('صلّح منصة وسيطة لعرض مقدمي الخدمات والتواصل معهم. لا تقدم صلّح الخدمات بنفسها وليست طرفًا في الاتفاق بين العميل ومقدم الخدمة.', 'Sallah is an intermediary platform. It does not provide services itself and is not a party to agreements between customers and providers.')],
+        [tr('طبيعة الخدمة', 'The service'), tr('فزعة منصة وسيطة لعرض مقدمي الخدمات والتواصل معهم. لا تقدم فزعة الخدمات بنفسها وليست طرفًا في الاتفاق بين العميل ومقدم الخدمة.', 'Fazaa is an intermediary platform. It does not provide services itself and is not a party to agreements between customers and providers.')],
         [tr('مسؤولية الشركات', 'Business responsibilities'), tr('تلتزم الشركات بصحة بياناتها وأسعارها وصورها وتحديثها، وبامتلاكها لحقوق الصور المنشورة.', 'Businesses must keep their data, prices and photos accurate and own the rights to published photos.')],
-        [tr('التقييمات', 'Reviews'), tr('التقييم متاح فقط بعد إكمال طلب عبر المنصة، ويجب أن يعكس تجربة حقيقية. يحق لصلّح إخفاء التقييمات المخالفة.', 'Reviews are allowed only after a completed request and must reflect a real experience. Sallah may hide abusive reviews.')],
-        [tr('الحسابات', 'Accounts'), tr('أنت مسؤول عن سرية كلمة مرورك. يحق لصلّح تعليق الحسابات المخالفة أو المشبوهة.', 'You are responsible for your password. Sallah may suspend abusive or suspicious accounts.')],
-        [tr('البلاغات', 'Reports'), tr('يمكن الإبلاغ عن أي شركة، ويراجع فريق صلّح البلاغات ويتخذ الإجراء المناسب.', 'Anyone can report a company; our team reviews reports and acts accordingly.')],
+        [tr('التقييمات', 'Reviews'), tr('التقييم متاح فقط بعد إكمال طلب عبر المنصة، ويجب أن يعكس تجربة حقيقية. يحق لفزعة إخفاء التقييمات المخالفة.', 'Reviews are allowed only after a completed request and must reflect a real experience. Fazaa may hide abusive reviews.')],
+        [tr('الحسابات', 'Accounts'), tr('أنت مسؤول عن سرية كلمة مرورك. يحق لفزعة تعليق الحسابات المخالفة أو المشبوهة.', 'You are responsible for your password. Fazaa may suspend abusive or suspicious accounts.')],
+        [tr('البلاغات', 'Reports'), tr('يمكن الإبلاغ عن أي شركة، ويراجع فريق فزعة البلاغات ويتخذ الإجراء المناسب.', 'Anyone can report a company; our team reviews reports and acts accordingly.')],
       ]
     : [
         [tr('ما نجمعه', 'What we collect'), tr('الاسم والبريد الإلكتروني ورقم الجوال (اختياري)، وبيانات الطلبات التي ترسلها. لا نطلب رقم الهوية ولا نخزن بيانات بطاقات الدفع.', 'Name, email, optional mobile, and the requests you send. We never ask for national ID or store card data.')],
@@ -212,22 +249,59 @@ export function Legal({ kind }) {
         [tr('مع من نشارك', 'Sharing'), tr('لا نبيع بياناتك. تُشارك بيانات الطلب مع الشركة التي اخترتها فقط.', 'We never sell your data. Request details are shared only with the company you choose.')],
         [tr('حقوقك', 'Your rights'), tr('يمكنك تعديل بياناتك أو حذف حسابك من صفحة الملف الشخصي في أي وقت، وفقًا لنظام حماية البيانات الشخصية في المملكة.', 'You can edit your data or delete your account anytime, in line with Saudi PDPL.')],
       ];
+  // نص مخصص من لوحة الإدارة: نقسمه لأقسام (السطر القصير بدون نقطة في أول الفقرة = عنوان) عشان الفهرس
+  const parsed = custom && custom.trim() ? splitSections(custom) : null;
+  const list = parsed || sections.map(([title, text]) => [title, text]);
+  const title = terms ? tr('الشروط والأحكام', 'Terms of use') : tr('سياسة الخصوصية', 'Privacy policy');
   return (
     <>
-      <PageHeader title={terms ? tr('الشروط والأحكام', 'Terms of use') : tr('سياسة الخصوصية', 'Privacy policy')} />
-      <div className="container-page max-w-3xl space-y-6 py-12">
-        <Alert tone="warning">{tr('نسخة أولية — يُنصح بمراجعتها من مستشار قانوني قبل الإطلاق الرسمي.', 'Initial version — have it reviewed by a legal advisor before launch.')}</Alert>
-        {sections.map(([title, text]) => (
-          <section key={title}>
-            <h2 className="text-xl font-bold">{title}</h2>
-            <p className="mt-2 text-slate-700">{text}</p>
-          </section>
-        ))}
-        <p className="text-slate-600">
-          {tr('لأي استفسار:', 'Questions?')} <Link to="/contact" className="link">{tr('تواصل معنا', 'Contact us')}</Link>
-        </p>
+      <PageHero title={title} />
+      <div className="container-page grid gap-8 py-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-14">
+        {list.length > 1 && (
+          <nav aria-label={tr('محتويات الصفحة', 'On this page')} className="lg:sticky lg:top-28 lg:self-start">
+            <p className="mb-2 text-sm font-bold text-slate-500">{tr('في هذي الصفحة', 'On this page')}</p>
+            <ol className="no-scrollbar flex gap-2 overflow-x-auto lg:flex-col lg:gap-0.5">
+              {list.map(([t], i) => t && (
+                <li key={i} className="shrink-0">
+                  <a href={`#s-${i + 1}`} className="flex items-center gap-2.5 rounded-full px-3 py-1.5 text-sm text-slate-600 ring-1 ring-[var(--line)] transition hover:bg-brand-50 hover:text-brand-800 lg:rounded-2xl lg:ring-0">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">{i + 1}</span>
+                    <span className="line-clamp-1">{t}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+        <div className="max-w-[70ch] space-y-4">
+          {!parsed && <Alert tone="warning">{tr('نسخة أولية — يُنصح بمراجعتها من مستشار قانوني قبل الإطلاق الرسمي.', 'Initial version — have it reviewed by a legal advisor before launch.')}</Alert>}
+          {list.map(([t, text], i) => (
+            <section key={i} id={`s-${i + 1}`} className="panel scroll-mt-28 p-5 sm:p-7">
+              {t && <h2 className="flex items-center gap-3 text-xl font-bold"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm text-brand-700">{i + 1}</span>{t}</h2>}
+              <p className={cx('whitespace-pre-line text-[17px] leading-loose text-slate-700', t && 'mt-3')}>{text}</p>
+            </section>
+          ))}
+          <p className="pt-2 text-slate-600">
+            {tr('لأي استفسار:', 'Questions?')} <Link to="/contact" className="link">{tr('كلّمنا', 'Contact us')}</Link>
+          </p>
+        </div>
       </div>
     </>
   );
+}
+
+/** يقسم النص الحر لأقسام: الفقرة اللي أول سطر فيها قصير وبدون نقطة نهاية = عنوان القسم */
+export function splitSections(text) {
+  const blocks = String(text).replace(/\r/g, '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const clean = (line) => line.replace(/^[#\d.\-\s)]+/, '').trim() || line.trim();
+  const out = [];
+  for (const b of blocks) {
+    const [first, ...rest] = b.split('\n');
+    const isHeading = first.length <= 70 && !/[.!؟?،,:]$/.test(first.trim());
+    if (isHeading && rest.length) out.push([clean(first), rest.join('\n')]);
+    else if (isHeading && !rest.length) out.push([clean(first), '']);
+    else if (out.length && !out[out.length - 1][1]) out[out.length - 1][1] = b;
+    else out.push(['', b]);
+  }
+  return out;
 }
 

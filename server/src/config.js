@@ -121,6 +121,8 @@ export const config = {
 
   adminRequireMfa: isProd ? true : bool(env.ADMIN_REQUIRE_MFA, true),
   emailDomainCheck: isTest ? false : bool(env.EMAIL_DOMAIN_CHECK, true),
+  // كشف التقييمات الوهمية (في الاختبارات كل الحسابات جديدة، فنطفيه إلا لو طلبه الاختبار)
+  fakeReviewChecks: bool(env.FAKE_REVIEW_CHECKS, !isTest),
   runJobs: bool(env.RUN_JOBS, !isTest),
 
   smtp: {
@@ -129,7 +131,7 @@ export const config = {
     secure: bool(env.SMTP_SECURE, false),
     user: env.SMTP_USER || '',
     pass: env.SMTP_PASS || '',
-    from: env.SMTP_FROM || 'صلّح <no-reply@localhost>',
+    from: env.SMTP_FROM || 'فزعة <no-reply@localhost>',
   },
   // في التطوير فقط: طباعة الرسائل في نافذة الخادم بدل إرسالها (مرفوض في الإنتاج)
   devMailLog: !isProd && !isTest && bool(env.DEV_MAIL_LOG, true),
@@ -142,6 +144,23 @@ export const config = {
   },
   devSmsLog: !isProd && !isTest && bool(env.DEV_SMS_LOG, true),
 
+  // رموز التحقق عبر واتساب (WhatsApp Business Platform — Cloud API من Meta). المفاتيح في متغيرات البيئة فقط.
+  // القالب: قالب "مصادقة" (Authentication) معتمد من Meta فيه زر "نسخ الرمز".
+  whatsapp: {
+    token: env.WHATSAPP_TOKEN || '',
+    phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || '',
+    template: env.WHATSAPP_TEMPLATE || 'fazaa_code',
+    language: env.WHATSAPP_TEMPLATE_LANG || 'ar',
+    // في الاختبارات فقط يمكن توجيهه لخادم وهمي محلي
+    apiBase: ((isTest && env.WHATSAPP_API_BASE) || `https://graph.facebook.com/${env.WHATSAPP_API_VERSION || 'v23.0'}`).replace(/\/+$/, ''),
+  },
+
+  // ربط رقم واتساب المالك كجهاز مرتبط (QR من لوحة الإدارة) لاستقبال رسائل توثيق الشركات تلقائيًا.
+  // نسخة واحدة فقط من الخادم يجب أن تشغّله؛ WHATSAPP_LINK=false يوقفه (مثلًا في نسخ إضافية خلف موازن أحمال).
+  whatsappLink: {
+    enabled: !isTest && bool(env.WHATSAPP_LINK, true),
+  },
+
   wathq: {
     apiKey: env.WATHQ_API_KEY || '',
     baseUrl: (env.WATHQ_BASE_URL || 'https://api.wathq.sa/v5/commercialregistration').replace(/\/+$/, ''),
@@ -151,6 +170,15 @@ export const config = {
     secretKey: env.MOYASAR_SECRET_KEY || '',
     webhookSecret: env.MOYASAR_WEBHOOK_SECRET || '',
     apiBase: (isTest && env.MOYASAR_API_BASE) || 'https://api.moyasar.com/v1',
+  },
+
+  // تسجيل الدخول بحساب جوجل (OpenID Connect). المفاتيح من Google Cloud Console فقط في متغيرات البيئة.
+  google: {
+    clientId: env.GOOGLE_CLIENT_ID || '',
+    clientSecret: env.GOOGLE_CLIENT_SECRET || '',
+    authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    // في الاختبارات فقط يمكن توجيهه لخادم وهمي محلي
+    tokenUrl: (isTest && env.GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token',
   },
 
   clamav: {

@@ -7,7 +7,21 @@ import { AuthProvider } from './lib/auth.jsx';
 import { SiteProvider } from './lib/site.jsx';
 import { ToastProvider } from './lib/toast.jsx';
 import App from './App.jsx';
+import { captureReferral } from './lib/referral.js';
+import { installErrorReporting } from './lib/errorReport.js';
+
+captureReferral();
+installErrorReporting();
+import { playIntro } from './lib/intro.js';
+import { initInstall } from './lib/install.js';
+import { initSpotlight } from './lib/spotlight.js';
+import { initReveal } from './lib/reveal.js';
 import './index.css';
+
+// يلتقط عرض "تثبيت التطبيق" من المتصفح مبكرًا (قبل رسم الواجهة)
+initInstall();
+initSpotlight();
+initReveal();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -36,3 +50,6 @@ createRoot(document.getElementById('root')).render(
     </QueryClientProvider>
   </StrictMode>
 );
+
+// بعد أول رسم للواجهة: يختفي شعار البداية وتظهر العناصر بالتتابع
+setTimeout(playIntro, 0);

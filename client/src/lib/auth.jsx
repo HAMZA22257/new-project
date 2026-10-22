@@ -1,8 +1,12 @@
-import { createContext, useContext, useCallback, useMemo } from 'react';
+import { createContext, useContext, useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from './api.js';
+import { refreshPush, unlinkPush } from './push.js';
 
 const AuthContext = createContext(null);
+
+// بيانات عامة لا تخص المستخدم — تبقى بعد تسجيل الخروج
+const PUBLIC_QUERIES = new Set(['site-settings', 'catalog', 'market-meta']);
 
 export function AuthProvider({ children }) {
   const qc = useQueryClient();
@@ -18,10 +22,16 @@ export function AuthProvider({ children }) {
 
   const setUser = useCallback((u) => qc.setQueryData(['me'], { user: u }), [qc]);
 
+  // إشعارات الجوال: الجهاز اللي فعّلها قبل يرتبط بالحساب اللي دخل الحين
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) refreshPush();
+  }, [userId]);
+
   const login = useCallback(
     async (email, password, remember) => {
       const res = await post('/auth/login', { email, password, remember });
-      if (res.mfaRequired) return { mfaRequired: true };
+      if (res.mfaRequired) return { mfaRequired: true, emailSent: !!res.emailSent, emailHint: res.emailHint };
       setUser(res.user);
       return { user: res.user };
     },
@@ -37,13 +47,15 @@ export function AuthProvider({ children }) {
     [setUser]
   );
 
+  // الخروج فوري في الواجهة: لا ننتظر الخادم، ونحذف البيانات الخاصة فقط ونُبقي العامة
+  // (إعدادات الموقع والتصنيفات) حتى لا يُعاد تحميل الموقع كله ويومض.
   const logout = useCallback(async () => {
-    try {
-      await post('/auth/logout');
-    } finally {
-      qc.clear();
-      setUser(null);
-    }
+    // نفك ربط الجهاز بالحساب أول (عشان ما توصل إشعاراته لمن يستخدم الجهاز بعده)، ثم الخروج
+    const request = unlinkPush().then(() => post('/auth/logout').catch(() => post('/auth/logout')));
+    await qc.cancelQueries({ predicate: (q) => !PUBLIC_QUERIES.has(q.queryKey[0]) });
+    setUser(null);
+    qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && !PUBLIC_QUERIES.has(q.queryKey[0]) });
+    await request.catch(() => {});
   }, [qc, setUser]);
 
   const value = useMemo(
@@ -64,5 +76,6 @@ export function homeFor(user) {
   if (!user.emailVerified) return '/verify-email';
   if (user.role === 'admin') return user.mfaSetupRequired ? '/account/security' : '/admin';
   if (user.role === 'company') return user.company ? '/company' : '/company/onboarding';
+  if (user.role === 'staff') return '/team';
   return '/account';
 }

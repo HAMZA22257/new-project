@@ -32,7 +32,7 @@ export function describeAreas(serviceAreas, cityById, L, tr) {
       if (!city) return null;
       if (!areaIds.length) return `${L(city)} (${tr('كل الأحياء', 'all districts')})`;
       const names = areaIds.map((id) => city.areas?.find((x) => x.id === id)).filter(Boolean).map((a) => L(a));
-      return `${L(city)}: ${names.join('، ')}`;
+      return `${L(city)}: ${names.join(tr('، ', ', '))}`;
     })
     .filter(Boolean);
 }

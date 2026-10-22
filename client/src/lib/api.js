@@ -29,6 +29,12 @@ export class ApiError extends Error {
   }
 }
 
+// تأكيد الهوية للعمليات الحساسة (Step-up): يسجّله مكوّن StepUpDialog — يعيد true لو أكّد المستخدم الرمز
+let stepUpHandler = null;
+export function setStepUpHandler(fn) {
+  stepUpHandler = fn;
+}
+
 export async function api(path, { method = 'GET', body, form, signal } = {}) {
   const send = async () => {
     const headers = { Accept: 'application/json' };
@@ -53,11 +59,15 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
     throw new ApiError(0, 'network_error');
   }
 
-  // انتهت صلاحية رمز CSRF: نجدده ونعيد المحاولة مرة واحدة
   if (res.status === 403 && method !== 'GET') {
     const peek = await res.clone().json().catch(() => null);
+    // انتهت صلاحية رمز CSRF: نجدده ونعيد المحاولة مرة واحدة
     if (peek?.error?.code === 'csrf_failed') {
       await refreshCsrf();
+      res = await send();
+    }
+    // عملية حساسة تحتاج تأكيد الهوية: نافذة الرمز تظهر، وبعد التأكيد نعيد نفس الطلب تلقائيًا
+    else if (peek?.error?.code === 'reauth_required' && stepUpHandler && (await stepUpHandler())) {
       res = await send();
     }
   }
@@ -66,6 +76,36 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'server_error', data?.error || {});
   return data;
+}
+
+/** تنزيل ملف من الخادم (مثل Excel) — ولو طلب الخادم تأكيد الهوية تظهر نافذة الرمز ثم يكمل التنزيل */
+export async function downloadFile(path) {
+  const send = () => fetch(`/api${path}`, { credentials: 'same-origin' });
+  let res;
+  try {
+    res = await send();
+  } catch {
+    throw new ApiError(0, 'network_error');
+  }
+  if (res.status === 403) {
+    const peek = await res.clone().json().catch(() => null);
+    if (peek?.error?.code === 'reauth_required' && stepUpHandler && (await stepUpHandler())) res = await send();
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error?.code || 'server_error', data?.error || {});
+  }
+  const disposition = res.headers.get('content-disposition') || '';
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = utf8 ? decodeURIComponent(utf8) : plain || 'download';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export const get = (path, opts) => api(path, opts);

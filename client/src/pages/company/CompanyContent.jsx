@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Pencil, Trash2, Tags, ImagePlus, Image as ImageIcon, Info, X } from 'lucide-react';
 import Icon from '../../components/Icon.jsx';
-import { Alert, Button, ConfirmModal, EmptyState, ErrorAlert, Modal, PageLoader, SelectField, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
+import { Alert, Button, ConfirmModal, EmptyState, ErrorAlert, Modal, PageLoader, SelectField, TextArea, TextField, useForm, cx, Segmented } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
@@ -10,8 +10,9 @@ import { get, post, patch, del, upload } from '../../lib/api.js';
 import { errorMessage, fieldMessage } from '../../lib/messages.js';
 import { offeringPriceSummary } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import BeforeAfter, { splitGallery } from '../../components/BeforeAfter.jsx';
 
-const emptyPrice = () => ({ label: '', priceType: 'fixed', min: '', max: '', unit: '' });
+const emptyPrice = () => ({ label: '', priceType: 'fixed', min: '', max: '', unit: '', includes: '' });
 
 function PriceLine({ value, onChange, onRemove, errors, index, canRemove }) {
   const { tr, locale } = useI18n();
@@ -20,12 +21,12 @@ function PriceLine({ value, onChange, onRemove, errors, index, canRemove }) {
   return (
     <div className="rounded-xl border border-slate-200 p-3">
       <div className="grid gap-3 sm:grid-cols-[1.2fr_1fr]">
-        <TextField label={tr('البند (اختياري)', 'Item (optional)')} placeholder={tr('مثال: سبليت 18 ألف', 'e.g. 18k split unit')} maxLength={60} value={value.label} onChange={(e) => onChange({ label: e.target.value })} error={err('label')} />
+        <TextField label={tr('البند (اختياري)', 'Item (optional)')} placeholder={tr('مثلًا: سبليت 18 ألف', 'e.g. 18,000 BTU split unit')} maxLength={60} value={value.label} onChange={(e) => onChange({ label: e.target.value })} error={err('label')} />
         <SelectField label={tr('طريقة التسعير', 'Pricing')} value={pt} onChange={(e) => onChange({ priceType: e.target.value })}>
           <option value="fixed">{tr('سعر ثابت', 'Fixed price')}</option>
           <option value="from">{tr('يبدأ من', 'Starting from')}</option>
           <option value="range">{tr('نطاق سعري', 'Price range')}</option>
-          <option value="quote">{tr('حسب المعاينة', 'On inspection')}</option>
+          <option value="quote">{tr('حسب المعاينة', 'After inspection')}</option>
         </SelectField>
         {pt !== 'quote' && (
           <TextField type="number" min="0" step="1" inputMode="decimal" required label={pt === 'range' ? tr('من (ريال)', 'Min (SAR)') : tr('السعر (ريال)', 'Price (SAR)')} value={value.min} onChange={(e) => onChange({ min: e.target.value })} error={err('min')} />
@@ -34,12 +35,24 @@ function PriceLine({ value, onChange, onRemove, errors, index, canRemove }) {
           <TextField type="number" min="0" step="1" inputMode="decimal" required label={tr('إلى (ريال)', 'Max (SAR)')} value={value.max} onChange={(e) => onChange({ max: e.target.value })} error={err('max')} />
         )}
         {pt !== 'quote' && (
-          <TextField label={tr('الوحدة (اختياري)', 'Unit (optional)')} placeholder={tr('مثال: للمتر، للساعة', 'e.g. per m², per hour')} maxLength={30} value={value.unit} onChange={(e) => onChange({ unit: e.target.value })} error={err('unit')} />
+          <TextField label={tr('الوحدة (اختياري)', 'Unit (optional)')} placeholder={tr('مثلًا: للمتر، للساعة', 'e.g. per m², per hour')} maxLength={30} value={value.unit} onChange={(e) => onChange({ unit: e.target.value })} error={err('unit')} />
+        )}
+        {(pt === 'fixed' || pt === 'from') && (
+          <TextField
+            className="sm:col-span-2"
+            label={tr('وش تشمل الباقة؟ (اختياري)', 'What’s included? (optional)')}
+            hint={tr('السعر الثابت يطلع للعميل كباقة يطلبها بضغطة.', 'Fixed prices show as packages customers can order in one tap.')}
+            placeholder={tr('مثلًا: تنظيف الفلاتر والوحدة الخارجية وفحص الفريون', 'e.g. Filter & outdoor unit cleaning plus gas check')}
+            maxLength={200}
+            value={value.includes || ''}
+            onChange={(e) => onChange({ includes: e.target.value })}
+            error={err('includes')}
+          />
         )}
       </div>
       {canRemove && (
         <Button variant="ghost" size="sm" className="mt-2 text-red-600" onClick={onRemove}>
-          <X className="size-4" /> {tr('حذف البند', 'Remove item')}
+          <X className="size-4" /> {tr('احذف البند', 'Remove item')}
         </Button>
       )}
       {errors?.[`prices.${index}`] && <p className="mt-1 text-sm text-red-600">{fieldMessage(errors[`prices.${index}`], locale)}</p>}
@@ -58,7 +71,7 @@ function OfferingForm({ initial, onClose, onSaved }) {
           title: initial.title,
           description: initial.description || '',
           duration: initial.duration || '',
-          prices: initial.prices.map((p) => ({ label: p.label || '', priceType: p.priceType, min: p.min ?? '', max: p.max ?? '', unit: p.unit || '' })),
+          prices: initial.prices.map((p) => ({ label: p.label || '', priceType: p.priceType, min: p.min ?? '', max: p.max ?? '', unit: p.unit || '', includes: p.includes || '' })),
         }
       : { serviceId: '', serviceTypeId: '', title: '', description: '', duration: '', prices: [emptyPrice()] }
   );
@@ -80,6 +93,7 @@ function OfferingForm({ initial, onClose, onSaved }) {
         min: p.priceType === 'quote' || p.min === '' ? null : Number(p.min),
         max: p.priceType === 'range' && p.max !== '' ? Number(p.max) : null,
         unit: p.priceType === 'quote' ? null : p.unit || null,
+        includes: ['fixed', 'from'].includes(p.priceType) ? p.includes?.trim() || null : null,
       })),
     };
     const res = await f.submit(() => (initial ? patch(`/company/offerings/${initial.id}`, body) : post('/company/offerings', body)));
@@ -90,12 +104,12 @@ function OfferingForm({ initial, onClose, onSaved }) {
     <Modal
       open
       onClose={onClose}
-      title={initial ? tr('تعديل الخدمة', 'Edit service') : tr('إضافة خدمة', 'Add service')}
+      title={initial ? tr('عدّل الخدمة', 'Edit service') : tr('أضف خدمة', 'Add service')}
       size="max-w-2xl"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
-          <Button type="submit" form="offering-form" loading={f.submitting}>{tr('حفظ', 'Save')}</Button>
+          <Button type="submit" form="offering-form" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
         </>
       }
     >
@@ -113,9 +127,9 @@ function OfferingForm({ initial, onClose, onSaved }) {
           <option value="">{tr('عام / غير محدد', 'General')}</option>
           {service?.types.map((t) => <option key={t.id} value={t.id}>{L(t)}</option>)}
         </SelectField>
-        <TextField className="sm:col-span-2" label={tr('اسم الخدمة كما يراه العميل', 'Title shown to customers')} required maxLength={100} placeholder={tr('مثال: تنظيف مكيف سبليت', 'e.g. Split AC cleaning')} value={f.values.title} onChange={f.set('title')} error={f.errors.title} />
+        <TextField className="sm:col-span-2" label={tr('اسم الخدمة مثل ما يشوفه العميل', 'Title shown to customers')} required maxLength={100} placeholder={tr('مثلًا: تنظيف مكيف سبليت', 'e.g. Split AC cleaning')} value={f.values.title} onChange={f.set('title')} error={f.errors.title} />
         <TextArea className="sm:col-span-2" label={tr('وصف مختصر (اختياري)', 'Short description (optional)')} rows={2} maxLength={600} value={f.values.description} onChange={f.set('description')} error={f.errors.description} />
-        <TextField label={tr('المدة التقريبية (اختياري)', 'Approx. duration (optional)')} maxLength={60} placeholder={tr('مثال: ساعة', 'e.g. 1 hour')} value={f.values.duration} onChange={f.set('duration')} error={f.errors.duration} />
+        <TextField label={tr('المدة التقريبية (اختياري)', 'Approx. duration (optional)')} maxLength={60} placeholder={tr('مثلًا: ساعة', 'e.g. 1 hour')} value={f.values.duration} onChange={f.set('duration')} error={f.errors.duration} />
 
         <fieldset className="space-y-3 sm:col-span-2">
           <legend className="label">{tr('الأسعار', 'Prices')}</legend>
@@ -132,10 +146,10 @@ function OfferingForm({ initial, onClose, onSaved }) {
           ))}
           {f.values.prices.length < 10 && (
             <Button variant="secondary" size="sm" onClick={() => f.setValues((s) => ({ ...s, prices: [...s.prices, emptyPrice()] }))}>
-              <Plus className="size-4" /> {tr('إضافة بند سعر', 'Add price item')}
+              <Plus className="size-4" /> {tr('أضف بند سعر', 'Add price item')}
             </Button>
           )}
-          <p className="text-sm text-slate-500">{tr('يرى العملاء تنبيهًا بأن السعر النهائي قد يختلف حسب العمل.', 'Customers see a note that the final price may vary with the job.')}</p>
+          <p className="text-sm text-slate-500">{tr('العملاء يشوفون تنبيه إن السعر النهائي ممكن يختلف حسب الشغل.', 'Customers see a note that the final price may vary depending on the job.')}</p>
         </fieldset>
       </form>
     </Modal>
@@ -164,11 +178,11 @@ export function Offerings() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm text-slate-600"><Info className="size-4" /> {tr('أضف كل خدمة تقدمها مع سعرها، فهذا ما يبحث عنه العملاء.', 'Add each service with its price — that is what customers look for.')}</p>
-        <Button onClick={() => setEditing('new')}><Plus className="size-4.5" /> {tr('إضافة خدمة', 'Add service')}</Button>
+        <p className="flex items-center gap-2 text-sm text-slate-600"><Info className="size-4" /> {tr('أضف كل خدمة تقدمها مع سعرها، هذا اللي يدوّر عليه العملاء.', 'Add each service with its price — that is what customers look for.')}</p>
+        <Button onClick={() => setEditing('new')}><Plus className="size-4.5" /> {tr('أضف خدمة', 'Add service')}</Button>
       </div>
       {list.length === 0 ? (
-        <EmptyState icon={Tags} title={tr('لم تضف أي خدمة بعد', 'No services yet')} description={tr('الخدمات والأسعار مطلوبة لإرسال ملفك للمراجعة ولظهورك في البحث.', 'Services are required to submit for review and to appear in search.')} action={<Button onClick={() => setEditing('new')}>{tr('أضف أول خدمة', 'Add first service')}</Button>} />
+        <EmptyState icon={Tags} title={tr('ما أضفت أي خدمة للحين', 'No services yet')} description={tr('الخدمات والأسعار مطلوبة عشان ترسل ملفك للمراجعة. الشركة اللي ما تقدم أي خدمة ما تطلع للعملاء في البحث.', 'Services are required to submit for review. A company with no services is not shown to customers.')} action={<Button onClick={() => setEditing('new')}>{tr('أضف أول خدمة', 'Add first service')}</Button>} />
       ) : (
         <ul className="card divide-y divide-slate-100 overflow-hidden">
           {list.map((o) => {
@@ -180,13 +194,13 @@ export function Offerings() {
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{o.title}</p>
                   <p className="text-sm text-slate-500">
-                    {[L(svc), type && L(type), o.duration].filter(Boolean).join('، ')}
+                    {[L(svc), type && L(type), o.duration].filter(Boolean).join(tr('، ', ', '))}
                     {o.prices.length > 1 && ` (${tr(`${o.prices.length} بنود أسعار`, `${o.prices.length} price items`)})`}
                   </p>
                 </div>
                 <span className="whitespace-nowrap font-bold">{offeringPriceSummary(o, locale)}</span>
-                <Button variant="ghost" size="icon" onClick={() => setEditing(o)} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-4.5" /></Button>
-                <Button variant="ghost" size="icon" onClick={() => setDeleting(o)} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-4.5 text-red-600" /></Button>
+                <Button variant="ghost" size="icon" onClick={() => setEditing(o)} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4.5" /></Button>
+                <Button variant="ghost" size="icon" onClick={() => setDeleting(o)} aria-label={tr('احذف', 'Delete')}><Trash2 className="size-4.5 text-red-600" /></Button>
               </li>
             );
           })}
@@ -199,16 +213,20 @@ export function Offerings() {
           onSaved={() => {
             setEditing(null);
             refresh();
-            toast.success(tr('تم حفظ الخدمة', 'Service saved'));
+            toast.success(tr('انحفظت الخدمة', 'Service saved'));
           }}
         />
       )}
       <ConfirmModal
         open={!!deleting}
         onClose={() => setDeleting(null)}
-        title={tr('حذف الخدمة', 'Delete service')}
-        message={tr(`هل تريد حذف "${deleting?.title}"؟`, `Delete "${deleting?.title}"?`)}
-        confirmLabel={tr('حذف', 'Delete')}
+        title={tr('احذف الخدمة', 'Delete service')}
+        message={
+          list.length === 1
+            ? tr(`تبي تحذف "${deleting?.title}"؟ هذي آخر خدمة عندك، وإذا حذفتها صفحة شركتك بتختفي من البحث لين تضيف خدمة جديدة.`, `Delete "${deleting?.title}"? It is your last service — your page will be hidden from search until you add one.`)
+            : tr(`تبي تحذف "${deleting?.title}"؟`, `Delete "${deleting?.title}"?`)
+        }
+        confirmLabel={tr('احذف', 'Delete')}
         loading={busy}
         onConfirm={async () => {
           setBusy(true);
@@ -235,27 +253,38 @@ export function Gallery() {
   const { data, isLoading } = useQuery({ queryKey: ['my-gallery'], queryFn: () => get('/company/gallery') });
   const [files, setFiles] = useState([]);
   const [kind, setKind] = useState('work');
+  // "قبل وبعد": صورتين (قبل ثم بعد) يطلعون للعميل كمقارنة بسحبة صباع
+  const [mode, setMode] = useState('photos');
+  const [pair, setPair] = useState({ before: null, after: null });
   const [caption, setCaption] = useState('');
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(null);
 
   async function send() {
-    if (!files.length) return;
+    if (mode === 'pair' ? !(pair.before && pair.after) : !files.length) return;
     setUploading(true);
     try {
       const form = new FormData();
-      files.forEach((file) => form.append('photos', file));
-      form.append('kind', kind);
-      form.append('caption', caption);
-      await upload('/company/gallery', form);
+      if (mode === 'pair') {
+        form.append('photos', pair.before);
+        form.append('photos', pair.after);
+        form.append('caption', caption);
+        await upload('/company/gallery/pair', form);
+        setPair({ before: null, after: null });
+      } else {
+        files.forEach((file) => form.append('photos', file));
+        form.append('kind', kind);
+        form.append('caption', caption);
+        await upload('/company/gallery', form);
+      }
       setFiles([]);
       setCaption('');
       qc.invalidateQueries({ queryKey: ['my-gallery'] });
       qc.invalidateQueries({ queryKey: ['company-billing'] });
-      toast.success(tr('تمت إضافة الصور', 'Photos added'));
+      toast.success(tr('انضافت الصور', 'Photos added'));
     } catch (err) {
       toast.error(err.code === 'plan_limit_photos'
-        ? tr(`وصلت لحد باقتك (${err.data?.max} صور). اشترك في Pro لصور بلا حدود.`, `You reached your plan limit (${err.data?.max} photos). Upgrade to Pro for unlimited photos.`)
+        ? tr(`وصلت لحد باقتك (${err.data?.max} صور). اشترك في Pro وخذ صور بلا حدود.`, `You reached your plan limit (${err.data?.max} photos). Upgrade to Pro for unlimited photos.`)
         : errorMessage(err, locale));
     } finally {
       setUploading(false);
@@ -272,7 +301,7 @@ export function Gallery() {
     <div className="space-y-6">
       <section className="card space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-sans text-lg font-bold">{tr('إضافة صور', 'Add photos')}</h2>
+          <h2 className="font-sans text-lg font-bold">{tr('أضف صور', 'Add photos')}</h2>
           {limit != null && (
             <span className="text-sm text-slate-600">
               {data.plan === 'pro' ? tr(`${gallery.length} صورة`, `${gallery.length} photos`) : tr(`${gallery.length} من ${limit} صور (الباقة المجانية)`, `${gallery.length} of ${limit} photos (free plan)`)}
@@ -280,43 +309,81 @@ export function Gallery() {
           )}
         </div>
         {full ? (
-          <Alert tone="info" action={<Button size="sm" to="/company/billing">{tr('الترقية إلى Pro', 'Upgrade to Pro')}</Button>}>
-            {tr('وصلت للحد الأقصى من صور الباقة المجانية. احذف صورة أو اشترك في Pro لإضافة صور بلا حدود.', 'You reached the free plan photo limit. Delete a photo or upgrade to Pro for unlimited photos.')}
+          <Alert tone="info" action={<Button size="sm" to="/company/billing">{tr('رقِّ لـ Pro', 'Upgrade to Pro')}</Button>}>
+            {tr('وصلت للحد الأقصى من صور الباقة المجانية. احذف صورة أو اشترك في Pro وأضف صور بلا حدود.', 'You reached the free plan photo limit. Delete a photo or upgrade to Pro for unlimited photos.')}
           </Alert>
         ) : (
           <>
-            <p className="text-sm text-slate-600">{tr('استخدم صورًا من أعمالك فقط — الصور المنسوخة من الآخرين تعرّض حسابك للإيقاف. نزيل بيانات الموقع المخفية من الصور تلقائيًا.', 'Only use photos of your own work. We strip hidden location data automatically.')}</p>
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 px-4 py-8 text-slate-500 hover:border-brand-400 hover:text-brand-600">
-              <ImagePlus className="size-8" />
-              <span className="font-medium">{files.length ? tr(`${files.length} صورة مختارة`, `${files.length} selected`) : tr('اختر الصور', 'Choose photos')}</span>
-              <input type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, Math.min(6, remaining ?? 6)))} />
-            </label>
+            <p className="text-sm text-slate-600">{tr('استخدم صور من شغلك بس — الصور المنسوخة من غيرك ممكن توقّف حسابك. نشيل بيانات الموقع المخفية من الصور تلقائيًا.', 'Only use photos of your own work. We strip hidden location data automatically.')}</p>
+            <Segmented
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'photos', label: tr('صور أعمال', 'Work photos') },
+                ...(remaining == null || remaining >= 2 ? [{ value: 'pair', label: tr('قبل وبعد', 'Before & after') }] : []),
+              ]}
+            />
+            {mode === 'pair' ? (
+              <div className="grid grid-cols-2 gap-3">
+                {['before', 'after'].map((k) => (
+                  <label key={k} className={cx('relative flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed text-slate-500 transition hover:border-brand-400 hover:text-brand-600', pair[k] ? 'border-brand-300' : 'border-slate-300')}>
+                    {pair[k] ? (
+                      <img src={URL.createObjectURL(pair[k])} alt="" className="absolute inset-0 size-full object-cover" />
+                    ) : (
+                      <ImagePlus className="size-8" />
+                    )}
+                    <span className={cx('relative rounded-full px-3 py-1 text-sm font-bold', pair[k] ? 'bg-black/55 text-white' : '')}>{k === 'before' ? tr('صورة قبل', 'Before photo') : tr('صورة بعد', 'After photo')}</span>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setPair((p) => ({ ...p, [k]: e.target.files?.[0] || null }))} />
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 px-4 py-8 text-slate-500 hover:border-brand-400 hover:text-brand-600">
+                <ImagePlus className="size-8" />
+                <span className="font-medium">{files.length ? tr(`${files.length} صورة مختارة`, `${files.length} selected`) : tr('اختر الصور', 'Choose photos')}</span>
+                <input type="file" multiple accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, Math.min(6, remaining ?? 6)))} />
+              </label>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField label={tr('نوع الصور', 'Photo type')} value={kind} onChange={(e) => setKind(e.target.value)}>
-                <option value="work">{tr('أعمال', 'Work')}</option>
-                <option value="before">{tr('قبل', 'Before')}</option>
-                <option value="after">{tr('بعد', 'After')}</option>
-              </SelectField>
+              {mode === 'photos' && (
+                <SelectField label={tr('نوع الصور', 'Photo type')} value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <option value="work">{tr('أعمال', 'Work')}</option>
+                  <option value="before">{tr('قبل', 'Before')}</option>
+                  <option value="after">{tr('بعد', 'After')}</option>
+                </SelectField>
+              )}
               <TextField label={tr('وصف قصير (اختياري)', 'Caption (optional)')} maxLength={120} value={caption} onChange={(e) => setCaption(e.target.value)} />
             </div>
-            <Button onClick={send} loading={uploading} disabled={!files.length}>{tr('رفع الصور', 'Upload')}</Button>
+            <Button onClick={send} loading={uploading} disabled={mode === 'pair' ? !(pair.before && pair.after) : !files.length}>{tr('ارفع الصور', 'Upload')}</Button>
           </>
         )}
       </section>
 
+      {splitGallery(gallery).pairs.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {splitGallery(gallery).pairs.map((p) => (
+            <div key={p.id} className="relative">
+              <BeforeAfter before={p.before.url} after={p.after.url} caption={p.caption} />
+              <button type="button" onClick={() => setDeleting(p.after)} className="absolute end-2 top-12 rounded-full bg-white/90 p-2 text-red-600 shadow hover:bg-white" aria-label={tr('احذف صورة "بعد"', 'Delete the after photo')}>
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {gallery.length === 0 ? (
-        <EmptyState icon={ImageIcon} title={tr('لا توجد صور بعد', 'No photos yet')} description={tr('صور أعمالك تزيد ثقة العملاء بشكل كبير.', 'Photos of your work build trust.')} />
+        <EmptyState icon={ImageIcon} title={tr('ما فيه صور للحين', 'No photos yet')} description={tr('صور شغلك تزيد ثقة العملاء فيك مرة.', 'Photos of your work build trust.')} />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {gallery.map((g, i) => (
             <figure key={g.id} className={cx('group relative overflow-hidden rounded-xl bg-slate-100', limit != null && data.plan !== 'pro' && i >= limit && 'opacity-50')}>
               <img src={g.url} alt={g.caption || ''} className="aspect-square w-full object-cover" loading="lazy" />
               <figcaption className="flex items-center justify-between gap-2 bg-white p-2 text-sm">
-                <span className={cx('truncate', !g.caption && 'text-slate-400')}>
+                <span className={cx('truncate', !g.caption && 'text-slate-500')}>
                   {g.kind !== 'work' && <span className="me-1 font-semibold">{g.kind === 'before' ? tr('قبل:', 'Before:') : tr('بعد:', 'After:')}</span>}
                   {g.caption || tr('بدون وصف', 'No caption')}
                 </span>
-                <button type="button" onClick={() => setDeleting(g)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" aria-label={tr('حذف الصورة', 'Delete photo')}>
+                <button type="button" onClick={() => setDeleting(g)} className="rounded-lg p-1.5 text-red-600 hover:bg-red-50" aria-label={tr('احذف الصورة', 'Delete photo')}>
                   <Trash2 className="size-4" />
                 </button>
               </figcaption>
@@ -327,9 +394,9 @@ export function Gallery() {
       <ConfirmModal
         open={!!deleting}
         onClose={() => setDeleting(null)}
-        title={tr('حذف الصورة', 'Delete photo')}
-        message={tr('سيتم حذف الصورة نهائيًا.', 'The photo will be deleted permanently.')}
-        confirmLabel={tr('حذف', 'Delete')}
+        title={tr('احذف الصورة', 'Delete photo')}
+        message={tr('الصورة بتنحذف نهائيًا.', 'The photo will be deleted permanently.')}
+        confirmLabel={tr('احذف', 'Delete')}
         onConfirm={async () => {
           await del(`/company/gallery/${deleting.id}`).catch((err) => toast.error(errorMessage(err, locale)));
           setDeleting(null);

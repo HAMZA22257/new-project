@@ -2,8 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { config } from './config.js';
-import { sql } from './db/index.js';
+import { sql, one } from './db/index.js';
+import { log } from './lib/logger.js';
+import { pageMeta, renderIndex, indexTemplate, sitemapXml, robotsTxt } from './services/seo.js';
+import { defaultOgImage, companyOgImage } from './services/og.js';
 import { securityHeaders, permissionsPolicy, csrfProtection, noStore, limits, requestId, requestLog } from './middleware/security.js';
 import { loadSession } from './services/sessions.js';
 import { errorHandler, notFoundApi } from './middleware/errors.js';
@@ -20,7 +24,11 @@ import marketSellerRoutes from './routes/marketSeller.js';
 import publicRoutes from './routes/public.js';
 import paymentRoutes from './routes/payments.js';
 import fileRoutes from './routes/files.js';
+import staffRoutes from './routes/staff.js';
 import { openApiDocument } from './openapi.js';
+import { companyWidgetHtml } from './services/embed.js';
+import { hmac } from './lib/crypto.js';
+import { riyadhNow } from './lib/time.js';
 
 // البنية: الواجهة ← API ← المصادقة والصلاحيات ← الخدمات (منطق العمل) ← قاعدة البيانات / التخزين / التكاملات
 export function createApp() {
@@ -30,6 +38,8 @@ export function createApp() {
   app.use(requestId);
   app.use(securityHeaders);
   app.use(permissionsPolicy);
+  // ضغط الردود (الصفحات والبيانات) — ملفات الواجهة لها نسخ مضغوطة جاهزة من وقت البناء وتنرسل كما هي
+  app.use(compression({ threshold: 1024 }));
 
   // فحص الحياة (للمراقبة وموازن الأحمال)
   app.get('/healthz', (_req, res) => res.json({ ok: true }));
@@ -44,6 +54,57 @@ export function createApp() {
 
   // الصور العامة (شعارات ومعرض الأعمال) — WebP معاد ترميزها بأسماء عشوائية
   app.use('/uploads', fileRoutes);
+
+  // ——— محركات البحث ومعاينات الروابط ———
+  app.get('/robots.txt', (_req, res) => res.type('text/plain; charset=utf-8').send(robotsTxt()));
+  app.get('/sitemap.xml', async (_req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.type('application/xml').send(await sitemapXml());
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get('/og/default.jpg', async (_req, res, next) => {
+    try {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.type('image/jpeg').send(await defaultOgImage());
+    } catch (err) {
+      next(err);
+    }
+  });
+  app.get('/og/company/:slug.jpg', async (req, res, next) => {
+    try {
+      const company = await one(sql`
+        SELECT * FROM companies c WHERE slug = ${String(req.params.slug).slice(0, 60)} AND status = 'verified'
+          AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.type('image/jpeg').send(company ? await companyOgImage(company) : await defaultOgImage());
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ويدجت الشركة لموقعها الخاص (iframe من أي موقع) — صفحة ثابتة بدون سكربت
+  app.get('/embed/company/:slug', async (req, res, next) => {
+    try {
+      const company = await one(sql`
+        SELECT * FROM companies c WHERE slug = ${String(req.params.slug).slice(0, 60)} AND status = 'verified'
+          AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`);
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors *; base-uri 'none'; form-action 'none'");
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'public, max-age=600');
+      if (!company) return res.status(404).type('html').send('<!doctype html><meta charset="utf-8"><title>فزعة</title>');
+      // نعدّ مرات ظهور الويدجت (زائر فريد يوميًا بدون تخزين IP)
+      const day = riyadhNow().date;
+      const visitor = hmac(`${day}|widget|${req.ip}|${req.get('user-agent') || ''}`).slice(0, 32);
+      await sql`INSERT INTO company_events (company_id, day, type, visitor) VALUES (${company.id}, ${day}, 'widget', ${visitor}) ON CONFLICT DO NOTHING`;
+      res.type('html').send(companyWidgetHtml(company, { theme: req.query.theme === 'dark' ? 'dark' : 'light' }));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // إشعارات بوابة الدفع: خادم لخادم (بدون كوكيز، لذلك خارج حماية CSRF) — التحقق الفعلي يتم من ميسّر نفسها
   app.use('/api/payments', requestLog, noStore, limits.webhook, express.json({ limit: '64kb' }), paymentRoutes);
@@ -72,8 +133,9 @@ export function createApp() {
   api.use('/me', meRoutes);
   api.use('/requests', requestRoutes);
   api.use('/company', companyRoutes);
+  api.use('/staff', staffRoutes);
   api.use('/reports', reportRoutes);
-  // صلّح Market (لوحة البائع قبل المسارات العامة للسوق، وإدارة السوق قبل باقي الإدارة)
+  // فزعة ماركت (لوحة البائع قبل المسارات العامة للسوق، وإدارة السوق قبل باقي الإدارة)
   api.use('/market/seller', marketSellerRoutes);
   api.use('/market', marketRoutes);
   api.use('/admin/market', adminMarketRoutes);
@@ -85,25 +147,60 @@ export function createApp() {
   // ——— الواجهة الأمامية المبنية (React) ———
   const indexHtml = path.join(config.clientDist, 'index.html');
   if (fs.existsSync(indexHtml)) {
+    // نسخ Brotli/gzip جاهزة من وقت البناء (أعلى ضغط، بدون تكلفة على الخادم)
+    const assetsDir = path.join(config.clientDist, 'assets');
+    app.use('/assets', (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      let file;
+      try {
+        file = path.resolve(assetsDir, '.' + decodeURIComponent(req.path));
+      } catch {
+        return next();
+      }
+      if (!file.startsWith(assetsDir + path.sep)) return next();
+      const accepted = String(req.get('accept-encoding') || '')
+        .split(',')
+        .map((p) => p.trim().split(';')[0].toLowerCase());
+      res.append('Vary', 'Accept-Encoding');
+      for (const [encoding, ext] of [['br', '.br'], ['gzip', '.gz']]) {
+        if (!accepted.includes(encoding) || !fs.existsSync(file + ext)) continue;
+        res.setHeader('Content-Encoding', encoding);
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.type(path.extname(file));
+        return res.sendFile(file + ext);
+      }
+      next();
+    });
     app.use(
       express.static(config.clientDist, {
         index: false,
         redirect: false,
         setHeaders(res, filePath) {
           const isAsset = filePath.includes(`${path.sep}assets${path.sep}`);
-          res.setHeader('Cache-Control', isAsset ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+          const name = path.basename(filePath);
+          // عامل الخدمة وملفات البداية تُفحص دائمًا (حتى تصل التحديثات فورًا لمن ثبّت التطبيق)
+          const alwaysFresh = name === 'sw.js' || name === 'manifest.webmanifest' || name === 'theme-init.js' || name === 'splash.css';
+          res.setHeader('Cache-Control', isAsset ? 'public, max-age=31536000, immutable' : alwaysFresh ? 'no-cache' : 'public, max-age=3600');
+          if (name === 'sw.js') res.setHeader('Service-Worker-Allowed', '/');
         },
       })
     );
-    app.use((req, res, next) => {
+    app.use(async (req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(indexHtml);
+      // عنوان ووصف ومعاينة كل صفحة تُكتب في الصفحة من الخادم (محركات البحث وواتساب لا تشغّل JavaScript)
+      try {
+        const meta = await pageMeta(req.path);
+        res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: req.path }));
+      } catch (err) {
+        log.error('page meta failed', { path: req.path, err });
+        res.sendFile(indexHtml);
+      }
     });
   } else if (!config.isTest) {
     app.get('/', (_req, res) =>
-      res.type('text/plain; charset=utf-8').send('Sallah API is running. In development open http://localhost:5173 — or run "npm run build" to serve the web app here.')
+      res.type('text/plain; charset=utf-8').send('Fazaa API is running. In development open http://localhost:5173 — or run "npm run build" to serve the web app here.')
     );
   }
 

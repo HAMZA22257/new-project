@@ -171,6 +171,54 @@ test('admin login requires TOTP; replaying the same code is rejected', async () 
   assert.equal(replay.status, 401);
 });
 
+test('admin sign-in code by email: sent after the right password, single use, bound to the attempt, resend has a cooldown', async () => {
+  const admin = await createAdmin(ctx);
+  const box = await outbox();
+  const codeFromMail = () => {
+    const mail = [...box].reverse().find((m) => m.to === admin.email && /رمز الدخول/.test(m.subject));
+    assert.ok(mail, 'login code email was sent');
+    return mail.subject.match(/^(\d{6})/)[1];
+  };
+  const before = box.length;
+
+  // كلمة مرور خاطئة: لا يُرسل أي رمز
+  const wrong = await ctx.client().post('/api/auth/login', { email: admin.email, password: 'wrong-password-1' });
+  assert.equal(wrong.status, 401);
+  assert.equal(box.length, before, 'no code is sent for a wrong password');
+
+  const c = ctx.client();
+  const first = await c.post('/api/auth/login', { email: admin.email, password: 'Owner#Pass2026!' });
+  assert.equal(first.body.mfaRequired, true);
+  assert.equal(first.body.emailSent, true);
+  assert.match(first.body.emailHint, /^ow•+@gmail\.com$/);
+  const code = codeFromMail();
+  const [challenge] = await ctx.sql`SELECT email_code_hash FROM mfa_challenges mc JOIN users u ON u.id = mc.user_id WHERE u.email = ${admin.email}`;
+  assert.ok(challenge.email_code_hash && !challenge.email_code_hash.includes(code), 'only a hash of the code is stored');
+
+  // إعادة الإرسال فورًا ممنوعة (دقيقة انتظار)
+  const tooSoon = await c.post('/api/auth/login/mfa/email');
+  assert.equal(tooSoon.status, 429);
+  assert.equal(tooSoon.body.error.code, 'email_cooldown');
+
+  // جلسة أخرى (بدون نفس محاولة الدخول) لا تستطيع استخدام الرمز
+  const stranger = ctx.client();
+  assert.equal((await stranger.post('/api/auth/login/mfa', { code })).status, 401);
+
+  const ok = await c.post('/api/auth/login/mfa', { code });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.user.role, 'admin');
+  assert.equal((await c.get('/api/admin/stats')).status, 200);
+
+  // نفس الرمز لا يُقبل في محاولة دخول جديدة
+  const c2 = ctx.client();
+  await c2.post('/api/auth/login', { email: admin.email, password: 'Owner#Pass2026!' });
+  assert.equal((await c2.post('/api/auth/login/mfa', { code })).status, 401);
+  // ورمز المحاولة الجديدة يعمل
+  assert.equal((await c2.post('/api/auth/login/mfa', { code: codeFromMail() })).status, 200);
+  const audits = await ctx.sql`SELECT meta FROM audit_logs WHERE action = 'auth.mfa_passed' ORDER BY id DESC LIMIT 1`;
+  assert.equal(audits[0].meta.method, 'email');
+});
+
 test('admin without 2FA cannot open the admin API', async () => {
   const { hashPassword } = await import('../src/lib/password.js');
   const email = uniqueEmail('admin2');

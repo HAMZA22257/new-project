@@ -1,0 +1,177 @@
+// الدخول بحساب جوجل (OpenID Connect + PKCE). نقطة استبدال الرمز في جوجل تُحاكى بخادم HTTP محلي (للاختبار فقط).
+import http from 'node:http';
+import crypto from 'node:crypto';
+import { once } from 'node:events';
+import { test, before, after } from 'node:test';
+import { setup, assert, createAdmin, uniqueEmail } from './helpers.js';
+
+const CLIENT_ID = '1234567890-test.apps.googleusercontent.com';
+const CLIENT_SECRET = 'GOCSPX-test-secret-only-for-tests';
+let google;
+let nextClaims = null; // ما يرجعه "جوجل" في الطلب القادم
+let lastExchange = null;
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+before(async () => {
+  google = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    lastExchange = Object.fromEntries(new URLSearchParams(body));
+    res.setHeader('content-type', 'application/json');
+    if (req.method !== 'POST' || lastExchange.client_secret !== CLIENT_SECRET || !lastExchange.code_verifier || !nextClaims) {
+      res.writeHead(400);
+      return res.end(JSON.stringify({ error: 'invalid_grant' }));
+    }
+    res.end(JSON.stringify({ access_token: 'x', id_token: `${b64({ alg: 'RS256' })}.${b64(nextClaims)}.sig` }));
+  });
+  google.listen(0, '127.0.0.1');
+  await once(google, 'listening');
+  ctx = await setup({ GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: CLIENT_SECRET, GOOGLE_TOKEN_URL: `http://127.0.0.1:${google.address().port}/token` });
+});
+let ctx;
+after(async () => {
+  google.close();
+  await ctx.close();
+});
+
+/** يبدأ الدخول بجوجل ويعيد (العميل، state، nonce، رابط جوجل) */
+async function start(query = '') {
+  const c = ctx.client();
+  const res = await c.get(`/api/auth/google/start${query}`);
+  assert.equal(res.status, 302);
+  const url = new URL(res.headers.get('location'));
+  return { c, url, state: url.searchParams.get('state'), nonce: url.searchParams.get('nonce') };
+}
+
+function claims(nonce, over = {}) {
+  return {
+    iss: 'https://accounts.google.com',
+    aud: CLIENT_ID,
+    exp: Math.floor(Date.now() / 1000) + 600,
+    nonce,
+    sub: `g-${crypto.randomUUID()}`,
+    email: uniqueEmail('google'),
+    email_verified: true,
+    name: 'مستخدم جوجل',
+    ...over,
+  };
+}
+
+async function finish(flow, claimSet) {
+  nextClaims = claimSet;
+  const res = await flow.c.get(`/api/auth/google/callback?state=${encodeURIComponent(flow.state)}&code=auth-code-1`);
+  nextClaims = null;
+  return { status: res.status, location: res.headers.get('location'), me: (await flow.c.get('/api/auth/me')).body.user };
+}
+
+test('public settings expose that Google sign-in is available (no secrets)', async () => {
+  const s = (await ctx.client().get('/api/settings')).body;
+  assert.equal(s.auth.google, true);
+  assert.ok(!JSON.stringify(s).includes(CLIENT_SECRET));
+});
+
+test('start: redirects to Google with state, nonce and PKCE (S256) and an encrypted, short-lived cookie', async () => {
+  const { c, url, state, nonce } = await start('?next=/services');
+  assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(url.searchParams.get('client_id'), CLIENT_ID);
+  assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost:5173/api/auth/google/callback');
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(state && nonce && url.searchParams.get('code_challenge'));
+  const cookie = c.cookies.get('sallah_oauth');
+  assert.ok(cookie && !cookie.includes(state), 'state is stored encrypted');
+});
+
+test('new customer: account is created verified, signed in, and sent to the requested page', async () => {
+  const flow = await start('?next=/services');
+  const cl = claims(flow.nonce);
+  const r = await finish(flow, cl);
+  assert.equal(r.status, 302);
+  assert.equal(r.location, '/services');
+  assert.equal(r.me.email, cl.email);
+  assert.equal(r.me.role, 'customer');
+  assert.equal(r.me.emailVerified, true);
+  assert.equal(lastExchange.redirect_uri, 'http://localhost:5173/api/auth/google/callback');
+  const [row] = await ctx.sql`SELECT google_sub FROM users WHERE email = ${cl.email}`;
+  assert.equal(row.google_sub, cl.sub);
+  // نفس حساب جوجل مرة أخرى ← نفس المستخدم (بدون حساب مكرر)
+  const again = await start();
+  const r2 = await finish(again, { ...claims(again.nonce), sub: cl.sub, email: cl.email });
+  assert.equal(r2.me.id, r.me.id);
+  const [{ n }] = await ctx.sql`SELECT COUNT(*)::int AS n FROM users WHERE email = ${cl.email}`;
+  assert.equal(n, 1);
+});
+
+test('new business account goes to company onboarding', async () => {
+  const flow = await start('?type=company');
+  const r = await finish(flow, claims(flow.nonce));
+  assert.equal(r.location, '/company/onboarding');
+  assert.equal(r.me.role, 'company');
+});
+
+test('sign-up is Google-only once Google is set up: creating an account with email and password is refused', async () => {
+  const email = uniqueEmail('pw');
+  const res = await ctx.client().post('/api/auth/register', { name: 'علي', email, password: 'Strong#Pass2026', accountType: 'customer', acceptTerms: true });
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error.code, 'google_only');
+  const [{ n }] = await ctx.sql`SELECT COUNT(*)::int AS n FROM users WHERE email = ${email}`;
+  assert.equal(n, 0);
+});
+
+test('existing email+password account is linked to Google instead of duplicated', async () => {
+  // حساب قديم بالبريد وكلمة المرور (من قبل تفعيل التسجيل بجوجل فقط)
+  const { hashPassword } = await import('../src/lib/password.js');
+  const existing = { email: uniqueEmail('old') };
+  await ctx.sql`
+    INSERT INTO users (name, email, password_hash, role, email_verified_at)
+    VALUES ('عميل قديم', ${existing.email}, ${await hashPassword('Strong#Pass2026')}, 'customer', now())`;
+  const login = await ctx.client().post('/api/auth/login', { email: existing.email, password: 'Strong#Pass2026' });
+  assert.equal(login.status, 200, 'old accounts can still sign in with their password');
+  const flow = await start();
+  const r = await finish(flow, claims(flow.nonce, { email: existing.email }));
+  assert.equal(r.status, 302);
+  assert.equal(r.me.email, existing.email);
+  const [{ n }] = await ctx.sql`SELECT COUNT(*)::int AS n FROM users WHERE email = ${existing.email}`;
+  assert.equal(n, 1);
+});
+
+test('admins and accounts with two-step verification cannot bypass their second factor with Google', async () => {
+  const admin = await createAdmin(ctx);
+  const flow = await start();
+  const r = await finish(flow, claims(flow.nonce, { email: admin.email }));
+  assert.equal(r.location, '/login?google=admin');
+  assert.equal(r.me, null);
+});
+
+test('rejected: forged state, missing cookie, wrong audience, wrong nonce, unverified email, cancelled', async () => {
+  // state مزور
+  const f1 = await start();
+  nextClaims = claims(f1.nonce);
+  const forged = await f1.c.get('/api/auth/google/callback?state=forged&code=x');
+  assert.equal(forged.headers.get('location'), '/login?google=expired');
+  // بدون كوكي (مثل طلب من موقع آخر)
+  const noCookie = await ctx.client().get(`/api/auth/google/callback?state=${f1.state}&code=x`);
+  assert.equal(noCookie.headers.get('location'), '/login?google=expired');
+  nextClaims = null;
+  // جمهور خاطئ
+  const f2 = await start();
+  assert.equal((await finish(f2, claims(f2.nonce, { aud: 'someone-else.apps.googleusercontent.com' }))).location, '/login?google=failed');
+  // nonce خاطئ (إعادة استخدام رمز قديم)
+  const f3 = await start();
+  assert.equal((await finish(f3, claims('old-nonce'))).location, '/login?google=failed');
+  // بريد غير مؤكد في جوجل
+  const f4 = await start();
+  const r4 = await finish(f4, claims(f4.nonce, { email_verified: false }));
+  assert.equal(r4.location, '/login?google=email_unverified');
+  assert.equal(r4.me, null);
+  // المستخدم ألغى في صفحة جوجل
+  const f5 = await start();
+  const cancelled = await f5.c.get(`/api/auth/google/callback?state=${f5.state}&error=access_denied`);
+  assert.equal(cancelled.headers.get('location'), '/login?google=cancelled');
+});
+
+test('open redirects are refused: only same-site paths are kept as the return page', async () => {
+  const flow = await start(`?next=${encodeURIComponent('//evil.example/x')}`);
+  const r = await finish(flow, claims(flow.nonce));
+  assert.equal(r.location, '/account');
+});

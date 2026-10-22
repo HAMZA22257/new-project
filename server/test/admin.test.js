@@ -38,7 +38,7 @@ test('CMS: theme, hero content and homepage sections are stored in the DB and se
   assert.equal((await admin.put('/api/admin/site/theme', { preset: 'custom', brand: 'red', pop: '#000000', sun: '#000000', canvas: '#ffffff' })).status, 422);
 
   const site = (await admin.get('/api/admin/site')).body;
-  const content = { ...site.content, heroTitleAr: 'محتاج فني؟', heroHighlightEn: 'Let Sallah handle the search.' };
+  const content = { ...site.content, heroTitleAr: 'محتاج فني؟', heroHighlightEn: 'Let Fazaa handle the search.' };
   assert.equal((await admin.put('/api/admin/site/content', content)).status, 200);
   const sections = site.home.sections.map((s) => (s.key === 'how' ? { ...s, enabled: false } : s)).reverse();
   assert.equal((await admin.put('/api/admin/site/home', { sections, quickServices: ['ac', 'plumbing'] })).status, 200);
@@ -52,6 +52,22 @@ test('CMS: theme, hero content and homepage sections are stored in the DB and se
   assert.equal(pub.home.sections.find((s) => s.key === 'how').enabled, false);
   assert.equal(pub.payments.enabled, false, 'no gateway configured in this test → honest flag');
   for (const secret of ['SMTP', 'secretKey', 'apiKey', 'password']) assert.ok(!JSON.stringify(pub).includes(secret), `no ${secret} in public settings`);
+});
+
+test('theme: a ready-made palette always serves its current colors; Arabic and English fonts are chosen separately', async () => {
+  const site = (await admin.get('/api/admin/site')).body;
+  assert.ok(site.latinFonts.jakarta && site.fonts.almarai, 'both font lists are offered');
+  // ألوان قديمة محفوظة باسم مجموعة جاهزة ← تُستبدل بألوان المجموعة الحالية
+  const saved = await admin.put('/api/admin/site/theme', { preset: 'fazaa', brand: '#111111', pop: '#222222', sun: '#333333', canvas: '#ffffff', font: 'tajawal', latinFont: 'inter' });
+  assert.equal(saved.status, 200);
+  const pub = (await ctx.client().get('/api/settings')).body.theme;
+  assert.deepEqual(
+    { brand: pub.brand, pop: pub.pop, sun: pub.sun, canvas: pub.canvas },
+    { brand: site.presets.fazaa.brand, pop: site.presets.fazaa.pop, sun: site.presets.fazaa.sun, canvas: site.presets.fazaa.canvas }
+  );
+  assert.equal(pub.font, 'tajawal');
+  assert.equal(pub.latinFont, 'inter');
+  assert.equal((await admin.put('/api/admin/site/theme', { ...pub, latinFont: 'comic-sans' })).status, 422);
 });
 
 test('categories, services, cities and districts are editable and reflected in the public catalog', async () => {

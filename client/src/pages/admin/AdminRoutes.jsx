@@ -1,18 +1,37 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import {
-  LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown,
-  Palette, CreditCard, PlugZap, FileText, Wallet, Store,
-} from 'lucide-react';
-import AdminSite from './AdminSite.jsx';
-import AdminMarket from './AdminMarket.jsx';
-import AdminBilling from './AdminBilling.jsx';
-import AdminSystem from './AdminSystem.jsx';
+import { LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup } from 'lucide-react';
+
 import { BarChart, DashboardShell } from '../../components/Dashboard.jsx';
 import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../components/ui.jsx';
-import { AdminCompanies, AdminCompany } from './AdminCompanies.jsx';
-import { AdminCatalog, AdminCities } from './AdminCatalog.jsx';
-import { AdminUsers, AdminUser, AdminReports, AdminReviews, AdminRequests, AdminMessages, AdminAudit } from './AdminLists.jsx';
+// كل قسم من لوحة الإدارة يتحمّل لوحده لما تفتحه (بدل ملف واحد كبير) — يفتح أسرع
+const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const loadArticles = () => import('./AdminArticles.jsx');
+const loadCompanies = () => import('./AdminCompanies.jsx');
+const loadCatalog = () => import('./AdminCatalog.jsx');
+const loadLists = () => import('./AdminLists.jsx');
+const AdminArticles = named(loadArticles, 'AdminArticles');
+const AdminArticle = named(loadArticles, 'AdminArticle');
+const AdminSite = lazy(() => import('./AdminSite.jsx'));
+const AdminMarket = lazy(() => import('./AdminMarket.jsx'));
+const AdminBilling = lazy(() => import('./AdminBilling.jsx'));
+const AdminSystem = lazy(() => import('./AdminSystem.jsx'));
+const loadOps = () => import('./AdminOps.jsx');
+const AdminErrors = named(loadOps, 'AdminErrors');
+const AdminBackups = named(loadOps, 'AdminBackups');
+const WeeklyInsights = named(loadOps, 'WeeklyInsights');
+const AdminCompanies = named(loadCompanies, 'AdminCompanies');
+const AdminCompany = named(loadCompanies, 'AdminCompany');
+const AdminCatalog = named(loadCatalog, 'AdminCatalog');
+const AdminCities = named(loadCatalog, 'AdminCities');
+const AdminUsers = named(loadLists, 'AdminUsers');
+const AdminUser = named(loadLists, 'AdminUser');
+const AdminReports = named(loadLists, 'AdminReports');
+const AdminReviews = named(loadLists, 'AdminReviews');
+const AdminRequests = named(loadLists, 'AdminRequests');
+const AdminMessages = named(loadLists, 'AdminMessages');
+const AdminAudit = named(loadLists, 'AdminAudit');
 import NotFound from '../NotFound.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
@@ -63,7 +82,7 @@ function AdminHome() {
     <div className="space-y-6">
       {(t.companiesPending > 0 || t.reportsOpen > 0 || t.messagesNew > 0 || t.documentsPending > 0) && (
         <div className="flex flex-wrap gap-2">
-          {t.companiesPending > 0 && <Button to="/admin/companies?status=pending" variant="soft">{tr(`${t.companiesPending} شركة بانتظار المراجعة`, `${t.companiesPending} companies awaiting review`)}</Button>}
+          {t.companiesPending > 0 && <Button to="/admin/companies?status=pending" variant="soft">{tr(`${t.companiesPending} شركة تنتظر المراجعة`, `${t.companiesPending} companies awaiting review`)}</Button>}
           {t.documentsPending > 0 && <Button to="/admin/companies?status=pending" variant="secondary"><FileText className="size-4" /> {tr(`${t.documentsPending} وثيقة سجل للمراجعة`, `${t.documentsPending} CR documents to review`)}</Button>}
           {t.reportsOpen > 0 && <Button to="/admin/reports" variant="danger-soft">{tr(`${t.reportsOpen} بلاغ مفتوح`, `${t.reportsOpen} open reports`)}</Button>}
           {t.messagesNew > 0 && <Button to="/admin/messages" variant="secondary">{tr(`${t.messagesNew} رسالة جديدة`, `${t.messagesNew} new messages`)}</Button>}
@@ -71,7 +90,7 @@ function AdminHome() {
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard label={tr('المستخدمون', 'Users')} value={n(t.users)} hint={tr(`${n(t.customers)} عميل، ${n(t.companyAccounts)} حساب شركة`, `${t.customers} customers, ${t.companyAccounts} business`)} icon={Users} />
-        <StatCard label={tr('الشركات', 'Companies')} value={n(t.companies)} hint={tr(`${n(t.companiesVerified)} موثّقة، ${n(t.companiesPending)} بانتظار المراجعة`, `${t.companiesVerified} verified, ${t.companiesPending} awaiting review`)} icon={Building2} tone="green" />
+        <StatCard label={tr('الشركات', 'Companies')} value={n(t.companies)} hint={tr(`${n(t.companiesVerified)} موثّقة، ${n(t.companiesPending)} تنتظر المراجعة`, `${t.companiesVerified} verified, ${t.companiesPending} awaiting review`)} icon={Building2} tone="green" />
         <StatCard label={tr('اشتراكات Pro فعّالة', 'Active Pro subscriptions')} value={n(t.activeSubscriptions)} hint={tr(`إيرادات هذا الشهر: ${n(t.revenueMonth)} ريال`, `Revenue this month: SAR ${t.revenueMonth}`)} icon={Wallet} tone="violet" />
         <StatCard label={tr('الخدمات المفعلة', 'Active services')} value={n(t.services)} icon={Tags} tone="slate" />
         <StatCard label={tr('الطلبات', 'Requests')} value={n(t.requests)} hint={tr(`${n(t.requestsCompleted)} مكتمل`, `${t.requestsCompleted} completed`)} icon={ClipboardList} tone="amber" />
@@ -83,6 +102,7 @@ function AdminHome() {
         <Growth label={tr('نمو الشركات', 'Company growth')} g={data.growth.companies} />
         <Growth label={tr('نمو الطلبات', 'Request growth')} g={data.growth.requests} />
       </div>
+      <WeeklyInsights />
       <div className="card grid gap-6 p-5 md:grid-cols-3">
         <BarChart data={data.series.users} label={tr('تسجيلات يومية', 'Daily sign-ups')} />
         <BarChart data={data.series.companies} label={tr('شركات جديدة', 'New companies')} />
@@ -99,8 +119,8 @@ export default function AdminRoutes() {
   if (user.mfaSetupRequired) {
     return (
       <div className="container-page max-w-2xl py-12">
-        <Alert tone="warning" title={tr('فعّل التحقق بخطوتين للمتابعة', 'Enable two-step verification to continue')} action={<Button to="/account/security">{tr('تفعيل الآن', 'Enable now')}</Button>}>
-          {tr('لحماية المنصة، لا يمكن الوصول للوحة الإدارة إلا بعد تفعيل التحقق بخطوتين عبر تطبيق المصادقة.', 'For platform safety, the admin panel requires two-step verification.')}
+        <Alert tone="warning" title={tr('فعّل التحقق بخطوتين عشان تكمّل', 'Enable two-step verification to continue')} action={<Button to="/account/security">{tr('فعّل الحين', 'Enable now')}</Button>}>
+          {tr('عشان نحمي المنصة، لوحة الإدارة ما تنفتح إلا بعد ما تفعّل التحقق بخطوتين عن طريق تطبيق المصادقة.', 'For platform safety, the admin panel requires two-step verification.')}
         </Alert>
       </div>
     );
@@ -113,22 +133,26 @@ export default function AdminRoutes() {
     { to: '/admin/reports', label: tr('البلاغات', 'Reports'), icon: Flag },
     { to: '/admin/reviews', label: tr('التقييمات', 'Reviews'), icon: Star },
     { to: '/admin/requests', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
-    { to: '/admin/market', label: tr('إدارة صلّح Market', 'Sallah Market'), icon: Store },
+    { to: '/admin/market', label: tr('إدارة فزعة ماركت', 'Fazaa Market'), icon: Store },
     { to: '/admin/catalog', label: tr('التصنيفات والخدمات', 'Categories & services'), icon: Tags },
     { to: '/admin/cities', label: tr('المدن', 'Cities'), icon: MapPin },
     { to: '/admin/billing', label: tr('الباقات والمدفوعات', 'Plans & payments'), icon: CreditCard },
     { to: '/admin/site', label: tr('محتوى الموقع والمظهر', 'Site content & theme'), icon: Palette },
+    { to: '/admin/articles', label: tr('نصائح فزعة (المقالات)', 'Tips (articles)'), icon: BookOpen },
     { to: '/admin/messages', label: tr('رسائل التواصل', 'Messages'), icon: Mail },
     { to: '/admin/system', label: tr('التكاملات والإشعارات', 'Integrations & notices'), icon: PlugZap },
     { to: '/admin/audit', label: tr('سجل العمليات', 'Audit log'), icon: History },
+    { to: '/admin/errors', label: tr('سجل الأخطاء', 'Error log'), icon: AlertOctagon },
+    { to: '/admin/backups', label: tr('النسخ الاحتياطي', 'Backups'), icon: DatabaseBackup },
   ];
 
   return (
     <DashboardShell
-      title={tr('لوحة إدارة صلّح', 'Sallah admin')}
-      subtitle={<span className="flex items-center gap-1.5 text-sm"><ShieldAlert className="size-4 text-amber-600" /> {tr('كل إجراء هنا يُسجل في سجل العمليات.', 'Every action here is recorded in the audit log.')}</span>}
+      title={tr('لوحة إدارة فزعة', 'Fazaa admin')}
+      subtitle={<span className="flex items-center gap-1.5 text-sm"><ShieldAlert className="size-4 text-amber-600" /> {tr('كل إجراء هنا ينسجّل في سجل العمليات.', 'Every action here is recorded in the audit log.')}</span>}
       nav={nav}
     >
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route index element={<AdminHome />} />
         <Route path="companies" element={<AdminCompanies />} />
@@ -144,10 +168,15 @@ export default function AdminRoutes() {
         <Route path="messages" element={<AdminMessages />} />
         <Route path="billing" element={<AdminBilling />} />
         <Route path="site" element={<AdminSite />} />
+        <Route path="articles" element={<AdminArticles />} />
+        <Route path="articles/:id" element={<AdminArticle />} />
         <Route path="system" element={<AdminSystem />} />
         <Route path="audit" element={<AdminAudit />} />
+        <Route path="errors" element={<AdminErrors />} />
+        <Route path="backups" element={<AdminBackups />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
     </DashboardShell>
   );
 }

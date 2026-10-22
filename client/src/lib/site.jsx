@@ -2,29 +2,58 @@ import { createContext, useContext, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
 import { useI18n } from './i18n.jsx';
+import { loadFont, loadLatinFont } from './fonts.js';
 
 // إعدادات الموقع من لوحة الإدارة (الألوان، الهوية، المحتوى، الأقسام، المزايا) — تُطبق بدون تعديل الكود
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#0e6b57', pop: '#b4363c', sun: '#e0a12a', canvas: '#f5f7f3' },
-  branding: { nameAr: 'صلّح', nameEn: 'Sallah', taglineAr: '', taglineEn: '' },
+  theme: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8', font: 'rubik', latinFont: 'rubik' },
+  branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },
   contact: {},
   announcement: { enabled: false },
   features: { serviceRequests: true, reviews: true, reports: true, featuredListings: true, subscriptions: true, customerRegistration: true, companyRegistration: true },
   seo: {},
+  faq: { items: [] },
   registration: { customers: true, companies: true, emailReady: true },
   payments: { enabled: false, testMode: false },
+  auth: { google: false },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
+
+// أسماء الخطوط المضمّنة في الموقع (نفس القائمة في إعدادات الخادم)
+export const FONT_FAMILIES = {
+  rubik: '"Rubik Variable"',
+  almarai: '"Almarai"',
+  plex: '"IBM Plex Sans Arabic"',
+  tajawal: '"Tajawal"',
+  cairo: '"Cairo"',
+  readex: '"Readex Pro"',
+};
+// خط الواجهة الإنجليزية (والكلمات والأرقام الإنجليزية داخل الصفحات العربية)
+export const LATIN_FONT_FAMILIES = {
+  rubik: '"Rubik Variable"',
+  figtree: '"Figtree Variable"',
+  jakarta: '"Plus Jakarta Sans Variable"',
+  inter: '"Inter Variable"',
+  plex: '"IBM Plex Sans"',
+};
 
 function applyTheme(theme) {
   const root = document.documentElement.style;
   for (const key of ['brand', 'pop', 'sun', 'canvas']) {
     if (HEX.test(theme?.[key] || '')) root.setProperty(`--${key}`, theme[key]);
+  }
+  if (FONT_FAMILIES[theme?.font]) {
+    loadFont(theme.font);
+    root.setProperty('--app-font', FONT_FAMILIES[theme.font]);
+  }
+  if (LATIN_FONT_FAMILIES[theme?.latinFont]) {
+    loadLatinFont(theme.latinFont);
+    root.setProperty('--latin-font', LATIN_FONT_FAMILIES[theme.latinFont]);
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && HEX.test(theme?.brand || '')) meta.setAttribute('content', theme.brand);
@@ -63,7 +92,7 @@ export function SiteProvider({ children }) {
     () => ({
       ...site,
       loaded: !!data,
-      brandName: isAr ? site.branding?.nameAr || 'صلّح' : site.branding?.nameEn || 'Sallah',
+      brandName: isAr ? site.branding?.nameAr || 'فزعة' : site.branding?.nameEn || 'Fazaa',
     }),
     [site, data, isAr]
   );
@@ -71,7 +100,7 @@ export function SiteProvider({ children }) {
 }
 
 export function useSite() {
-  return useContext(SiteContext) || { ...FALLBACK, loaded: false, brandName: 'صلّح' };
+  return useContext(SiteContext) || { ...FALLBACK, loaded: false, brandName: 'فزعة' };
 }
 
 /** نص من المحتوى حسب اللغة، مع نص افتراضي */

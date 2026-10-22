@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { escapeLike } from '../lib/text.js';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, badRequest, conflict } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, optional, zId, zPage } from '../lib/validation.js';
@@ -13,12 +14,14 @@ import { saveImage, saveCompanyDocument } from '../services/media.js';
 import { findCity, findArea } from '../services/catalog.js';
 import { notifyAdmins } from '../services/notifications.js';
 import { marketSettings } from '../services/marketSettings.js';
+import { sendWorkbook } from '../lib/xlsx.js';
+import { marketTemplateWorkbook } from '../services/marketTemplate.js';
 import {
   UNITS, CONDITIONS, sellerEligibility, assertCanSell, checkProhibited, assertNoContactInfo, marketCategories, refreshListingSearch,
   marketLog, raiseFlag, listingCard, listingSelect,
 } from '../services/market.js';
 
-// لوحة البائع في صلّح Market — نفس حساب الشركة المستخدم في صلّح للخدمات.
+// لوحة البائع في فزعة ماركت — نفس حساب الشركة المستخدم في فزعة للخدمات.
 // كل العمليات مقيدة بشركة المستخدم الحالي (لا يُقبل معرّف شركة من الواجهة)، والبيع متاح للشركات الموثّقة فقط.
 const r = Router();
 r.use(requireRole('company'));
@@ -41,6 +44,16 @@ async function ownListing(req, id, q = sql, { lock = false } = {}) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+// ——— قالب Excel لرفع الإعلانات بالجملة (بهوية فزعة، فيه قوائم منسدلة جاهزة وورقة شرح) ———
+r.get('/template.xlsx', async (_req, res) => {
+  const cats = await sql`
+    SELECT c.name_ar FROM market_categories c
+    WHERE c.is_active AND NOT EXISTS (SELECT 1 FROM market_categories ch WHERE ch.parent_id = c.id AND ch.is_active)
+    ORDER BY c.parent_id NULLS FIRST, c.sort_order, c.id`;
+  const cities = await sql`SELECT name_ar FROM cities WHERE is_active ORDER BY sort_order, id`;
+  sendWorkbook(res, 'قالب-إعلانات-فزعة-ماركت.xlsx', marketTemplateWorkbook(cats, cities));
+});
 
 // ——— نظرة عامة ———
 r.get('/overview', async (req, res) => {
@@ -178,19 +191,36 @@ async function afterStatus(req, listing, status) {
 
 r.get(
   '/listings',
-  validate({ query: z.object({ status: z.enum(['all', 'draft', 'pending_review', 'published', 'rejected', 'paused', 'sold_out', 'removed']).default('all'), page: zPage }) }),
+  validate({
+    query: z.object({
+      status: z.enum(['all', 'draft', 'pending_review', 'published', 'rejected', 'paused', 'sold_out', 'removed']).default('all'),
+      // بحث بالعنوان أو المادة، وترتيب: آخر تعديل، الأكثر مشاهدة، الأعلى/الأقل سعرًا، أو اللي عليه طلبات مفتوحة
+      q: zOptText(60),
+      sort: z.enum(['updated', 'views', 'price_desc', 'price_asc', 'orders']).default('updated'),
+      page: zPage,
+      // صفحة رفع الصور بالجملة تطلب كل الإعلانات مرة وحدة
+      size: z.coerce.number().int().min(1).max(100).default(20),
+    }),
+  }),
   async (req, res) => {
     const company = await getCompany(req);
-    const { status, page } = req.v.query;
-    const filter = status === 'all' ? sql`` : sql`AND l.status = ${status}`;
-    const size = 20;
+    const { status, q, sort, page, size } = req.v.query;
+    const term = q ? `%${escapeLike(q.toLowerCase())}%` : null;
+    const filter = sql`${status === 'all' ? sql`` : sql`AND l.status = ${status}`} ${term ? sql`AND (lower(l.title) LIKE ${term} OR lower(coalesce(l.material, '')) LIKE ${term})` : sql``}`;
+    const order = {
+      updated: sql`l.updated_at DESC`,
+      views: sql`l.views DESC, l.updated_at DESC`,
+      price_desc: sql`l.unit_price_halalas DESC`,
+      price_asc: sql`l.unit_price_halalas ASC`,
+      orders: sql`open_orders DESC, l.updated_at DESC`,
+    }[sort];
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM market_listings l WHERE l.company_id = ${company.id} ${filter}`;
     const rows = await sql`
       SELECT ${listingSelect(sql)},
         (SELECT COUNT(*) FROM market_orders o WHERE o.listing_id = l.id AND o.status IN ('inquiry', 'order_created', 'payment_pending', 'paid', 'processing', 'ready', 'delivered', 'disputed'))::int AS open_orders
       FROM market_listings l JOIN companies co ON co.id = l.company_id
       WHERE l.company_id = ${company.id} ${filter}
-      ORDER BY l.updated_at DESC LIMIT ${size} OFFSET ${(page - 1) * size}`;
+      ORDER BY ${order} LIMIT ${size} OFFSET ${(page - 1) * size}`;
     res.json({
       total,
       page,
@@ -295,6 +325,55 @@ async function submitListing(req, res, id) {
   res.json({ listing: await fullListing(id) });
 }
 
+// ——— تعديل جماعي: أسعار أو كميات كذا إعلان مرة وحدة (تعيين، أو نسبة %، أو زيادة/نقص) ———
+// السعر والكمية ما يحتاجون مراجعة الإدارة (نفس قاعدة التعديل الفردي)
+r.post(
+  '/listings/bulk',
+  limits.marketWrite,
+  validate({
+    body: z.object({
+      ids: z.array(zId).min(1).max(100),
+      field: z.enum(['price', 'quantity']),
+      mode: z.enum(['set', 'percent', 'add']),
+      value: z.coerce.number().min(-1_000_000).max(10_000_000),
+    }),
+  }),
+  async (req, res) => {
+    const { ids, field, mode, value } = req.v.body;
+    if (mode === 'percent' && (value < -90 || value > 500)) throw new HttpError(422, 'validation_failed', { fields: { value: 'invalid' } });
+    if (mode === 'set' && value < (field === 'price' ? 0.01 : 0)) throw new HttpError(422, 'validation_failed', { fields: { value: 'invalid' } });
+    const company = await getCompany(req);
+    assertCanSell(company);
+    const updated = await sql.begin(async (tx) => {
+      const rows = await tx`
+        SELECT * FROM market_listings WHERE id IN ${tx([...new Set(ids)])} AND company_id = ${company.id} AND status <> 'removed' FOR UPDATE`;
+      let n = 0;
+      for (const l of rows) {
+        if (field === 'price') {
+          const cur = Number(l.unit_price_halalas);
+          const next = mode === 'set' ? toHalalas(value) : mode === 'percent' ? Math.round(cur * (1 + value / 100)) : cur + toHalalas(value);
+          if (next < 1 || next === cur) continue;
+          await tx`UPDATE market_listings SET unit_price_halalas = ${next}, updated_at = now() WHERE id = ${l.id}`;
+          await marketLog(tx, { entityType: 'listing', entityId: l.id, actorId: req.user.id, actorRole: 'seller', action: 'bulk_price', ip: req.ip, data: { from: cur / 100, to: next / 100 } });
+        } else {
+          const cur = Number(l.quantity_available);
+          const raw = mode === 'set' ? value : mode === 'percent' ? cur * (1 + value / 100) : cur + value;
+          const next = Math.max(0, Math.round(raw * 1000) / 1000);
+          if (next === cur) continue;
+          const status = l.status === 'published' && next <= 0 ? 'sold_out' : l.status === 'sold_out' && next > 0 ? 'published' : l.status;
+          await tx`UPDATE market_listings SET quantity_available = ${next}, status = ${status}, updated_at = now() WHERE id = ${l.id}`;
+          await marketLog(tx, { entityType: 'listing', entityId: l.id, actorId: req.user.id, actorRole: 'seller', action: 'bulk_quantity', from: l.status, to: status, ip: req.ip, data: { from: cur, to: next } });
+        }
+        await refreshListingSearch(l.id, tx);
+        n++;
+      }
+      return n;
+    });
+    await audit(req, 'market.listings_bulk_updated', { meta: { field, mode, value, count: updated } });
+    res.json({ updated });
+  }
+);
+
 r.post('/listings/:id/submit', limits.marketWrite, validate({ params: z.object({ id: zId }) }), async (req, res) => {
   await submitListing(req, res, req.v.params.id);
 });
@@ -356,7 +435,7 @@ r.post(
 
     const saved = [];
     try {
-      for (const f of files) saved.push(await saveImage(f.buffer, 'market', { maxSize: 1600 }));
+      for (const f of files) saved.push(await saveImage(f.buffer, 'market', { maxSize: 1600, thumb: true }));
       await sql.begin(async (tx) => {
         const { listing } = await ownListing(req, req.v.params.id, tx, { lock: true });
         const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM market_listing_images WHERE listing_id = ${listing.id}`;

@@ -9,7 +9,9 @@ services:
     dockerfilePath: ./Dockerfile
     region: frankfurt
     healthCheckPath: /readyz
-    autoDeployTrigger: commit
+    # النشر التلقائي موقّف مؤقتًا بطلب المالك (الموقع محلي على الجهاز لين يكتمل التعديل).
+    # لما تبي ترفعه: غيّرها إلى commit، أو انشر يدويًا من لوحة Render (Manual Deploy).
+    autoDeployTrigger: "off"
     disk:
       name: sallah-data
       mountPath: /app/server/data
@@ -46,6 +48,16 @@ services:
         sync: false
       - key: MOYASAR_WEBHOOK_SECRET
         generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_TEMPLATE
+        value: fazaa_code
 
 databases:
   - name: sallah-db

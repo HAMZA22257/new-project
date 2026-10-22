@@ -47,7 +47,8 @@ async function resolveFilters(p) {
 }
 
 function buildWhere(q, p, f, tokens, mode, price) {
-  const where = [q`c.status = 'verified'`];
+  // تظهر للعامة فقط الشركة الموثقة التي تقدم خدمة واحدة على الأقل
+  const where = [q`c.status = 'verified'`, q`EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`];
 
   if (f.city) {
     if (f.area) {
@@ -70,7 +71,7 @@ function buildWhere(q, p, f, tokens, mode, price) {
   if (p.rating) where.push(q`c.rating_count > 0 AND c.rating_avg >= ${p.rating}`);
   if (p.verified) where.push(q`c.cr_verified_at IS NOT NULL`);
   if (p.contactVerified) where.push(q`c.phone_verified_at IS NOT NULL`);
-  if (p.accepting) where.push(q`c.accepts_requests`);
+  if (p.accepting) where.push(q`c.accepts_requests AND (c.vacation_until IS NULL OR c.vacation_until < ${riyadhNow().date}::date)`);
 
   if (p.openNow) {
     const now = riyadhNow();
@@ -107,7 +108,8 @@ function orderBy(q, sort, f) {
         (SELECT COUNT(*) FROM company_events e WHERE e.company_id = c.id AND e.day >= current_date - 30)
       ) DESC, c.last_active_at DESC NULLS LAST`;
     default:
-      return q`score DESC, ${bayes} + ${trust} DESC`;
+      // Pro: دفعة بسيطة بين الشركات المتقاربة (الجودة والتقييم يبقون الأساس)
+      return q`score DESC, ${bayes} + ${trust} + (c.plan = 'pro' AND c.plan_expires_at > now())::int * 0.15 DESC`;
   }
 }
 
@@ -130,7 +132,7 @@ async function runSearch(p, f, tokens, mode) {
   const [{ n: total }] = await q`
     SELECT COUNT(*)::int AS n FROM companies c LEFT JOIN cities cc ON cc.id = c.city_id ${join()} WHERE ${where()}`;
   const rows = await q`
-    SELECT c.*, ${price()} AS price_from, ${score()} AS score, ${distance()} AS distance_km, (c.lat IS NULL) AS distance_approx
+    SELECT c.*, cc.lat AS city_lat, cc.lng AS city_lng, ${price()} AS price_from, ${score()} AS score, ${distance()} AS distance_km, (c.lat IS NULL) AS distance_approx
     FROM companies c LEFT JOIN cities cc ON cc.id = c.city_id ${join()}
     WHERE ${where()}
     ORDER BY ${orderBy(q, p.sort, f)}, c.id ASC
@@ -140,7 +142,7 @@ async function runSearch(p, f, tokens, mode) {
   if (p.page === 1 && (await features()).featuredListings) {
     // الشركات المميزة: مشتركة في Pro وتطابق نفس الفلاتر — بترتيب دوري عادل يتغير يوميًا
     featured = await q`
-      SELECT c.*, ${price()} AS price_from, ${distance()} AS distance_km, (c.lat IS NULL) AS distance_approx
+      SELECT c.*, cc.lat AS city_lat, cc.lng AS city_lng, ${price()} AS price_from, ${distance()} AS distance_km, (c.lat IS NULL) AS distance_approx
       FROM companies c LEFT JOIN cities cc ON cc.id = c.city_id ${join()}
       WHERE ${where()} AND c.plan = 'pro' AND c.plan_expires_at > now()
         AND EXISTS (SELECT 1 FROM subscriptions s JOIN plans pl ON pl.id = s.plan_id
@@ -149,6 +151,38 @@ async function runSearch(p, f, tokens, mode) {
       LIMIT 2`;
   }
   return { total, rows, featured };
+}
+
+/** بدائل لما البحث ما يطلع نتايج: مدن قريبة فيها الخدمة + خدمات من نفس التصنيف في نفس المدينة */
+async function searchAlternatives(f) {
+  const visible = sql`c.status = 'verified' AND EXISTS (SELECT 1 FROM company_services x WHERE x.company_id = c.id)`;
+  const cities = await sql`
+    SELECT ci.slug, ci.name_ar, ci.name_en, ci.lat, ci.lng, COUNT(DISTINCT c.id)::int AS n
+    FROM companies c JOIN company_services cs ON cs.company_id = c.id AND cs.service_id = ${f.service.id}
+    JOIN cities ci ON ci.is_active AND (ci.id = c.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ci.id))
+    WHERE ${visible} ${f.city ? sql`AND ci.id <> ${f.city.id}` : sql``}
+    GROUP BY ci.id`;
+  const from = f.city?.lat != null ? f.city : null;
+  const km = (x) =>
+    from && x.lat != null
+      ? 6371 * 2 * Math.asin(Math.sqrt(Math.sin(((x.lat - from.lat) * Math.PI) / 360) ** 2 + Math.cos((from.lat * Math.PI) / 180) * Math.cos((x.lat * Math.PI) / 180) * Math.sin(((x.lng - from.lng) * Math.PI) / 360) ** 2))
+      : null;
+  const nearCities = cities
+    .map((x) => ({ slug: x.slug, nameAr: x.name_ar, nameEn: x.name_en, count: x.n, distanceKm: km(x) == null ? null : Math.round(km(x)) }))
+    .sort((a, b) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9) || b.count - a.count)
+    .slice(0, 3);
+  let services = [];
+  if (f.city) {
+    const rows = await sql`
+      SELECT s.slug, s.name_ar, s.name_en, s.icon, COUNT(DISTINCT c.id)::int AS n
+      FROM services s JOIN company_services cs ON cs.service_id = s.id JOIN companies c ON c.id = cs.company_id
+      WHERE s.is_active AND s.id <> ${f.service.id} AND s.category_id = (SELECT category_id FROM services WHERE id = ${f.service.id})
+        AND ${visible}
+        AND (c.city_id = ${f.city.id} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ${f.city.id}))
+      GROUP BY s.id ORDER BY n DESC LIMIT 4`;
+    services = rows.map((x) => ({ slug: x.slug, nameAr: x.name_ar, nameEn: x.name_en, icon: x.icon, count: x.n }));
+  }
+  return { cities: nearCities, services };
 }
 
 export async function searchCompanies(p, { userId = null } = {}) {
@@ -163,6 +197,15 @@ export async function searchCompanies(p, { userId = null } = {}) {
 
   const ids = [...new Set([...result.rows, ...result.featured].map((r) => r.id))];
   const hours = ids.length ? await sql`SELECT * FROM company_hours WHERE company_id IN ${sql(ids)}` : [];
+  // خدمات كل شركة (لعرض أبرزها في بطاقتها)
+  const svcRows = ids.length
+    ? await sql`
+        SELECT DISTINCT ON (cs.company_id, s.id) cs.company_id, s.slug, s.name_ar, s.name_en, s.icon
+        FROM company_services cs JOIN services s ON s.id = cs.service_id
+        WHERE cs.company_id IN ${sql(ids)} ORDER BY cs.company_id, s.id`
+    : [];
+  const servicesOf = (id) =>
+    svcRows.filter((r) => r.company_id === id).slice(0, 4).map((r) => ({ slug: r.slug, nameAr: r.name_ar, nameEn: r.name_en, icon: r.icon }));
   const favs =
     userId && ids.length
       ? new Set((await sql`SELECT company_id FROM favorites WHERE user_id = ${userId} AND company_id IN ${sql(ids)}`).map((x) => x.company_id))
@@ -174,11 +217,22 @@ export async function searchCompanies(p, { userId = null } = {}) {
       distanceApprox: row.distance_km != null ? row.distance_approx : undefined,
       openNow: isOpenAt(hours.filter((h) => h.company_id === row.id), now),
       isFavorite: favs.has(row.id),
+      services: servicesOf(row.id),
+      // موقع الشركة على الخريطة: الموقع الذي حددته الشركة، أو مركز مدينتها (تقريبي) إن لم تحدده
+      map:
+        row.lat != null
+          ? { lat: Number(row.lat), lng: Number(row.lng), approx: false }
+          : row.city_lat != null
+            ? { lat: Number(row.city_lat), lng: Number(row.city_lng), approx: true }
+            : null,
       ...extra,
     });
 
   const brief = (x) => (x ? { id: x.id, slug: x.slug, nameAr: x.nameAr, nameEn: x.nameEn } : null);
+  // ما فيه نتايج: نقترح أقرب مدن فيها نفس الخدمة، وخدمات قريبة منها في نفس المدينة
+  const alternatives = result.total === 0 && p.page === 1 && f.service ? await searchAlternatives(f) : null;
   return {
+    alternatives,
     total: result.total,
     page: p.page,
     pageSize: PAGE_SIZE,

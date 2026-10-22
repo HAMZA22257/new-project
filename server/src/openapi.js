@@ -109,10 +109,10 @@ export function openApiDocument() {
   cached = {
     openapi: '3.1.0',
     info: {
-      title: 'Sallah (صلّح) API',
+      title: 'Fazaa (فزعة) API',
       version: '2.0.0',
       description:
-        'REST API for the Sallah service marketplace. Errors are returned as { error: { code, ...details } } with stable codes the client translates. ' +
+        'REST API for the Fazaa service marketplace. Errors are returned as { error: { code, ...details } } with stable codes the client translates. ' +
         'Authentication uses an HttpOnly session cookie; state-changing requests also need the X-CSRF-Token header (value of the sallah_csrf cookie).',
     },
     servers: [{ url: '/' }],

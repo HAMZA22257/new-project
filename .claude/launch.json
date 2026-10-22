@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "fazaa-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/dev.mjs"],
+      "port": 5173
+    },
+    {
       "name": "sallah-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],

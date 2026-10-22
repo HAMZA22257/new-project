@@ -5,9 +5,11 @@ import { randomRef } from '../lib/crypto.js';
 import { DAY } from '../lib/time.js';
 import { log } from '../lib/logger.js';
 import * as gateway from '../integrations/moyasar.js';
-import { notify } from './notifications.js';
+import { notify, notifyAdmins } from './notifications.js';
 import { isPro } from './companies.js';
-import { features } from './settings.js';
+import { features, getSetting, setSetting } from './settings.js';
+import { normalizeSaudiIban } from '../lib/money.js';
+import { applyCoupon, redeemCoupon } from './growth.js';
 
 // الباقات والاشتراكات والمدفوعات.
 // قواعد مهمة:
@@ -56,6 +58,10 @@ export function planView(p) {
 }
 
 /** الباقة الفعلية للشركة الآن (الاشتراك المنتهي يعود تلقائيًا للمجانية) */
+// مزايا كل باقة (القيم الافتراضية — وتقدر تتغير من لوحة الإدارة لكل باقة)
+export const FREE_FEATURES = { websiteLink: false, featured: false, analyticsDays: 30, teamMembers: 1, crm: false, autoReply: false, proBadge: false, searchBoost: false, marketCommissionDiscount: 0 };
+export const PRO_FEATURES = { websiteLink: true, featured: true, analyticsDays: 365, teamMembers: 15, crm: true, autoReply: true, proBadge: true, searchBoost: true, marketCommissionDiscount: 50 };
+
 export async function effectivePlan(company, q = sql) {
   if (isPro(company)) {
     const sub = await one(q`
@@ -69,7 +75,7 @@ export async function effectivePlan(company, q = sql) {
         expiresAt: sub.current_period_end,
         cancelAtPeriodEnd: sub.cancel_at_period_end,
         limits: { photos: sub.max_photos, services: sub.max_services },
-        features: { websiteLink: true, featured: true, analyticsDays: 365, ...(sub.features || {}) },
+        features: { ...PRO_FEATURES, ...(sub.features || {}) },
       };
     }
   }
@@ -80,7 +86,7 @@ export async function effectivePlan(company, q = sql) {
     expiresAt: null,
     cancelAtPeriodEnd: false,
     limits: { photos: free?.max_photos ?? 3, services: free?.max_services ?? 10 },
-    features: { websiteLink: false, featured: false, analyticsDays: 30, ...(free?.features || {}) },
+    features: { ...FREE_FEATURES, ...(free?.features || {}) },
   };
 }
 
@@ -102,6 +108,10 @@ export function paymentView(p) {
     testMode: p.test_mode,
     failureReason: p.failure_reason,
     note: p.provider === 'manual' ? p.note : undefined,
+    payerName: p.provider === 'bank_transfer' ? p.payer_name : undefined,
+    payerReference: p.provider === 'bank_transfer' ? p.payer_reference : undefined,
+    discount: p.discount_halalas ? p.discount_halalas / 100 : 0,
+    reviewedAt: p.reviewed_at ?? null,
     periodStart: p.period_start,
     periodEnd: p.period_end,
     paidAt: p.paid_at,
@@ -117,34 +127,47 @@ export async function companyPayments(companyId, limit = 50) {
 }
 
 // ——— بدء الدفع ———
-export async function createCheckout({ company, userId, planCode }) {
+/** كود خصم يغطي السعر كله: الاشتراك يتفعّل على طول بدون دفع */
+async function activateFree({ company, userId, plan, coupon, discount }) {
+  const [p] = await sql`
+    INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, note, coupon_id, discount_halalas)
+    VALUES (${`PAY-${randomRef(10)}`}, ${company.id}, ${userId}, ${plan.id}, 0, ${plan.currency}, 'pending', 'manual', ${`coupon ${coupon.code}`}, ${coupon.id}, ${discount})
+    RETURNING id, ref`;
+  const result = await activatePayment(p.id);
+  return { ref: p.ref, activated: true, until: result.until };
+}
+
+export async function createCheckout({ company, userId, planCode, couponCode = null }) {
   if (!(await features()).subscriptions) throw new HttpError(403, 'subscriptions_disabled');
   if (company.status !== 'verified') throw new HttpError(403, 'company_not_verified');
-  if (!gateway.moyasarConfigured()) throw new HttpError(503, 'payments_not_configured');
 
   const plan = (await listPlans()).find((p) => p.code === planCode && p.tier === 'pro');
   if (!plan) throw new HttpError(422, 'validation_failed', { fields: { planCode: 'invalid' } });
+  const deal = couponCode ? await applyCoupon(couponCode, plan, company.id) : null;
+  if (deal && deal.final === 0) return activateFree({ company, userId, plan, coupon: deal.coupon, discount: deal.discount });
+  if (!gateway.moyasarConfigured()) throw new HttpError(503, 'payments_not_configured');
+  const price = deal ? deal.final : plan.price_halalas;
 
   // منع تكدّس الفواتير: فاتورة معلقة واحدة لكل باقة خلال 30 دقيقة تُعاد بدل إنشاء أخرى
   const recent = await one(sql`
     SELECT ref, checkout_url FROM payments
     WHERE company_id = ${company.id} AND plan_id = ${plan.id} AND status = 'pending' AND provider = 'moyasar'
-      AND amount_halalas = ${plan.price_halalas} AND checkout_url IS NOT NULL AND created_at > now() - interval '30 minutes'
+      AND amount_halalas = ${price} AND checkout_url IS NOT NULL AND created_at > now() - interval '30 minutes'
     ORDER BY id DESC LIMIT 1`);
   if (recent) return { ref: recent.ref, url: recent.checkout_url, reused: true };
 
   const status = gateway.moyasarStatus();
   const ref = `PAY-${randomRef(10)}`;
   const [payment] = await sql`
-    INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, test_mode)
-    VALUES (${ref}, ${company.id}, ${userId}, ${plan.id}, ${plan.price_halalas}, ${plan.currency}, 'pending', 'moyasar', ${status.testMode})
+    INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, test_mode, coupon_id, discount_halalas)
+    VALUES (${ref}, ${company.id}, ${userId}, ${plan.id}, ${price}, ${plan.currency}, 'pending', 'moyasar', ${status.testMode}, ${deal?.coupon.id ?? null}, ${deal?.discount ?? 0})
     RETURNING id`;
 
   try {
     const invoice = await gateway.createInvoice({
-      amount: plan.price_halalas,
+      amount: price,
       currency: plan.currency,
-      description: `Sallah Pro (${plan.billing_period}) — ${company.name}`,
+      description: `Fazaa Pro (${plan.billing_period}) — ${company.name}`,
       callbackUrl: `${config.apiPublicUrl}/api/payments/moyasar/callback`,
       successUrl: `${config.appUrl}/company/billing?payment=${ref}`,
       backUrl: `${config.appUrl}/company/billing`,
@@ -199,6 +222,7 @@ export async function activatePayment(paymentId, { providerPaymentId = null } = 
         failure_reason = NULL, updated_at = now()
       WHERE id = ${p.id}`;
     await tx`UPDATE companies SET plan = 'pro', plan_expires_at = ${end}, updated_at = now() WHERE id = ${company.id}`;
+    if (p.coupon_id) await redeemCoupon(p.coupon_id, company.id, p.id, tx);
     await notify(company.owner_id, 'plan_activated', { until: end.toISOString().slice(0, 10) }, '/company/billing', { email: true }, tx);
     return { activated: true, until: end, subscriptionId };
   });
@@ -267,6 +291,78 @@ export async function setCancelAtPeriodEnd(companyId, cancel) {
   if (!rows.count) throw new HttpError(404, 'no_active_subscription');
 }
 
+// ——— التحويل البنكي ———
+// حساب فزعة البنكي يُدار من لوحة الإدارة. الشركة تحوّل ثم تُدخل اسم المحوِّل ورقم العملية،
+// والإدارة تؤكد وصول المبلغ بضغطة واحدة فيتفعّل الاشتراك تلقائيًا (نفس مسار التفعيل في الدفع الإلكتروني).
+const BANK_KEY = 'billing.bank';
+const BANK_DEFAULTS = { enabled: false, bankName: '', beneficiary: '', iban: '' };
+
+export async function bankSettings() {
+  return { ...BANK_DEFAULTS, ...((await getSetting(BANK_KEY)) || {}) };
+}
+
+export function bankReady(b) {
+  return !!(b?.enabled && b.bankName && b.beneficiary && b.iban);
+}
+
+export async function saveBankSettings(input, userId) {
+  const iban = input.iban ? normalizeSaudiIban(input.iban) : '';
+  if (input.iban && !iban) throw new HttpError(422, 'validation_failed', { fields: { iban: 'invalid_iban' } });
+  const value = { enabled: !!input.enabled, bankName: input.bankName || '', beneficiary: input.beneficiary || '', iban };
+  if (value.enabled && !bankReady(value)) throw new HttpError(422, 'validation_failed', { fields: { iban: 'bank_details_required' } });
+  await setSetting(BANK_KEY, value, userId);
+  return value;
+}
+
+export async function submitBankTransfer({ company, userId, planCode, payerName, payerReference, couponCode = null }) {
+  if (!(await features()).subscriptions) throw new HttpError(403, 'subscriptions_disabled');
+  if (company.status !== 'verified') throw new HttpError(403, 'company_not_verified');
+  if (!bankReady(await bankSettings())) throw new HttpError(503, 'bank_transfer_unavailable');
+  const plan = (await listPlans()).find((p) => p.code === planCode && p.tier === 'pro');
+  if (!plan) throw new HttpError(422, 'validation_failed', { fields: { planCode: 'invalid' } });
+  const deal = couponCode ? await applyCoupon(couponCode, plan, company.id) : null;
+  if (deal && deal.final === 0) return (await activateFree({ company, userId, plan, coupon: deal.coupon, discount: deal.discount })).ref;
+  const price = deal ? deal.final : plan.price_halalas;
+
+  const ref = `PAY-${randomRef(10)}`;
+  try {
+    await sql`
+      INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, payer_name, payer_reference, coupon_id, discount_halalas)
+      VALUES (${ref}, ${company.id}, ${userId}, ${plan.id}, ${price}, ${plan.currency}, 'pending', 'bank_transfer',
+              ${payerName}, ${payerReference || null}, ${deal?.coupon.id ?? null}, ${deal?.discount ?? 0})`;
+  } catch (err) {
+    if (err.code === '23505') throw new HttpError(409, 'transfer_pending');
+    throw err;
+  }
+  await notifyAdmins('bank_transfer_submitted', { company: company.name, ref, amount: price / 100 }, '/admin/billing');
+  return ref;
+}
+
+export async function cancelBankTransfer(companyId, ref) {
+  const rows = await sql`
+    UPDATE payments SET status = 'cancelled', updated_at = now()
+    WHERE ref = ${ref} AND company_id = ${companyId} AND provider = 'bank_transfer' AND status = 'pending' RETURNING id`;
+  if (!rows.count) throw new HttpError(404, 'not_found');
+}
+
+/** تأكيد الإدارة: approve = وصل المبلغ (يتفعّل الاشتراك)، وإلا يُرفض مع السبب ويُبلَّغ صاحب الشركة */
+export async function reviewBankTransfer({ ref, adminId, approve, reason }) {
+  const p = await one(sql`SELECT * FROM payments WHERE ref = ${ref} AND provider = 'bank_transfer'`);
+  if (!p) throw new HttpError(404, 'not_found');
+  if (p.status !== 'pending') throw new HttpError(409, 'payment_not_pending');
+  if (approve) {
+    await sql`UPDATE payments SET reviewed_by = ${adminId}, reviewed_at = now() WHERE id = ${p.id}`;
+    return activatePayment(p.id);
+  }
+  const rows = await sql`
+    UPDATE payments SET status = 'failed', failure_reason = ${reason || 'transfer_not_received'}, reviewed_by = ${adminId}, reviewed_at = now(), updated_at = now()
+    WHERE id = ${p.id} AND status = 'pending' RETURNING company_id`;
+  if (!rows.count) throw new HttpError(409, 'payment_not_pending');
+  const [c] = await sql`SELECT owner_id FROM companies WHERE id = ${p.company_id}`;
+  if (c) await notify(c.owner_id, 'bank_transfer_rejected', { ref, reason: reason || '' }, '/company/billing', { email: true });
+  return { activated: false };
+}
+
 /** منح اشتراك يدويًا من الإدارة (مثل الدفع بالتحويل البنكي) */
 export async function grantManually({ companyId, adminId, planCode, amountSar = 0, note }) {
   const plan = (await listPlans({ includeInactive: true })).find((p) => p.code === planCode && p.tier === 'pro');
@@ -325,6 +421,9 @@ export async function runBillingJobs() {
       ORDER BY id LIMIT 25`;
     for (const p of pending) await verifyPayment(p).catch((err) => log.error('pending payment sync failed', { ref: p.ref, err }));
   }
-  await sql`UPDATE payments SET status = 'expired', updated_at = now() WHERE status = 'pending' AND created_at < now() - interval '3 days'`;
+  // التحويلات البنكية لا تنتهي تلقائيًا: تبقى حتى تؤكدها الإدارة أو تلغيها الشركة
+  await sql`
+    UPDATE payments SET status = 'expired', updated_at = now()
+    WHERE status = 'pending' AND provider <> 'bank_transfer' AND created_at < now() - interval '3 days'`;
   return { reminded: expiring.length, expired: ended.length };
 }

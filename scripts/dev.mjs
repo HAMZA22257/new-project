@@ -51,6 +51,8 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// ويندوز: إغلاق النافذة بزر X يرسل SIGHUP — نوقف كل شيء (ومنه قاعدة البيانات) حتى لا يبقى شيء يعمل في الخلفية
+process.on('SIGHUP', shutdown);
 
 function ping(url) {
   return new Promise((resolve) => {
@@ -66,7 +68,13 @@ function ping(url) {
   });
 }
 
-console.log('\nSallah is starting... please wait (about 20-40 seconds). Keep this window open.\n');
+// الموقع مفتوح أصلًا من نافذة أخرى؟ لا نشغّل نسخة ثانية (كانت تتعطل وتوقف قاعدة البيانات)
+if (await ping(`${WEB_URL}/api/settings`)) {
+  console.log(`\nFazaa is already running in another window: ${WEB_URL}\nUse that window, or close it first if you want to restart the site.\n`);
+  process.exit(0);
+}
+
+console.log('\nFazaa is starting... please wait (about 20-40 seconds). Keep this window open.\n');
 
 if (!usesExternalDb()) {
   const db = start('DB ', ['scripts/local-db.js'], SERVER);
@@ -74,10 +82,12 @@ if (!usesExternalDb()) {
     db.stdout.on('data', (d) => String(d).includes('READY') && resolve());
   });
 }
+// الواجهة لا تطبع رابطها مبكرًا (قبل جاهزية الخادم كان فتح الرابط يعطي صفحة لا تعمل) — الرابط الصحيح يظهر في رسالة READY بالأسفل
+const viteArgs = [path.join(CLIENT, 'node_modules', 'vite', 'bin', 'vite.js'), '--logLevel', 'warn'];
 // الخادم دائمًا على 4000 (الواجهة تمرر طلبات /api إليه) — لا نرث PORT من البيئة
 const startApi = () => start('API', ['--watch', 'src/index.js'], SERVER, { PORT: API_PORT });
 let api = startApi();
-start('WEB', [path.join(CLIENT, 'node_modules', 'vite', 'bin', 'vite.js')], CLIENT);
+start('WEB', viteArgs, CLIENT);
 
 // عند تعديل server/.env (مثل إعداد البريد أو الدفع من SETUP-SALLAH.bat) يُعاد تشغيل الخادم تلقائيًا
 fs.watchFile(path.join(SERVER, '.env'), { interval: 2000 }, (cur, prev) => {
@@ -96,7 +106,7 @@ fs.watchFile(path.join(SERVER, '.env'), { interval: 2000 }, (cur, prev) => {
 for (let i = 0; i < 180 && !stopping; i++) {
   if (await ping(`${WEB_URL}/api/settings`)) {
     const line = '='.repeat(56);
-    console.log(`\n${line}\n  Sallah is READY:   ${WEB_URL}\n  Sallah Market:     ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${line}\n`);
+    console.log(`\n${line}\n  Fazaa is READY:    ${WEB_URL}\n  Fazaa Market:      ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${line}\n`);
     break;
   }
   await new Promise((r) => setTimeout(r, 1000));

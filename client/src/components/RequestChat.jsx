@@ -1,0 +1,266 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bot, CalendarClock, Camera, ExternalLink, Loader2, MapPin, MessagesSquare, Send, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
+import { SavedReplyChips } from './SavedReplies.jsx';
+import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
+import { Picker } from './Picker.jsx';
+import { useI18n } from '../lib/i18n.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { get, post, upload } from '../lib/api.js';
+import { errorMessage } from '../lib/messages.js';
+import { formatDate, timeAgo } from '../lib/format.js';
+
+/** المحادثة داخل الطلب: العميل والشركة يتراسلون هنا بدل ما يطلعون برا المنصة */
+export function RequestChat({ r, side }) {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  // صورة مرفقة (العميل يصوّر المشكلة، والشركة تصوّر الشغل بعد ما تخلص)
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const fileRef = useRef(null);
+  // "ابعت موقعي": الموقع يتجهز كمعاينة، وما يوصل إلا لما تضغط أرسل
+  const [location, setLocation] = useState(null);
+  const [locating, setLocating] = useState(false);
+  const listRef = useRef(null);
+  useEffect(() => {
+    if (!photo) return setPreview(null);
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+  const key = ['request-messages', r.ref];
+  const { data } = useQuery({ queryKey: key, queryFn: () => get(`/requests/${r.ref}/messages`), refetchInterval: 15_000 });
+  const messages = data?.messages || [];
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+    // فتح المحادثة يخلي الرسايل مقروءة: نحدّث عدّاد الطلب
+    if (r.unreadMessages) qc.invalidateQueries({ queryKey: ['request', r.ref] });
+  }, [messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function shareLocation() {
+    if (!navigator.geolocation) return toast.error(tr('المتصفح ما يدعم تحديد الموقع', 'Location is not supported in this browser'));
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        setLocation({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) });
+      },
+      () => {
+        setLocating(false);
+        toast.error(tr('ما قدرنا نحدد موقعك — اسمح للمتصفح بالموقع وجرّب مرة ثانية', "Couldn't get your location — allow location access and try again"));
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 }
+    );
+    return undefined;
+  }
+
+  async function send(e) {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body && !photo && !location) return;
+    setSending(true);
+    try {
+      if (photo) {
+        const form = new FormData();
+        form.append('body', body);
+        form.append('photo', photo);
+        if (location) {
+          form.append('lat', String(location.lat));
+          form.append('lng', String(location.lng));
+        }
+        await upload(`/requests/${r.ref}/messages`, form);
+      } else {
+        await post(`/requests/${r.ref}/messages`, { body, ...(location || {}) });
+      }
+      setText('');
+      setPhoto(null);
+      setLocation(null);
+      qc.invalidateQueries({ queryKey: key });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const other = side === 'company' ? tr('العميل', 'The customer') : r.company?.name;
+  return (
+    <section className="panel overflow-hidden" aria-label={tr('المحادثة', 'Conversation')}>
+      <header className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4 sm:px-6">
+        <span className="service-icon tone-0 size-10!"><MessagesSquare className="size-5" /></span>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold">{tr('المحادثة', 'Conversation')}</h3>
+          <p className="truncate text-sm text-slate-500">{tr(`رسايلك مع ${other} داخل فزعة`, `Your messages with ${other} on Fazaa`)}</p>
+        </div>
+      </header>
+      <ol ref={listRef} className="max-h-96 min-h-28 space-y-2.5 overflow-y-auto bg-[var(--mist)] px-4 py-4 sm:px-6">
+        {messages.length === 0 && <li className="py-6 text-center text-sm text-slate-500">{tr('ما فيه رسايل للحين. اكتب أول رسالة تحت.', 'No messages yet. Write the first one below.')}</li>}
+        {messages.map((m) => (
+          <li key={m.id} className={cx('flex', m.mine ? 'justify-end' : 'justify-start')}>
+            <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2.5 text-[15px] leading-relaxed shadow-sm', m.mine ? 'rounded-ee-md bg-brand-600 text-white' : 'rounded-es-md bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]')}>
+              {m.auto && (
+                <span className={cx('mb-0.5 flex items-center gap-1 text-[11px] font-bold', m.mine ? 'text-white/80' : 'text-brand-700')}>
+                  <Bot className="size-3.5" /> {tr('رد تلقائي', 'Auto-reply')}
+                </span>
+              )}
+              {m.photo && (
+                <a href={m.photo} target="_blank" rel="noopener noreferrer" className="-mx-1 mb-1 block overflow-hidden rounded-2xl">
+                  <img src={`${m.photo}?size=thumb`} alt={tr('صورة في المحادثة', 'Photo in the conversation')} loading="lazy" className="max-h-64 w-full object-cover" />
+                </a>
+              )}
+              {m.location && (
+                <a
+                  href={`https://www.google.com/maps?q=${m.location.lat},${m.location.lng}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cx('mb-1 flex items-center gap-2.5 rounded-2xl px-3 py-2.5 font-semibold', m.mine ? 'bg-white/15 text-white' : 'bg-brand-50 text-brand-800')}
+                >
+                  <MapPin className="size-5 shrink-0" />
+                  <span className="min-w-0 flex-1">{m.mine ? tr('أرسلت موقعك', 'You shared your location') : tr('هذا موقعي', 'My location')}</span>
+                  <span className="flex items-center gap-1 text-sm">{tr('افتح الخريطة', 'Open map')} <ExternalLink className="size-3.5" /></span>
+                </a>
+              )}
+              {m.body && <p className="whitespace-pre-line">{m.body}</p>}
+              <span className={cx('mt-0.5 block text-[11px]', m.mine ? 'text-white/70' : 'text-slate-500')}>{timeAgo(m.createdAt, locale)}</span>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {data?.canSend ? (
+        <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
+          {side === 'company' && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
+          {location && (
+            <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
+              <MapPin className="size-4.5" />
+              <span className="flex-1">{tr('موقعك الحالي جاهز — اضغط أرسل', 'Your current location is ready — tap Send')}</span>
+              <button type="button" onClick={() => setLocation(null)} className="rounded-full p-1 hover:bg-brand-100" aria-label={tr('لا ترسل الموقع', "Don't send the location")}>
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+          {preview && (
+            <div className="relative inline-block">
+              <img src={preview} alt={tr('الصورة اللي بترسلها', 'Photo to send')} className="h-24 rounded-2xl object-cover ring-1 ring-[var(--line)]" />
+              <button type="button" onClick={() => setPhoto(null)} className="absolute -end-2 -top-2 flex size-7 items-center justify-center rounded-full bg-slate-900/80 text-white" aria-label={tr('شيل الصورة', 'Remove photo')}>
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              tabIndex={-1}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                if (file.size > 8 * 1024 * 1024) return toast.error(tr('الصورة كبيرة — الحد 8 ميجا', 'Photo too large — max 8 MB'));
+                setPhoto(file);
+              }}
+            />
+            <button type="button" onClick={() => fileRef.current?.click()} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة', 'Attach a photo')}>
+              <Camera className="size-5" />
+            </button>
+            <button type="button" onClick={shareLocation} disabled={locating} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300 disabled:opacity-60" aria-label={tr('ابعت موقعي', 'Send my location')}>
+              {locating ? <Loader2 className="size-5 animate-spin" /> : <MapPin className="size-5" />}
+            </button>
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">{tr('اكتب رسالتك', 'Write a message')}</span>
+              <textarea
+                rows={1}
+                maxLength={1000}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) send(e);
+                }}
+                placeholder={tr('اكتب رسالتك...', 'Write a message...')}
+                className="input max-h-36 min-h-11 resize-none rounded-[22px]! py-2.5"
+              />
+            </label>
+            <Button type="submit" loading={sending} disabled={!text.trim() && !photo && !location} className="size-11 rounded-full! p-0" aria-label={tr('أرسل', 'Send')}>
+              {!sending && <Send className="size-4.5 rtl:-scale-x-100" />}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <p className="border-t border-[var(--line)] px-5 py-3 text-sm text-slate-500">{tr('المحادثة مقفلة لأن الطلب انتهى أو انلغى.', 'The conversation is closed because the request ended.')}</p>
+      )}
+    </section>
+  );
+}
+
+export const TIME_SLOTS = (tr) => [
+  { value: 'morning', label: tr('الصبح', 'Morning'), icon: Sun },
+  { value: 'afternoon', label: tr('العصر', 'Afternoon'), icon: Sunset },
+  { value: 'evening', label: tr('المسا', 'Evening'), icon: Moon },
+  { value: 'any', label: tr('أي وقت', 'Any time'), icon: Clock },
+];
+
+/** موعد الزيارة كنص قصير: "الأحد 21 أكتوبر — العصر" */
+export function appointmentText(a, tr, locale) {
+  if (!a?.date) return '';
+  const slot = TIME_SLOTS(tr).find((s) => s.value === a.time);
+  const day = new Date(`${String(a.date).slice(0, 10)}T12:00:00`).toLocaleDateString(locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'long' });
+  return `${day} ${formatDate(String(a.date).slice(0, 10), locale, { year: undefined })}${slot && a.time !== 'any' ? ` — ${slot.label}` : ''}`;
+}
+
+/** نموذج الموعد (للشركة): عند قبول الطلب أو تغيير الموعد لاحقًا */
+export function AppointmentFields({ value, onChange }) {
+  const { tr } = useI18n();
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <TextField type="date" label={tr('يوم الزيارة', 'Visit day')} min={today} value={value.date} onChange={(e) => onChange({ ...value, date: e.target.value })} />
+      <div>
+        <p className="label">{tr('الوقت', 'Time')}</p>
+        <Picker label={tr('الوقت', 'Time')} icon={CalendarClock} value={value.time} onChange={(t) => onChange({ ...value, time: t })} options={TIME_SLOTS(tr)} />
+      </div>
+    </div>
+  );
+}
+
+/** تغيير موعد الزيارة (بعد القبول) */
+export function AppointmentModal({ r, onClose, onSaved }) {
+  const { tr, locale } = useI18n();
+  const [v, setV] = useState({ date: r.appointment?.date?.slice(0, 10) || r.preferredDate?.slice(0, 10) || '', time: r.appointment?.time || r.preferredTime || 'any' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await post(`/requests/${r.ref}/appointment`, v));
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={tr('موعد الزيارة', 'Visit appointment')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{tr('رجوع', 'Back')}</Button>
+          <Button onClick={save} loading={busy} disabled={!v.date}>{tr('احفظ ونبّه العميل', 'Save & notify the customer')}</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ErrorAlert error={error} />
+        <AppointmentFields value={v} onChange={setV} />
+        <p className="text-sm text-slate-500">{tr('يوصل العميل إشعار وإيميل بالموعد، ويطلع في تقويم مواعيدك.', 'The customer gets a notification and email, and it shows in your calendar.')} {locale === 'ar' ? '' : ''}</p>
+      </div>
+    </Modal>
+  );
+}

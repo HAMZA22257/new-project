@@ -16,7 +16,8 @@ import { config } from '../config.js';
  * الحاوية (bucket) نفسها تبقى خاصة بالكامل في وضع S3، وكل الوصول يمر عبر الخادم.
  */
 
-const KEY_RE = /^(public|private)\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}\.(webp|pdf)$/;
+// -t = النسخة الصغيرة من الصورة (للكروت والشبكات)
+const KEY_RE = /^(public|private)\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}(-t)?\.(webp|pdf)$/;
 
 export function isValidKey(key) {
   return KEY_RE.test(String(key ?? ''));
@@ -144,6 +145,14 @@ export const storage = {
 export function publicUrl(key) {
   if (!key || !key.startsWith('public/')) return null;
   return `/uploads/${key.slice('public/'.length)}`;
+}
+
+/** مفتاح النسخة الصغيرة من صورة (نفس الاسم + -t) */
+export const thumbKey = (key) => (key ? key.replace(/\.webp$/, '-t.webp') : key);
+
+/** رابط النسخة الصغيرة — إذا ما كانت موجودة (صور قديمة) تتولّد أول مرة تنطلب */
+export function thumbUrl(key) {
+  return publicUrl(thumbKey(key));
 }
 
 export function contentTypeFor(key) {

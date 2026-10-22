@@ -3,14 +3,35 @@ import { log } from './lib/logger.js';
 import { cleanupExpired } from './services/sessions.js';
 import { runBillingJobs } from './services/billing.js';
 import { runMarketJobs } from './services/marketOrders.js';
+import { runCrJobs } from './services/crAuto.js';
+import { runEngagementJobs, runWeeklyReports } from './services/engagement.js';
+import { runReminderJobs } from './services/reminders.js';
+import { refreshResponseTimes } from './services/companyStats.js';
+import { recordError, pruneErrorLogs } from './services/errorLog.js';
+import { runDailyBackup, runBackupCheck } from './services/backup.js';
+import { pruneOldChatPhotos } from './services/retention.js';
 
 // المهام الدورية. كل مهمة تعمل من نسخة واحدة فقط في نفس الوقت (قفل PostgreSQL advisory)
 // حتى عند تشغيل عدة نسخ من الخادم خلف موازن أحمال.
 const JOBS = [
-  { name: 'cleanup', key: 73215101, everyMs: 60 * 60_000, run: cleanupExpired },
+  { name: 'cleanup', key: 73215101, everyMs: 60 * 60_000, run: async () => ({ ...((await cleanupExpired()) || {}), errorLogs: await pruneErrorLogs(), oldChatPhotos: await pruneOldChatPhotos() }) },
+  // نسخة احتياطية تلقائية كل يوم (آخر 14 نسخة) — services/backup.js
+  { name: 'backup', key: 73215109, everyMs: 24 * 60 * 60_000, run: () => runDailyBackup() },
+  // فحص أسبوعي: أحدث نسخة تتحمّل في جداول مؤقتة ونتأكد إنها تسترجع فعلًا (المشاكل تطلع في سجل الأخطاء)
+  { name: 'backup-check', key: 73215110, everyMs: 7 * 24 * 60 * 60_000, run: () => runBackupCheck() },
   { name: 'billing', key: 73215102, everyMs: 15 * 60_000, run: runBillingJobs },
-  // صلّح Market: مزامنة الدفعات، إلغاء غير المدفوع بعد المهلة، الإكمال التلقائي بعد مهلة تأكيد الاستلام
+  // فزعة ماركت: مزامنة الدفعات، إلغاء غير المدفوع بعد المهلة، الإكمال التلقائي بعد مهلة تأكيد الاستلام
   { name: 'market', key: 73215103, everyMs: 10 * 60_000, run: runMarketJobs },
+  // التوثيق التلقائي بالسجل التجاري: الشركات المنتظرة تُطابق مع واثق وتُنشر أو ترجع لأصحابها بالسبب
+  { name: 'cr-auto', key: 73215104, everyMs: 30 * 60_000, run: () => runCrJobs() },
+  // تذكير التقييم بعد يومين + تنبيهات البحث المحفوظ في الماركت
+  { name: 'engagement', key: 73215105, everyMs: 30 * 60_000, run: () => runEngagementJobs() },
+  // تقرير أسبوعي لكل شركة (كل شركة بعد 7 أيام من آخر تقرير)
+  { name: 'weekly-reports', key: 73215106, everyMs: 60 * 60_000, run: () => runWeeklyReports() },
+  // تذكير المواعيد (قبلها بيوم وبساعتين) + الصيانة الدورية + الطلبات العاجلة المنتظرة لين تفتح الشركة
+  { name: 'reminders', key: 73215107, everyMs: 10 * 60_000, run: () => runReminderJobs() },
+  // سرعة رد كل شركة (شارة "يرد خلال ساعة")
+  { name: 'company-stats', key: 73215108, everyMs: 60 * 60_000, run: () => refreshResponseTimes() },
 ];
 
 async function runJob(job) {
@@ -31,6 +52,7 @@ async function runJob(job) {
     await sql`UPDATE job_runs SET last_result = ${JSON.stringify(result ?? 'ok').slice(0, 300)} WHERE name = ${job.name}`;
   } catch (err) {
     log.error(`job ${job.name} failed`, { err });
+    recordError({ source: 'job', message: `${job.name}: ${err?.message}`, stack: err?.stack, path: `job:${job.name}` });
     await sql`UPDATE job_runs SET last_result = ${`error: ${err.message}`.slice(0, 300)} WHERE name = ${job.name}`.catch(() => {});
   }
 }

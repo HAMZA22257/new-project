@@ -34,6 +34,20 @@ export function requireAdmin(req, _res, next) {
 }
 requireAdmin.roles = ['admin'];
 
+/** مدة صلاحية تأكيد الهوية للعمليات الحساسة */
+export const STEP_UP_MINUTES = 15;
+
+/**
+ * العمليات الحساسة (الفلوس، المستحقات، الحذف، ربط واتساب): لازم تحقق بخطوتين خلال آخر 15 دقيقة في نفس الجلسة.
+ * حتى لو اتسرقت كوكي جلسة الإدارة، اللي سرقها مايقدرش يحرك فلوس من غير رمز التطبيق أو رمز البريد.
+ */
+export function requireRecentMfa(req, _res, next) {
+  if (!req.user) return next(new HttpError(401, 'auth_required'));
+  const at = req.sessionMfaAt ? new Date(req.sessionMfaAt).getTime() : 0;
+  if (Date.now() - at > STEP_UP_MINUTES * 60_000) return next(new HttpError(403, 'reauth_required'));
+  next();
+}
+
 /** إيقاف ميزة من لوحة الإدارة يوقفها في الخادم أيضًا (وليس إخفاءها في الواجهة فقط) */
 export function requireFeature(name) {
   return async (_req, _res, next) => {

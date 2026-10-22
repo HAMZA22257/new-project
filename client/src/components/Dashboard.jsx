@@ -1,43 +1,75 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { Badge, cx } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { formatDate, formatNumber } from '../lib/format.js';
+import { useEnterClass } from '../lib/motion.js';
 
+/** إطار اللوحات (الشركة، حسابي، الإدارة، البائع): رأس فاتح بهوية الموقع + قائمة جانبية ثابتة */
 export function DashboardShell({ title, subtitle, nav, children, aside }) {
   const { tr } = useI18n();
+  const { pathname } = useLocation();
+  const enterClass = useEnterClass(pathname);
   return (
-    <div className="container-page py-6 sm:py-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-slate-600">{subtitle}</p>}
+    <>
+      <div className="page-top under-header">
+        <div className="street-grid" aria-hidden="true" />
+        <div className="container-page relative py-7 sm:py-9">
+          <h1 className="animate-rise text-2xl font-bold sm:text-[2rem]">{title}</h1>
+          {subtitle && <div className="animate-rise mt-1.5 text-slate-600" style={{ '--delay': '60ms' }}>{subtitle}</div>}
+        </div>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-        <nav aria-label={tr('قائمة لوحة التحكم', 'Dashboard menu')} className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:overflow-visible lg:px-0">
-          <ul className="flex gap-1.5 lg:sticky lg:top-20 lg:flex-col">
-            {nav.filter(Boolean).map((item) => (
-              <li key={item.to} className="shrink-0">
-                <NavLink
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) =>
-                    cx(
-                      'flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition',
-                      isActive ? 'bg-brand-600 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 lg:bg-transparent lg:ring-0'
-                    )
-                  }
-                >
-                  {item.icon && <item.icon className="size-4.5 shrink-0" aria-hidden="true" />}
-                  <span className="flex-1">{item.label}</span>
-                  {item.badge > 0 && <span className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white">{item.badge}</span>}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-          {aside && <div className="mt-4 hidden lg:block">{aside}</div>}
-        </nav>
-        <div className="min-w-0">{children}</div>
+      <div className="container-page py-6 sm:py-8">
+        <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
+          <nav aria-label={tr('قائمة لوحة التحكم', 'Dashboard menu')} className="no-scrollbar -mx-4 overflow-x-auto px-4 lg:mx-0 lg:overflow-visible lg:px-0">
+            <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
+              <ul className="flex gap-1.5 lg:flex-col lg:gap-0.5 lg:rounded-[22px] lg:bg-[var(--surface)] lg:p-2 lg:shadow-[var(--shadow-card)] lg:ring-1 lg:ring-[var(--line)]">
+                {nav.filter(Boolean).map((item) => (
+                  <li key={item.to} className="shrink-0">
+                    <NavLink to={item.to} end={item.end} className={({ isActive }) => cx('dash-link', isActive && 'is-active')}>
+                      {item.icon && <item.icon className="size-[18px] shrink-0" aria-hidden="true" />}
+                      <span className="flex-1">{item.label}</span>
+                      {item.badge > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{item.badge}</span>}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+              {aside && <div className="mt-4 hidden lg:block">{aside}</div>}
+            </div>
+          </nav>
+          {/* محتوى الصفحة يظهر بنعومة عند التنقل بين أقسام اللوحة (القائمة الجانبية تبقى ثابتة) */}
+          <div key={pathname} className={cx('min-w-0', enterClass)}>{children}</div>
+        </div>
       </div>
+    </>
+  );
+}
+
+/** خط صغير لاتجاه آخر الأيام (يُرسم بحركة عند الظهور) */
+export function Sparkline({ values, className = 'h-10 w-full', tone = 'stroke-brand-600' }) {
+  if (!values?.length) return null;
+  const max = Math.max(1, ...values);
+  const step = 100 / Math.max(1, values.length - 1);
+  const pts = values.map((v, i) => `${(i * step).toFixed(2)},${(38 - (v / max) * 34).toFixed(2)}`);
+  const line = `M${pts.join(' L')}`;
+  return (
+    <svg viewBox="0 0 100 40" preserveAspectRatio="none" className={className} aria-hidden="true" dir="ltr">
+      <path d={`${line} L100,40 L0,40 Z`} className="fill-brand-50" />
+      <path d={line} pathLength="1" className={cx('spark-draw fill-none', tone)} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** حلقة تقدم (نسبة إكمال الملف مثلًا) */
+export function ProgressRing({ value, size = 88, label }) {
+  const pct = Math.max(0, Math.min(100, value));
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={label}>
+      <svg viewBox="0 0 36 36" className="size-full -rotate-90">
+        <circle cx="18" cy="18" r="15.5" className="fill-none stroke-slate-100" strokeWidth="3.5" />
+        <circle cx="18" cy="18" r="15.5" pathLength="100" className="ring-draw fill-none stroke-brand-600" strokeWidth="3.5" strokeLinecap="round" strokeDasharray="100" style={{ '--to': 100 - pct }} />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-lg font-extrabold tabular-nums text-ink-700">{Math.round(pct)}%</span>
     </div>
   );
 }
@@ -45,10 +77,18 @@ export function DashboardShell({ title, subtitle, nav, children, aside }) {
 const STATUS = {
   new: ['جديد', 'New', 'brand'],
   accepted: ['تم القبول', 'Accepted', 'green'],
-  in_progress: ['جاري التنفيذ', 'In progress', 'amber'],
-  completed: ['تم الإنجاز', 'Completed', 'green'],
+  in_progress: ['قاعد يتنفذ', 'In progress', 'amber'],
+  completed: ['خلص', 'Completed', 'green'],
   rejected: ['مرفوض', 'Rejected', 'red'],
   cancelled: ['ملغي', 'Cancelled', 'slate'],
+  // أحداث في سجل الطلب (وليست حالات)
+  quoted: ['الشركة أرسلت عرض سعر', 'Quote sent', 'brand'],
+  on_the_way: ['الفني في الطريق', 'Technician on the way', 'brand'],
+  time_changed: ['العميل غيّر الموعد المناسب', 'Preferred time changed', 'amber'],
+  reschedule_requested: ['العميل طلب موعد ثاني', 'New time requested', 'amber'],
+  reschedule_approved: ['الشركة وافقت على الموعد الجديد', 'New time approved', 'green'],
+  reschedule_declined: ['الشركة اعتذرت عن الموعد الجديد', 'New time declined', 'slate'],
+  assigned: ['انوزّع على فني', 'Assigned to a technician', 'brand'],
 };
 
 export function RequestStatus({ status }) {
@@ -64,11 +104,12 @@ export function statusLabel(status, tr) {
 
 const COMPANY_STATUS = {
   draft: ['مسودة', 'Draft', 'slate'],
-  submitted: ['مرسلة للمراجعة', 'Submitted', 'amber'],
+  submitted: ['بانتظار مطابقة السجل', 'Matching CR', 'amber'],
   under_review: ['قيد المراجعة', 'Under review', 'amber'],
   verified: ['موثّقة ومنشورة', 'Verified', 'green'],
   rejected: ['تحتاج تعديلات', 'Needs changes', 'red'],
   suspended: ['معلّقة', 'Suspended', 'red'],
+  deleted: ['محذوفة', 'Deleted', 'slate'],
 };
 
 export function companyStatusLabel(status, tr) {
@@ -83,46 +124,61 @@ export function CompanyStatus({ status }) {
 }
 
 /** مراحل الطلب: جديد ← مقبول ← جاري التنفيذ ← تم الإنجاز ← التقييم */
-export function RequestSteps({ status, reviewed }) {
-  const { tr } = useI18n();
+/**
+ * مسار حالة الطلب: خط يمتلئ حتى المرحلة الحالية، والمراحل تضيء واحدة بعد الثانية، والحالية تنبض.
+ * events (اختياري) = سجل الطلب، لعرض تاريخ كل مرحلة تحتها.
+ */
+export function RequestSteps({ status, reviewed, events = [] }) {
+  const { tr, locale } = useI18n();
   const steps = [
-    ['new', tr('جديد', 'New')],
-    ['accepted', tr('تم القبول', 'Accepted')],
-    ['in_progress', tr('جاري التنفيذ', 'In progress')],
-    ['completed', tr('تم الإنجاز', 'Completed')],
-    ['reviewed', tr('تقييم الخدمة', 'Review')],
+    ['new', tr('انرسل', 'Sent')],
+    ['accepted', tr('انقبل', 'Accepted')],
+    ['in_progress', tr('قاعد يتنفذ', 'In progress')],
+    ['completed', tr('خلص', 'Completed')],
+    ['reviewed', tr('التقييم', 'Review')],
   ];
   const order = ['new', 'accepted', 'in_progress', 'completed', 'reviewed'];
   const stopped = status === 'rejected' || status === 'cancelled';
-  const current = reviewed ? 4 : order.indexOf(status);
+  // عند الإيقاف: آخر مرحلة وصلها الطلب قبل الرفض أو الإلغاء
+  const reached = stopped ? Math.max(0, ...events.map((e) => order.indexOf(e.status)).filter((i) => i >= 0)) : reviewed ? 4 : order.indexOf(status);
+  const current = Math.max(0, reached);
+  const pct = (current / (steps.length - 1)) * 100;
+  const dateOf = (key) => events.find((e) => e.status === key)?.createdAt;
 
   return (
-    <ol className="flex items-start">
-      {steps.map(([key, label], i) => {
-        const done = !stopped && i <= current;
-        const isCurrent = !stopped && i === current;
-        return (
-          <li key={key} className="relative flex flex-1 flex-col items-center text-center">
-            {i > 0 && <span className={cx('absolute top-4 h-0.5', done ? 'bg-brand-600' : 'bg-slate-200')} style={{ insetInlineStart: '-50%', width: '100%' }} aria-hidden="true" />}
-            <span
-              className={cx(
-                'relative z-10 flex size-8 items-center justify-center rounded-full text-sm font-bold ring-4 ring-white',
-                done ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-500',
-                isCurrent && 'ring-brand-100'
-              )}
-            >
-              {done ? <Check className="size-4" /> : i + 1}
-            </span>
-            <span className={cx('mt-2 text-xs sm:text-sm', isCurrent ? 'font-bold text-brand-800' : 'text-slate-600')}>{label}</span>
-          </li>
-        );
-      })}
+    <div data-animate className="relative">
+      <div className="absolute inset-x-[10%] top-[18px] h-1 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+        <span className={cx('track-progress block h-full rounded-full', stopped ? 'bg-slate-400' : 'bg-linear-to-l from-brand-600 to-brand-400 ltr:bg-linear-to-r')} style={{ width: `${pct}%` }} />
+      </div>
+      <ol className="relative grid grid-cols-5">
+        {steps.map(([key, label], i) => {
+          const done = i <= current;
+          const isCurrent = !stopped && i === current && key !== 'reviewed';
+          const when = dateOf(key);
+          return (
+            <li key={key} className="flex flex-col items-center text-center" style={{ '--i': i }}>
+              <span
+                className={cx(
+                  'step-dot relative flex size-9 items-center justify-center rounded-full text-sm font-bold ring-4 ring-[var(--surface)]',
+                  done ? (stopped ? 'bg-slate-400 text-white' : 'bg-brand-600 text-white') : 'bg-slate-100 text-slate-400',
+                  isCurrent && 'step-current'
+                )}
+              >
+                {done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+              </span>
+              <span className={cx('mt-2 text-xs font-semibold sm:text-sm', isCurrent ? 'text-brand-800' : done ? 'text-slate-800' : 'text-slate-500')}>{label}</span>
+              {when && done && <span className="mt-0.5 hidden text-xs text-slate-500 sm:block">{formatDate(when, locale, { year: undefined })}</span>}
+            </li>
+          );
+        })}
+      </ol>
       {stopped && (
-        <li className="sr-only">
-          <X /> {status}
-        </li>
+        <p className="mt-4 flex items-center justify-center gap-2 text-sm font-bold text-rose-700">
+          <span className="flex size-5 items-center justify-center rounded-full bg-rose-100"><X className="size-3.5" /></span>
+          {status === 'rejected' ? tr('الشركة اعتذرت عن الطلب', 'The company declined') : tr('الطلب انلغى', 'The request was cancelled')}
+        </p>
       )}
-    </ol>
+    </div>
   );
 }
 
@@ -133,22 +189,22 @@ export function BarChart({ data, valueKey = 'n', label, height = 120 }) {
   const w = 100 / data.length;
   const total = data.reduce((s, d) => s + d[valueKey], 0);
   return (
-    <figure>
+    <figure data-animate>
       <figcaption className="mb-2 flex items-baseline justify-between text-sm">
         <span className="font-semibold text-slate-700">{label}</span>
         <span className="tabular-nums text-slate-500">{formatNumber(total, locale)}</span>
       </figcaption>
-      <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" className="h-28 w-full" role="img" aria-label={label} dir="ltr">
+      <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label={label} dir="ltr">
         {data.map((d, i) => {
           const h = (d[valueKey] / max) * (height - 4);
           return (
-            <rect key={d.day} x={i * w + w * 0.15} y={height - h} width={w * 0.7} height={Math.max(h, 0.8)} rx="0.6" className={d[valueKey] ? 'fill-brand-500' : 'fill-slate-200'}>
+            <rect key={d.day} x={i * w + w * 0.15} y={height - h} width={w * 0.7} height={Math.max(h, 0.8)} rx="0.6" className={cx('svg-bar', d[valueKey] ? 'fill-brand-500' : 'fill-slate-200')} style={{ '--i': i }}>
               <title>{`${formatDate(d.day, locale)}: ${d[valueKey]}`}</title>
             </rect>
           );
         })}
       </svg>
-      <div className="mt-1 flex justify-between text-xs text-slate-400" dir="ltr">
+      <div className="mt-1 flex justify-between text-xs text-slate-500" dir="ltr">
         <span>{formatDate(data[0]?.day, locale, { year: undefined })}</span>
         <span>{formatDate(data[data.length - 1]?.day, locale, { year: undefined })}</span>
       </div>
@@ -159,61 +215,100 @@ export function BarChart({ data, valueKey = 'n', label, height = 120 }) {
 export function notificationText(n, tr) {
   const d = n.data || {};
   const map = {
+    error_repeating: [d.source === 'job' && d.count === 1 ? `مهمة تلقائية فشلت: ${d.message}` : `خطأ تكرر ${d.count} مرة في الموقع: ${d.message}`, d.source === 'job' && d.count === 1 ? `An automatic task failed: ${d.message}` : `An error repeated ${d.count} times: ${d.message}`],
+    new_device_login: [`دخول جديد لحسابك من ${d.device} — لو مو أنت، غيّر كلمة المرور على طول`, `New sign-in to your account from ${d.device} — if it wasn't you, change your password now`],
     request_new: [`وصلك طلب خدمة جديد رقم ${d.ref}`, `New service request ${d.ref}`],
-    request_accepted: [`تم قبول طلبك ${d.ref} من ${d.company}`, `${d.company} accepted your request ${d.ref}`],
+    urgent_request_new: [`🚨 طلب عاجل رقم ${d.ref} — رد بسرعة`, `🚨 Urgent request ${d.ref} — reply fast`],
+    request_message: [d.from === 'customer' ? `رسالة جديدة من العميل على الطلب ${d.ref}` : `رسالة جديدة من ${d.company} على طلبك ${d.ref}`, `New message on request ${d.ref}`],
+    request_appointment: [`${d.company} حددت موعد الزيارة لطلبك ${d.ref}: ${d.date}`, `${d.company} set the visit for ${d.ref}: ${d.date}`],
+    appointment_reminder: [
+      `تذكير: موعد ${d.service || 'الزيارة'} ${d.when === 'tomorrow' ? 'بكرة' : 'اليوم'}${d.slot ? ` (${d.slot})` : ''} — ${d.side === 'company' ? 'الطلب' : d.company || 'الطلب'} ${d.ref}`,
+      `Reminder: visit ${d.when === 'tomorrow' ? 'tomorrow' : 'today'} — ${d.ref}`,
+    ],
+    request_reschedule: [`العميل يطلب تغيير موعد الطلب ${d.ref} إلى ${d.date}${d.slot ? ` (${d.slot})` : ''}`, `The customer asks to move ${d.ref} to ${d.date}`],
+    reschedule_approved: [`${d.company} وافقت على الموعد الجديد: ${d.date}`, `${d.company} approved the new time: ${d.date}`],
+    reschedule_declined: [`${d.company} ما قدرت على الموعد اللي طلبته — كلّمها من المحادثة`, `${d.company} couldn’t do that time — message them`],
+    request_time_changed: [`العميل غيّر الموعد المناسب للطلب ${d.ref} إلى ${d.date}`, `The customer changed the preferred time of ${d.ref} to ${d.date}`],
+    request_on_the_way: [`${d.company}: الفني في الطريق لك${d.eta ? ` ويوصل خلال ${d.eta} دقيقة` : ''}`, `${d.company}: your technician is on the way${d.eta ? ` (${d.eta} min)` : ''}`],
+    upkeep_reminder: [`صار لك ${d.months} شهور من ${d.service} مع ${d.company} — تبي تطلبها مرة ثانية؟`, `It’s been ${d.months} months since your ${d.service} with ${d.company} — book again?`],
+    urgent_request_waiting: [`طلب عاجل ينتظرك من وقت ما كنت مسكّر (${d.ref})`, `An urgent request has been waiting since you were closed (${d.ref})`],
+    request_assigned: [`وزّع عليك صاحب الشركة الطلب ${d.ref}${d.service ? ` (${d.service})` : ''}`, `You were assigned request ${d.ref}`],
+    trial_started: [`هديّة الترحيب: فزعة Pro مجانًا ${d.days} يوم (لين ${d.until})`, `Welcome gift: Fazaa Pro free for ${d.days} days (until ${d.until})`],
+    referral_reward: [
+      d.side === 'referrer' ? `${d.company} انضمت بدعوتك — أخذت ${d.days} يوم Pro مجانًا 🎁` : `أخذت ${d.days} يوم Pro مجانًا لأنك سجلت بدعوة من ${d.company} 🎁`,
+      d.side === 'referrer' ? `${d.company} joined with your invite — you got ${d.days} free Pro days 🎁` : `You got ${d.days} free Pro days for joining via ${d.company} 🎁`,
+    ],
+    staff_update: [`${d.staff} ${d.status === 'completed' ? 'خلّص' : 'بدأ'} الطلب ${d.ref}`, `${d.staff} ${d.status === 'completed' ? 'completed' : 'started'} ${d.ref}`],
+    service_alert: [`انضمت ${d.count > 1 ? `${d.count} شركات جديدة` : 'شركة جديدة'} لخدمة ${d.service}${d.city ? ` في ${d.city}` : ''}`, `${d.count} new compan${d.count > 1 ? 'ies' : 'y'} for ${d.service}`],
+    review_reminder: [`كيف كانت خدمة ${d.company}؟ قيّمها بدقيقة (${d.ref})`, `How was ${d.company}? Leave a quick review (${d.ref})`],
+    market_alert: [`نزل ${d.count > 1 ? `${d.count} إعلانات جديدة` : 'إعلان جديد'} يطابق بحثك المحفوظ${d.title ? `: ${d.title}` : ''}`, `${d.count} new listing(s) match your saved search${d.title ? `: ${d.title}` : ''}`],
+    request_accepted: [`${d.company} قبلت طلبك ${d.ref}`, `${d.company} accepted your request ${d.ref}`],
     request_rejected: [`اعتذرت ${d.company} عن طلبك ${d.ref}`, `${d.company} declined request ${d.ref}`],
-    request_in_progress: [`بدأ تنفيذ طلبك ${d.ref}`, `Work started on request ${d.ref}`],
-    request_completed: [`تم إنجاز طلبك ${d.ref} — حان وقت تقييم الخدمة`, `Request ${d.ref} completed — time to review`],
+    request_in_progress: [`بدأ الشغل على طلبك ${d.ref}`, `Work started on request ${d.ref}`],
+    request_completed: [`خلص طلبك ${d.ref} — قيّم الخدمة الحين`, `Request ${d.ref} completed — time to review`],
     request_cancelled: [`ألغى العميل الطلب ${d.ref}`, `The customer cancelled ${d.ref}`],
     request_cancelled_by_company: [`ألغت ${d.company} الطلب ${d.ref}`, `${d.company} cancelled ${d.ref}`],
+    quote_request_new: [`طلب عرض سعر جديد ${d.ref} — العميل يقارن بين كذا شركة`, `New quote request ${d.ref} — the customer is comparing companies`],
+    quote_received: [`أرسلت ${d.company} عرض سعر: ${d.amount} ريال`, `${d.company} sent a quote: SAR ${d.amount}`],
+    quote_chosen: [`العميل اختار عرضك للطلب ${d.ref}`, `The customer chose your quote for ${d.ref}`],
+    quote_not_chosen: [`العميل اختار شركة ثانية للطلب ${d.ref}`, `The customer chose another company for ${d.ref}`],
     review_new: [`وصلك تقييم جديد (${d.rating} من 5)`, `New review (${d.rating}/5)`],
+    review_updated: [`العميل عدّل تقييمه على الطلب ${d.ref} (${d.rating} من 5)`, `A customer updated their review on ${d.ref} (${d.rating}/5)`],
     review_reply: [`ردّت ${d.company} على تقييمك`, `${d.company} replied to your review`],
-    company_verified: ['تم التحقق من شركتك وأصبحت صفحتك ظاهرة للعملاء', 'Your company is verified and now live'],
+    company_verified: ['تحققنا من شركتك وصارت صفحتك تطلع للعملاء', 'Your company is verified and now live'],
     company_review_started: ['بدأ فريقنا مراجعة ملف شركتك', 'Our team started reviewing your company'],
     company_rejected: [`ملف شركتك يحتاج تعديلات${d.reason ? `: ${d.reason}` : ''}`, `Your company needs changes${d.reason ? `: ${d.reason}` : ''}`],
-    company_suspended: [`تم تعليق صفحة شركتك${d.reason ? `: ${d.reason}` : ''}`, `Your company was suspended${d.reason ? `: ${d.reason}` : ''}`],
+    company_suspended: [`علّقنا صفحة شركتك${d.reason ? `: ${d.reason}` : ''}`, `Your company was suspended${d.reason ? `: ${d.reason}` : ''}`],
     company_submitted: [`شركة جديدة بانتظار المراجعة: ${d.company}`, `New company awaiting review: ${d.company}`],
-    cr_verified: ['تم التحقق من السجل التجاري لشركتك', 'Your commercial registration was verified'],
+    cr_verified: ['تحققنا من السجل التجاري لشركتك', 'Your commercial registration was verified'],
+    contact_verified: ['وثّقنا رقم التواصل لشركتك', 'Your contact number was verified'],
+    contact_whatsapp_request: [`طلب توثيق رقم عن طريق الواتساب من ${d.company}`, `WhatsApp number verification request from ${d.company}`],
+    whatsapp_link_lost: ['رقم الواتساب المربوط انفصل ووقف التوثيق التلقائي — اربطه من جديد', 'The linked WhatsApp number disconnected; auto-verification stopped. Link it again'],
     document_rejected: [`وثيقة السجل التجاري تحتاج إعادة رفع${d.note ? `: ${d.note}` : ''}`, `Please re-upload your CR document${d.note ? `: ${d.note}` : ''}`],
     report_new: [`بلاغ جديد على ${d.company}`, `New report on ${d.company}`],
     contact_new: [`رسالة جديدة في تواصل معنا: ${d.subject}`, `New contact message: ${d.subject}`],
-    plan_activated: [`تم تفعيل اشتراك Pro حتى ${d.until}`, `Pro is active until ${d.until}`],
-    plan_expiring: [`اشتراك Pro ينتهي في ${d.until} — جدّده حتى لا تتوقف المزايا`, `Pro ends on ${d.until} — renew to keep the benefits`],
-    plan_expired: ['انتهى اشتراك Pro وعادت شركتك للباقة المجانية', 'Pro ended; your company is back on the free plan'],
-    payment_failed: ['لم تكتمل عملية الدفع', 'The payment did not go through'],
+    plan_activated: [`تفعّل اشتراك Pro لين ${d.until}`, `Pro is active until ${d.until}`],
+    plan_expiring: [`اشتراك Pro ينتهي في ${d.until} — جدّده عشان ما توقف المزايا`, `Pro ends on ${d.until} — renew to keep the benefits`],
+    plan_expired: ['انتهى اشتراك Pro ورجعت شركتك للباقة المجانية', 'Pro ended; your company is back on the free plan'],
+    payment_failed: ['عملية الدفع ما كملت', 'The payment did not go through'],
+    bank_transfer_submitted: [`تحويل بنكي ينتظر التأكيد: ${d.company} — ${d.amount} ريال`, `Bank transfer awaiting confirmation: ${d.company} — SAR ${d.amount}`],
+    bank_transfer_rejected: [`ما قدرنا نأكد تحويلك ${d.ref}${d.reason ? `: ${d.reason}` : ''}`, `We couldn’t confirm transfer ${d.ref}${d.reason ? `: ${d.reason}` : ''}`],
     broadcast: [d.titleAr ? `${d.titleAr}${d.bodyAr ? ` — ${d.bodyAr}` : ''}` : 'إشعار من الإدارة', d.titleEn ? `${d.titleEn}${d.bodyEn ? ` — ${d.bodyEn}` : ''}` : 'Announcement'],
-    // صلّح Market
+    // فزعة ماركت
     market_inquiry_new: [`طلب شراء جديد ${d.ref} على إعلانك: ${d.title}`, `New order request ${d.ref} on: ${d.title}`],
-    market_order_confirmed: [`أكّد البائع طلبك ${d.ref} (${d.total} ريال) — أكمل الدفع`, `Seller confirmed ${d.ref} (SAR ${d.total}) — complete payment`],
+    market_order_confirmed: [`البائع أكّد طلبك ${d.ref} (${d.total} ريال) — كمّل الدفع`, `Seller confirmed ${d.ref} (SAR ${d.total}) — complete payment`],
     market_order_declined: [`اعتذر البائع عن الطلب ${d.ref}`, `The seller declined ${d.ref}`],
-    market_order_cancelled: [`تم إلغاء الطلب ${d.ref}`, `Order ${d.ref} was cancelled`],
+    market_offer_accepted: [`البائع قبل عرضك (${d.unitPrice} ريال للوحدة) — كمّل الدفع`, `The seller accepted your offer (SAR ${d.unitPrice}/unit) — complete payment`],
+    market_offer_countered: [`البائع رد على عرضك بسعر ${d.unitPrice} ريال للوحدة بدل ${d.offer}`, `The seller countered with SAR ${d.unitPrice}/unit instead of ${d.offer}`],
+    market_price_drop: [`نزل سعر "${d.title}" من ${d.from} إلى ${d.to} ريال`, `"${d.title}" dropped from SAR ${d.from} to ${d.to}`],
+    market_order_cancelled: [`انلغى الطلب ${d.ref}`, `Order ${d.ref} was cancelled`],
     market_order_status: [`تحديث على الطلب ${d.ref}`, `Update on order ${d.ref}`],
-    market_order_delivered: [`سلّم البائع الطلب ${d.ref} — أكّد الاستلام خلال ${d.days} أيام`, `Seller delivered ${d.ref} — confirm within ${d.days} days`],
+    market_order_delivered: [`البائع سلّم الطلب ${d.ref} — أكّد الاستلام خلال ${d.days} أيام`, `Seller delivered ${d.ref} — confirm within ${d.days} days`],
     market_order_completed: [`اكتمل الطلب ${d.ref} — مستحقك ${d.amount} ريال`, `Order ${d.ref} completed — your payout: SAR ${d.amount}`],
     market_order_completed_buyer: [`اكتمل الطلب ${d.ref}`, `Order ${d.ref} completed`],
     market_payment_confirmed: [`تم تأكيد دفعتك للطلب ${d.ref}`, `Your payment for ${d.ref} is confirmed`],
     market_order_paid: [`دفع المشتري قيمة الطلب ${d.ref} — ابدأ التجهيز`, `Buyer paid for ${d.ref} — start preparing`],
-    market_payment_failed: [`لم تكتمل عملية الدفع للطلب ${d.ref}`, `Payment for ${d.ref} did not go through`],
-    market_refund: [`تم استرداد ${d.amount} ريال للطلب ${d.ref}`, `SAR ${d.amount} refunded for ${d.ref}`],
-    market_payout_sent: [`تم تحويل مستحقك ${d.amount} ريال عن الطلب ${d.ref}`, `Payout of SAR ${d.amount} sent for ${d.ref}`],
+    market_payment_failed: [`عملية الدفع للطلب ${d.ref} ما كملت`, `Payment for ${d.ref} did not go through`],
+    market_refund: [`رجّعنا ${d.amount} ريال للطلب ${d.ref}`, `SAR ${d.amount} refunded for ${d.ref}`],
+    market_payout_sent: [`حوّلنا مستحقك ${d.amount} ريال عن الطلب ${d.ref}`, `Payout of SAR ${d.amount} sent for ${d.ref}`],
     market_order_expired: [`انتهت مهلة الطلب ${d.ref}`, `Order ${d.ref} expired`],
     market_message: [`رسالة جديدة بخصوص: ${d.title}`, `New message about: ${d.title}`],
     market_dispute_opened: [`فُتح نزاع على الطلب ${d.ref}`, `A dispute was opened on ${d.ref}`],
     market_dispute_admin: [`نزاع جديد: ${d.ref}`, `New dispute: ${d.ref}`],
     market_dispute_update: [`تحديث على نزاع الطلب ${d.ref}`, `Update on the dispute for ${d.ref}`],
     market_dispute_resolved: [`صدر قرار الإدارة في نزاع الطلب ${d.ref}`, `The admin decided the dispute on ${d.ref}`],
-    market_listing_approved: [`تم نشر إعلانك: ${d.title}`, `Your listing is live: ${d.title}`],
+    market_listing_approved: [`نشرنا إعلانك: ${d.title}`, `Your listing is live: ${d.title}`],
     market_listing_rejected: [`إعلانك يحتاج تعديلات: ${d.title}${d.reason ? ` — ${d.reason}` : ''}`, `Your listing needs changes: ${d.title}${d.reason ? ` — ${d.reason}` : ''}`],
-    market_listing_removed: [`أُزيل إعلانك: ${d.title}${d.reason ? ` — ${d.reason}` : ''}`, `Your listing was removed: ${d.title}${d.reason ? ` — ${d.reason}` : ''}`],
-    market_listing_review: [`إعلان بانتظار المراجعة: ${d.title}`, `Listing awaiting review: ${d.title}`],
-    market_report_new: ['بلاغ جديد في صلّح Market', 'New Sallah Market report'],
+    market_listing_removed: [`انشال إعلانك: ${d.title}${d.reason ? ` — ${d.reason}` : ''}`, `Your listing was removed: ${d.title}${d.reason ? ` — ${d.reason}` : ''}`],
+    market_listing_review: [`إعلان ينتظر المراجعة: ${d.title}`, `Listing awaiting review: ${d.title}`],
+    market_report_new: ['بلاغ جديد في فزعة ماركت', 'New Fazaa Market report'],
     market_payout_account_submitted: [`حساب استلام جديد للمراجعة: ${d.company}`, `New payout account to review: ${d.company}`],
     market_payout_account_reviewed: [
-      d.status === 'verified' ? 'تم اعتماد حساب استلام المستحقات' : `حساب الاستلام يحتاج تعديلًا${d.note ? `: ${d.note}` : ''}`,
+      d.status === 'verified' ? 'اعتمدنا حساب استلام المستحقات' : `حساب الاستلام يحتاج تعديلًا${d.note ? `: ${d.note}` : ''}`,
       d.status === 'verified' ? 'Your payout account was verified' : `Your payout account needs changes${d.note ? `: ${d.note}` : ''}`,
     ],
-    market_suspended: [`تم إيقاف مشاركتك في صلّح Market${d.reason ? `: ${d.reason}` : ''}`, `You were suspended from Sallah Market${d.reason ? `: ${d.reason}` : ''}`],
-    market_reinstated: ['تمت إعادة تفعيل مشاركتك في صلّح Market', 'Your Sallah Market access was restored'],
+    market_suspended: [`وقّفنا مشاركتك في فزعة ماركت${d.reason ? `: ${d.reason}` : ''}`, `You were suspended from Fazaa Market${d.reason ? `: ${d.reason}` : ''}`],
+    market_reinstated: ['رجّعنا تفعيل مشاركتك في فزعة ماركت', 'Your Fazaa Market access was restored'],
   };
   const pair = map[n.type] || [n.type, n.type];
   return tr(pair[0], pair[1]);

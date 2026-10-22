@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
 import { formatNumber } from './format.js';
 
-// أدوات صلّح Market في الواجهة (التسميات فقط — كل الحسابات والصلاحيات في الخادم)
+// أدوات فزعة ماركت في الواجهة (التسميات فقط — كل الحسابات والصلاحيات في الخادم)
 
 export function useMarketMeta() {
   const q = useQuery({ queryKey: ['market-meta'], queryFn: () => get('/market/meta'), staleTime: 5 * 60_000 });
@@ -63,12 +63,12 @@ export function money(n, locale) {
 
 export const ORDER_STATUS = {
   inquiry: ['طلب جديد', 'Inquiry', 'brand'],
-  order_created: ['بانتظار الدفع', 'Awaiting payment', 'amber'],
-  payment_pending: ['الدفع قيد الإتمام', 'Payment pending', 'amber'],
+  order_created: ['ينتظر الدفع', 'Awaiting payment', 'amber'],
+  payment_pending: ['الدفع قاعد يكمل', 'Payment pending', 'amber'],
   paid: ['مدفوع', 'Paid', 'green'],
   processing: ['قيد التجهيز', 'Processing', 'brand'],
   ready: ['جاهز للتسليم', 'Ready', 'brand'],
-  delivered: ['تم التسليم — بانتظار التأكيد', 'Delivered — awaiting confirmation', 'purple'],
+  delivered: ['انسلّم — ينتظر التأكيد', 'Delivered — awaiting confirmation', 'purple'],
   completed: ['مكتمل', 'Completed', 'green'],
   paid_out: ['مكتمل وتمت التسوية', 'Completed & settled', 'green'],
   cancelled: ['ملغي', 'Cancelled', 'slate'],
@@ -92,13 +92,13 @@ export const LISTING_STATUS = {
 };
 
 export const DISPUTE_REASONS = {
-  not_received: ['لم يصل الطلب', 'Not received'],
-  not_as_described: ['غير مطابق للوصف', 'Not as described'],
+  not_received: ['الطلب ما وصل', 'Not received'],
+  not_as_described: ['مو مطابق للوصف', 'Not as described'],
   damaged: ['تالف', 'Damaged'],
-  quantity_mismatch: ['الكمية غير مطابقة', 'Quantity mismatch'],
+  quantity_mismatch: ['الكمية مو مطابقة', 'Quantity mismatch'],
   quality_issue: ['مشكلة في الجودة', 'Quality issue'],
-  seller_unresponsive: ['البائع لا يستجيب', 'Seller unresponsive'],
-  buyer_unresponsive: ['المشتري لا يستجيب', 'Buyer unresponsive'],
+  seller_unresponsive: ['البائع ما يرد', 'Seller unresponsive'],
+  buyer_unresponsive: ['المشتري ما يرد', 'Buyer unresponsive'],
   payment_issue: ['مشكلة في الدفع', 'Payment issue'],
   other: ['سبب آخر', 'Other'],
 };
@@ -106,7 +106,7 @@ export const DISPUTE_REASONS = {
 export const DISPUTE_STATUS = {
   open: ['مفتوح', 'Open', 'red'],
   under_review: ['قيد المراجعة', 'Under review', 'amber'],
-  awaiting_evidence: ['بانتظار أدلة إضافية', 'Awaiting evidence', 'amber'],
+  awaiting_evidence: ['ينتظر أدلة زيادة', 'Awaiting evidence', 'amber'],
   resolved: ['صدر القرار', 'Resolved', 'green'],
   closed: ['مغلق', 'Closed', 'slate'],
 };
@@ -124,7 +124,7 @@ export const REPORT_REASONS = {
   fraud: ['احتيال', 'Fraud'],
   misleading: ['معلومات مضللة', 'Misleading'],
   counterfeit: ['بضاعة مقلدة', 'Counterfeit'],
-  contact_bypass: ['محاولة التواصل خارج المنصة', 'Contact outside the platform'],
+  contact_bypass: ['محاولة تواصل برا المنصة', 'Contact outside the platform'],
   abuse: ['إساءة', 'Abuse'],
   spam: ['رسائل مزعجة', 'Spam'],
   other: ['سبب آخر', 'Other'],
@@ -133,17 +133,19 @@ export const REPORT_REASONS = {
 /** نص رسائل النظام في المحادثة (تُخزن كرموز في الخادم) */
 export function systemMessageText(code, ref, tr) {
   const map = {
-    inquiry: [`أرسل المشتري طلب شراء ${ref}`, `Buyer sent order request ${ref}`],
-    confirmed: [`أكّد البائع الطلب ${ref} — بانتظار الدفع`, `Seller confirmed ${ref} — awaiting payment`],
-    declined: [`اعتذر البائع عن الطلب ${ref}`, `Seller declined ${ref}`],
-    cancelled: [`تم إلغاء الطلب ${ref}`, `Order ${ref} was cancelled`],
+    inquiry: [`المشتري أرسل طلب شراء ${ref}`, `Buyer sent order request ${ref}`],
+    confirmed: [`البائع أكّد الطلب ${ref} — ينتظر الدفع`, `Seller confirmed ${ref} — awaiting payment`],
+    offer_accepted: [`البائع قبل عرض السعر للطلب ${ref} 🎉 — ينتظر الدفع`, `The seller accepted the offer on ${ref} — awaiting payment`],
+    offer_countered: [`البائع رد على العرض بسعر ثاني للطلب ${ref}`, `The seller countered the offer on ${ref}`],
+    declined: [`البائع اعتذر عن الطلب ${ref}`, `Seller declined ${ref}`],
+    cancelled: [`انلغى الطلب ${ref}`, `Order ${ref} was cancelled`],
     expired: [`انتهت مهلة الطلب ${ref}`, `Order ${ref} expired`],
-    paid: [`تم الدفع للطلب ${ref} عبر صلّح`, `Order ${ref} was paid through Sallah`],
+    paid: [`تم الدفع للطلب ${ref} عن طريق فزعة`, `Order ${ref} was paid through Fazaa`],
     processing: [`بدأ تجهيز الطلب ${ref}`, `Order ${ref} is being prepared`],
     ready: [`الطلب ${ref} جاهز للتسليم`, `Order ${ref} is ready`],
-    delivered: [`سلّم البائع الطلب ${ref}`, `Seller delivered ${ref}`],
+    delivered: [`البائع سلّم الطلب ${ref}`, `Seller delivered ${ref}`],
     completed: [`اكتمل الطلب ${ref}`, `Order ${ref} completed`],
-    refunded: [`تم استرداد مبلغ الطلب ${ref}`, `Order ${ref} was refunded`],
+    refunded: [`رجع مبلغ الطلب ${ref}`, `Order ${ref} was refunded`],
     disputed: [`فُتح نزاع على الطلب ${ref}`, `A dispute was opened on ${ref}`],
     dispute_resolved: [`صدر قرار الإدارة في نزاع الطلب ${ref}`, `The admin decided the dispute on ${ref}`],
   };
@@ -154,9 +156,9 @@ export function systemMessageText(code, ref, tr) {
 /** نص حدث في سجل الطلب (تغيير حالة أو حدث مالي/نزاع) */
 const TIMELINE_ACTIONS = {
   bank_transfer_recorded: ['سجّلت الإدارة تحويلًا بنكيًا مستلمًا', 'Admin recorded a received bank transfer'],
-  payment_not_applied: ['وصلت دفعة بعد إغلاق الطلب وتُسترد تلقائيًا', 'A late payment arrived and is refunded automatically'],
+  payment_not_applied: ['وصلت دفعة بعد ما تسكّر الطلب وبترجع تلقائيًا', 'A late payment arrived and is refunded automatically'],
   refund_succeeded: ['تم الاسترداد للمشتري', 'Refund sent to the buyer'],
-  refund_failed: ['تعذر الاسترداد عبر البوابة — تتابعه الإدارة', 'Refund failed at the gateway — admin is following up'],
+  refund_failed: ['ما قدرنا نرجّع المبلغ عن طريق البوابة — الإدارة تتابعه', 'Refund failed at the gateway — admin is following up'],
   payout_paid: ['تم تحويل مستحق البائع', 'Seller payout sent'],
   payout_hold: ['عُلّق مستحق البائع', 'Seller payout put on hold'],
   payout_release: ['أُلغي تعليق مستحق البائع', 'Seller payout released'],
@@ -164,7 +166,7 @@ const TIMELINE_ACTIONS = {
   evidence_added: ['أُضيف دليل للنزاع', 'Evidence added to the dispute'],
   note_added: ['أُضيفت ملاحظة للنزاع', 'Note added to the dispute'],
   start_review: ['بدأت الإدارة مراجعة النزاع', 'Admin started reviewing the dispute'],
-  request_evidence: ['طلبت الإدارة أدلة إضافية', 'Admin requested more evidence'],
+  request_evidence: ['الإدارة طلبت أدلة زيادة', 'Admin requested more evidence'],
   note: ['ملاحظة من الإدارة', 'Admin note'],
   withdrawn: ['سُحب النزاع', 'Dispute withdrawn'],
 };

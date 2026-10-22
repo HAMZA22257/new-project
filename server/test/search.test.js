@@ -27,6 +27,32 @@ test('search works without login and only returns verified companies', async () 
   assert.ok(res.body.results.every((r) => r.crVerified));
 });
 
+test('a verified company that offers no services is hidden from the public until it adds one', async () => {
+  const c = ctx.client();
+  const extra = await verifiedCompany(ctx, admin, { name: 'شركة بلا خدمات', price: 200 });
+  const findIt = async () => ids(await c.get(`/api/search?q=${encodeURIComponent('شركة بلا خدمات')}`)).includes(extra.companyId);
+  assert.ok(await findIt());
+  // حذف آخر خدمة ← تختفي من البحث وصفحتها العامة، ويراها المالك كمعاينة
+  const offerings = (await extra.owner.get('/api/company/offerings')).body.offerings;
+  for (const o of offerings) assert.equal((await extra.owner.del(`/api/company/offerings/${o.id}`)).status, 204);
+  assert.equal(await findIt(), false);
+  assert.equal((await c.get(`/api/companies/${extra.slug}`)).status, 404);
+  const ownerView = await extra.owner.get(`/api/companies/${extra.slug}`);
+  assert.equal(ownerView.status, 200);
+  assert.equal(ownerView.body.preview, true);
+  assert.equal(ownerView.body.hiddenNoServices, true);
+  // إضافة خدمة ← تعود للظهور
+  const added = await extra.owner.post('/api/company/offerings', { serviceId: extra.service.id, title: 'تنظيف مكيف', prices: [{ priceType: 'from', min: 120 }] });
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  assert.ok(await findIt());
+  assert.equal((await c.get(`/api/companies/${extra.slug}`)).status, 200);
+  // تبقى الشركات الأربع الأساسية + هذه
+  assert.equal((await c.get('/api/search')).body.total, 5);
+  // نعيدها لحالة لا تؤثر على باقي الاختبارات (تعليق من الإدارة)
+  assert.equal((await admin.post(`/api/admin/companies/${extra.companyId}/status`, { action: 'suspend', reason: 'test cleanup' })).status, 200);
+  assert.equal((await c.get('/api/search')).body.total, 4);
+});
+
 test('filter by service, city, and Arabic free text (with normalization)', async () => {
   const c = ctx.client();
   const ac = await c.get('/api/search?service=ac&city=riyadh');
@@ -91,6 +117,7 @@ test('open-now, accepting-requests, verified and rating filters', async () => {
 test('malicious input is treated as data (no SQL injection, LIKE wildcards escaped)', async () => {
   const c = ctx.client();
   const all = (await c.get('/api/search')).body.total;
+  const [{ n: rowsBefore }] = await ctx.sql`SELECT COUNT(*)::int AS n FROM companies`;
   // رموز SQL تُزال عند التطبيع ولا يبقى إلا الكلمات العادية (تُبحث كنص حرفي)
   for (const q of ["' OR 1=1 --", '%', '_', "'); DROP TABLE companies; --"]) {
     const res = await c.get(`/api/search?q=${encodeURIComponent(q)}`);
@@ -103,7 +130,7 @@ test('malicious input is treated as data (no SQL injection, LIKE wildcards escap
   assert.equal(injected.body.total, plain);
   assert.ok(plain < all);
   const [{ n }] = await ctx.sql`SELECT COUNT(*)::int AS n FROM companies`;
-  assert.equal(n, 4);
+  assert.equal(n, rowsBefore, 'no rows were dropped or changed by the injection attempts');
   assert.equal((await c.get('/api/search?sort=id;DROP')).status, 422, 'sort is allow-listed');
   assert.equal((await c.get('/api/search?page=0')).status, 422);
 });

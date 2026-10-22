@@ -66,3 +66,8 @@ export function buildSearchText(...parts) {
 export function escapeLike(s) {
   return String(s).replace(/[\\%_]/g, (c) => '\\' + c);
 }
+
+/** تهريب النص داخل HTML/XML (البريد، وسوم الصفحات، خريطة الموقع، نصوص الصور) */
+export function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+}

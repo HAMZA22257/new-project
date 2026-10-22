@@ -8,7 +8,7 @@ import { MarketMessages, MarketSaved } from './MarketMessages.jsx';
 import SellerRoutes from './SellerRoutes.jsx';
 import NotFound from '../NotFound.jsx';
 
-// صلّح Market — التصفح للجميع، والطلبات والرسائل والمحفوظات تتطلب تسجيل الدخول (والحماية الحقيقية في الخادم)
+// فزعة ماركت — التصفح للجميع، والطلبات والرسائل والمحفوظات تتطلب تسجيل الدخول (والحماية الحقيقية في الخادم)
 export default function MarketRoutes() {
   return (
     <Routes>

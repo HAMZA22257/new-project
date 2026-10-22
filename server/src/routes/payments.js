@@ -6,7 +6,7 @@ import { webhookSecretValid, moyasarConfigured } from '../integrations/moyasar.j
 import { handleGatewayNotification as handleBilling } from '../services/billing.js';
 import { handleMarketGatewayNotification } from '../services/marketOrders.js';
 
-/** الفاتورة إما لاشتراك (payments) أو لطلب في صلّح Market (market_payments) */
+/** الفاتورة إما لاشتراك (payments) أو لطلب في فزعة ماركت (market_payments) */
 async function handleGatewayNotification(invoiceIds) {
   const result = await handleBilling(invoiceIds);
   if (result.status !== 'ignored') return result;

@@ -1,0 +1,93 @@
+/* شاشة البداية: شعار فزعة وحده لثوانٍ قليلة ثم يختفي وتظهر عناصر الموقع.
+   ملف منفصل (وليس داخل الصفحة) لأن سياسة الأمان تمنع الأنماط المضمّنة. */
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  background: #f5fbf8;
+  transition: opacity 0.5s ease, visibility 0.5s ease;
+}
+[data-theme="dark"] #splash {
+  background: #0d1310;
+}
+#splash img {
+  width: min(52vw, 230px);
+  height: auto;
+  animation: splash-logo 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+#splash .splash-dark {
+  display: none;
+}
+[data-theme="dark"] #splash .splash-light {
+  display: none;
+}
+[data-theme="dark"] #splash .splash-dark {
+  display: block;
+}
+/* شريط تحميل رفيع بلون الهوية */
+#splash .splash-bar {
+  position: relative;
+  width: 120px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(18 183 106 / 0.15);
+}
+#splash .splash-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #12b76a;
+  transform-origin: left;
+  animation: splash-bar 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.1s both;
+}
+[dir="rtl"] #splash .splash-bar::after {
+  transform-origin: right;
+}
+#splash.splash-done {
+  opacity: 0;
+  visibility: hidden;
+}
+#splash.splash-done img {
+  transform: scale(1.06);
+  transition: transform 0.5s ease;
+}
+html.no-splash #splash {
+  display: none;
+}
+@keyframes splash-logo {
+  from {
+    opacity: 0;
+    transform: scale(0.82) translateY(10px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes splash-bar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes splash-fade {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

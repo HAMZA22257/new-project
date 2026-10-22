@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { MailWarning, Megaphone } from 'lucide-react';
 import Header from './Header.jsx';
 import Footer from './Footer.jsx';
-import { Button, cx } from './ui.jsx';
+import WhatsAppFab from './WhatsAppFab.jsx';
+import { useEnterClass } from '../lib/motion.js';
+import { Button, PageLoader, cx } from './ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
@@ -22,10 +24,10 @@ function VerifyEmailBanner() {
       <div className="container-page flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-[15px] text-amber-900">
         <MailWarning className="size-5 shrink-0" aria-hidden="true" />
         <p className="flex-1">
-          {tr('أرسلنا رمز تأكيد إلى', 'We sent a confirmation code to')} <bdi className="font-semibold">{user.email}</bdi>.{' '}
-          {tr('أكّد بريدك لتتمكن من إرسال الطلبات وتسجيل شركتك.', 'Verify it to send requests and register a company.')}
+          {tr('أرسلنا لك رمز تأكيد على', 'We sent a confirmation code to')} <bdi className="font-semibold">{user.email}</bdi>.{' '}
+          {tr('أكّد إيميلك عشان تقدر ترسل طلبات وتسجّل شركتك.', 'Confirm it to send requests and register a company.')}
         </p>
-        <Button size="sm" variant="secondary" to="/verify-email">{tr('إدخال الرمز', 'Enter code')}</Button>
+        <Button size="sm" variant="secondary" to="/verify-email">{tr('أدخل الرمز', 'Enter code')}</Button>
         <Button
           size="sm"
           variant="ghost"
@@ -34,7 +36,7 @@ function VerifyEmailBanner() {
             setSending(true);
             try {
               await post('/auth/resend-verification');
-              toast.success(tr('تم إرسال رمز جديد إلى بريدك.', 'A new code was sent to your email.'));
+              toast.success(tr('أرسلنا رمز جديد على إيميلك.', 'A new code was sent to your email.'));
             } catch (err) {
               toast.error(errorMessage(err, locale));
             } finally {
@@ -85,25 +87,40 @@ function Announcement() {
 export function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
-    window.scrollTo(0, 0);
+    // قريب من الأعلى: صعود ناعم. بعيد جدًا: فوري (حتى لا يمر المستخدم على الصفحة كلها وهي تصعد)
+    window.scrollTo({ top: 0, behavior: window.scrollY < 900 ? 'smooth' : 'instant' });
   }, [pathname]);
   return null;
 }
 
+// اللوحات (حسابي، الشركة، الإدارة، الماركت) لها قائمة ثابتة؛ صفحاتها الداخلية تتحرك داخل اللوحة نفسها
+const SHELLS = new Set(['account', 'company', 'admin', 'market']);
+
 export default function Layout() {
   const { tr } = useI18n();
+  const { pathname } = useLocation();
+  const section = pathname.split('/')[1] || 'home';
+  const transitionKey = SHELLS.has(section) ? section : pathname;
+  const enterClass = useEnterClass(transitionKey);
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2">
-        {tr('تخطَّ إلى المحتوى', 'Skip to content')}
+        {tr('روح للمحتوى', 'Skip to content')}
       </a>
+      {/* الشرائط فوق الهيدر: أول قسم في الصفحة يمتد خلف الهيدر (بدون خلفية)، فلا يغطي الهيدر أي شريط */}
       <Announcement />
-      <Header />
       <VerifyEmailBanner />
+      <Header />
       <main id="main" className="flex-1">
-        <Outlet />
+        <div key={transitionKey} className={enterClass}>
+          {/* الهيدر يبقى ظاهرًا أثناء تحميل صفحة لأول مرة */}
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
+        </div>
       </main>
       <Footer />
+      <WhatsAppFab />
     </div>
   );
 }

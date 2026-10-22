@@ -1,8 +1,20 @@
 // تنسيق الأرقام والأسعار والتواريخ (أرقام لاتينية 0-9 كما يتوقعها المستخدم في الخليج)
+import { prettyPhone } from './countries.js';
 
 export function formatNumber(n, locale = 'ar') {
   if (n == null) return '';
   return new Intl.NumberFormat(locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 1 }).format(n);
+}
+
+/** تمييز العدد بالعربي: من 3 إلى 10 بالجمع (5 خدمات)، وغير ذلك بالمفرد (12 خدمة) */
+export const arCount = (n, one, few) => (n >= 3 && n <= 10 ? few : one);
+
+/** مدة قراءة المقال: "دقيقة قراءة"، "دقيقتان قراءة"، "5 دقائق قراءة" */
+export function readTime(n, isAr) {
+  if (!isAr) return `${n} min read`;
+  if (n <= 1) return 'دقيقة قراءة';
+  if (n === 2) return 'دقيقتان قراءة';
+  return `${n} ${arCount(n, 'دقيقة', 'دقائق')} قراءة`;
 }
 
 export function formatPrice(n, locale = 'ar') {
@@ -66,21 +78,28 @@ export function timeAgo(iso, locale = 'ar') {
 }
 
 /** +966551234567 ← 055 123 4567 */
+/** السعودي بصيغته المحلية (055 123 4567)، والدولي بكود دولته (+20 101 234 5678) */
 export function displayPhone(p) {
   if (!p) return '';
-  const m = String(p).match(/^\+966(\d{9})$/);
-  if (!m) return p;
-  const local = `0${m[1]}`;
-  return `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
+  return prettyPhone(p);
 }
 
 export function telHref(p) {
   return `tel:${String(p || '').replace(/\s/g, '')}`;
 }
 
-export function whatsappHref(p, text) {
+/** رقم دولي لروابط wa.me: يقبل 05XXXXXXXX (سعودي) و 01XXXXXXXXX (مصري) أو أي رقم دولي — نفس منطق الخادم */
+export function whatsappNumber(p) {
   const digits = String(p || '').replace(/\D/g, '');
-  return `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+  if (/^05\d{8}$/.test(digits)) return `966${digits.slice(1)}`;
+  if (/^5\d{8}$/.test(digits)) return `966${digits}`;
+  if (/^01[0125]\d{8}$/.test(digits)) return `20${digits.slice(1)}`;
+  if (/^00\d{8,15}$/.test(digits)) return digits.slice(2);
+  return digits;
+}
+
+export function whatsappHref(p, text) {
+  return `https://wa.me/${whatsappNumber(p)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 }
 
 export function initials(name) {
@@ -104,4 +123,19 @@ export function formatTime(t, locale = 'ar') {
   const suffix = locale === 'ar' ? (h < 12 ? 'ص' : 'م') : h < 12 ? 'AM' : 'PM';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+/** وقت فتح الشركة بتوقيت الرياض: "اليوم 8:00 ص" / "بكرة 9:30 ص" / "الأحد 8:00 ص" */
+export function formatOpensAt(iso, locale = 'ar') {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const tz = 'Asia/Riyadh';
+  const ymd = (x) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(x);
+  const time = formatTime(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d), locale);
+  const today = ymd(new Date());
+  const tomorrow = ymd(new Date(Date.now() + 86_400_000));
+  const day = ymd(d);
+  if (day === today) return `${locale === 'ar' ? 'اليوم' : 'Today'} ${time}`;
+  if (day === tomorrow) return `${locale === 'ar' ? 'بكرة' : 'Tomorrow'} ${time}`;
+  return `${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { timeZone: tz, weekday: 'long' }).format(d)} ${time}`;
 }

@@ -1,22 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Clock, Globe, Mail, ClipboardList, Calendar,
-  Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck,
+  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, ChevronRight, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
+  Crown,
+  Wrench,
 } from 'lucide-react';
 import { Alert, Avatar, Badge, Button, EmptyState, Modal, PageLoader, Pagination, Stars, cx } from '../components/ui.jsx';
-import { trackEvent, useFavoriteToggle, VerificationBadges } from '../components/CompanyCard.jsx';
+import { trackEvent, useCanSave, useFavoriteToggle, VerificationBadges } from '../components/CompanyCard.jsx';
 import { RequestModal, ReportModal } from '../components/CompanyModals.jsx';
-import { SaduBand } from '../components/Logo.jsx';
+import ReviewPhotos from '../components/ReviewPhotos.jsx';
 import Icon from '../components/Icon.jsx';
 import NotFound from './NotFound.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog, describeAreas } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
 import { get } from '../lib/api.js';
-import { DAYS, displayPhone, formatDate, formatNumber, formatTime, priceLabel, telHref, whatsappHref } from '../lib/format.js';
+import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatTime, priceLabel, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import BeforeAfter, { splitGallery } from '../components/BeforeAfter.jsx';
+import { srcSet } from '../lib/images.js';
+
+// الخريطة تُحمّل فقط إذا كان للشركة موقع (مكتبة الخرائط ثقيلة)
+const LocationMap = lazy(() => import('../components/LocationMap.jsx'));
 
 export const PAYMENT_LABELS = {
   cash: ['نقدًا', 'Cash'],
@@ -33,33 +40,41 @@ function VerificationLegend({ company }) {
   const { tr } = useI18n();
   const { brandName } = useSite();
   const items = [
-    {
+    company.kind === 'individual' && {
+      on: true,
+      icon: Wrench,
+      title: tr('فني مستقل', 'Independent technician'),
+      text: company.freelanceDoc
+        ? tr(`يشتغل لحاله بدون شركة. رقم وثيقة العمل الحر: ${company.freelanceDoc} (كتبه الفني بنفسه).`, `Works independently. Freelance document number: ${company.freelanceDoc} (added by the technician).`)
+        : tr('يشتغل لحاله بدون شركة ولا سجل تجاري — توثيقه برقم جواله.', 'Works independently, without a company or CR — verified by mobile number.'),
+    },
+    company.kind !== 'individual' && {
       on: company.crVerified,
       icon: BadgeCheck,
       title: tr('سجل تجاري موثّق', 'CR verified'),
       text: company.crVerified
         ? company.crVerifyMethod === 'wathq'
-          ? tr('تم التحقق من السجل عبر منصة واثق الرسمية (وزارة التجارة).', 'Verified through the official Wathq platform (Ministry of Commerce).')
-          : tr(`راجع فريق ${brandName} وثيقة السجل التجاري وطابقها مع بيانات الشركة.`, `The ${brandName} team reviewed the CR document against the company details.`)
-        : tr('لم يتم التحقق من السجل التجاري بعد.', 'Commercial registration not verified yet.'),
+          ? tr('تحققنا من السجل عن طريق منصة واثق الرسمية (وزارة التجارة).', 'Verified through the official Wathq platform (Ministry of Commerce).')
+          : tr(`فريق ${brandName} راجع وثيقة السجل التجاري وطابقها مع بيانات الشركة.`, `The ${brandName} team reviewed the CR document against the company details.`)
+        : tr('ما تحققنا من السجل التجاري للحين.', 'Commercial registration not verified yet.'),
     },
     {
       on: company.contactVerified,
       icon: PhoneCall,
       title: tr('تواصل موثّق', 'Contact verified'),
       text: company.contactVerified
-        ? tr('تأكدنا أن رقم التواصل يعمل ويعود للشركة (رمز SMS أو اتصال من فريقنا).', 'We confirmed the contact number belongs to the company (SMS code or a call from our team).')
-        : tr('لم يتم التحقق من رقم التواصل بعد.', 'Contact number not verified yet.'),
+        ? tr('تأكدنا إن رقم التواصل شغّال ويرجع للشركة (رمز SMS أو اتصال من فريقنا).', 'We confirmed the contact number belongs to the company (SMS code or a call from our team).')
+        : tr('ما تحققنا من رقم التواصل للحين.', 'Contact number not verified yet.'),
     },
     {
       on: company.verifiedReviews,
       icon: CircleCheck,
       title: tr('تقييمات عملاء موثّقة', 'Verified customer reviews'),
-      text: tr(`كل تقييم مرتبط بطلب خدمة مكتمل عبر ${brandName}، ومرة واحدة لكل طلب.`, `Every review is tied to a completed request on ${brandName}, once per request.`),
+      text: tr(`كل تقييم مربوط بطلب خدمة مكتمل عن طريق ${brandName}، ومرة وحدة لكل طلب.`, `Every review is tied to a completed request on ${brandName}, once per request.`),
     },
-  ];
+  ].filter(Boolean);
   return (
-    <ul className="space-y-3">
+    <ul className="space-y-3.5">
       {items.map((it) => (
         <li key={it.title} className="flex gap-3">
           <span className={cx('flex size-9 shrink-0 items-center justify-center rounded-xl', it.on ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400')}>
@@ -67,11 +82,21 @@ function VerificationLegend({ company }) {
           </span>
           <div>
             <p className={cx('font-semibold', !it.on && 'text-slate-500')}>{it.title}</p>
-            <p className="text-sm text-slate-600">{it.text}</p>
+            <p className="text-sm leading-relaxed text-slate-600">{it.text}</p>
           </div>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** شريط تقييم يمتلئ بحركة عند الظهور */
+function ScoreBar({ value, max = 5, tone = 'bg-accent-400' }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return (
+    <span className="block h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+      <span className={cx('bar-x block h-full rounded-full', tone)} style={{ width: `${pct}%` }} />
+    </span>
   );
 }
 
@@ -80,70 +105,81 @@ function Reviews({ slug, company, onReport }) {
   const { brandName } = useSite();
   const [page, setPage] = useState(1);
   const { data } = useQuery({ queryKey: ['reviews', slug, page], queryFn: () => get(`/companies/${slug}/reviews?page=${page}`) });
-  const b = company.ratingBreakdown;
+  const b = company.ratingBreakdown || {};
   const dist = company.ratingDistribution || {};
+  const criteria = [
+    ['quality', tr('جودة الخدمة', 'Quality')],
+    ['punctuality', tr('الالتزام بالموعد', 'Punctuality')],
+    ['conduct', tr('التعامل', 'Conduct')],
+    ['value', tr('السعر مقابل الخدمة', 'Value for money')],
+  ];
 
   return (
-    <section id="reviews" className="card p-5 sm:p-6">
-      <h2 className="text-xl">{tr('تقييمات العملاء', 'Customer reviews')}</h2>
+    <section id="reviews" className="panel scroll-mt-36 p-5 sm:p-7" data-reveal>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-xl font-bold">{tr('تقييمات العملاء', 'Customer reviews')}</h2>
+        {company.ratingCount > 0 && <span className="flex items-center gap-1.5 text-sm text-emerald-700"><ShieldCheck className="size-4" /> {tr('كلها من طلبات مكتملة', 'All from completed requests')}</span>}
+      </div>
       {company.ratingCount === 0 ? (
-        <p className="mt-3 text-slate-600">{tr(`لا توجد تقييمات بعد. التقييمات تظهر فقط من عملاء أنجزوا طلبًا عبر ${brandName}.`, `No reviews yet. Only customers with completed requests on ${brandName} can review.`)}</p>
+        <p className="mt-3 text-slate-600">{tr(`ما فيه تقييمات للحين. التقييمات تطلع بس من عملاء خلّصوا طلب عن طريق ${brandName}.`, `No reviews yet. Only customers who complete a job through ${brandName} can leave one.`)}</p>
       ) : (
         <>
-          <div className="mt-5 grid gap-6 sm:grid-cols-[180px_1fr_1fr]">
-            <div className="text-center sm:text-start">
-              <p className="font-display text-5xl font-bold text-ink-700 tabular-nums">{formatNumber(company.rating, locale)}</p>
-              <Stars value={company.rating} size="size-5" className="mt-1" />
-              <p className="mt-1 text-sm text-slate-600">{tr(`${formatNumber(company.ratingCount, locale)} تقييم موثّق`, `${company.ratingCount} verified reviews`)}</p>
+          <div className="mt-6 grid gap-6 rounded-[22px] bg-[var(--mist)] p-5 md:grid-cols-[170px_1fr_1fr] md:gap-8">
+            <div className="text-center md:text-start">
+              <p className="text-6xl font-extrabold leading-none text-ink-700 tabular-nums">{formatNumber(company.rating, locale)}</p>
+              <Stars value={company.rating} size="size-5" className="mt-3 justify-center md:justify-start" />
+              <p className="mt-2 text-sm text-slate-600">{tr(`${formatNumber(company.ratingCount, locale)} تقييم موثّق`, `${company.ratingCount} verified reviews`)}</p>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {[5, 4, 3, 2, 1].map((s) => {
                 const n = dist[s] || 0;
-                const pct = company.ratingCount ? (n / company.ratingCount) * 100 : 0;
                 return (
-                  <div key={s} className="flex items-center gap-2 text-sm">
-                    <span className="w-3 tabular-nums">{s}</span>
-                    <StarIcon className="size-3.5 fill-accent-400 text-accent-400" />
-                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <span className="block h-full rounded-full bg-accent-400" style={{ width: `${pct}%` }} />
-                    </span>
-                    <span className="w-6 text-end text-slate-500 tabular-nums">{n}</span>
+                  <div key={s} className="flex items-center gap-2.5 text-sm">
+                    <span className="flex w-7 items-center gap-0.5 tabular-nums text-slate-600">{s}<StarIcon className="size-3 fill-accent-400 text-accent-400" /></span>
+                    <ScoreBar value={n} max={company.ratingCount || 1} />
+                    <span className="w-6 text-end tabular-nums text-slate-500">{n}</span>
                   </div>
                 );
               })}
             </div>
-            <dl className="grid grid-cols-2 gap-2 text-sm">
-              {[
-                ['quality', tr('جودة الخدمة', 'Quality')],
-                ['punctuality', tr('الالتزام بالموعد', 'Punctuality')],
-                ['conduct', tr('التعامل', 'Conduct')],
-                ['value', tr('السعر مقابل الخدمة', 'Value for money')],
-              ].map(([k, label]) => (
-                <div key={k} className="rounded-xl bg-slate-50 p-2.5">
-                  <dt className="text-slate-600">{label}</dt>
-                  <dd className="font-bold tabular-nums">{b[k] != null ? formatNumber(b[k], locale) : '—'} / 5</dd>
+            <dl className="space-y-2.5">
+              {criteria.map(([k, label]) => (
+                <div key={k}>
+                  <div className="flex items-baseline justify-between text-sm">
+                    <dt className="text-slate-600">{label}</dt>
+                    <dd className="font-bold tabular-nums text-slate-900">{b[k] != null ? formatNumber(b[k], locale) : '—'}</dd>
+                  </div>
+                  <ScoreBar value={b[k] || 0} tone="bg-brand-600" />
                 </div>
               ))}
             </dl>
           </div>
-          <ul className="mt-6 divide-y divide-slate-100">
+          <ul className="mt-6 space-y-3">
             {data?.reviews.map((r) => (
-              <li key={r.id} className="py-4">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-semibold">{r.customerName}</span>
-                  <Stars value={r.rating} />
-                  <Badge tone="green" icon={BadgeCheck}>{tr('طلب مكتمل', 'Completed request')}</Badge>
-                  <span className="text-sm text-slate-500">{L({ nameAr: r.serviceAr, nameEn: r.serviceEn })}</span>
-                  <span className="text-sm text-slate-500">{formatDate(r.createdAt, locale)}</span>
-                  <button type="button" onClick={() => onReport({ targetType: 'review', reviewId: r.id })} className="ms-auto rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={tr('الإبلاغ عن هذا التقييم', 'Report this review')}>
+              <li key={r.id} className="rounded-2xl border border-[var(--line)] p-4 sm:p-5">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-700">{(r.customerName || '?').slice(0, 1)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="font-bold text-slate-900">{r.customerName}</span>
+                      <Badge tone="green" icon={BadgeCheck}>{tr('طلب مكتمل', 'Completed request')}</Badge>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+                      <Stars value={r.rating} />
+                      <span>{L({ nameAr: r.serviceAr, nameEn: r.serviceEn })}</span>
+                      <span>{formatDate(r.createdAt, locale)}</span>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => onReport({ targetType: 'review', reviewId: r.id })} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600" aria-label={tr('بلّغ عن هذا التقييم', 'Report this review')}>
                     <Flag className="size-4" />
                   </button>
                 </div>
-                {r.comment && <p className="mt-2 whitespace-pre-line text-slate-700">{r.comment}</p>}
+                {r.comment && <p className="mt-3 whitespace-pre-line leading-relaxed text-slate-700">{r.comment}</p>}
+                <ReviewPhotos photos={r.photos} />
                 {r.reply && (
-                  <div className="mt-3 rounded-xl border-s-4 border-brand-300 bg-brand-50/60 p-3">
-                    <p className="text-sm font-semibold text-brand-800">{tr('رد الشركة', 'Company reply')}</p>
-                    <p className="mt-0.5 whitespace-pre-line text-[15px] text-slate-700">{r.reply}</p>
+                  <div className="mt-3 rounded-2xl bg-brand-50/70 p-3.5 ps-4 ring-1 ring-brand-100">
+                    <p className="text-sm font-bold text-brand-800">{tr('رد الشركة', 'Company reply')}</p>
+                    <p className="mt-1 whitespace-pre-line text-[15px] text-slate-700">{r.reply}</p>
                   </div>
                 )}
               </li>
@@ -156,6 +192,103 @@ function Reviews({ slug, company, onReport }) {
   );
 }
 
+/** معرض الأعمال: صورة كبيرة وأربع صغيرة، وعرض كامل بالتنقل بين الصور */
+function Gallery({ items: all, onOpen }) {
+  const { tr } = useI18n();
+  const { pairs, rest: items } = splitGallery(all);
+  const shown = items.slice(0, 5);
+  const extra = items.length - shown.length;
+  const kindLabel = (g) => (g.kind === 'before' ? tr('قبل', 'Before') : g.kind === 'after' ? tr('بعد', 'After') : null);
+  return (
+    <section id="gallery" className="panel scroll-mt-36 p-5 sm:p-7" data-reveal>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-xl font-bold">{tr('معرض الأعمال', 'Portfolio')}</h2>
+        <span className="text-sm text-slate-500">{tr(`${all.length} صورة`, `${all.length} photos`)}</span>
+      </div>
+      {pairs.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-2 text-sm font-bold text-slate-500">{tr('قبل وبعد — اسحب للمقارنة', 'Before & after — drag to compare')}</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {pairs.map((p) => <BeforeAfter key={p.id} before={p.before.url} after={p.after.url} caption={p.caption} />)}
+          </div>
+        </div>
+      )}
+      {shown.length > 0 && (
+      <div className={cx('mt-5 grid gap-2.5', shown.length >= 3 ? 'grid-cols-2 sm:grid-cols-4 sm:grid-rows-2' : 'grid-cols-2')}>
+        {shown.map((g, i) => (
+          <button
+            key={g.id}
+            type="button"
+            onClick={() => onOpen(all.indexOf(g))}
+            className={cx('group relative overflow-hidden rounded-2xl bg-slate-100', shown.length >= 3 && i === 0 ? 'col-span-2 row-span-2 aspect-square sm:aspect-auto' : 'aspect-square')}
+          >
+            <img
+              src={g.thumb && !(shown.length >= 3 && i === 0) ? g.thumb : g.url}
+              srcSet={srcSet(g)}
+              sizes={shown.length >= 3 && i === 0 ? '(min-width: 1024px) 560px, (min-width: 640px) 50vw, 100vw' : '(min-width: 1024px) 280px, (min-width: 640px) 25vw, 50vw'}
+              alt={g.caption || ''}
+              loading="lazy"
+              className="size-full object-cover transition duration-500 group-hover:scale-105" />
+            {kindLabel(g) && <span className="absolute start-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">{kindLabel(g)}</span>}
+            {g.caption && <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2.5 text-start text-sm text-white">{g.caption}</span>}
+            {extra > 0 && i === shown.length - 1 && (
+              <span className="absolute inset-0 flex items-center justify-center gap-2 bg-black/55 text-lg font-bold text-white">
+                <Images className="size-5" /> +{extra}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      )}
+    </section>
+  );
+}
+
+function Lightbox({ items, index, onClose, onIndex, onReport }) {
+  const { tr, isAr } = useI18n();
+  const { features } = useSite();
+  const g = index != null ? items[index] : null;
+  const go = (d) => onIndex((index + d + items.length) % items.length);
+  useEffect(() => {
+    if (g == null) return undefined;
+    const key = (e) => {
+      if (e.key === 'ArrowLeft') go(isAr ? 1 : -1);
+      if (e.key === 'ArrowRight') go(isAr ? -1 : 1);
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  });
+  const Prev = isAr ? ChevronRight : ChevronLeft;
+  const Next = isAr ? ChevronLeft : ChevronRight;
+  return (
+    <Modal
+      open={!!g}
+      onClose={onClose}
+      title={g ? g.caption || tr(`صورة ${index + 1} من ${items.length}`, `Photo ${index + 1} of ${items.length}`) : ''}
+      size="max-w-4xl"
+      footer={
+        g && (
+          <>
+            {features?.reports !== false && (
+              <Button variant="ghost" size="sm" className="me-auto text-slate-500" onClick={() => onReport(g.id)}>
+                <Flag className="size-4" /> {tr('بلّغ عن هذي الصورة', 'Report this photo')}
+              </Button>
+            )}
+            {items.length > 1 && (
+              <>
+                <Button variant="secondary" size="sm" onClick={() => go(-1)} aria-label={tr('السابقة', 'Previous')}><Prev className="size-4" /></Button>
+                <Button variant="secondary" size="sm" onClick={() => go(1)} aria-label={tr('التالية', 'Next')}><Next className="size-4" /></Button>
+              </>
+            )}
+          </>
+        )
+      }
+    >
+      {g && <img key={g.id} src={g.url} alt={g.caption || ''} className="page-enter mx-auto max-h-[72vh] rounded-xl" />}
+    </Modal>
+  );
+}
+
 export default function CompanyPage() {
   const { slug } = useParams();
   const { tr, L, locale } = useI18n();
@@ -163,14 +296,39 @@ export default function CompanyPage() {
   const { brandName, features } = useSite();
   const { data, isLoading, error } = useQuery({ queryKey: ['company', slug], queryFn: () => get(`/companies/${slug}`) });
   const toggleFav = useFavoriteToggle();
+  // حفظ الشركات وطلب الخدمة للعملاء فقط (الزائر يُطلب منه الدخول) — حساب الشركة للشركة
+  const canSave = useCanSave();
   const [fav, setFav] = useState(null);
-  const [requestOpen, setRequestOpen] = useState(false);
+  // "اطلبها تاني" من صفحة الطلب: يفتح نموذج الطلب معبّى
+  const location = useLocation();
+  // أو من تذكير الصيانة الدورية: ?again=رقم الطلب القديم (نجيب بياناته ونعبي النموذج)
+  const [params] = useSearchParams();
+  const againRef = params.get('again');
+  const again = useQuery({
+    queryKey: ['request', againRef],
+    queryFn: () => get(`/requests/${againRef}`),
+    enabled: !!againRef && /^SL-[A-Z0-9]{8}$/.test(againRef),
+    retry: false,
+  });
+  const fromAgain = again.data?.request
+    ? (({ service, serviceType, details, cityId, areaId, district, budget }) => ({ serviceId: service?.id, serviceTypeId: serviceType?.id, details, cityId, areaId, district, budget }))(again.data.request)
+    : null;
+  const reorder = location.state?.reorder || fromAgain;
+  const [requestOpen, setRequestOpen] = useState(!!location.state?.reorder);
+  useEffect(() => {
+    if (fromAgain) setRequestOpen(true);
+  }, [!!fromAgain]); // eslint-disable-line react-hooks/exhaustive-deps
   const [report, setReport] = useState(null);
   const [lightbox, setLightbox] = useState(null);
+  const [packageOrder, setPackageOrder] = useState(null);
 
   usePageTitle(data?.company.name);
   useEffect(() => {
-    if (data && !data.preview) trackEvent(slug, 'view');
+    if (data && !data.preview) {
+      trackEvent(slug, 'view');
+      // زيارة جت من الـ QR المطبوع (بوستر المحل أو ستيكر السيارة)
+      if (params.get('src') === 'qr') trackEvent(slug, 'qr');
+    }
   }, [slug, !!data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const grouped = useMemo(() => {
@@ -184,350 +342,441 @@ export default function CompanyPage() {
 
   if (isLoading) return <PageLoader />;
   if (error?.status === 404) return <NotFound />;
-  if (error || !data) return <div className="container-page py-10"><Alert tone="error">{tr('تعذر تحميل صفحة الشركة.', 'Could not load this company.')}</Alert></div>;
+  if (error || !data) return <div className="container-page py-10"><Alert tone="error">{tr('ما قدرنا نفتح صفحة الشركة.', 'Could not load this company.')}</Alert></div>;
 
   const c = data.company;
   const isFav = fav ?? data.isFavorite;
   const city = cityById(c.cityId);
   const areaLines = describeAreas(c.areas, cityById, L, tr);
   const todayIdx = new Date().getDay();
-  const waText = tr(`مرحبًا ${c.name}، وصلت لكم عبر منصة ${brandName}.`, `Hello ${c.name}, I found you on ${brandName}.`);
-  const canRequest = features?.serviceRequests !== false && c.acceptsRequests && data.offerings.length > 0 && !data.preview;
+  const waText = tr(`السلام عليكم ${c.name}، لقيتكم عن طريق ${brandName}.`, `Hello ${c.name}, I found you on ${brandName}.`);
+  const canRequest = canSave && features?.serviceRequests !== false && c.acceptsRequests && !c.vacationUntil && data.offerings.length > 0 && !data.preview;
+  // طلب باقة من قائمة الأسعار: النموذج يفتح معبّى بالخدمة والباقة
+  const orderPackage = (o, p) => {
+    setPackageOrder({ serviceId: o.serviceId, serviceTypeId: o.serviceTypeId, priceId: p.id, packageLabel: [o.title, p.label].filter(Boolean).join(' — '), packagePrice: priceLabel(p, locale) });
+    setRequestOpen(true);
+  };
+  const sections = [
+    ['about', tr('نظرة عامة', 'Overview')],
+    grouped.length > 0 && ['prices', tr('الخدمات والأسعار', 'Services & prices')],
+    data.gallery.length > 0 && ['gallery', tr('معرض الأعمال', 'Portfolio')],
+    ['reviews', tr('التقييمات', 'Reviews')],
+  ].filter(Boolean);
 
   const contactButtons = (
     <>
-      {c.phone && (
-        <Button href={telHref(c.phone)} variant="secondary" onClick={() => trackEvent(slug, 'call')} className="flex-1 px-2.5">
-          <PhoneCall className="size-4.5" /> {tr('اتصال', 'Call')}
-        </Button>
-      )}
       {c.whatsapp && (
-        <Button href={whatsappHref(c.whatsapp, waText)} target="_blank" rel="noopener noreferrer" variant="whatsapp" onClick={() => trackEvent(slug, 'whatsapp')} className="flex-1 px-2.5">
+        <Button href={whatsappHref(c.whatsapp, waText)} target="_blank" rel="noopener noreferrer" variant="whatsapp" onClick={() => trackEvent(slug, 'whatsapp')} className="flex-1 px-3">
           <MessageCircle className="size-4.5" /> {tr('واتساب', 'WhatsApp')}
         </Button>
       )}
+      {c.phone && (
+        <Button href={telHref(c.phone)} variant="secondary" onClick={() => trackEvent(slug, 'call')} className="flex-1 px-3">
+          <PhoneCall className="size-4.5" /> {tr('اتصال', 'Call')}
+        </Button>
+      )}
       {canRequest && (
-        <Button onClick={() => setRequestOpen(true)} className="flex-1 px-2.5">
-          <ClipboardList className="size-4.5" /> {tr('طلب خدمة', 'Request')}
+        <Button onClick={() => setRequestOpen(true)} className="flex-1 px-3">
+          <ClipboardList className="size-4.5" /> {tr('اطلب خدمة', 'Request')}
         </Button>
       )}
     </>
   );
 
+  const stats = [
+    c.ratingCount > 0 && [formatNumber(c.rating, locale), tr(`من ${formatNumber(c.ratingCount, locale)} تقييم`, `from ${c.ratingCount} reviews`)],
+    c.completedCount > 0 && [formatNumber(c.completedCount, locale), tr('طلب خلص عن طريق المنصة', 'jobs done on the platform')],
+    c.yearsExperience > 0 && [formatNumber(c.yearsExperience, locale), tr(`${arCount(c.yearsExperience, 'سنة', 'سنوات')} خبرة`, 'years of experience')],
+    data.offerings.length > 0 && [formatNumber(data.offerings.length, locale), tr('خدمة بأسعارها', 'priced services')],
+  ].filter(Boolean);
+
   return (
     <div className="pb-28 lg:pb-0">
       {data.preview && (
-        <div className="border-b border-amber-200 bg-amber-50">
+        <div className="relative z-10 border-b border-amber-200 bg-amber-50">
           <div className="container-page flex items-center gap-2 py-2.5 text-[15px] text-amber-900">
-            <Eye className="size-5" />
-            {tr('معاينة: هذه الصفحة غير ظاهرة للعامة حتى تتحقق الإدارة من الشركة وتوافق عليها.', 'Preview: this page is not public until the company is verified and approved.')}
+            <Eye className="size-5 shrink-0" />
+            {data.hiddenNoServices
+              ? tr('معاينة: الصفحة مخفية عن الناس لأن الشركة ما تقدم أي خدمة حاليًا. أضف خدمة وحدة على الأقل وترجع تطلع.', 'Preview: this page is hidden because the company offers no services. Add at least one service to show it again.')
+              : tr('معاينة: هذي الصفحة ما تطلع للناس لين تتحقق الإدارة من الشركة وتوافق عليها.', 'Preview: this page is not public until the company is verified and approved.')}
           </div>
         </div>
       )}
 
-      <div className="container-page py-6 sm:py-8">
-        <nav className="mb-4 text-sm text-slate-500" aria-label={tr('مسار التنقل', 'Breadcrumb')}>
-          <Link to="/" className="hover:text-brand-700">{tr('الرئيسية', 'Home')}</Link>
-          <span className="mx-2" aria-hidden="true">{locale === 'ar' ? '‹' : '›'}</span>
-          <Link to={city ? `/search?city=${city.slug}` : '/search'} className="hover:text-brand-700">{city ? tr(`شركات ${L(city)}`, `${L(city)} companies`) : tr('الشركات', 'Companies')}</Link>
-        </nav>
+      {/* رأس الصفحة */}
+      <section className={cx('page-top', !data.preview && 'under-header')}>
+        <div className="street-grid" aria-hidden="true" />
+        <div className="container-page relative pb-8 pt-6 sm:pt-8">
+          <nav className="text-sm text-slate-500" aria-label={tr('مسار التنقل', 'Breadcrumb')}>
+            <Link to="/" className="hover:text-brand-700">{tr('الرئيسية', 'Home')}</Link>
+            <span className="mx-2" aria-hidden="true">{locale === 'ar' ? '‹' : '›'}</span>
+            <Link to={city ? `/search?city=${city.slug}` : '/search'} className="hover:text-brand-700">{city ? tr(`شركات ${L(city)}`, `${L(city)} companies`) : tr('الشركات', 'Companies')}</Link>
+          </nav>
 
-        {/* رأس الصفحة */}
-        <section className="card overflow-hidden">
-          <SaduBand className="h-3" />
-          <div className="p-5 sm:p-7">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-              <Avatar src={c.logo} name={c.name} size="size-20 sm:size-24" className="text-3xl" />
-              <div className="min-w-0 flex-1">
-                <h1 className="text-2xl sm:text-3xl">{c.name}</h1>
-                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-[15px]">
+          <div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="animate-rise flex items-start gap-4 sm:gap-5">
+              <Avatar src={c.logo} name={c.name} size="size-20 sm:size-24" className="rounded-[24px] text-3xl shadow-[var(--shadow-float)] ring-4 ring-[var(--surface)]" />
+              <div className="min-w-0">
+                <h1 className="h-section">{c.name}</h1>
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[15px]">
                   {c.ratingCount > 0 ? (
-                    <a href="#reviews" className="flex items-center gap-1.5">
-                      <Stars value={c.rating} />
-                      <span className="font-bold tabular-nums">{formatNumber(c.rating, locale)} / 5</span>
-                      <span className="text-slate-500">({tr(`${formatNumber(c.ratingCount, locale)} تقييم`, `${c.ratingCount} reviews`)})</span>
+                    <a href="#reviews" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1 ring-1 ring-[var(--line)] transition hover:ring-accent-400">
+                      <StarIcon className="size-4 fill-accent-400 text-accent-400" />
+                      <span className="font-bold tabular-nums text-slate-900">{formatNumber(c.rating, locale)}</span>
+                      <span className="text-slate-500">({formatNumber(c.ratingCount, locale)})</span>
                     </a>
                   ) : (
-                    <span className="text-slate-500">{tr('لا توجد تقييمات بعد', 'No reviews yet')}</span>
+                    <span className="rounded-full bg-[var(--surface)] px-3 py-1 text-sm text-slate-500 ring-1 ring-[var(--line)]">{tr('ما فيه تقييمات للحين', 'No reviews yet')}</span>
                   )}
-                  {city && (
-                    <span className="flex items-center gap-1 text-slate-600">
-                      <MapPin className="size-4" /> {L(city)}
+                  <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold', data.openNow ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+                    {data.openNow ? <span className="live-dot bg-emerald-500! after:bg-emerald-500!" aria-hidden="true" /> : <Clock className="size-4" />}
+                    {data.openNow ? tr('فاتحين الحين', 'Open now') : tr('مسكّرين الحين', 'Closed now')}
+                  </span>
+                  {c.pro && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1 text-sm font-bold text-white">
+                      <Crown className="size-4" aria-hidden="true" /> {tr('شركة Pro', 'Pro company')}
                     </span>
                   )}
-                  <span className={cx('flex items-center gap-1 font-medium', data.openNow ? 'text-emerald-700' : 'text-slate-500')}>
-                    <Clock className="size-4" /> {data.openNow ? tr('مفتوح الآن', 'Open now') : tr('مغلق الآن', 'Closed now')}
-                  </span>
+                  {c.fastReply && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--sun)_22%,var(--surface))] px-3 py-1 text-sm font-bold text-ink-700 ring-1 ring-[color-mix(in_oklab,var(--sun)_55%,transparent)]">
+                      <Zap className="size-4 fill-[var(--sun)] text-amber-600" /> {tr('يرد خلال ساعة', 'Replies within an hour')}
+                    </span>
+                  )}
+                  {city && (
+                    <span className="inline-flex items-center gap-1 text-slate-600">
+                      <MapPin className="size-4 text-slate-400" /> {L(city)}
+                    </span>
+                  )}
                   {c.yearsExperience > 0 && (
-                    <span className="flex items-center gap-1 text-slate-600">
-                      <Award className="size-4" /> {tr(`خبرة ${c.yearsExperience} سنة`, `${c.yearsExperience} years experience`)}
+                    <span className="inline-flex items-center gap-1 text-slate-600">
+                      <Award className="size-4 text-slate-400" /> {tr(`خبرة ${c.yearsExperience} سنة`, `${c.yearsExperience} years`)}
                     </span>
                   )}
                 </div>
                 <VerificationBadges company={c} className="mt-3" />
               </div>
-              <div className="flex gap-2 sm:flex-col">
+            </div>
+
+            <div className="animate-rise flex flex-wrap items-center gap-2" style={{ '--delay': '90ms' }}>
+              <div className="hidden gap-2 lg:flex">{contactButtons}</div>
+              {canSave && (
                 <Button
                   variant={isFav ? 'danger-soft' : 'secondary'}
+                  size="icon"
                   onClick={async () => {
                     const next = await toggleFav(c.id, isFav);
                     if (next !== null) setFav(next);
                   }}
                   aria-pressed={isFav}
+                  aria-label={isFav ? tr('محفوظة', 'Saved') : tr('حفظ', 'Save')}
+                  title={isFav ? tr('محفوظة', 'Saved') : tr('حفظ', 'Save')}
                 >
-                  <Heart className={cx('size-4.5', isFav && 'fill-current')} /> {isFav ? tr('محفوظة', 'Saved') : tr('حفظ', 'Save')}
+                  <Heart className={cx('size-4.5', isFav && 'fill-current')} />
                 </Button>
-                {features?.reports !== false && (
-                  <Button variant="ghost" onClick={() => setReport({ targetType: 'company' })} className="text-slate-500">
-                    <Flag className="size-4.5" /> {tr('إبلاغ', 'Report')}
-                  </Button>
-                )}
-              </div>
+              )}
+              {features?.reports !== false && (
+                <Button variant="ghost" size="icon" onClick={() => setReport({ targetType: 'company' })} className="text-slate-500" aria-label={tr('بلّغ', 'Report')} title={tr('بلّغ', 'Report')}>
+                  <Flag className="size-4.5" />
+                </Button>
+              )}
             </div>
-            <div id="contact" className="mt-6 hidden gap-2 border-t border-slate-100 pt-5 lg:flex">{contactButtons}</div>
           </div>
-        </section>
 
-        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-6">
-            <section className="card p-5 sm:p-6">
-              <h2 className="text-xl">{tr('عن الشركة', 'About')}</h2>
-              <p className="mt-3 whitespace-pre-line text-slate-700">{c.description || tr('لم تضف الشركة وصفًا بعد.', 'No description yet.')}</p>
-            </section>
+          {stats.length > 0 && (
+            <dl className={cx('animate-rise mt-7 grid gap-px overflow-hidden rounded-[20px] bg-[var(--line)] ring-1 ring-[var(--line)]', stats.length === 1 ? 'grid-cols-1' : 'grid-cols-2', { 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' }[stats.length])} style={{ '--delay': '150ms' }}>
+              {stats.map(([value, label], i) => (
+                <div key={label} className={cx('bg-[var(--surface)] px-5 py-4', stats.length % 2 === 1 && i === stats.length - 1 && stats.length > 1 && 'max-sm:col-span-2')}>
+                  <dt className="sr-only">{label}</dt>
+                  <dd className="text-2xl font-extrabold tabular-nums text-ink-700">{value}</dd>
+                  <dd className="text-sm text-slate-500">{label}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      </section>
 
-            <section className="card p-5 sm:p-6" aria-labelledby="prices">
-              <h2 id="prices" className="text-xl">{tr('الخدمات والأسعار', 'Services & prices')}</h2>
-              {grouped.length === 0 ? (
-                <p className="mt-3 text-slate-600">{tr('لم تُضف الشركة خدمات بعد.', 'No services listed yet.')}</p>
-              ) : (
-                <div className="mt-4 space-y-5">
-                  {grouped.map(([serviceId, items]) => {
-                    const svc = serviceById(serviceId);
-                    return (
-                      <div key={serviceId}>
-                        <h3 className="mb-2 flex items-center gap-2 font-bold text-brand-800">
-                          <Icon name={svc?.icon} className="size-4.5" /> {svc ? L(svc) : L({ nameAr: items[0].serviceAr, nameEn: items[0].serviceEn })}
-                        </h3>
-                        <div className="overflow-hidden rounded-xl border border-slate-200">
-                          <table className="w-full text-[15px]">
-                            <thead className="bg-slate-50 text-sm text-slate-600">
-                              <tr>
-                                <th className="px-4 py-2.5 text-start font-semibold">{tr('الخدمة', 'Service')}</th>
-                                <th className="px-4 py-2.5 text-end font-semibold">{tr('السعر التقديري', 'Estimated price')}</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {items.map((o) => (
-                                <tr key={o.id}>
-                                  <td className="px-4 py-3 align-top">
-                                    <p className="font-medium text-slate-900">{o.title}</p>
-                                    {o.description && <p className="text-sm text-slate-600">{o.description}</p>}
-                                    {o.duration && <p className="mt-0.5 text-sm text-slate-500"><Clock className="me-1 inline size-3.5" />{o.duration}</p>}
-                                  </td>
-                                  <td className="px-4 py-3 text-end align-top">
-                                    <ul className="space-y-0.5">
-                                      {o.prices.map((p) => (
-                                        <li key={p.id} className="sm:whitespace-nowrap">
-                                          {p.label && <span className="text-sm text-slate-500">{p.label}: </span>}
-                                          <span className="font-bold text-slate-900">{priceLabel(p, locale)}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </td>
-                                </tr>
+      {c.vacationUntil && (
+        <div className="container-page mt-4">
+          <p className="flex flex-wrap items-center gap-2 rounded-[22px] bg-amber-50 px-4 py-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
+            <Palmtree className="size-5 shrink-0" />
+            <b>{tr(`الشركة في إجازة لين ${formatDate(c.vacationUntil, locale)}`, `On vacation until ${formatDate(c.vacationUntil, locale)}`)}</b>
+            <span>{c.vacationNote || tr('الطلبات موقفة لين ترجع. تقدر تحفظها وترجع لها بعدين.', 'Requests are paused until they return. Save them and come back later.')}</span>
+          </p>
+        </div>
+      )}
+
+      {/* تنقل سريع بين أقسام الصفحة */}
+      <nav className="sticky top-[var(--header-h)] z-10 border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--color-canvas)_88%,transparent)] backdrop-blur" aria-label={tr('أقسام الصفحة', 'Page sections')}>
+        <div className="container-page no-scrollbar flex gap-1 overflow-x-auto py-2">
+          {sections.map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="shrink-0 rounded-full px-4 py-2 text-[15px] font-semibold text-slate-600 transition hover:bg-[var(--surface)] hover:text-slate-900">{label}</a>
+          ))}
+        </div>
+      </nav>
+
+      <div className="container-page grid grid-cols-[minmax(0,1fr)] gap-6 py-8 lg:grid-cols-[minmax(0,1fr)_350px] lg:gap-8">
+        <div className="min-w-0 space-y-6">
+          <section id="about" className="panel scroll-mt-36 p-5 sm:p-7">
+            <h2 className="text-xl font-bold">{tr('عن الشركة', 'About')}</h2>
+            <p className="mt-3 max-w-[70ch] whitespace-pre-line leading-relaxed text-slate-700">{c.description || tr('الشركة ما أضافت وصف للحين.', 'No description yet.')}</p>
+          </section>
+
+          {grouped.length > 0 && (
+            <section id="prices" className="panel scroll-mt-36 p-5 sm:p-7" data-reveal>
+              <h2 className="text-xl font-bold">{tr('الخدمات والأسعار', 'Services & prices')}</h2>
+              <div className="mt-5 space-y-6">
+                {grouped.map(([serviceId, items]) => {
+                  const svc = serviceById(serviceId);
+                  return (
+                    <div key={serviceId}>
+                      <h3 className="mb-2 flex items-center gap-2.5 font-bold text-slate-900">
+                        <span className="service-icon size-9! rounded-[11px]!"><Icon name={svc?.icon} className="size-4.5" /></span>
+                        {svc ? L(svc) : L({ nameAr: items[0].serviceAr, nameEn: items[0].serviceEn })}
+                      </h3>
+                      <ul className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)]">
+                        {items.map((o) => (
+                          <li key={o.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1.5 px-4 py-3.5">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900">{o.title}</p>
+                              {o.description && <p className="text-sm text-slate-600">{o.description}</p>}
+                              {o.duration && <p className="mt-0.5 flex items-center gap-1 text-sm text-slate-500"><Clock className="size-3.5" />{o.duration}</p>}
+                            </div>
+                            <ul className="space-y-1.5 text-end">
+                              {o.prices.map((p) => (
+                                <li key={p.id}>
+                                  <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
+                                    {p.label && <span className="text-sm text-slate-500">{p.label}: </span>}
+                                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[15px] font-bold tabular-nums text-brand-800">{priceLabel(p, locale)}</span>
+                                    {canRequest && ['fixed', 'from'].includes(p.priceType) && (
+                                      <Button size="sm" variant="soft" onClick={() => orderPackage(o, p)} aria-label={tr(`اطلب ${[o.title, p.label].filter(Boolean).join(' — ')}`, `Order ${o.title}`)}>
+                                        <ShoppingBag className="size-4" /> {tr('اطلب', 'Order')}
+                                      </Button>
+                                    )}
+                                  </div>
+                                  {p.includes && (
+                                    <p className="mt-1 flex items-start justify-end gap-1 text-sm text-slate-600 sm:max-w-xs sm:ms-auto">
+                                      <Check className="mt-0.5 size-3.5 shrink-0 text-brand-600" /> {p.includes}
+                                    </p>
+                                  )}
+                                </li>
                               ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <p className="flex gap-2 rounded-xl bg-accent-50 p-3 text-sm text-accent-800">
-                    <Info className="mt-0.5 size-4 shrink-0" />
-                    {tr(
-                      'الأسعار تقديرية وقد يختلف السعر النهائي حسب حجم العمل وحالته والموقع وقطع الغيار. اتفق مع الشركة على السعر النهائي قبل التنفيذ.',
-                      'Prices are estimates; the final price may vary depending on the job, its condition, location and parts. Agree on the final price with the company before work starts.'
-                    )}
-                  </p>
+                            </ul>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+                <p className="flex gap-2 rounded-2xl bg-accent-50 p-3.5 text-sm leading-relaxed text-accent-800">
+                  <Info className="mt-0.5 size-4 shrink-0" />
+                  {tr(
+                    'الأسعار تقريبية، والسعر النهائي ممكن يختلف حسب حجم الشغل وحالته والموقع وقطع الغيار. اتفق مع الشركة على السعر النهائي قبل التنفيذ.',
+                    'Prices are estimates. The final price depends on the job, its condition, location and parts — agree on it with the company before any work starts.'
+                  )}
+                </p>
+              </div>
+            </section>
+          )}
+
+          {data.gallery.length > 0 && <Gallery items={data.gallery} onOpen={setLightbox} />}
+
+          <Reviews slug={slug} company={c} onReport={setReport} />
+        </div>
+
+        <aside className="space-y-5 lg:sticky lg:top-[calc(var(--header-h)+4.5rem)] lg:self-start">
+          <section className="panel p-5">
+            <h2 className="mb-4 font-sans text-lg font-bold">{tr('تواصل مع الشركة', 'Contact the company')}</h2>
+            {c.phone && (
+              <a href={telHref(c.phone)} onClick={() => trackEvent(slug, 'call')} className="flex items-center gap-3 rounded-2xl bg-[var(--mist)] p-3.5 transition hover:ring-1 hover:ring-brand-300">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-brand-600 text-white"><PhoneCall className="size-4.5" /></span>
+                <span>
+                  <span className="block text-xs text-slate-500">{tr('اتصل على', 'Call')}</span>
+                  <bdi dir="ltr" className="block text-lg font-bold tabular-nums text-slate-900">{displayPhone(c.phone)}</bdi>
+                </span>
+              </a>
+            )}
+            <ul className="mt-3 space-y-1 text-[15px]">
+              {c.whatsapp && (
+                <li>
+                  <a href={whatsappHref(c.whatsapp, waText)} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent(slug, 'whatsapp')} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50 hover:text-brand-700">
+                    <MessageCircle className="size-4.5 text-whatsapp" /> {tr('راسلهم واتساب', 'Message on WhatsApp')}
+                  </a>
+                </li>
+              )}
+              {c.email && (
+                <li>
+                  <a href={`mailto:${c.email}`} onClick={() => trackEvent(slug, 'email')} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50 hover:text-brand-700">
+                    <Mail className="size-4.5 text-slate-400" /> <bdi className="truncate">{c.email}</bdi>
+                  </a>
+                </li>
+              )}
+              {c.website && (
+                <li>
+                  <a href={c.website} target="_blank" rel="noopener noreferrer nofollow" onClick={() => trackEvent(slug, 'website')} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50 hover:text-brand-700">
+                    <Globe className="size-4.5 text-slate-400" /> {tr('الموقع الإلكتروني', 'Website')} <ExternalLink className="size-3.5" />
+                  </a>
+                </li>
+              )}
+              {Object.entries(c.socials || {}).map(([k, url]) => (
+                <li key={k}>
+                  <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-2.5 rounded-xl px-2 py-2 capitalize transition hover:bg-slate-50 hover:text-brand-700">
+                    <Globe className="size-4.5 text-slate-400" /> {k === 'x' ? 'X' : k} <ExternalLink className="size-3.5" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="panel p-5">
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="font-sans text-lg font-bold">{tr('ساعات العمل', 'Working hours')}</h2>
+              <span className="text-xs text-slate-500">{tr('بتوقيت الرياض', 'Riyadh time')}</span>
+            </div>
+            <ul className="space-y-0.5 text-[15px]">
+              {[0, 1, 2, 3, 4, 5, 6].map((d) => {
+                const h = data.hours.find((x) => x.day === d);
+                const today = d === todayIdx;
+                return (
+                  <li key={d} className={cx('flex items-center justify-between rounded-xl px-3 py-1.5', today && 'bg-brand-50 font-bold text-brand-800')}>
+                    <span className="flex items-center gap-2">{tr(...DAYS[d])}{today && <span className="text-xs font-semibold text-brand-700">{tr('اليوم', 'Today')}</span>}</span>
+                    <span className="tabular-nums">
+                      {!h || h.isClosed ? (
+                        <span className="text-slate-500">{tr('مسكّر', 'Closed')}</span>
+                      ) : h.opens === '00:00' && h.closes === '24:00' ? (
+                        tr('24 ساعة', '24 hours')
+                      ) : (
+                        <bdi>{formatTime(h.opens, locale)} – {formatTime(h.closes, locale)}</bdi>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          {c.hasLocation && (
+            <section className="panel overflow-hidden">
+              <Suspense fallback={<div className="h-48 animate-pulse bg-slate-100" />}>
+                <LocationMap lat={c.lat} lng={c.lng} label={c.name} className="fazaa-map h-48 w-full" />
+              </Suspense>
+              <a href={`https://www.google.com/maps?q=${c.lat},${c.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 px-5 py-3 text-[15px] font-semibold text-brand-700 transition hover:bg-slate-50">
+                <span className="flex items-center gap-2"><MapPin className="size-4.5" /> {tr('افتح الموقع في الخرائط', 'Open in Maps')}</span>
+                <ExternalLink className="size-4" />
+              </a>
+            </section>
+          )}
+
+          <section className="panel p-5">
+            <h2 className="mb-4 font-sans text-lg font-bold">{tr('بيانات الشركة', 'Company details')}</h2>
+            <dl className="space-y-3 text-[15px]">
+              {c.legalName && (
+                <div>
+                  <dt className="text-sm text-slate-500">{tr('الاسم الرسمي في السجل', 'Registered name')}</dt>
+                  <dd className="font-medium">{c.legalName}</dd>
                 </div>
               )}
-            </section>
-
-            {data.gallery.length > 0 && (
-              <section className="card p-5 sm:p-6">
-                <h2 className="text-xl">{tr('معرض الأعمال', 'Portfolio')}</h2>
-                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {data.gallery.map((g) => (
-                    <button key={g.id} type="button" onClick={() => setLightbox(g)} className="group relative aspect-square overflow-hidden rounded-xl bg-slate-100">
-                      <img src={g.url} alt={g.caption || ''} loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-105" />
-                      {g.kind !== 'work' && (
-                        <span className="absolute start-2 top-2 rounded-full bg-ink-700/80 px-2 py-0.5 text-xs font-semibold text-white">
-                          {g.kind === 'before' ? tr('قبل', 'Before') : tr('بعد', 'After')}
-                        </span>
-                      )}
-                      {g.caption && <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/80 to-transparent p-2 text-start text-sm text-white">{g.caption}</span>}
-                    </button>
-                  ))}
+              {c.kind === 'individual' ? (
+                <div>
+                  <dt className="text-sm text-slate-500">{tr('نوع الحساب', 'Account type')}</dt>
+                  <dd className="font-medium">{tr('فني مستقل', 'Independent technician')}{c.freelanceDoc && <span className="text-slate-500"> · {tr('وثيقة عمل حر', 'Freelance doc')} <bdi dir="ltr">{c.freelanceDoc}</bdi></span>}</dd>
                 </div>
-              </section>
-            )}
-
-            <Reviews slug={slug} company={c} onReport={setReport} />
-          </div>
-
-          <aside className="space-y-6">
-            <section className="card p-5">
-              <h2 className="mb-4 font-sans text-lg font-bold">{tr('ماذا تعني الشارات؟', 'What the badges mean')}</h2>
-              <VerificationLegend company={c} />
-            </section>
-
-            <section className="card p-5">
-              <h2 className="mb-4 font-sans text-lg font-bold">{tr('بيانات الشركة', 'Company details')}</h2>
-              <dl className="space-y-3 text-[15px]">
-                {c.legalName && (
-                  <div>
-                    <dt className="text-sm text-slate-500">{tr('الاسم الرسمي في السجل', 'Registered name')}</dt>
-                    <dd className="font-medium">{c.legalName}</dd>
-                  </div>
-                )}
+              ) : (
                 <div>
                   <dt className="text-sm text-slate-500">{tr('رقم السجل التجاري', 'CR number')}</dt>
                   <dd className="font-medium tabular-nums"><bdi>{c.crNumber}</bdi></dd>
                 </div>
-                {areaLines.length > 0 && (
-                  <div>
-                    <dt className="text-sm text-slate-500">{tr('مناطق الخدمة', 'Service areas')}</dt>
-                    <dd className="space-y-0.5 font-medium">
-                      {areaLines.map((line) => <p key={line}>{line}</p>)}
-                    </dd>
-                  </div>
-                )}
-                {c.address && (
-                  <div>
-                    <dt className="text-sm text-slate-500">{tr('العنوان', 'Address')}</dt>
-                    <dd className="font-medium">{c.address}</dd>
-                  </div>
-                )}
-                {c.foundedYear && (
-                  <div>
-                    <dt className="text-sm text-slate-500">{tr('سنة التأسيس (كما ذكرتها الشركة)', 'Founded (as stated by the company)')}</dt>
-                    <dd className="font-medium tabular-nums">{c.foundedYear}</dd>
-                  </div>
-                )}
-                {c.completedCount > 0 && (
-                  <div>
-                    <dt className="text-sm text-slate-500">{tr('طلبات منجزة عبر المنصة', 'Requests completed on the platform')}</dt>
-                    <dd className="font-medium tabular-nums">{formatNumber(c.completedCount, locale)}</dd>
-                  </div>
-                )}
-                {c.paymentMethods.length > 0 && (
-                  <div>
-                    <dt className="mb-1 flex items-center gap-1 text-sm text-slate-500"><Wallet className="size-4" /> {tr('طرق الدفع', 'Payment methods')}</dt>
-                    <dd className="flex flex-wrap gap-1.5">
-                      {c.paymentMethods.map((p) => <Badge key={p}>{tr(...(PAYMENT_LABELS[p] || [p, p]))}</Badge>)}
-                    </dd>
-                  </div>
-                )}
+              )}
+              {areaLines.length > 0 && (
                 <div>
-                  <dt className="text-sm text-slate-500"><Calendar className="me-1 inline size-4" />{tr(`عضو في ${brandName} منذ`, `On ${brandName} since`)}</dt>
-                  <dd className="font-medium">{formatDate(c.joinedAt, locale, { day: undefined })}</dd>
+                  <dt className="text-sm text-slate-500">{tr('مناطق الخدمة', 'Service areas')}</dt>
+                  <dd className="space-y-0.5 font-medium">{areaLines.map((line) => <p key={line}>{line}</p>)}</dd>
                 </div>
-              </dl>
-            </section>
+              )}
+              {c.address && (
+                <div>
+                  <dt className="text-sm text-slate-500">{tr('العنوان', 'Address')}</dt>
+                  <dd className="font-medium">{c.address}</dd>
+                </div>
+              )}
+              {c.foundedYear && (
+                <div>
+                  <dt className="text-sm text-slate-500">{tr('سنة التأسيس (كما ذكرتها الشركة)', 'Founded (as stated by the company)')}</dt>
+                  <dd className="font-medium tabular-nums">{c.foundedYear}</dd>
+                </div>
+              )}
+              {c.paymentMethods.length > 0 && (
+                <div>
+                  <dt className="mb-1 flex items-center gap-1 text-sm text-slate-500"><Wallet className="size-4" /> {tr('طرق الدفع', 'Payment methods')}</dt>
+                  <dd className="flex flex-wrap gap-1.5">{c.paymentMethods.map((p) => <Badge key={p}>{tr(...(PAYMENT_LABELS[p] || [p, p]))}</Badge>)}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="flex items-center gap-1 text-sm text-slate-500"><Calendar className="size-4" />{tr(`عضو في ${brandName} منذ`, `On ${brandName} since`)}</dt>
+                <dd className="font-medium">{formatDate(c.joinedAt, locale, { day: undefined })}</dd>
+              </div>
+            </dl>
+          </section>
 
-            <section className="card p-5">
-              <h2 className="mb-1 font-sans text-lg font-bold">{tr('ساعات العمل', 'Working hours')}</h2>
-              <p className="mb-3 text-xs text-slate-500">{tr('بتوقيت الرياض', 'Riyadh time')}</p>
-              <table className="w-full text-[15px]">
-                <tbody>
-                  {[0, 1, 2, 3, 4, 5, 6].map((d) => {
-                    const h = data.hours.find((x) => x.day === d);
-                    return (
-                      <tr key={d} className={cx(d === todayIdx && 'font-bold text-brand-800')}>
-                        <td className="py-1.5">{tr(...DAYS[d])}</td>
-                        <td className="py-1.5 text-end tabular-nums">
-                          {!h || h.isClosed ? (
-                            <span className="text-slate-400">{tr('مغلق', 'Closed')}</span>
-                          ) : h.opens === '00:00' && h.closes === '24:00' ? (
-                            tr('24 ساعة', '24 hours')
-                          ) : (
-                            <bdi>{formatTime(h.opens, locale)} – {formatTime(h.closes, locale)}</bdi>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-
-            <section className="card p-5">
-              <h2 className="mb-3 font-sans text-lg font-bold">{tr('وسائل التواصل', 'Contact')}</h2>
-              <ul className="space-y-2.5 text-[15px]">
-                {c.phone && (
-                  <li>
-                    <a href={telHref(c.phone)} onClick={() => trackEvent(slug, 'call')} className="flex items-center gap-2 hover:text-brand-700">
-                      <PhoneCall className="size-4.5 text-slate-400" /> <bdi dir="ltr">{displayPhone(c.phone)}</bdi>
-                    </a>
-                  </li>
-                )}
-                {c.whatsapp && (
-                  <li>
-                    <a href={whatsappHref(c.whatsapp, waText)} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent(slug, 'whatsapp')} className="flex items-center gap-2 hover:text-brand-700">
-                      <MessageCircle className="size-4.5 text-slate-400" /> {tr('واتساب', 'WhatsApp')}
-                    </a>
-                  </li>
-                )}
-                {c.email && (
-                  <li>
-                    <a href={`mailto:${c.email}`} onClick={() => trackEvent(slug, 'email')} className="flex items-center gap-2 hover:text-brand-700">
-                      <Mail className="size-4.5 text-slate-400" /> <bdi className="truncate">{c.email}</bdi>
-                    </a>
-                  </li>
-                )}
-                {c.website && (
-                  <li>
-                    <a href={c.website} target="_blank" rel="noopener noreferrer nofollow" onClick={() => trackEvent(slug, 'website')} className="flex items-center gap-2 hover:text-brand-700">
-                      <Globe className="size-4.5 text-slate-400" /> {tr('الموقع الإلكتروني', 'Website')} <ExternalLink className="size-3.5" />
-                    </a>
-                  </li>
-                )}
-                {c.hasLocation && (
-                  <li>
-                    <a href={`https://www.google.com/maps?q=${c.lat},${c.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 hover:text-brand-700">
-                      <MapPin className="size-4.5 text-slate-400" /> {tr('الموقع على الخريطة', 'View on map')} <ExternalLink className="size-3.5" />
-                    </a>
-                  </li>
-                )}
-                {Object.entries(c.socials || {}).map(([k, url]) => (
-                  <li key={k}>
-                    <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-2 capitalize hover:text-brand-700">
-                      <Globe className="size-4.5 text-slate-400" /> {k === 'x' ? 'X' : k} <ExternalLink className="size-3.5" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </aside>
-        </div>
+          <details className="panel group p-5">
+            <summary className="flex cursor-pointer list-none items-center justify-between font-sans text-lg font-bold">
+              {tr('وش تعني الشارات؟', 'What the badges mean')}
+              <ChevronLeft className="size-5 text-slate-400 transition group-open:-rotate-90 ltr:rotate-180 ltr:group-open:rotate-90" />
+            </summary>
+            <div className="mt-4"><VerificationLegend company={c} /></div>
+          </details>
+        </aside>
       </div>
 
-      {/* أزرار ثابتة أسفل الشاشة على الجوال */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 pt-3 backdrop-blur safe-bottom lg:hidden">
-        <div className="mx-auto flex max-w-xl gap-2">{contactButtons}</div>
-      </div>
+      {/* أزرار ثابتة أسفل الشاشة على الجوال (تُرسم في body حتى لا تتأثر بحركة دخول الصفحة) */}
+      {createPortal(
+        <div className="fixed inset-x-0 bottom-0 z-20 rounded-t-[26px] border-t border-[var(--line)] bg-[color-mix(in_oklab,var(--surface)_95%,transparent)] px-3 pt-2.5 shadow-[0_-12px_30px_-18px_rgb(16_36_28/0.35)] backdrop-blur-md safe-bottom lg:hidden">
+          <div className="mx-auto flex max-w-xl items-center gap-2">
+            {canRequest ? (
+              <Button onClick={() => setRequestOpen(true)} size="lg" className="flex-1">
+                <ClipboardList className="size-5" /> {tr('اطلب الخدمة', 'Request service')}
+              </Button>
+            ) : (
+              <span className="min-w-0 flex-1 truncate ps-1 text-sm font-bold text-slate-800">{c.name}</span>
+            )}
+            {c.phone && (
+              <Button href={telHref(c.phone)} variant="secondary" size="lg" onClick={() => trackEvent(slug, 'call')} className={canRequest ? 'px-4' : 'flex-1'} aria-label={tr('اتصال', 'Call')}>
+                <PhoneCall className="size-5" /> {!canRequest && tr('اتصال', 'Call')}
+              </Button>
+            )}
+            {c.whatsapp && (
+              <Button href={whatsappHref(c.whatsapp, waText)} target="_blank" rel="noopener noreferrer" variant="whatsapp" size="lg" onClick={() => trackEvent(slug, 'whatsapp')} className="px-4" aria-label={tr('واتساب', 'WhatsApp')}>
+                <MessageCircle className="size-5" />
+              </Button>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
 
-      {canRequest && requestOpen && <RequestModal open onClose={() => setRequestOpen(false)} company={c} offerings={data.offerings} />}
+      {canRequest && requestOpen && (
+        <RequestModal
+          open
+          onClose={() => {
+            setRequestOpen(false);
+            setPackageOrder(null);
+          }}
+          company={c}
+          offerings={data.offerings}
+          initial={packageOrder || reorder}
+        />
+      )}
       <ReportModal open={!!report} onClose={() => setReport(null)} company={c} target={report} />
-      <Modal open={!!lightbox} onClose={() => setLightbox(null)} title={lightbox?.caption || tr('معرض الأعمال', 'Portfolio')} size="max-w-4xl"
-        footer={lightbox && features?.reports !== false && (
-          <Button variant="ghost" size="sm" className="text-slate-500" onClick={() => { const id = lightbox.id; setLightbox(null); setReport({ targetType: 'photo', photoId: id }); }}>
-            <Flag className="size-4" /> {tr('الإبلاغ عن هذه الصورة', 'Report this photo')}
-          </Button>
-        )}
-      >
-        {lightbox && <img src={lightbox.url} alt={lightbox.caption || ''} className="mx-auto max-h-[75vh] rounded-xl" />}
-      </Modal>
+      <Lightbox
+        items={data.gallery}
+        index={lightbox}
+        onClose={() => setLightbox(null)}
+        onIndex={setLightbox}
+        onReport={(id) => {
+          setLightbox(null);
+          setReport({ targetType: 'photo', photoId: id });
+        }}
+      />
       {!data.offerings.length && data.isOwner && (
         <div className="container-page">
           <EmptyState title={tr('أضف خدماتك', 'Add your services')} action={<Button to="/company/offerings">{tr('إدارة الخدمات', 'Manage services')}</Button>} />

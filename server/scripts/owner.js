@@ -23,7 +23,7 @@ function arg(name) {
 const has = (flag) => process.argv.includes(`--${flag}`);
 
 const email = String(arg('email') || '').trim().toLowerCase();
-const name = String(arg('name') || 'مالك صلّح').trim().slice(0, 80);
+const name = String(arg('name') || 'مالك فزعة').trim().slice(0, 80);
 
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
   console.error('Specify your real email: npm run owner -- --email you@example.com');
@@ -76,8 +76,8 @@ try {
   fs.writeFileSync(
     file,
     [
-      'Sallah — owner account setup link (SECRET — do not share)',
-      'صلّح — رابط إعداد حساب المالك (سري — لا تشاركه مع أحد)',
+      'Fazaa — owner account setup link (SECRET — do not share)',
+      'فزعة — رابط إعداد حساب المالك (سري — لا تشاركه مع أحد)',
       '',
       `Email / البريد: ${email}`,
       '',

@@ -2,6 +2,7 @@ import multer from 'multer';
 import { HttpError } from '../lib/errors.js';
 import { PG } from '../db/index.js';
 import { log } from '../lib/logger.js';
+import { recordError } from '../services/errorLog.js';
 
 export function notFoundApi(_req, res) {
   res.status(404).json({ error: { code: 'not_found' } });
@@ -36,5 +37,6 @@ export function errorHandler(err, req, res, _next) {
 
   // خطأ غير متوقع: يُسجل في الخادم فقط، ولا تُرسل تفاصيله للمستخدم
   log.error('unhandled error', { id: req.id, method: req.method, path: req.originalUrl.split('?')[0], err });
+  recordError({ source: 'server', message: err?.message, stack: err?.stack, path: req.originalUrl, method: req.method, status: 500, requestId: req.id, userId: req.user?.id ?? null });
   res.status(500).json({ error: { code: 'server_error', requestId: req.id } });
 }

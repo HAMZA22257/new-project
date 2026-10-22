@@ -1,8 +1,14 @@
 import { sql } from './index.js';
 import { buildSearchText, normalizeArabic } from '../lib/text.js';
+import { STARTER_ARTICLES } from './articlesSeed.js';
+import { applyServiceDefaults } from './serviceDefaults.js';
 
 // البيانات المرجعية فقط (تصنيفات، خدمات، مدن، أحياء، باقات) — تُضاف مرة واحدة عند أول تشغيل،
 // وبعدها تُدار بالكامل من لوحة الإدارة. لا توجد هنا أي شركات أو مستخدمين أو تقييمات وهمية.
+
+// إصدار قائمة الخدمات: الخدمات الجديدة تحمل since = الإصدار الذي أضافها، فتُضاف مرة واحدة للمواقع القائمة
+// بدون إعادة أي خدمة حذفها المالك من لوحة الإدارة.
+const CATALOG_VERSION = 3;
 
 const CATALOG = [
   {
@@ -20,6 +26,24 @@ const CATALOG = [
         types: [['نقل داخل المدينة', 'Within city'], ['نقل بين المدن', 'Between cities'], ['فك وتركيب أثاث', 'Disassembly & assembly'], ['تغليف', 'Packing']] },
       { slug: 'carpentry', name_ar: 'نجارة', name_en: 'Carpentry', icon: 'hammer', keywords: 'نجار ابواب خشب دواليب مطابخ خشبيه',
         types: [['أبواب', 'Doors'], ['خزائن ودواليب', 'Cabinets & wardrobes'], ['إصلاح أثاث', 'Furniture repair']] },
+      { since: 2, urgent: true, slug: 'locksmith', name_ar: 'فتح أقفال ومفاتيح', name_en: 'Locksmith', icon: 'key', keywords: 'قفل اقفال مفتاح مفاتيح فتح باب نسخ مفاتيح خزنه',
+        types: [['فتح أبواب', 'Door opening'], ['نسخ مفاتيح', 'Key cutting'], ['تركيب وتغيير أقفال', 'Lock installation'], ['فتح خزائن', 'Safe opening']] },
+      { since: 2, slug: 'satellite', name_ar: 'دش وتعليق شاشات', name_en: 'Satellite & TV mounting', icon: 'satellite-dish', keywords: 'دش ستلايت رسيفر شاشه شاشات تلفزيون تعليق',
+        types: [['تركيب دش', 'Dish installation'], ['برمجة رسيفر', 'Receiver setup'], ['تعليق شاشات', 'TV wall mounting']] },
+      { since: 2, slug: 'solar', name_ar: 'طاقة شمسية', name_en: 'Solar energy', icon: 'sun', keywords: 'طاقه شمسيه الواح شمسيه سخان شمسي',
+        types: [['تركيب ألواح', 'Panel installation'], ['صيانة أنظمة', 'System maintenance'], ['سخانات شمسية', 'Solar water heaters']] },
+      { since: 2, slug: 'pools', name_ar: 'مسابح', name_en: 'Swimming pools', icon: 'pool', keywords: 'مسبح مسابح حمام سباحه فلاتر مضخات',
+        types: [['إنشاء مسابح', 'Construction'], ['تنظيف وصيانة', 'Cleaning & maintenance'], ['فلاتر ومضخات', 'Filters & pumps']] },
+      { since: 3, urgent: true, slug: 'septic', name_ar: 'شفط بيارات وصرف صحي', name_en: 'Septic & sewage pumping', icon: 'toilet', keywords: 'بياره بيارة شفط صرف صحي وايت صرف مجاري طفح',
+        types: [['شفط بيارات', 'Septic pumping'], ['تسليك صرف', 'Sewer unclogging'], ['تنظيف خزانات الصرف', 'Sewage tank cleaning']] },
+      { since: 3, urgent: true, slug: 'water-tanker', name_ar: 'وايت ماء', name_en: 'Water tanker delivery', icon: 'droplet', keywords: 'وايت مويه موية ماء تحليه توصيل ماء صهريج',
+        types: [['ماء تحلية', 'Desalinated water'], ['ماء شرب', 'Drinking water'], ['تعبئة خزانات', 'Tank filling']] },
+      { since: 3, slug: 'gas', name_ar: 'تمديد وتوصيل غاز', name_en: 'Gas installation & delivery', icon: 'flame', keywords: 'غاز اسطوانه دبه غاز تمديد غاز مركزي تسريب غاز',
+        types: [['تمديد غاز مركزي', 'Central gas lines'], ['توصيل أسطوانات', 'Cylinder delivery'], ['كشف تسرب الغاز', 'Gas leak detection']] },
+      { since: 3, slug: 'garage-doors', name_ar: 'أبواب كراجات وأوتوماتيك', name_en: 'Garage & automatic doors', icon: 'warehouse', keywords: 'باب كراج ابواب كراجات شتر رول باب اوتوماتيك ريموت',
+        types: [['أبواب كراجات', 'Garage doors'], ['أبواب شتر', 'Roller shutters'], ['محركات وريموت', 'Motors & remotes']] },
+      { since: 3, slug: 'upholstery', name_ar: 'تنجيد وستائر', name_en: 'Upholstery & curtains', icon: 'armchair', keywords: 'تنجيد كنب ستائر ستاير مفروشات تفصيل',
+        types: [['تنجيد كنب', 'Sofa upholstery'], ['تفصيل ستائر', 'Custom curtains'], ['تركيب ستائر', 'Curtain installation']] },
     ],
   },
   {
@@ -33,8 +57,26 @@ const CATALOG = [
         types: [['تعبئة فريون', 'Freon refill'], ['صيانة كمبروسر', 'Compressor repair']] },
       { slug: 'car-wash', name_ar: 'غسيل سيارات', name_en: 'Car wash', icon: 'spray-can', keywords: 'غسيل تلميع بوليش سياره سيارات مغسله',
         types: [['غسيل خارجي', 'Exterior'], ['غسيل داخلي', 'Interior'], ['تلميع', 'Polishing'], ['غسيل متنقل', 'Mobile wash']] },
-      { slug: 'towing', name_ar: 'سحب سيارات', name_en: 'Towing', icon: 'truck', keywords: 'سطحه ونش سحب سياره سيارات',
+      { urgent: true, slug: 'towing', name_ar: 'سحب سيارات', name_en: 'Towing', icon: 'truck', keywords: 'سطحه ونش سحب سياره سيارات',
         types: [['سطحة داخل المدينة', 'Within city'], ['سطحة بين المدن', 'Between cities']] },
+      { since: 2, urgent: true, slug: 'roadside', name_ar: 'مساعدة على الطريق', name_en: 'Roadside assistance', icon: 'life-buoy', keywords: 'فزعه طريق بطاريه اشتراك وقود بنزين فتح سياره مفتاح داخل بنشر',
+        types: [['اشتراك بطارية', 'Jump start'], ['توصيل وقود', 'Fuel delivery'], ['فتح سيارة', 'Car unlocking'], ['تبديل إطار', 'Spare tire change']] },
+      { since: 2, urgent: true, slug: 'tires', name_ar: 'بنشر وإطارات', name_en: 'Tires', icon: 'disc', keywords: 'بنشر كفر كفرات اطار اطارات ترصيص ميزان',
+        types: [['تغيير إطارات', 'Tire change'], ['ترصيص وميزان', 'Balancing & alignment'], ['بنشر متنقل', 'Mobile tire service']] },
+      { since: 2, slug: 'body-paint', name_ar: 'سمكرة ودهان', name_en: 'Body & paint', icon: 'paintbrush', keywords: 'سمكره دهان رش سياره صدمه حادث خدوش',
+        types: [['سمكرة', 'Body repair'], ['دهان', 'Paint'], ['إزالة خدوش', 'Scratch removal']] },
+      { since: 2, slug: 'car-tint', name_ar: 'تظليل وحماية', name_en: 'Tint & protection', icon: 'shield-check', keywords: 'تظليل عازل حراري نانو سيراميك حمايه طلاء',
+        types: [['تظليل', 'Window tint'], ['نانو سيراميك', 'Ceramic coating'], ['حماية الطلاء', 'Paint protection film']] },
+      { since: 2, slug: 'car-inspection', name_ar: 'فحص سيارات', name_en: 'Car inspection', icon: 'clipboard-check', keywords: 'فحص كمبيوتر قبل الشراء فحص سياره مستعمله',
+        types: [['فحص قبل الشراء', 'Pre-purchase inspection'], ['فحص كمبيوتر', 'Diagnostics']] },
+      { since: 3, urgent: true, slug: 'mobile-mechanic', name_ar: 'ميكانيكي متنقل', name_en: 'Mobile mechanic', icon: 'route', keywords: 'ميكانيكي متنقل يجي البيت صيانه بالموقع سياره خربانه',
+        types: [['صيانة في الموقع', 'On-site repair'], ['فحص أعطال', 'Fault diagnosis'], ['تغيير زيت متنقل', 'Mobile oil change']] },
+      { since: 3, slug: 'car-rental', name_ar: 'تأجير سيارات', name_en: 'Car rental', icon: 'car-front', keywords: 'تاجير ايجار سياره سيارات شهري يومي',
+        types: [['تأجير يومي', 'Daily rental'], ['تأجير شهري', 'Monthly rental'], ['تأجير مع سائق', 'With driver']] },
+      { since: 3, slug: 'auto-glass', name_ar: 'زجاج سيارات', name_en: 'Auto glass', icon: 'scan-line', keywords: 'زجاج سياره قزاز امامي شرخ',
+        types: [['تبديل الزجاج الأمامي', 'Windshield replacement'], ['إصلاح الشروخ', 'Chip repair'], ['زجاج جانبي وخلفي', 'Side & rear glass']] },
+      { since: 3, slug: 'car-upholstery', name_ar: 'تنجيد سيارات', name_en: 'Car upholstery', icon: 'brush', keywords: 'تنجيد سياره مراتب جلد سقف فرش',
+        types: [['تنجيد مقاعد', 'Seat upholstery'], ['تجديد السقف', 'Headliner'], ['فرش أرضيات', 'Floor mats']] },
     ],
   },
   {
@@ -50,6 +92,24 @@ const CATALOG = [
         types: [['عزل أسطح', 'Roof'], ['عزل مائي', 'Waterproofing'], ['عزل حراري', 'Thermal']] },
       { slug: 'installation', name_ar: 'تركيب', name_en: 'Installation', icon: 'drill', keywords: 'تركيب مطابخ ابواب شبابيك المنيوم ستائر',
         types: [['أبواب ونوافذ', 'Doors & windows'], ['مطابخ', 'Kitchens'], ['ستائر', 'Curtains']] },
+      { since: 2, slug: 'aluminum-glass', name_ar: 'ألمنيوم وزجاج', name_en: 'Aluminum & glass', icon: 'app-window', keywords: 'المنيوم زجاج شبابيك واجهات سكريت مرايا',
+        types: [['نوافذ وأبواب', 'Windows & doors'], ['واجهات زجاجية', 'Glass facades'], ['مرايا وسكريت', 'Mirrors & shower screens']] },
+      { since: 2, slug: 'shades', name_ar: 'مظلات وسواتر', name_en: 'Shades & fences', icon: 'tent', keywords: 'مظلات مظله سواتر ساتر هناجر مظلات سيارات حدائق',
+        types: [['مظلات سيارات', 'Car shades'], ['سواتر', 'Privacy fences'], ['هناجر', 'Steel structures']] },
+      { since: 2, slug: 'metalwork', name_ar: 'حدادة', name_en: 'Metalwork', icon: 'anvil', keywords: 'حداد حداده ابواب حديد درابزين شبابيك حديد لحام',
+        types: [['أبواب حديد', 'Steel doors'], ['درابزين', 'Railings'], ['لحام', 'Welding']] },
+      { since: 2, slug: 'interior-design', name_ar: 'تصميم داخلي وديكور', name_en: 'Interior design', icon: 'lamp', keywords: 'ديكور تصميم داخلي مجالس اثاث',
+        types: [['تصميم', 'Design'], ['تنفيذ ديكورات', 'Fit-out']] },
+      { since: 2, slug: 'engineering', name_ar: 'استشارات هندسية', name_en: 'Engineering consulting', icon: 'ruler', keywords: 'مهندس مكتب هندسي مخطط مخططات رخصه بناء اشراف',
+        types: [['تصاميم ومخططات', 'Plans & drawings'], ['إشراف', 'Supervision'], ['رخص بناء', 'Building permits']] },
+      { since: 3, slug: 'marble-stone', name_ar: 'رخام وحجر', name_en: 'Marble & stone', icon: 'gem', keywords: 'رخام جرانيت حجر واجهات حجر مجالس درج',
+        types: [['تركيب رخام', 'Marble installation'], ['واجهات حجر', 'Stone facades'], ['درج ومغاسل', 'Stairs & vanities']] },
+      { since: 3, slug: 'equipment-rental', name_ar: 'تأجير معدات ثقيلة', name_en: 'Heavy equipment rental', icon: 'tractor', keywords: 'معدات شيول بوكلين كرين رافعه بلدوزر قلاب تاجير',
+        types: [['شيول وبوكلين', 'Loaders & excavators'], ['رافعات وكرينات', 'Cranes'], ['قلابات', 'Dump trucks']] },
+      { since: 3, slug: 'demolition', name_ar: 'هدم ونقل مخلفات', name_en: 'Demolition & debris removal', icon: 'pickaxe', keywords: 'هدم تكسير مخلفات بناء نقل انقاض ردم',
+        types: [['هدم', 'Demolition'], ['نقل مخلفات', 'Debris removal'], ['ردم وتسوية', 'Backfill & leveling']] },
+      { since: 3, slug: 'surveying', name_ar: 'مساحة أراضي', name_en: 'Land surveying', icon: 'map-pinned', keywords: 'مساح مساحه رفع مساحي تحديد اركان صك ارض',
+        types: [['رفع مساحي', 'Topographic survey'], ['تحديد أركان', 'Boundary marking'], ['تقارير مساحية', 'Survey reports']] },
     ],
   },
   {
@@ -65,6 +125,18 @@ const CATALOG = [
         types: [['تطبيقات جوال', 'Mobile apps'], ['أنظمة', 'Systems'], ['أتمتة', 'Automation']] },
       { slug: 'web-design', name_ar: 'تصميم مواقع', name_en: 'Web design', icon: 'globe', keywords: 'موقع مواقع متجر تصميم سيو',
         types: [['موقع تعريفي', 'Company website'], ['متجر إلكتروني', 'E-commerce'], ['تحسين محركات البحث', 'SEO']] },
+      { since: 2, slug: 'smart-home', name_ar: 'المنزل الذكي', name_en: 'Smart home', icon: 'lightbulb', keywords: 'منزل ذكي سمارت هوم انظمه ذكيه اضاءه ذكيه اقفال ذكيه',
+        types: [['إضاءة ذكية', 'Smart lighting'], ['أقفال ذكية', 'Smart locks'], ['أنظمة تحكم', 'Home automation']] },
+      { since: 2, slug: 'graphic-design', name_ar: 'تصميم جرافيك', name_en: 'Graphic design', icon: 'pen-tool', keywords: 'تصميم شعار هويه بصريه جرافيك سوشيال',
+        types: [['شعارات وهويات', 'Logos & branding'], ['تصاميم سوشيال ميديا', 'Social media'], ['مطبوعات', 'Print design']] },
+      { since: 3, slug: 'pos-systems', name_ar: 'أنظمة نقاط البيع', name_en: 'POS systems', icon: 'credit-card', keywords: 'كاشير نقاط بيع نظام محاسبي فاتوره الكترونيه زاتكا',
+        types: [['أجهزة كاشير', 'Cashier hardware'], ['الفوترة الإلكترونية', 'E-invoicing'], ['ربط المخزون', 'Inventory integration']] },
+      { since: 3, slug: 'cybersecurity', name_ar: 'أمن معلومات', name_en: 'Cybersecurity', icon: 'fingerprint', keywords: 'امن سيبراني اختراق حمايه بيانات فحص ثغرات',
+        types: [['فحص الثغرات', 'Vulnerability testing'], ['حماية الشبكات', 'Network security'], ['استشارات أمنية', 'Security consulting']] },
+      { since: 3, slug: 'telecom', name_ar: 'سنترالات واتصالات', name_en: 'Phone systems', icon: 'phone', keywords: 'سنترال بداله هاتف داخلي انتركم',
+        types: [['سنترالات', 'PBX systems'], ['انتركم', 'Intercom'], ['هواتف شبكية', 'IP phones']] },
+      { since: 3, slug: 'console-repair', name_ar: 'صيانة أجهزة ألعاب', name_en: 'Game console repair', icon: 'gamepad-2', keywords: 'بلايستيشن بلاستيشن سوني اكس بوكس نينتندو يد تحكم',
+        types: [['بلايستيشن', 'PlayStation'], ['إكس بوكس', 'Xbox'], ['أذرع التحكم', 'Controllers']] },
     ],
   },
   {
@@ -78,6 +150,14 @@ const CATALOG = [
         types: [['تغيير شاشة', 'Screen replacement'], ['تغيير بطارية', 'Battery replacement'], ['إصلاح أعطال', 'Fault repair']] },
       { slug: 'elevators', name_ar: 'صيانة مصاعد', name_en: 'Elevator maintenance', icon: 'arrow-up-down', keywords: 'مصعد مصاعد اسانسير',
         types: [['صيانة دورية', 'Periodic service'], ['إصلاح أعطال', 'Fault repair']] },
+      { since: 3, slug: 'fire-safety', name_ar: 'أنظمة السلامة والإطفاء', name_en: 'Fire safety systems', icon: 'fire-extinguisher', keywords: 'طفايات انذار حريق سلامه دفاع مدني رشاشات',
+        types: [['طفايات وصيانتها', 'Extinguishers'], ['أنظمة الإنذار', 'Fire alarms'], ['متطلبات الدفاع المدني', 'Civil Defense compliance']] },
+      { since: 3, slug: 'generators', name_ar: 'مولدات كهربائية', name_en: 'Generators', icon: 'plug-zap', keywords: 'مولد ماطور كهرباء تاجير مولد',
+        types: [['صيانة مولدات', 'Generator maintenance'], ['تأجير مولدات', 'Generator rental'], ['تركيب', 'Installation']] },
+      { since: 3, slug: 'kitchen-equipment', name_ar: 'معدات مطابخ تجارية', name_en: 'Commercial kitchen equipment', icon: 'cooking-pot', keywords: 'مطاعم مطبخ تجاري فرن شوايه ثلاجه عرض شفاط',
+        types: [['صيانة المعدات', 'Equipment repair'], ['تركيب مطابخ تجارية', 'Installation'], ['تنظيف الشفاطات', 'Hood cleaning']] },
+      { since: 3, slug: 'water-filters', name_ar: 'فلاتر ومحطات تحلية', name_en: 'Water filters', icon: 'filter', keywords: 'فلتر فلاتر ماء تحليه محطه تنقيه شمعات',
+        types: [['فلاتر منزلية', 'Home filters'], ['محطات تحلية', 'RO plants'], ['تغيير الشمعات', 'Cartridge replacement']] },
     ],
   },
   {
@@ -91,6 +171,52 @@ const CATALOG = [
         types: [['خزانات علوية', 'Rooftop tanks'], ['خزانات أرضية', 'Underground tanks'], ['تعقيم', 'Sterilization']] },
       { slug: 'facade-cleaning', name_ar: 'تنظيف واجهات', name_en: 'Facade cleaning', icon: 'building', keywords: 'واجهات زجاج مباني شركات',
         types: [['واجهات زجاجية', 'Glass facades'], ['واجهات حجر', 'Stone facades']] },
+      { since: 2, slug: 'laundry', name_ar: 'مغاسل ملابس', name_en: 'Laundry', icon: 'shirt', keywords: 'مغسله ملابس كوي غسيل ملابس تنظيف جاف توصيل',
+        types: [['غسيل وكوي', 'Wash & iron'], ['تنظيف جاف', 'Dry cleaning'], ['استلام وتوصيل', 'Pickup & delivery']] },
+      { since: 3, slug: 'disinfection', name_ar: 'تعقيم وتطهير', name_en: 'Disinfection', icon: 'shield-plus', keywords: 'تعقيم تطهير بكتيريا تعقيم منازل مكاتب',
+        types: [['تعقيم منازل', 'Homes'], ['تعقيم منشآت', 'Businesses'], ['تعقيم خزانات', 'Water tanks']] },
+      { since: 3, slug: 'office-cleaning', name_ar: 'تنظيف مكاتب ومنشآت', name_en: 'Office & commercial cleaning', icon: 'hotel', keywords: 'تنظيف مكاتب شركات عقود نظافه عمال نظافه',
+        types: [['تنظيف يومي', 'Daily cleaning'], ['عقود نظافة', 'Cleaning contracts'], ['تنظيف بعد الدوام', 'After-hours cleaning']] },
+      { since: 3, slug: 'marble-polishing', name_ar: 'جلي وتلميع رخام', name_en: 'Marble polishing', icon: 'sparkle', keywords: 'جلي رخام تلميع بلاط كريستال',
+        types: [['جلي رخام', 'Marble grinding'], ['تلميع كريستال', 'Crystal polish'], ['تنظيف بلاط', 'Tile cleaning']] },
+    ],
+  },
+  {
+    since: 2, slug: 'business', name_ar: 'خدمات الأعمال', name_en: 'Business services', icon: 'briefcase',
+    services: [
+      { slug: 'government-services', name_ar: 'تعقيب ومعاملات', name_en: 'Government paperwork', icon: 'landmark', keywords: 'معقب تعقيب معاملات حكوميه جوازات مكتب عمل بلديه رخص',
+        types: [['معاملات حكومية', 'Government transactions'], ['رخص ومحلات', 'Licences'], ['خدمات العمالة', 'Labor services']] },
+      { slug: 'accounting', name_ar: 'محاسبة', name_en: 'Accounting', icon: 'calculator', keywords: 'محاسب محاسبه زكاه ضريبه قيمه مضافه قوائم ماليه مراجع',
+        types: [['مسك دفاتر', 'Bookkeeping'], ['الزكاة والضريبة', 'Zakat & VAT'], ['قوائم مالية', 'Financial statements']] },
+      { slug: 'legal', name_ar: 'استشارات قانونية', name_en: 'Legal services', icon: 'scale', keywords: 'محامي محاماه قانوني عقود قضايا',
+        types: [['صياغة عقود', 'Contracts'], ['استشارات', 'Consultations'], ['تمثيل قضائي', 'Litigation']] },
+      { slug: 'translation', name_ar: 'ترجمة', name_en: 'Translation', icon: 'languages', keywords: 'ترجمه معتمده مترجم',
+        types: [['ترجمة معتمدة', 'Certified translation'], ['ترجمة عامة', 'General translation']] },
+      { slug: 'marketing', name_ar: 'تسويق رقمي', name_en: 'Digital marketing', icon: 'megaphone', keywords: 'تسويق اعلانات سوشيال ميديا اعلان مؤثرين',
+        types: [['إدارة حسابات', 'Social media management'], ['حملات إعلانية', 'Ad campaigns'], ['صناعة محتوى', 'Content creation']] },
+      { slug: 'printing', name_ar: 'طباعة ودعاية', name_en: 'Printing & signage', icon: 'printer', keywords: 'طباعه لوحات دعايه بنرات كروت مطبوعات',
+        types: [['لوحات إعلانية', 'Signage'], ['مطبوعات', 'Printing'], ['هدايا دعائية', 'Promotional items']] },
+      { since: 3, slug: 'company-formation', name_ar: 'تأسيس شركات', name_en: 'Company formation', icon: 'file-signature', keywords: 'تاسيس شركه سجل تجاري مؤسسه استثمار اجنبي',
+        types: [['تأسيس مؤسسات وشركات', 'Formation'], ['استخراج سجل تجاري', 'Commercial registration'], ['تراخيص الاستثمار', 'Investment licences']] },
+      { since: 3, slug: 'recruitment', name_ar: 'توظيف وموارد بشرية', name_en: 'Recruitment & HR', icon: 'users', keywords: 'توظيف موارد بشريه سعوده رواتب',
+        types: [['توظيف', 'Recruitment'], ['إدارة الرواتب', 'Payroll'], ['استشارات السعودة', 'Saudization advisory']] },
+      { since: 3, slug: 'shipping-customs', name_ar: 'شحن وتخليص جمركي', name_en: 'Shipping & customs', icon: 'ship', keywords: 'شحن تخليص جمركي استيراد تصدير ميناء',
+        types: [['شحن دولي', 'International shipping'], ['تخليص جمركي', 'Customs clearance'], ['شحن داخلي', 'Domestic freight']] },
+    ],
+  },
+  {
+    since: 3, slug: 'care', name_ar: 'الصحة والعناية', name_en: 'Health & care', icon: 'heart-pulse',
+    services: [
+      { slug: 'home-nursing', name_ar: 'تمريض ورعاية منزلية', name_en: 'Home nursing', icon: 'stethoscope', keywords: 'تمريض منزلي ممرض ممرضه رعايه كبار السن مرافق',
+        types: [['تمريض منزلي', 'Home nursing'], ['رعاية كبار السن', 'Elderly care'], ['مرافق مريض', 'Patient companion']] },
+      { slug: 'physiotherapy', name_ar: 'علاج طبيعي منزلي', name_en: 'Home physiotherapy', icon: 'activity', keywords: 'علاج طبيعي اخصائي تأهيل مساج طبي',
+        types: [['علاج طبيعي', 'Physiotherapy'], ['تأهيل بعد العمليات', 'Post-surgery rehab']] },
+      { slug: 'barber', name_ar: 'حلاق منزلي', name_en: 'Home barber', icon: 'scissors-dashed', keywords: 'حلاق حلاقه منزلي شعر لحيه',
+        types: [['حلاقة شعر', 'Haircut'], ['تهذيب اللحية', 'Beard trim'], ['حلاقة أطفال', 'Kids haircut']] },
+      { slug: 'beauty', name_ar: 'مشاغل وتجميل', name_en: 'Beauty salons', icon: 'flower', keywords: 'مشغل مشاغل تجميل مكياج حنا عرايس نسائي',
+        types: [['مكياج', 'Makeup'], ['تسريحات', 'Hairstyling'], ['حناء', 'Henna']] },
+      { slug: 'fitness', name_ar: 'مدرب رياضي', name_en: 'Personal trainer', icon: 'dumbbell', keywords: 'مدرب شخصي رياضه لياقه تمارين',
+        types: [['تدريب شخصي', 'Personal training'], ['برامج غذائية', 'Nutrition plans']] },
     ],
   },
   {
@@ -102,6 +228,20 @@ const CATALOG = [
         types: [['تصوير مناسبات', 'Events'], ['تصوير منتجات', 'Products']] },
       { slug: 'events', name_ar: 'تنظيم مناسبات', name_en: 'Event services', icon: 'party-popper', keywords: 'مناسبات حفلات زواج تنظيم ضيافه',
         types: [['تنظيم حفلات', 'Party planning'], ['ضيافة', 'Hospitality']] },
+      { since: 2, slug: 'catering', name_ar: 'ضيافة وقهوجية', name_en: 'Catering', icon: 'coffee', keywords: 'قهوجي قهوجيه صبابين ضيافه بوفيه طبخ ولائم',
+        types: [['قهوجية وصبابين', 'Coffee servers'], ['بوفيه', 'Buffet'], ['ولائم', 'Banquets']] },
+      { since: 2, slug: 'sound-lighting', name_ar: 'صوتيات وإضاءة', name_en: 'Sound & lighting', icon: 'speaker', keywords: 'صوتيات سماعات اضاءه شاشات عرض مناسبات',
+        types: [['أنظمة صوت', 'Sound systems'], ['إضاءة', 'Lighting'], ['شاشات عرض', 'Screens']] },
+      { since: 2, slug: 'tutoring', name_ar: 'دروس خصوصية', name_en: 'Tutoring', icon: 'graduation-cap', keywords: 'مدرس معلم معلمه دروس خصوصيه تأسيس رياضيات انجليزي قدرات تحصيلي',
+        types: [['تأسيس', 'Foundation'], ['مواد دراسية', 'School subjects'], ['قدرات وتحصيلي', 'Qudurat & Tahsili'], ['لغات', 'Languages']] },
+      { since: 2, slug: 'tailoring', name_ar: 'خياطة', name_en: 'Tailoring', icon: 'scissors', keywords: 'خياط خياطه ثوب ثياب تفصيل تعديل عبايات',
+        types: [['تفصيل ثياب', 'Thobe tailoring'], ['تعديل ملابس', 'Alterations'], ['عبايات', 'Abayas']] },
+      { since: 2, slug: 'pet-care', name_ar: 'العناية بالحيوانات الأليفة', name_en: 'Pet care', icon: 'paw-print', keywords: 'قطط كلاب حيوانات اليفه تجميل بيطري',
+        types: [['تجميل', 'Grooming'], ['إيواء', 'Boarding'], ['طبيب بيطري منزلي', 'Home vet visit']] },
+      { since: 3, slug: 'camps', name_ar: 'مخيمات وخيام', name_en: 'Camps & tents', icon: 'caravan', keywords: 'مخيم مخيمات خيمه خيام كشته شتاء بر',
+        types: [['تأجير مخيمات', 'Camp rental'], ['تجهيز الكشتات', 'Trip setup'], ['خيام مناسبات', 'Event tents']] },
+      { since: 3, slug: 'courier', name_ar: 'توصيل ومشاوير', name_en: 'Courier & errands', icon: 'package-check', keywords: 'توصيل مندوب مشوار مشاوير طرود داخل المدينه',
+        types: [['توصيل طرود', 'Parcel delivery'], ['مشاوير', 'Errands'], ['توصيل مستندات', 'Document delivery']] },
     ],
   },
 ];
@@ -179,24 +319,25 @@ const PLANS = [
     code: 'free', tier: 'free', billing_period: 'none', name_ar: 'المجانية', name_en: 'Free',
     description_ar: 'ظهور أساسي في نتائج البحث وصفحة شركة كاملة.', description_en: 'Basic listing with a full company page.',
     price_halalas: 0, duration_days: null, max_photos: 3, max_services: 10,
-    features: { websiteLink: false, featured: false, analyticsDays: 30 }, sort_order: 0,
+    features: { websiteLink: false, featured: false, analyticsDays: 30, teamMembers: 1, crm: false, autoReply: false, proBadge: false, searchBoost: false, marketCommissionDiscount: 0 }, sort_order: 0,
   },
   {
-    code: 'pro_monthly', tier: 'pro', billing_period: 'monthly', name_ar: 'صلّح Pro — شهري', name_en: 'Sallah Pro — Monthly',
-    description_ar: 'معرض أعمال بلا حدود، ظهور مميز، روابط موقعك وحساباتك، وإحصائيات لسنة كاملة.',
-    description_en: 'Unlimited portfolio, featured placement, website & social links, and a full year of analytics.',
-    price_halalas: 10000, duration_days: 30, max_photos: null, max_services: null,
-    features: { websiteLink: true, featured: true, analyticsDays: 365 }, sort_order: 1,
+    code: 'pro_monthly', tier: 'pro', billing_period: 'monthly', name_ar: 'فزعة Pro — شهري', name_en: 'Fazaa Pro — Monthly',
+    description_ar: 'شارة Pro، وظهور أعلى في البحث وقسم الشركات المميزة، وفريق فنيين لين 15، وسجل عملائك، والرد التلقائي، ونص عمولة الماركت، وصور وخدمات بلا حدود.',
+    description_en: 'Pro badge, higher placement in search and the Featured section, up to 15 technicians, your customer list, auto-reply, half the market commission, and unlimited photos and services.',
+    price_halalas: 15000, duration_days: 30, max_photos: null, max_services: null,
+    features: { websiteLink: true, featured: true, analyticsDays: 365, teamMembers: 15, crm: true, autoReply: true, proBadge: true, searchBoost: true, marketCommissionDiscount: 50 }, sort_order: 1,
   },
   {
-    code: 'pro_yearly', tier: 'pro', billing_period: 'yearly', name_ar: 'صلّح Pro — سنوي', name_en: 'Sallah Pro — Yearly',
-    description_ar: 'كل مزايا Pro بسعر مخفّض عند الدفع سنويًا.', description_en: 'All Pro features, discounted when paid yearly.',
-    price_halalas: 50000, duration_days: 365, max_photos: null, max_services: null,
-    features: { websiteLink: true, featured: true, analyticsDays: 365 }, sort_order: 2,
+    code: 'pro_yearly', tier: 'pro', billing_period: 'yearly', name_ar: 'فزعة Pro — سنوي', name_en: 'Fazaa Pro — Yearly',
+    description_ar: 'كل مزايا Pro بدفعة وحدة في السنة: 1000 ريال بدل 1800 — توفّر 800 ريال.',
+    description_en: 'All Pro features with one payment a year: 1,000 SAR instead of 1,800 — save 800 SAR.',
+    price_halalas: 100000, duration_days: 365, max_photos: null, max_services: null,
+    features: { websiteLink: true, featured: true, analyticsDays: 365, teamMembers: 15, crm: true, autoReply: true, proBadge: true, searchBoost: true, marketCommissionDiscount: 50 }, sort_order: 2,
   },
 ];
 
-// تصنيفات صلّح Market (مستويان) — تُدار بعدها من لوحة الإدارة
+// تصنيفات فزعة ماركت (مستويان) — تُدار بعدها من لوحة الإدارة
 const MARKET_CATEGORIES = [
   {
     slug: 'metals', name_ar: 'معادن', name_en: 'Metals', icon: 'layers',
@@ -253,27 +394,54 @@ export function serviceSearchText(s) {
   return buildSearchText(s.name_ar, s.name_en, s.keywords);
 }
 
+/**
+ * يضيف الخدمات الأحدث من الإصدار fromVersion (0 = قاعدة جديدة: كل القائمة).
+ * التصنيف الجديد يُدرج في مكانه من القائمة (ويُزاح ما بعده)، والخدمة الجديدة تُضاف في آخر تصنيفها.
+ * لا يعيد أي خدمة أو تصنيف قديم حذفه المالك، ولا يغيّر الموجود.
+ */
+async function addCatalog(tx, fromVersion) {
+  for (const [ci, cat] of CATALOG.entries()) {
+    const fresh = cat.services.filter((s) => (s.since ?? cat.since ?? 1) > fromVersion);
+    if (!fresh.length) continue;
+    let [category] = await tx`SELECT id FROM categories WHERE slug = ${cat.slug}`;
+    if (!category) {
+      if ((cat.since ?? 1) <= fromVersion) continue; // تصنيف قديم حذفه المالك
+      await tx`UPDATE categories SET sort_order = sort_order + 1 WHERE sort_order >= ${ci}`;
+      [category] = await tx`
+        INSERT INTO categories (slug, name_ar, name_en, icon, sort_order)
+        VALUES (${cat.slug}, ${cat.name_ar}, ${cat.name_en}, ${cat.icon}, ${ci}) RETURNING id`;
+    }
+    const [{ next }] = await tx`SELECT COALESCE(MAX(sort_order) + 1, 0)::int AS next FROM services WHERE category_id = ${category.id}`;
+    for (const [si, svc] of fresh.entries()) {
+      const [created] = await tx`
+        INSERT INTO services (category_id, slug, name_ar, name_en, icon, keywords, search_text, sort_order, is_urgent)
+        VALUES (${category.id}, ${svc.slug}, ${svc.name_ar}, ${svc.name_en}, ${svc.icon}, ${svc.keywords}, ${serviceSearchText(svc)}, ${next + si}, ${!!svc.urgent})
+        ON CONFLICT (slug) DO NOTHING RETURNING id`;
+      if (!created) continue;
+      for (const [ti, [ar, en]] of svc.types.entries()) {
+        await tx`INSERT INTO service_types (service_id, name_ar, name_en, sort_order) VALUES (${created.id}, ${ar}, ${en}, ${ti})`;
+      }
+    }
+  }
+}
+
 export async function seedReferenceData() {
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(73215002)`;
 
+    // إصدار القائمة المطبّق: لا سجل = قاعدة جديدة (0)، أو موقع قائم من قبل نظام الإصدارات (1)
     const [{ n: categories }] = await tx`SELECT COUNT(*)::int AS n FROM categories`;
-    if (!categories) {
-      for (const [ci, cat] of CATALOG.entries()) {
-        const [{ id: catId }] = await tx`
-          INSERT INTO categories (slug, name_ar, name_en, icon, sort_order)
-          VALUES (${cat.slug}, ${cat.name_ar}, ${cat.name_en}, ${cat.icon}, ${ci}) RETURNING id`;
-        for (const [si, svc] of cat.services.entries()) {
-          const [{ id: svcId }] = await tx`
-            INSERT INTO services (category_id, slug, name_ar, name_en, icon, keywords, search_text, sort_order)
-            VALUES (${catId}, ${svc.slug}, ${svc.name_ar}, ${svc.name_en}, ${svc.icon}, ${svc.keywords}, ${serviceSearchText(svc)}, ${si})
-            RETURNING id`;
-          for (const [ti, [ar, en]] of svc.types.entries()) {
-            await tx`INSERT INTO service_types (service_id, name_ar, name_en, sort_order) VALUES (${svcId}, ${ar}, ${en}, ${ti})`;
-          }
-        }
-      }
+    const [versionRow] = await tx`SELECT value FROM platform_settings WHERE key = 'catalog.version'`;
+    const catalogVersion = versionRow ? Number(versionRow.value) : categories ? 1 : 0;
+    if (catalogVersion < CATALOG_VERSION) {
+      await addCatalog(tx, catalogVersion);
+      await tx`
+        INSERT INTO platform_settings (key, value) VALUES ('catalog.version', ${tx.json(CATALOG_VERSION)})
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
     }
+
+    // أسئلة الطلب الجاهزة وتذكير الصيانة الدورية (مرة وحدة لكل إصدار)
+    await applyServiceDefaults(tx);
 
     const [{ n: cities }] = await tx`SELECT COUNT(*)::int AS n FROM cities`;
     if (!cities) {
@@ -327,6 +495,20 @@ export async function seedReferenceData() {
           INSERT INTO market_prohibited_terms (term, term_norm, action, reason_ar, reason_en)
           VALUES (${term}, ${normalizeArabic(term)}, ${action}, ${ar}, ${en}) ON CONFLICT (term_norm) DO NOTHING`;
       }
+    }
+
+    // مقالات "نصائح فزعة" الأولى: مرة واحدة فقط (لا تعود إذا حذفها المالك)
+    const [articlesSeeded] = await tx`SELECT 1 FROM platform_settings WHERE key = 'articles.seeded'`;
+    if (!articlesSeeded) {
+      for (const [i, a] of STARTER_ARTICLES.entries()) {
+        const [service] = a.service ? await tx`SELECT id FROM services WHERE slug = ${a.service}` : [];
+        await tx`
+          INSERT INTO articles (slug, title_ar, title_en, excerpt_ar, excerpt_en, body_ar, body_en, service_id, status, published_at)
+          VALUES (${a.slug}, ${a.title_ar}, ${a.title_en}, ${a.excerpt_ar}, ${a.excerpt_en}, ${a.body_ar}, ${a.body_en},
+                  ${service?.id ?? null}, 'published', now() - make_interval(days => ${i}))
+          ON CONFLICT (slug) DO NOTHING`;
+      }
+      await tx`INSERT INTO platform_settings (key, value) VALUES ('articles.seeded', ${tx.json(true)})`;
     }
   });
 }

@@ -16,7 +16,8 @@ export const securityHeaders = helmet({
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'"],
       styleSrc: ["'self'"],
-      imgSrc: ["'self'", 'data:', 'blob:'],
+      // tile.openstreetmap.org: صور خريطة الشركات في صفحة البحث فقط (لا تُرسل أي بيانات مستخدم)
+      imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
       fontSrc: ["'self'"],
       connectSrc: ["'self'"],
       mediaSrc: ["'self'"],
@@ -34,7 +35,7 @@ export const securityHeaders = helmet({
 });
 
 export function permissionsPolicy(_req, res, next) {
-  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), interest-cohort=()');
   next();
 }
 
@@ -155,9 +156,11 @@ export const limits = {
   upload: limiter('upload', { windowMs: 60 * MIN, limit: 60, byUser: true, shared: true }),
   report: limiter('report', { windowMs: 24 * 60 * MIN, limit: 10, byUser: true, shared: true }),
   contact: limiter('contact', { windowMs: 60 * MIN, limit: 5, shared: true }),
+  // تقارير أخطاء المتصفح (عداد مستقل عشان ما تاكل حصة نموذج التواصل)
+  clientErrors: limiter('client-err', { windowMs: 60 * MIN, limit: 30, shared: true }),
   checkout: limiter('checkout', { windowMs: 60 * MIN, limit: 10, byUser: true, shared: true }),
   webhook: limiter('webhook', { windowMs: 5 * MIN, limit: 300 }),
-  // صلّح Market
+  // فزعة ماركت
   marketMessage: limiter('mkt-msg', { windowMs: 10 * MIN, limit: 40, byUser: true, shared: true }),
   marketOrder: limiter('mkt-order', { windowMs: 60 * MIN, limit: 30, byUser: true, shared: true }),
   marketWrite: limiter('mkt-write', { windowMs: 60 * MIN, limit: 200, byUser: true, shared: true }),

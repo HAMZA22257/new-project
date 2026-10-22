@@ -27,24 +27,47 @@ export function clearSettingsCache() {
   cache.clear();
 }
 
-// ——— الألوان الجاهزة (فاتحة ومتناسقة، بعيدة عن قالب الأزرق والأبيض التقليدي) ———
-// palm (الافتراضي) = نخيل + أحمر السدو + زعفران على خلفية مريمية فاتحة
+// ——— الألوان الجاهزة: هادئة ورسمية (لون أساسي داكن + لون ثانوي خافت + خلفية محايدة) ———
+// fazaa (الافتراضي) = ألوان الشعار بروح شبابية: أزرق مخضر أنصع من لون الشعار + برتقالي دافئ + أصفر مشمس + خلفية فاتحة نظيفة
 export const THEME_PRESETS = {
-  palm: { brand: '#0e6b57', pop: '#b4363c', sun: '#e0a12a', canvas: '#f5f7f3' },
-  oasis: { brand: '#13708a', pop: '#b8423d', sun: '#e6b13f', canvas: '#f3f7f8' },
-  najd: { brand: '#4b3f8f', pop: '#b4363c', sun: '#e2a83c', canvas: '#f6f5fa' },
-  clay: { brand: '#7a4127', pop: '#2c7d6c', sun: '#d9a441', canvas: '#f6f5f1' },
-  forest: { brand: '#2e6f45', pop: '#a8433a', sun: '#e0a63a', canvas: '#f3f6f1' },
-  rose: { brand: '#9c3d63', pop: '#2a877a', sun: '#e3a43d', canvas: '#f9f6f8' },
+  fazaa: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8' },
+  // ألوان سابقة متاحة للاختيار من لوحة الإدارة
+  palm: { brand: '#0f6a4c', pop: '#c0432a', sun: '#e0a43a', canvas: '#ecefe8' },
+  teal: { brand: '#0e7f8f', pop: '#c4561e', sun: '#ffc23d', canvas: '#eaf1f2' },
+  calm: { brand: '#1d5560', pop: '#9b5c4b', sun: '#c8a24a', canvas: '#f5f6f7' },
+  navy: { brand: '#1f3a5f', pop: '#8a5a44', sun: '#c8a24a', canvas: '#f5f6f8' },
+  slate: { brand: '#334155', pop: '#8b5e3c', sun: '#c8a24a', canvas: '#f6f7f8' },
+  sage: { brand: '#3d5a4c', pop: '#8c5b4a', sun: '#c4a14a', canvas: '#f5f6f3' },
+  sand: { brand: '#5f4c3a', pop: '#2f5d62', sun: '#c49a45', canvas: '#f7f5f2' },
+  plum: { brand: '#4b3b5c', pop: '#2f5d62', sun: '#c49a45', canvas: '#f6f5f8' },
 };
 
-export const HOME_SECTIONS = ['trust', 'categories', 'featured', 'how', 'companiesCta'];
+// خطوط الموقع المتاحة (كلها مضمّنة في الواجهة — لا تُحمّل من خوادم خارجية)
+// font = خط الواجهة العربية، latinFont = خط الواجهة الإنجليزية (والكلمات الإنجليزية)
+export const FONTS = {
+  rubik: 'Rubik',
+  almarai: 'Almarai',
+  plex: 'IBM Plex Sans Arabic',
+  tajawal: 'Tajawal',
+  cairo: 'Cairo',
+  readex: 'Readex Pro',
+};
+export const LATIN_FONTS = {
+  rubik: 'Rubik',
+  figtree: 'Figtree',
+  jakarta: 'Plus Jakarta Sans',
+  inter: 'Inter',
+  plex: 'IBM Plex Sans',
+};
+
+// urgent = خدمات الطوارئ (فزعة الآن)، cities = المدن التي نغطيها
+export const HOME_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
 
 const DEFAULTS = {
-  theme: { preset: 'palm', ...THEME_PRESETS.palm },
+  theme: { preset: 'fazaa', ...THEME_PRESETS.fazaa, font: 'rubik', latinFont: 'rubik' },
   branding: {
-    nameAr: 'صلّح',
-    nameEn: 'Sallah',
+    nameAr: 'فزعة',
+    nameEn: 'Fazaa',
     taglineAr: 'منصة تجمعك بأفضل الشركات ومقدمي الخدمات الموثّقين في السعودية',
     taglineEn: 'Connecting you with verified service companies across Saudi Arabia',
     // شعار مرفوع من لوحة الإدارة (فارغ = الشعار الافتراضي). logoHasName = الشعار يتضمن اسم المنصة فلا يُكرر النص بجانبه
@@ -53,17 +76,17 @@ const DEFAULTS = {
   },
   content: {
     heroBadgeAr: 'شركات موثّقة بسجل تجاري',
-    heroBadgeEn: 'Companies verified by commercial registration',
+    heroBadgeEn: 'Every business verified by commercial registration',
     heroTitleAr: 'محتاج خدمة؟',
-    heroTitleEn: 'Need a service?',
-    heroHighlightAr: 'خلّ البحث على صلّح.',
-    heroHighlightEn: 'Let Sallah handle the search.',
-    heroSubtitleAr: 'ابحث عن الشركات ومقدمي الخدمات في مدينتك وحيّك، قارن الأسعار والتقييمات وشارات التحقق، واختر الأنسب لك.',
-    heroSubtitleEn: 'Find companies and service providers in your city and district, compare prices, reviews and verification badges, and choose what suits you.',
-    ctaTitleAr: 'عملاؤك يبحثون عنك الآن. خلّهم يلقونك.',
-    ctaTitleEn: 'Customers are searching right now. Let them find you.',
-    ctaTextAr: 'سجّل شركتك برقم السجل التجاري، أضف خدماتك وأسعارك، واستقبل الطلبات والاتصالات مباشرة. التسجيل مجاني.',
-    ctaTextEn: 'Register with your CR number, add your services and prices, and receive requests and calls directly. Free to join.',
+    heroTitleEn: 'Need something done?',
+    heroHighlightAr: 'خلّ البحث على فزعة.',
+    heroHighlightEn: 'Fazaa has you covered.',
+    heroSubtitleAr: 'دوّر على الشركات ومقدمي الخدمات في مدينتك وحيّك، قارن الأسعار والتقييمات وشارات التوثيق، واختر اللي يناسبك.',
+    heroSubtitleEn: 'Find trusted, verified service companies in your city. Compare prices, reviews and credentials — then choose the one that’s right for you.',
+    ctaTitleAr: 'عملاؤك يدوّرون عليك الحين. خلّهم يلقونك.',
+    ctaTitleEn: 'Customers are looking for you. Make sure they find you.',
+    ctaTextAr: 'سجّل شركتك برقم السجل التجاري، أضف خدماتك وأسعارك، وتجيك الطلبات والاتصالات على طول. التسجيل مجاني.',
+    ctaTextEn: 'Sign up with your CR number, list your services and prices, and start receiving calls and requests directly. It’s free to join.',
     aboutAr: '',
     aboutEn: '',
     termsAr: '',
@@ -86,17 +109,112 @@ const DEFAULTS = {
     customerRegistration: true,
     companyRegistration: true,
   },
+  // الأسئلة الشائعة (تُعدّل من لوحة الإدارة). audience: customers أو companies
+  faq: {
+    items: [
+      {
+        audience: 'customers',
+        qAr: 'فزعة مجانية؟',
+        aAr: 'إيه. البحث والمقارنة مجانًا وما تحتاج لها حساب. تحتاج حساب بس لما ترسل طلب أو تحفظ شركة.',
+        qEn: 'Is Fazaa free to use?',
+        aEn: 'Yes. Searching and comparing are free and don’t require an account. You only need one to send a request or save a company.',
+      },
+      {
+        audience: 'customers',
+        qAr: 'كيف أعرف إن الشركة موثوقة؟',
+        aAr: 'نراجع السجل التجاري لكل شركة قبل ما ننشرها، والشارات في صفحتها توضح بالضبط وش تحققنا منه (السجل التجاري ورقم التواصل). والتقييمات ما يكتبها إلا عميل خلّص طلب حقيقي.',
+        qEn: 'How do I know a company is trustworthy?',
+        aEn: 'We review every company’s commercial registration before it goes live, and the badges on its page show exactly what we verified (CR and contact number). Only customers who completed a real job can leave a review.',
+      },
+      {
+        audience: 'customers',
+        qAr: 'الأسعار اللي تطلع نهائية؟',
+        aAr: 'الأسعار تقريبية يحطها مقدم الخدمة، والسعر النهائي يعتمد على الشغل والموقع وقطع الغيار. اتفق على السعر النهائي مع الشركة قبل ما يبدأ الشغل.',
+        qEn: 'Are the listed prices final?',
+        aEn: 'They’re estimates set by the provider. The final price depends on the job, location and parts — agree on it with the company before any work starts.',
+      },
+      {
+        audience: 'customers',
+        qAr: 'أدفع لفزعة مقابل الخدمة؟',
+        aAr: 'لا. في خدمات الشركات الاتفاق والدفع يكون على طول بينك وبين مقدم الخدمة. الدفع عن طريق المنصة بس في فزعة ماركت.',
+        qEn: 'Do I pay Fazaa for the service?',
+        aEn: 'No. For services, you agree on the work and pay the provider directly. Payments through the platform only apply to Fazaa Market.',
+      },
+      {
+        audience: 'customers',
+        qAr: 'كيف أبلّغ عن شركة أو مشكلة؟',
+        aAr: 'اضغط "بلّغ" في صفحة الشركة، أو راسلنا من صفحة تواصل معنا. فريقنا يراجع كل بلاغ وياخذ الإجراء المناسب.',
+        qEn: 'How do I report a company or a problem?',
+        aEn: 'Tap “Report” on the company’s page, or message us from the Contact page. Our team reviews every report and takes action.',
+      },
+      {
+        audience: 'customers',
+        qAr: 'بياناتي محمية؟',
+        aAr: 'إيه. ما نشارك بياناتك إلا مع الشركة اللي ترسل لها طلب، وما نخزن بيانات البطاقات، وتقدر تحذف حسابك متى ما تبي.',
+        qEn: 'Is my data safe?',
+        aEn: 'Yes. We only share your details with the company you send a request to, we never store card details, and you can delete your account at any time.',
+      },
+      {
+        audience: 'companies',
+        qAr: 'كيف أسجّل شركتي؟',
+        aAr: 'سوّ حساب شركة، وأدخل رقم السجل التجاري، وكمّل ملفك (الشعار والخدمات والأسعار ومناطق الخدمة)، وبعدين أرسله للمراجعة.',
+        qEn: 'How do I list my company?',
+        aEn: 'Create a business account, enter your CR number, complete your profile (logo, services, prices and service areas) and submit it for review.',
+      },
+      {
+        audience: 'companies',
+        qAr: 'التسجيل مجاني؟',
+        aAr: 'إيه، التسجيل والظهور في البحث مجانًا. باقة Pro اختيارية وتضيف مزايا مثل الظهور في قسم الشركات المميزة. وتقدر تدفع بالبطاقة أو بالتحويل البنكي.',
+        qEn: 'Is listing free?',
+        aEn: 'Yes — listing your company and appearing in search are free. The optional Pro plan adds extras, such as a spot in the Featured section.',
+      },
+      {
+        audience: 'companies',
+        qAr: 'متى تطلع شركتي للعملاء؟',
+        aAr: 'بعد ما يراجع فريقنا ملفك ويعتمده، ويوصلك إشعار وإيميل. الشركة تطلع بشرط إنها تقدم خدمة وحدة على الأقل.',
+        qEn: 'When will customers see my company?',
+        aEn: 'As soon as our team reviews and approves your profile — we’ll notify you by email. Your company needs at least one service listed to appear.',
+      },
+      {
+        audience: 'companies',
+        qAr: 'أقدر أشتري ترتيب أعلى في نتائج البحث؟',
+        aAr: 'لا، ترتيب النتائج ما ينشرى. مشتركين Pro يطلعون في قسم لحاله عليه علامة واضحة، وهذا ما يأثر على ترتيب البحث.',
+        qEn: 'Can I pay to rank higher in search?',
+        aEn: 'No. Rankings can’t be bought. Pro members appear in a separate, clearly labeled section that doesn’t affect search rankings.',
+      },
+    ],
+  },
   seo: {
-    titleAr: 'صلّح — ابحث وقارن واختر مقدم الخدمة المناسب',
-    titleEn: 'Sallah — find, compare and choose the right service provider',
-    descriptionAr: 'صلّح منصة سعودية للبحث عن الشركات ومقدمي الخدمات الموثّقين ومقارنة الأسعار والتقييمات.',
-    descriptionEn: 'Sallah is a Saudi platform to find verified service companies and compare prices and reviews.',
+    titleAr: 'فزعة — دوّر وقارن واختر مقدم الخدمة المناسب',
+    titleEn: 'Fazaa — Trusted service providers across Saudi Arabia',
+    descriptionAr: 'فزعة منصة سعودية تدوّر فيها على الشركات ومقدمي الخدمات الموثّقين وتقارن الأسعار والتقييمات.',
+    descriptionEn: 'Fazaa helps you find verified service companies across Saudi Arabia and compare their prices, reviews and credentials.',
   },
 };
 
 export async function siteSetting(section) {
   const stored = (await getSetting(`site.${section}`)) || {};
-  return { ...DEFAULTS[section], ...stored };
+  const value = { ...DEFAULTS[section], ...stored };
+  if (section === 'theme') {
+    // مجموعة ألوان جاهزة = ألوانها الحالية دائمًا (تحسين ألوان المجموعة يصل للموقع بدون إعادة الحفظ من لوحة الإدارة)
+    if (THEME_PRESETS[value.preset]) Object.assign(value, THEME_PRESETS[value.preset]);
+    // ألوان محفوظة من نسخة سابقة باسم مجموعة لم تعد موجودة تُعامل كألوان مخصصة
+    else if (value.preset !== 'custom') value.preset = 'custom';
+    if (!FONTS[value.font]) value.font = DEFAULTS.theme.font;
+    if (!LATIN_FONTS[value.latinFont]) value.latinFont = DEFAULTS.theme.latinFont;
+  }
+  if (section === 'home') {
+    // ترتيب محفوظ من نسخة أقدم: كل قسم جديد يُضاف (مفعّلًا) بعد القسم الذي يسبقه في الترتيب الافتراضي، والأقسام التي لم تعد موجودة تُحذف
+    const list = (value.sections || []).filter((s) => HOME_SECTIONS.includes(s.key));
+    HOME_SECTIONS.forEach((key, i) => {
+      if (list.some((s) => s.key === key)) return;
+      const prev = HOME_SECTIONS.slice(0, i).reverse().find((k) => list.some((s) => s.key === k));
+      const at = prev ? list.findIndex((s) => s.key === prev) + 1 : 0;
+      list.splice(at, 0, { key, enabled: true });
+    });
+    value.sections = list;
+  }
+  return value;
 }
 
 export async function features() {
@@ -114,7 +232,15 @@ const internalOrHttps = z
   .refine((u) => u === '' || /^https:\/\/[^\s]+$/i.test(u) || /^\/(?!\/)[\w\-./?=&%#]*$/.test(u), { message: 'invalid_url' });
 
 export const SITE_SCHEMAS = {
-  theme: z.object({ preset: z.enum([...Object.keys(THEME_PRESETS), 'custom']), brand: hex, pop: hex, sun: hex, canvas: hex }),
+  theme: z.object({
+    preset: z.enum([...Object.keys(THEME_PRESETS), 'custom']),
+    brand: hex,
+    pop: hex,
+    sun: hex,
+    canvas: hex,
+    font: z.enum(Object.keys(FONTS)).default('rubik'),
+    latinFont: z.enum(Object.keys(LATIN_FONTS)).default('rubik'),
+  }),
   branding: z.object({
     nameAr: zText(1, 40),
     nameEn: zText(1, 40),
@@ -185,6 +311,19 @@ export const SITE_SCHEMAS = {
     companyRegistration: z.boolean(),
   }),
   seo: z.object({ titleAr: zText(2, 120), titleEn: zText(2, 120), descriptionAr: zText(0, 300), descriptionEn: zText(0, 300) }),
+  faq: z.object({
+    items: z
+      .array(
+        z.object({
+          audience: z.enum(['customers', 'companies']),
+          qAr: zText(3, 200),
+          aAr: longText(2000).pipe(z.string().min(3)),
+          qEn: zText(0, 200),
+          aEn: longText(2000),
+        })
+      )
+      .max(40),
+  }),
 };
 
 export async function allSiteSettings() {

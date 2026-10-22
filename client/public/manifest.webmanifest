@@ -1,0 +1,25 @@
+{
+  "name": "فزعة — كل خدماتك في مكان واحد",
+  "short_name": "فزعة",
+  "description": "دوّر على الشركات ومقدمي الخدمات الموثّقين في السعودية، وقارن الأسعار والتقييمات.",
+  "lang": "ar",
+  "dir": "rtl",
+  "id": "/",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5fbf8",
+  "theme_color": "#12b76a",
+  "categories": ["business", "lifestyle", "utilities"],
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "الخدمات", "short_name": "الخدمات", "url": "/services?source=app", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "الشركات", "short_name": "الشركات", "url": "/search?source=app", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
+    { "name": "فزعة ماركت", "short_name": "الماركت", "url": "/market?source=app", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { Search, SlidersHorizontal, SearchX, X, BadgeCheck, CreditCard, PackageCheck, Scale, ArrowLeft, ArrowRight, Factory, Percent } from 'lucide-react';
+import { Search, SlidersHorizontal, SearchX, X, BadgeCheck, CreditCard, PackageCheck, Scale, ArrowLeft, ArrowRight, Factory, Percent, Boxes } from 'lucide-react';
 import Icon from '../../components/Icon.jsx';
 import { Button, Checkbox, EmptyState, ErrorAlert, Modal, Pagination, Spinner, cx } from '../../components/ui.jsx';
 import { ListingCard } from '../../components/market/MarketUI.jsx';
+import { AlertButton } from '../../components/market/MarketAlerts.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { useCatalog } from '../../lib/catalog.js';
@@ -28,12 +29,12 @@ function MarketSearchBar({ initial = {}, compact }) {
         e.preventDefault();
         navigate(`/market/search${toQuery({ q: q.trim(), category, city })}`);
       }}
-      className={cx('grid gap-2 rounded-2xl bg-white p-2 shadow-lift sm:grid-cols-[1.6fr_1fr_1fr_auto]', compact && 'shadow-card ring-1 ring-ink-100')}
+      className={cx('grid gap-2 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-2 shadow-[var(--shadow-lift)] sm:grid-cols-[1.6fr_1fr_1fr_auto]', compact && 'shadow-[var(--shadow-card)]')}
     >
       <label className="relative">
-        <span className="sr-only">{tr('ابحث عن مادة', 'Search materials')}</span>
+        <span className="sr-only">{tr('دوّر على مادة', 'Search materials')}</span>
         <Search className="pointer-events-none absolute inset-y-0 start-3 my-auto size-5 text-slate-400" aria-hidden="true" />
-        <input className="input border-0 ps-10 focus:ring-0" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('مثال: حديد تسليح، ألمنيوم، أخشاب، بلاستيك...', 'e.g. rebar, aluminum, timber, plastic...')} maxLength={100} />
+        <input className="input border-0 ps-10 focus:ring-0" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('مثلًا: حديد تسليح، ألمنيوم، أخشاب، بلاستيك...', 'e.g. rebar, aluminum, timber, plastic...')} maxLength={100} />
       </label>
       <label>
         <span className="sr-only">{tr('التصنيف', 'Category')}</span>
@@ -59,7 +60,7 @@ function MarketSearchBar({ initial = {}, compact }) {
         </select>
       </label>
       <Button type="submit" className="h-11">
-        <Search className="size-4.5" /> {tr('بحث', 'Search')}
+        <Search className="size-4.5" /> {tr('دوّر', 'Search')}
       </Button>
     </form>
   );
@@ -70,117 +71,152 @@ export function MarketHome() {
   const { tr, L, isAr, locale } = useI18n();
   const { user } = useAuth();
   const { categories, meta } = useMarketMeta();
-  usePageTitle(tr('Market — سوق الفائض والمواد بين المنشآت', 'Market — B2B surplus & materials'));
+  usePageTitle(tr('فزعة ماركت: سوق الفائض والمواد بين المنشآت', 'Fazaa Market: B2B surplus and materials'));
   const latest = useQuery({ queryKey: ['market-latest'], queryFn: () => get('/market/listings?sort=newest') });
   const Arrow = isAr ? ArrowLeft : ArrowRight;
   const steps = [
-    { icon: Search, t: tr('ابحث وقارن', 'Search & compare'), d: tr('مواد فائضة ومخزون غير مستخدم من منشآت موثّقة، بالكمية والمواصفات والسعر للوحدة.', 'Surplus materials and unused stock from verified businesses, with quantities, specs and unit prices.') },
-    { icon: PackageCheck, t: tr('اطلب ويؤكد البائع', 'Request & get confirmed'), d: tr('حدد الكمية وطريقة الاستلام، ويؤكد البائع التوفر والسعر النهائي داخل المنصة.', 'Choose quantity and pickup/delivery; the seller confirms availability and the final price on the platform.') },
-    { icon: CreditCard, t: tr('ادفع عبر صلّح', 'Pay through Sallah'), d: tr('الدفع عبر بوابة دفع سعودية، ومبلغ البائع لا يُحوّل إلا بعد تأكيد الاستلام.', 'Pay via a Saudi payment gateway; the seller is paid only after receipt is confirmed.') },
-    { icon: Scale, t: tr('نزاعات بقرار محايد', 'Fair disputes'), d: tr('مشكلة في الكمية أو الجودة؟ افتح نزاعًا وارفع أدلتك، وتقرر الإدارة الاسترداد.', 'Quantity or quality issue? Open a dispute with evidence; the admin team decides refunds.') },
+    { icon: Search, t: tr('دوّر وقارن', 'Search & compare'), d: tr('مواد فائضة ومخزون غير مستخدم من منشآت موثّقة، بالكمية والمواصفات والسعر للوحدة.', 'Surplus materials and unused stock from verified businesses, with quantities, specs and unit prices.') },
+    { icon: PackageCheck, t: tr('اطلب والبائع يأكد', 'Request & get confirmed'), d: tr('حدد الكمية وطريقة الاستلام، والبائع يأكد التوفر والسعر النهائي داخل المنصة.', 'Choose a quantity and pickup or delivery — the seller confirms availability and the final price on Fazaa.') },
+    { icon: CreditCard, t: tr('ادفع عن طريق فزعة', 'Pay through Fazaa'), d: tr('الدفع عن طريق بوابة دفع سعودية، ومبلغ البائع ما يتحوّل إلا بعد تأكيد الاستلام.', 'Pay via a Saudi payment gateway; the seller is paid only after receipt is confirmed.') },
+    { icon: Scale, t: tr('نزاعات بقرار محايد', 'Fair disputes'), d: tr('فيه مشكلة في الكمية أو الجودة؟ افتح نزاع وارفع أدلتك، والإدارة تقرر الاسترداد.', 'Problem with quantity or quality? Open a dispute with evidence and our team will decide on a refund.') },
+  ];
+
+  const facts = [
+    { icon: BadgeCheck, k: tr('البائعين', 'Sellers'), v: tr('منشآت موثّقة بسجل تجاري بس', 'CR-verified businesses only') },
+    { icon: Percent, k: tr('العمولة', 'Commission'), v: tr(`${formatNumber(meta?.commissionPercent ?? 10, locale)}% على الصفقات المكتملة بس`, `${meta?.commissionPercent ?? 10}% on completed deals only`) },
+    { icon: CreditCard, k: tr('الدفع', 'Payment'), v: tr('عن طريق بوابة سعودية — يتحوّل للبائع بعد الاستلام', 'Saudi gateway — the seller is paid after delivery') },
+    { icon: Scale, k: tr('النزاعات', 'Disputes'), v: tr('قرار محايد من إدارة فزعة', 'Neutral decision by the Fazaa team') },
   ];
 
   return (
     <div>
-      <section className="market-hero relative overflow-hidden text-white">
+      <section className="market-hero relative overflow-hidden">
         <div className="market-grid absolute inset-0" aria-hidden="true" />
-        <div className="container-page relative py-12 sm:py-16">
-          <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold ring-1 ring-white/20">
-            <BadgeCheck className="size-4 text-accent-400" aria-hidden="true" /> {tr('بائعون موثّقون بسجل تجاري فقط', 'Verified businesses only')}
-          </p>
-          <h1 className="mt-4 max-w-3xl text-3xl text-white sm:text-5xl">
-            {tr('فائض منشأة، ', 'One business’s surplus, ')}
-            <span className="text-accent-400">{tr('ومادة خام لمنشأة أخرى.', 'another’s raw material.')}</span>
-          </h1>
-          <p className="mt-4 max-w-2xl text-lg text-white/80">
-            {tr(
-              'صلّح Market سوق بين المنشآت لبيع وشراء المعادن ومواد البناء والبلاستيك والأخشاب والفائض الصناعي — بدفع آمن عبر المنصة ونزاعات تحكم فيها الإدارة.',
-              'Sallah Market is a B2B marketplace for metals, construction materials, plastics, timber and industrial surplus — with payment through the platform and admin-handled disputes.'
-            )}
-          </p>
-          <div className="mt-8 max-w-4xl animate-rise">
-            <MarketSearchBar />
+        <Boxes className="pointer-events-none absolute -bottom-10 -end-8 size-72 text-[var(--market)] opacity-[0.06]" strokeWidth={1} aria-hidden="true" />
+        <div className="container-page relative grid gap-10 py-12 sm:py-16 lg:grid-cols-[1.55fr_1fr] lg:items-center">
+          <div>
+            <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--market-glow)_40%,transparent)] bg-[var(--surface)] px-3.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
+              <Boxes className="size-4" aria-hidden="true" /> {tr('سوق المنشآت · B2B', 'B2B marketplace')}
+            </p>
+            <h1 className="animate-rise h-display mt-4 max-w-3xl" style={{ '--delay': '70ms' }}>
+              {tr('فائض منشأة، ', 'One business’s surplus, ')}
+              <span className="text-brand-600">{tr('ومادة خام لمنشأة ثانية.', 'another’s raw material.')}</span>
+            </h1>
+            <p className="animate-rise mt-4 max-w-2xl text-lg text-slate-600" style={{ '--delay': '140ms' }}>
+              {tr(
+                'فزعة ماركت سوق بين المنشآت تبيع وتشتري فيه المعادن ومواد البناء والبلاستيك والأخشاب والفائض الصناعي — بدفع آمن عن طريق المنصة ونزاعات تحكم فيها الإدارة.',
+                'Fazaa Market is a B2B marketplace for metals, construction materials, plastics, timber and industrial surplus — with payment through the platform and admin-handled disputes.'
+              )}
+            </p>
+            <div className="animate-rise mt-8 max-w-4xl" style={{ '--delay': '210ms' }}>
+              <MarketSearchBar />
+            </div>
+            <div className="animate-rise mt-5 flex flex-wrap gap-2" style={{ '--delay': '260ms' }}>
+              {categories.slice(0, 6).map((c) => (
+                <Link key={c.id} to={`/market/search?category=${c.slug}`} className="hero-chip">
+                  <Icon name={c.icon} className="size-4" /> {L(c)}
+                </Link>
+              ))}
+            </div>
           </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            {categories.slice(0, 6).map((c) => (
-              <Link key={c.id} to={`/market/search?category=${c.slug}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-sm font-medium ring-1 ring-white/15 hover:bg-white/20">
-                <Icon name={c.icon} className="size-4" /> {L(c)}
-              </Link>
+          {/* لوحة الشروط بشكل بطاقة بيانات */}
+          <dl className="animate-rise overflow-hidden rounded-[26px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-lift)]" style={{ '--delay': '280ms' }}>
+            <div className="market-stripe h-1.5" aria-hidden="true" />
+            {facts.map((f) => (
+              <div key={f.k} className="flex items-start gap-3 border-b border-[var(--line)] px-5 py-4 last:border-0">
+                <span className="market-icon size-10 rounded-xl!"><f.icon className="size-5" aria-hidden="true" /></span>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">{f.k}</dt>
+                  <dd className="mt-0.5 font-semibold text-ink-700">{f.v}</dd>
+                </div>
+              </div>
             ))}
-          </div>
+          </dl>
         </div>
       </section>
 
-      <section className="container-page py-10">
+      <section className="container-page py-10" data-reveal>
         <div className="mb-5 flex items-end justify-between gap-3">
           <h2 className="text-2xl">{tr('التصنيفات', 'Categories')}</h2>
           <Link to="/market/categories" className="link text-sm">{tr('كل التصنيفات', 'All categories')}</Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {categories.map((c) => (
-            <Link key={c.id} to={`/market/search?category=${c.slug}`} className="card flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:shadow-lift">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink-700 text-accent-400">
+        <div className="reveal-items grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {categories.map((c, i) => (
+            <Link key={c.id} to={`/market/search?category=${c.slug}`} style={{ '--i': i % 4 }} className="lift group relative flex items-center gap-3 overflow-hidden rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-4 hover:border-[var(--market-glow)]">
+              <span className="market-icon size-11">
                 <Icon name={c.icon} className="size-5.5" />
               </span>
               <span className="min-w-0">
                 <span className="block truncate font-bold text-ink-700">{L(c)}</span>
-                {c.children.length > 0 && <span className="block truncate text-xs text-slate-500">{c.children.map((ch) => L(ch)).join('، ')}</span>}
+                {c.children.length > 0 && <span className="block truncate text-xs text-slate-500">{c.children.map((ch) => L(ch)).join(tr('، ', ', '))}</span>}
               </span>
+              <span className="absolute end-2 top-1.5 font-mono text-[10px] font-semibold text-slate-400" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
             </Link>
           ))}
         </div>
       </section>
 
-      <section className="border-y border-ink-100 bg-white">
-        <div className="container-page py-10">
+      <section className="border-y border-[var(--line)] bg-[color-mix(in_oklab,var(--market-glow)_5%,var(--color-canvas))]">
+        <div className="container-page py-10" data-reveal>
           <div className="mb-5 flex items-end justify-between gap-3">
-            <h2 className="text-2xl">{tr('أحدث الإعلانات', 'Latest listings')}</h2>
-            <Button variant="secondary" size="sm" to="/market/search?sort=newest">{tr('عرض الكل', 'View all')} <Arrow className="size-4" /></Button>
+            <h2 className="flex items-center gap-2.5 text-2xl">
+              <span className="relative flex size-2.5" aria-hidden="true">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-[var(--market-glow)] opacity-60" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-[var(--market-glow)]" />
+              </span>
+              {tr('أحدث الإعلانات', 'Latest listings')}
+            </h2>
+            <Button variant="secondary" size="sm" to="/market/search?sort=newest">{tr('شوف الكل', 'View all')} <Arrow className="size-4" /></Button>
           </div>
           <ErrorAlert error={latest.error} />
           {latest.isLoading ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="card h-80 animate-pulse bg-slate-100" />)}</div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-80 animate-pulse rounded-[22px] bg-slate-100" />)}</div>
           ) : latest.data?.results.length ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{latest.data.results.slice(0, 8).map((l) => <ListingCard key={l.id} listing={l} />)}</div>
+            <div className="reveal-items grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{latest.data.results.slice(0, 8).map((l) => <ListingCard key={l.id} listing={l} />)}</div>
           ) : (
             <EmptyState
               icon={Factory}
-              title={tr('لا توجد إعلانات منشورة بعد', 'No listings yet')}
-              description={tr('كن أول منشأة تعرض فائضها في صلّح Market.', 'Be the first business to list its surplus on Sallah Market.')}
-              action={user?.role === 'company' ? <Button to="/market/seller/listings/new">{tr('أضف إعلانًا', 'Add a listing')}</Button> : null}
+              title={tr('ما فيه إعلانات منشورة للحين', 'No listings yet')}
+              description={tr('كن أول منشأة تعرض فائضها في فزعة ماركت.', 'Be the first business to list its surplus on Fazaa Market.')}
+              action={user?.role === 'company' ? <Button to="/market/seller/listings/new">{tr('أضف إعلان', 'Add a listing')}</Button> : null}
             />
           )}
         </div>
       </section>
 
-      <section className="container-page py-12">
-        <h2 className="text-2xl">{tr('كيف تتم الصفقة في صلّح Market؟', 'How a Sallah Market deal works')}</h2>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="container-page py-12" data-reveal>
+        <h2 className="text-2xl">{tr('كيف تمشي الصفقة في فزعة ماركت؟', 'How a Fazaa Market deal works')}</h2>
+        {/* خط سير الصفقة: محطات مرقمة على خط واحد */}
+        <ol className="reveal-items relative mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <span className="absolute inset-x-6 top-6 hidden h-0.5 bg-[repeating-linear-gradient(90deg,var(--market-glow)_0_12px,transparent_12px_20px)] lg:block" aria-hidden="true" />
           {steps.map((s, i) => (
-            <div key={s.t} className="card p-5">
-              <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700"><s.icon className="size-5" aria-hidden="true" /></span>
-              <p className="mt-3 text-sm font-bold text-accent-600 tabular-nums">0{i + 1}</p>
-              <h3 className="font-bold">{s.t}</h3>
+            <li key={s.t} className="group relative" style={{ '--i': i }}>
+              <span className="market-icon relative size-12 ring-4 ring-[var(--color-canvas)]">
+                <s.icon className="size-5.5" aria-hidden="true" />
+                <span className="absolute -top-2 -end-2 rounded-full bg-[var(--market-glow)] px-1.5 font-mono text-[10px] font-bold text-[#221a11]">{String(i + 1).padStart(2, '0')}</span>
+              </span>
+              <h3 className="mt-4 font-bold">{s.t}</h3>
               <p className="mt-1 text-sm text-slate-600">{s.d}</p>
-            </div>
+            </li>
           ))}
-        </div>
-        <p className="mt-4 text-sm text-slate-500">
+        </ol>
+        <p className="mt-6 text-sm text-slate-500">
           {tr(
-            'صلّح يحصّل المبلغ من المشتري ويحوّل مبلغ البائع بعد اكتمال الطلب. هذه خدمة تحصيل وتسوية عبر المنصة وليست حساب ضمان (Escrow) مرخصًا.',
-            'Sallah collects the payment from the buyer and pays the seller after the order completes. This is platform collection and settlement, not a licensed escrow account.'
+            'فزعة تستلم المبلغ من المشتري وتحوّل مبلغ البائع بعد ما يكتمل الطلب. هذي خدمة تحصيل وتسوية عن طريق المنصة، ومو حساب ضمان (Escrow) مرخّص.',
+            'Fazaa collects the payment from the buyer and pays the seller after the order completes. This is platform collection and settlement, not a licensed escrow account.'
           )}
         </p>
       </section>
 
-      <section className="container-page pb-14">
-        <div className="market-hero relative overflow-hidden rounded-3xl p-6 text-white sm:p-10">
-          <div className="market-grid absolute inset-0" aria-hidden="true" />
+      <section className="container-page pb-14" data-reveal>
+        <div className="deep relative overflow-hidden rounded-[28px] p-6 sm:p-10">
+          <div className="market-stripe absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />
+          <div className="deep-lines" aria-hidden="true" />
           <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
             <div>
-              <h2 className="text-2xl text-white sm:text-3xl">{tr('عندك فائض مواد أو مخزون راكد؟', 'Got surplus materials or idle stock?')}</h2>
+              <h2 className="text-2xl sm:text-3xl">{tr('عندك فائض مواد أو مخزون راكد؟', 'Sitting on surplus materials or idle stock?')}</h2>
               <p className="mt-2 text-white/80">
-                {tr('اعرضه لمنشآت تبحث عنه الآن. الإدراج مجاني، والعمولة فقط على الصفقات المكتملة.', 'List it for businesses looking right now. Listing is free; commission applies only to completed deals.')}
+                {tr('اعرضه لمنشآت تدوّر عليه الحين. الإعلان مجاني، والعمولة بس على الصفقات المكتملة.', 'Put it in front of businesses that need it now. Listing is free — you only pay commission on completed deals.')}
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
                 {user?.role === 'company' ? (
@@ -191,11 +227,11 @@ export function MarketHome() {
               </div>
             </div>
             <div className="rounded-2xl bg-white/10 p-5 ring-1 ring-white/15">
-              <p className="flex items-center gap-2 font-bold"><Percent className="size-5 text-accent-400" aria-hidden="true" /> {tr('عمولة واضحة', 'Clear commission')}</p>
+              <p className="flex items-center gap-2 font-bold"><Percent className="size-5 text-accent-400" aria-hidden="true" /> {tr('عمولة واضحة', 'Simple, transparent commission')}</p>
               <p className="mt-2 text-sm text-white/80">
                 {tr(
-                  `عمولة صلّح ${formatNumber(meta?.commissionPercent ?? 10, locale)}% من قيمة البضاعة في الصفقة المكتملة. مثال: بيع بقيمة 1,000 ريال ← العمولة ${formatNumber((meta?.commissionPercent ?? 10) * 10, locale)} ريال.`,
-                  `Sallah charges ${meta?.commissionPercent ?? 10}% of the goods value on completed deals. Example: a SAR 1,000 sale → SAR ${(meta?.commissionPercent ?? 10) * 10} commission.`
+                  `عمولة فزعة ${formatNumber(meta?.commissionPercent ?? 10, locale)}% من قيمة البضاعة في الصفقة المكتملة. مثلًا: بيع بقيمة 1,000 ريال ← العمولة ${formatNumber((meta?.commissionPercent ?? 10) * 10, locale)} ريال.`,
+                  `Fazaa charges ${meta?.commissionPercent ?? 10}% of the goods value on completed deals. Example: a SAR 1,000 sale → SAR ${(meta?.commissionPercent ?? 10) * 10} commission.`
                 )}
               </p>
             </div>
@@ -210,16 +246,16 @@ export function MarketHome() {
 export function MarketCategories() {
   const { tr, L } = useI18n();
   const { categories, isLoading } = useMarketMeta();
-  usePageTitle(tr('تصنيفات Market', 'Market categories'));
+  usePageTitle(tr('تصنيفات فزعة ماركت', 'Fazaa Market categories'));
   return (
     <div className="container-page py-8">
       <h1 className="text-2xl sm:text-3xl">{tr('تصنيفات المواد', 'Material categories')}</h1>
       {isLoading ? <Spinner /> : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
-            <div key={c.id} className="card p-5">
-              <Link to={`/market/search?category=${c.slug}`} className="flex items-center gap-3">
-                <span className="flex size-11 items-center justify-center rounded-xl bg-ink-700 text-accent-400"><Icon name={c.icon} className="size-5.5" /></span>
+            <div key={c.id} className="lift rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 hover:border-[var(--market-glow)]">
+              <Link to={`/market/search?category=${c.slug}`} className="group flex items-center gap-3">
+                <span className="market-icon size-11"><Icon name={c.icon} className="size-5.5" /></span>
                 <span className="text-lg font-bold text-ink-700 hover:text-brand-700">{L(c)}</span>
               </Link>
               {(c.descriptionAr || c.descriptionEn) && <p className="mt-2 text-sm text-slate-600">{L(c, 'description')}</p>}
@@ -300,15 +336,15 @@ function Filters({ params, update }) {
           </div>
         </fieldset>
         <div>
-          <label htmlFor="mf-qty" className="mb-2 block font-bold text-ink-700">{tr('أحتاج كمية لا تقل عن', 'I need at least')}</label>
+          <label htmlFor="mf-qty" className="mb-2 block font-bold text-ink-700">{tr('أحتاج كمية ما تقل عن', 'I need at least')}</label>
           <input id="mf-qty" className="input" inputMode="decimal" type="number" min="0" step="any" value={minQty} onChange={(e) => setMinQty(e.target.value)} />
         </div>
-        <Button type="submit" variant="soft" size="sm" className="w-full">{tr('تطبيق السعر والكمية', 'Apply price & quantity')}</Button>
+        <Button type="submit" variant="soft" size="sm" className="w-full">{tr('طبّق السعر والكمية', 'Apply')}</Button>
       </form>
       <fieldset>
-        <legend className="mb-2 font-bold text-ink-700">{tr('الاستلام', 'Fulfilment')}</legend>
+        <legend className="mb-2 font-bold text-ink-700">{tr('الاستلام', 'Fulfillment')}</legend>
         <div className="flex flex-wrap gap-2">
-          {[['', tr('الكل', 'Any')], ['delivery', tr('يوجد توصيل', 'Delivery')], ['pickup', tr('استلام من الموقع', 'Pickup')]].map(([v, label]) => (
+          {[['', tr('الكل', 'Any')], ['delivery', tr('فيه توصيل', 'Delivery')], ['pickup', tr('استلام من الموقع', 'Pickup')]].map(([v, label]) => (
             <button key={v} type="button" onClick={() => update({ delivery: v })} className={cx('chip', (params.get('delivery') || '') === v && 'chip-active')}>{label}</button>
           ))}
         </div>
@@ -316,7 +352,7 @@ function Filters({ params, update }) {
       <fieldset className="space-y-3">
         <legend className="mb-2 font-bold text-ink-700">{tr('خيارات', 'Options')}</legend>
         <Checkbox label={tr('بائع بسجل تجاري موثّق', 'CR-verified seller')} checked={params.get('verified') === '1'} onChange={(e) => update({ verified: e.target.checked ? '1' : '' })} />
-        <Checkbox label={tr('متاح الآن', 'Available now')} checked={params.get('available') === '1'} onChange={(e) => update({ available: e.target.checked ? '1' : '' })} />
+        <Checkbox label={tr('متاح الحين', 'Available now')} checked={params.get('available') === '1'} onChange={(e) => update({ available: e.target.checked ? '1' : '' })} />
         <Checkbox label={tr('السعر قابل للتفاوض', 'Negotiable price')} checked={params.get('negotiable') === '1'} onChange={(e) => update({ negotiable: e.target.checked ? '1' : '' })} />
       </fieldset>
     </div>
@@ -348,7 +384,7 @@ export function MarketSearch() {
   const cat = categoryBySlug(params.get('category'));
   const q = params.get('q');
   const title = q ? tr(`نتائج «${q}»`, `Results for “${q}”`) : cat ? L(cat) : tr('كل المواد المعروضة', 'All listings');
-  usePageTitle(`${title} — Market`);
+  usePageTitle(`${title} — ${tr('فزعة ماركت', 'Fazaa Market')}`);
 
   function locate() {
     if (!navigator.geolocation) return;
@@ -361,8 +397,9 @@ export function MarketSearch() {
 
   return (
     <div>
-      <div className="border-b border-ink-100 bg-white">
-        <div className="container-page py-4">
+      <div className="market-hero relative overflow-hidden">
+        <div className="market-grid absolute inset-0" aria-hidden="true" />
+        <div className="container-page relative py-5">
           <MarketSearchBar key={qs} compact initial={{ q, category: params.get('category'), city: params.get('city') }} />
         </div>
       </div>
@@ -371,11 +408,12 @@ export function MarketSearch() {
           <div>
             <h1 className="text-2xl sm:text-3xl">{title}</h1>
             <p className="mt-1 flex items-center gap-2 text-slate-600" aria-live="polite">
-              {data ? (data.total ? tr(`${formatNumber(data.total, locale)} إعلان من منشآت موثّقة`, `${data.total} listings from verified businesses`) : tr('لا توجد نتائج مطابقة', 'No matching results')) : ' '}
+              {data ? (data.total ? tr(`${formatNumber(data.total, locale)} إعلان من منشآت موثّقة`, `${data.total} listings from verified businesses`) : tr('ما فيه نتائج مطابقة', 'No matching results')) : ' '}
               {isFetching && <Spinner className="size-4" />}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <AlertButton key={qs} params={params} />
             <Button variant="secondary" className="lg:hidden" onClick={() => setOpen(true)}>
               <SlidersHorizontal className="size-4.5" /> {tr('الفلاتر', 'Filters')}
               {active > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-xs text-white">{active}</span>}
@@ -397,7 +435,7 @@ export function MarketSearch() {
         </div>
         <div className="mt-6 grid gap-8 lg:grid-cols-[280px_1fr]">
           <aside className="hidden lg:block" aria-label={tr('الفلاتر', 'Filters')}>
-            <div className="card sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto p-5">
+            <div className="panel sticky top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-sans text-lg font-bold">{tr('الفلاتر', 'Filters')}</h2>
                 {active > 0 && <button type="button" className="link text-sm" onClick={clearAll}>{tr('مسح الكل', 'Clear all')}</button>}
@@ -408,10 +446,10 @@ export function MarketSearch() {
           <section aria-label={tr('النتائج', 'Results')}>
             <ErrorAlert error={error} className="mb-4" />
             {isLoading ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="card h-80 animate-pulse bg-slate-100" />)}</div>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-80 animate-pulse rounded-[22px] bg-slate-100" />)}</div>
             ) : data?.results.length ? (
               <>
-                <div className={cx('grid gap-4 sm:grid-cols-2 xl:grid-cols-3', isFetching && 'opacity-70')}>
+                <div className={cx('reveal-items grid gap-4 sm:grid-cols-2 xl:grid-cols-3', isFetching && 'opacity-70')}>
                   {data.results.map((l) => <ListingCard key={l.id} listing={l} />)}
                 </div>
                 <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={(p) => { update({ page: String(p) }); window.scrollTo({ top: 0 }); }} />
@@ -419,9 +457,9 @@ export function MarketSearch() {
             ) : (
               <EmptyState
                 icon={SearchX}
-                title={tr('لا توجد مواد مطابقة', 'No matching materials')}
-                description={tr('جرّب تصنيفًا أعم أو مدينة أخرى أو أزل بعض الفلاتر.', 'Try a broader category, another city, or fewer filters.')}
-                action={active > 0 ? <Button variant="secondary" onClick={clearAll}>{tr('مسح الفلاتر', 'Clear filters')}</Button> : null}
+                title={tr('ما فيه مواد مطابقة', 'No matching materials')}
+                description={tr('جرّب تصنيف أعم أو مدينة ثانية أو شيل بعض الفلاتر.', 'Try a broader category, another city, or fewer filters.')}
+                action={active > 0 ? <Button variant="secondary" onClick={clearAll}>{tr('امسح الفلاتر', 'Clear filters')}</Button> : null}
               />
             )}
           </section>
@@ -434,7 +472,7 @@ export function MarketSearch() {
         footer={
           <>
             <Button variant="ghost" onClick={clearAll}><X className="size-4" /> {tr('مسح الكل', 'Clear all')}</Button>
-            <Button onClick={() => setOpen(false)}>{data ? tr(`عرض ${formatNumber(data.total, locale)} نتيجة`, `Show ${data.total} results`) : tr('عرض النتائج', 'Show results')}</Button>
+            <Button onClick={() => setOpen(false)}>{data ? tr(`اعرض ${formatNumber(data.total, locale)} نتيجة`, `Show ${data.total} results`) : tr('اعرض النتائج', 'Show results')}</Button>
           </>
         }
       >

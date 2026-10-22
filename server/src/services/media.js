@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { badRequest, HttpError } from '../lib/errors.js';
-import { storage } from '../integrations/storage.js';
+import { storage, thumbKey } from '../integrations/storage.js';
 import { scanBuffer } from '../integrations/antivirus.js';
 import { config } from '../config.js';
 import { log } from '../lib/logger.js';
@@ -40,11 +40,18 @@ export async function processImage(buffer, { maxSize = 1600, quality = 80 } = {}
 }
 
 /** يحفظ صورة ويعيد { key, width, height }. visibility: public (شعارات ومعرض) أو private (مرفقات طلبات) */
-export async function saveImage(buffer, folder, { visibility = 'public', ...opts } = {}) {
+export async function saveImage(buffer, folder, { visibility = 'public', thumb = false, ...opts } = {}) {
   const img = await processImage(buffer, opts);
   const key = `${visibility}/${folder}/${randomName()}.webp`;
   await storage.put(key, img.buffer, { contentType: 'image/webp' });
+  // نسخة صغيرة وخفيفة للكروت وشبكات الصور (العرض الكامل يستخدم الأصلية)
+  if (thumb) await storage.put(thumbKey(key), (await makeThumb(img.buffer)), { contentType: 'image/webp' });
   return { key, width: img.width, height: img.height, size: img.buffer.length };
+}
+
+/** النسخة الصغيرة: 640 بكسل بجودة أقل شوي (حجمها عادة أقل من ربع الأصلية) */
+export async function makeThumb(webpBuffer) {
+  return sharp(webpBuffer).resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
 }
 
 // ——— وثائق السجل التجاري ———

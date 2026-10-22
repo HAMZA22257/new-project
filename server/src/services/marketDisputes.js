@@ -6,7 +6,7 @@ import { notify, notifyAdmins } from './notifications.js';
 import { marketLog } from './market.js';
 import { loadOrderFor, DISPUTABLE, issueRefund, completeOrder } from './marketOrders.js';
 
-// نزاعات صلّح Market: يفتحها المشتري أو البائع قبل اكتمال الطلب، فيُجمَّد الطلب ومستحق البائع
+// نزاعات فزعة ماركت: يفتحها المشتري أو البائع قبل اكتمال الطلب، فيُجمَّد الطلب ومستحق البائع
 // حتى تراجعه الإدارة وتقرر: استرداد كامل، استرداد جزئي، تحويل المبلغ للبائع، أو استكمال الطلب.
 
 export const DISPUTE_REASONS = [

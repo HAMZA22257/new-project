@@ -1,5 +1,9 @@
 import { Link } from 'react-router-dom';
-import Logo, { SaduBand } from './Logo.jsx';
+import { Search, Building2 } from 'lucide-react';
+import Logo from './Logo.jsx';
+import InstallApp from './InstallApp.jsx';
+import PaymentMethods from './PaymentMethods.jsx';
+import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
 
@@ -13,15 +17,16 @@ const SOCIALS = [
 
 export default function Footer() {
   const { tr, isAr } = useI18n();
-  const { brandName, branding, contact, registration } = useSite();
+  const { brandName, branding, contact, registration, payments } = useSite();
   const year = new Date().getFullYear();
-  const tagline = (isAr ? branding?.taglineAr : branding?.taglineEn) || tr('نجعل العثور على مقدم الخدمة المناسب ومقارنته واختياره أسهل.', 'We make finding, comparing and choosing the right provider easier.');
+  const tagline = (isAr ? branding?.taglineAr : branding?.taglineEn) || tr('نسهّل عليك تلقى مقدم الخدمة المناسب وتقارن وتختار براحتك.', 'Find, compare and hire trusted service providers across Saudi Arabia.');
   const cols = [
     {
       title: brandName,
       links: [
         ['/about', tr('عن المنصة', 'About')],
-        ['/how-it-works', tr('كيف يعمل؟', 'How it works')],
+        ['/how-it-works', tr('كيف تعمل فزعة؟', 'How it works')],
+        ['/faq', tr('الأسئلة الشائعة', 'FAQ')],
         ['/contact', tr('تواصل معنا', 'Contact us')],
       ],
     },
@@ -30,14 +35,18 @@ export default function Footer() {
       links: [
         ['/services', tr('كل الخدمات', 'All services')],
         ['/search', tr('تصفح الشركات', 'Browse companies')],
+        ['/cities', tr('الخدمات حسب المدينة', 'Services by city')],
+        ['/now', tr('فزعة الآن (طوارئ)', 'Fazaa Now (emergency)')],
+        ['/tips', tr('نصائح فزعة', 'Fazaa tips')],
         registration?.customers !== false && ['/register', tr('إنشاء حساب', 'Create account')],
       ].filter(Boolean),
     },
     {
       title: tr('للشركات', 'For businesses'),
       links: [
-        registration?.companies !== false && ['/register?type=company', tr('سجّل شركتك مجانًا', 'List your company free')],
-        ['/how-it-works#companies', tr('كيف تستقبل العملاء', 'How you get customers')],
+        ['/business', tr('فزعة للشركات والباقات', 'Fazaa for businesses & plans')],
+        registration?.companies !== false && ['/register?type=company', tr('سجّل شركتك مجانًا', 'List your business for free')],
+        ['/market', tr('فزعة ماركت', 'Fazaa Market')],
         ['/login', tr('دخول الشركات', 'Business sign in')],
       ].filter(Boolean),
     },
@@ -51,37 +60,52 @@ export default function Footer() {
   ];
   const socials = SOCIALS.filter(([k]) => contact?.[k]);
   return (
-    <footer className="mt-16 bg-white">
-      <SaduBand />
-      <div className="container-page grid gap-10 py-12 md:grid-cols-[1.4fr_repeat(4,1fr)]">
-        <div>
-          <Logo />
-          <p className="mt-4 max-w-xs text-slate-600">{tagline}</p>
-          {socials.length > 0 && (
-            <ul className="mt-4 flex flex-wrap gap-3 text-sm">
-              {socials.map(([k, label]) => (
-                <li key={k}><a href={contact[k]} target="_blank" rel="noopener noreferrer" className="text-slate-600 hover:text-brand-700">{label}</a></li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {cols.map((c) => (
-          <div key={c.title}>
-            <h3 className="mb-3 text-sm font-bold">{c.title}</h3>
-            <ul className="space-y-2">
-              {c.links.map(([to, label]) => (
-                <li key={to}>
-                  <Link to={to} className="text-[15px] text-slate-600 hover:text-brand-700">{label}</Link>
-                </li>
-              ))}
-            </ul>
+    <footer className="deep relative mt-20 overflow-hidden">
+      <div className="deep-lines" aria-hidden="true" />
+      <div className="container-page relative">
+        <div className="flex flex-col gap-6 border-b border-white/10 py-12 md:flex-row md:items-center md:justify-between">
+          <div className="max-w-md">
+            <Logo className="h-[34px]" />
+            <p className="mt-4 text-white/70">{tagline}</p>
           </div>
-        ))}
-      </div>
-      <div className="border-t border-slate-100">
-        <div className="container-page flex flex-col gap-2 py-5 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {year} {brandName}. {tr('جميع الحقوق محفوظة.', 'All rights reserved.')}</p>
-          <p>{tr('ترتيب النتائج لا يتأثر بأي مدفوعات.', 'Search ranking is never paid for.')}</p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="white" to="/search"><Search className="size-4.5" /> {tr('دوّر على خدمة', 'Find a service')}</Button>
+            {registration?.companies !== false && (
+              <Button variant="outline-light" to="/business"><Building2 className="size-4.5" /> {tr('سجّل شركتك', 'List your business')}</Button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[repeat(4,1fr)_1.2fr]">
+          {cols.map((c) => (
+            <div key={c.title}>
+              <h3 className="mb-4 text-sm font-bold text-white">{c.title}</h3>
+              <ul className="space-y-2.5">
+                {c.links.map(([to, label]) => (
+                  <li key={to}>
+                    <Link to={to} className="text-[15px] text-white/65 transition hover:text-white">{label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div>
+            <InstallApp tone="dark" className="max-w-xs" />
+            {socials.length > 0 && (
+              <ul className="mt-5 flex flex-wrap gap-2 text-sm">
+                {socials.map(([k, label]) => (
+                  <li key={k}>
+                    <a href={contact[k]} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-full px-3 py-1 text-white/75 ring-1 ring-white/15 transition hover:bg-white/10 hover:text-white">{label}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-4 border-t border-white/10 py-6 text-sm text-white/55 lg:flex-row lg:items-center lg:justify-between">
+          <p>© {year} {brandName}. {tr('جميع الحقوق محفوظة.', 'All rights reserved.')} {tr('ترتيب النتائج ما يتأثر بأي مدفوعات.', 'Search rankings are never for sale.')}</p>
+          {(payments?.enabled || payments?.bank) && <PaymentMethods card={!!payments.enabled} bank={!!payments.bank} className="opacity-90" />}
         </div>
       </div>
     </footer>

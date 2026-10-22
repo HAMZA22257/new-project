@@ -17,12 +17,13 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { get, post, patch, put, del, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
-import { formatDate, formatDateTime, formatNumber } from '../../lib/format.js';
+import { formatDateTime, formatNumber } from '../../lib/format.js';
 import {
   useMarketMeta, money, formatQty, conditionLabel, LISTING_STATUS, ORDER_STATUS, DISPUTE_STATUS, DISPUTE_REASONS, RESOLUTIONS, REPORT_REASONS, systemMessageText,
   timelineText,
 } from '../../lib/market.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { BulkBar, ExportButton, SelectBox, useSelection } from './AdminOps.jsx';
 
 function usePaged(key, url, deps) {
   const [page, setPage] = useState(1);
@@ -59,7 +60,7 @@ function useAction() {
     try {
       const res = await fn();
       for (const k of invalidate) qc.invalidateQueries({ queryKey: [k] });
-      toast.success(tr('تم تنفيذ الإجراء', 'Done'));
+      toast.success(tr('تم الإجراء', 'Done'));
       return res;
     } catch (err) {
       toast.error(errorMessage(err, locale));
@@ -80,8 +81,8 @@ const FLAG_KIND = {
   prohibited_term: ['محاولة نشر مادة ممنوعة', 'Prohibited item attempt'],
   duplicate_message: ['رسائل مكررة', 'Duplicate messages'],
   order_cancellations: ['إلغاءات متكررة', 'Repeated cancellations'],
-  payment_mismatch: ['دفع لا يطابق الفاتورة', 'Payment mismatch'],
-  payment_after_cancel: ['دفع بعد الإلغاء (استُرد تلقائيًا)', 'Payment after cancellation (auto-refunded)'],
+  payment_mismatch: ['دفع ما يطابق الفاتورة', 'Payment mismatch'],
+  payment_after_cancel: ['دفع بعد الإلغاء (رجع تلقائيًا)', 'Payment after cancellation (auto-refunded)'],
   refund_failed: ['فشل استرداد — يحتاج متابعة', 'Refund failed — needs follow-up'],
 };
 
@@ -97,7 +98,7 @@ function Overview() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
-        {t.listingsPending > 0 && <Button variant="soft" to="/admin/market/listings">{tr(`${n(t.listingsPending)} إعلان بانتظار المراجعة`, `${t.listingsPending} listings to review`)}</Button>}
+        {t.listingsPending > 0 && <Button variant="soft" to="/admin/market/listings">{tr(`${n(t.listingsPending)} إعلان ينتظر المراجعة`, `${t.listingsPending} listings to review`)}</Button>}
         {t.disputesOpen > 0 && <Button variant="danger-soft" to="/admin/market/disputes">{tr(`${n(t.disputesOpen)} نزاع مفتوح`, `${t.disputesOpen} open disputes`)}</Button>}
         {t.payoutsPendingCount > 0 && <Button variant="secondary" to="/admin/market/payouts">{tr(`${n(t.payoutsPendingCount)} مستحق جاهز للتحويل`, `${t.payoutsPendingCount} payouts ready`)}</Button>}
         {t.accountsPending > 0 && <Button variant="secondary" to="/admin/market/payouts">{tr(`${n(t.accountsPending)} حساب آيبان للمراجعة`, `${t.accountsPending} IBANs to review`)}</Button>}
@@ -106,8 +107,8 @@ function Overview() {
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={tr('قيمة الصفقات المكتملة', 'Completed GMV')} value={money(t.gmv, locale)} hint={tr(`آخر 30 يومًا: ${money(t.gmv30, locale)}`, `Last 30 days: ${money(t.gmv30, locale)}`)} icon={Receipt} />
-        <StatCard label={tr('عمولة صلّح', 'Sallah commission')} value={money(t.commission, locale)} hint={tr(`آخر 30 يومًا: ${money(t.commission30, locale)}`, `Last 30 days: ${money(t.commission30, locale)}`)} icon={Percent} tone="green" />
-        <StatCard label={tr('مبالغ محصّلة لطلبات جارية', 'Collected for open orders')} value={money(t.heldFunds, locale)} hint={tr('لم تُحوّل للبائعين بعد', 'Not yet paid to sellers')} icon={Landmark} tone="violet" />
+        <StatCard label={tr('عمولة فزعة', 'Fazaa commission')} value={money(t.commission, locale)} hint={tr(`آخر 30 يومًا: ${money(t.commission30, locale)}`, `Last 30 days: ${money(t.commission30, locale)}`)} icon={Percent} tone="green" />
+        <StatCard label={tr('مبالغ محصّلة لطلبات جارية', 'Collected for open orders')} value={money(t.heldFunds, locale)} hint={tr('ما تحوّلت للبائعين للحين', 'Not yet paid to sellers')} icon={Landmark} tone="violet" />
         <StatCard label={tr('مستحقات جاهزة للتحويل', 'Payouts ready')} value={money(t.payoutsPending, locale)} hint={tr(`${n(t.payoutsOnHold)} معلّق`, `${t.payoutsOnHold} on hold`)} icon={Wallet} tone="amber" />
         <StatCard label={tr('إعلانات منشورة', 'Live listings')} value={n(t.listingsPublished)} hint={tr(`${n(t.activeSellers)} بائع نشط`, `${t.activeSellers} active sellers`)} icon={Package} tone="sky" />
         <StatCard label={tr('طلبات قيد التنفيذ', 'Orders in progress')} value={n(t.ordersInProgress)} hint={tr(`${n(t.ordersPrePayment)} قبل الدفع`, `${t.ordersPrePayment} before payment`)} icon={ClipboardList} tone="slate" />
@@ -143,6 +144,23 @@ function Listings() {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const { data, isLoading, error, page, setPage } = usePaged('admin-market-listings', `/admin/market/listings${toQuery({ status: status === 'all' ? '' : status, q: term })}`, [status, term]);
+  const selection = useSelection();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [removing, setRemoving] = useState(false);
+  const [reason, setReason] = useState('');
+  async function bulk(action) {
+    try {
+      const res = await post('/admin/market/listings/bulk', { ids: selection.ids, action, reason: reason.trim() || null });
+      toast.success(tr(`تم على ${res.done} إعلان${res.failed.length ? ` — ${res.failed.length} ما ينفع بحالته` : ''}`, `Done for ${res.done}${res.failed.length ? `, ${res.failed.length} skipped` : ''}`));
+      selection.clear();
+      setRemoving(false);
+      setReason('');
+      qc.invalidateQueries({ queryKey: ['admin-market-listings'] });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -155,15 +173,16 @@ function Listings() {
       <ErrorAlert error={error} />
       {isLoading ? <PageLoader /> : data.listings.length ? (
         <>
-          <Table head={[tr('الإعلان', 'Listing'), tr('البائع', 'Seller'), tr('السعر', 'Price'), tr('الحالة', 'Status'), tr('التحديث', 'Updated')]}>
+          <Table head={['', tr('الإعلان', 'Listing'), tr('البائع', 'Seller'), tr('السعر', 'Price'), tr('الحالة', 'Status'), tr('التحديث', 'Updated')]}>
             {data.listings.map((l) => (
-              <tr key={l.id} className="hover:bg-slate-50">
+              <tr key={l.id} className={cx('hover:bg-slate-50', selection.has(l.id) && 'bg-brand-50/60')}>
+                <td className="w-10 px-4 py-3"><SelectBox selection={selection} id={l.id} label={tr(`اختر ${l.title}`, `Select ${l.title}`)} /></td>
                 <td className="px-4 py-3">
                   <Link to={`/admin/market/listings/${l.id}`} className="flex items-center gap-3">
                     {l.image ? <img src={l.image} alt="" className="size-11 rounded-lg object-cover" /> : <span className="size-11 rounded-lg bg-ink-50" />}
                     <span className="min-w-0"><span className="block truncate font-semibold text-brand-700 hover:underline">{l.title}</span><span className="text-xs text-slate-500">#{l.id}</span></span>
                   </Link>
-                  {l.flaggedTerms?.length > 0 && <Badge tone="amber" className="mt-1">{tr('كلمات للمراجعة:', 'Flagged:')} {l.flaggedTerms.map((x) => x.term).join('، ')}</Badge>}
+                  {l.flaggedTerms?.length > 0 && <Badge tone="amber" className="mt-1">{tr('كلمات للمراجعة:', 'Flagged:')} {l.flaggedTerms.map((x) => x.term).join(tr('، ', ', '))}</Badge>}
                 </td>
                 <td className="px-4 py-3">{l.seller.name}</td>
                 <td className="px-4 py-3 tabular-nums">{money(l.unitPrice, locale)}</td>
@@ -173,8 +192,26 @@ function Listings() {
             ))}
           </Table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
+          <BulkBar selection={selection} allIds={data.listings.map((l) => l.id)}>
+            <Button size="sm" variant="secondary" disabled={!selection.count} onClick={() => bulk('approve')}>{tr('وافق وانشر', 'Approve')}</Button>
+            <Button size="sm" variant="secondary" disabled={!selection.count} onClick={() => bulk('restore')}>{tr('رجّعها', 'Restore')}</Button>
+            <Button size="sm" variant="danger-soft" disabled={!selection.count} onClick={() => setRemoving(true)}>{tr('شيلها', 'Remove')}</Button>
+          </BulkBar>
         </>
-      ) : <EmptyState icon={Package} title={tr('لا توجد إعلانات', 'No listings')} />}
+      ) : <EmptyState icon={Package} title={tr('ما فيه إعلانات', 'No listings')} />}
+      <Modal
+        open={removing}
+        onClose={() => setRemoving(false)}
+        title={tr(`إزالة ${selection.count} إعلان`, `Remove ${selection.count} listings`)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRemoving(false)}>{tr('إلغاء', 'Cancel')}</Button>
+            <Button variant="danger" disabled={reason.trim().length < 3} onClick={() => bulk('remove')}>{tr('شيلها', 'Remove')}</Button>
+          </>
+        }
+      >
+        <TextArea label={tr('السبب (يوصل لكل بائع)', 'Reason (sent to each seller)')} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
     </div>
   );
 }
@@ -189,7 +226,7 @@ function ListingDetail() {
   const [reason, setReason] = useState('');
   const [editOpen, setEditOpen] = useState(false);
   const qc = useQueryClient();
-  usePageTitle(tr('مراجعة إعلان', 'Review listing'));
+  usePageTitle(tr('راجع إعلان', 'Review listing'));
   if (isLoading) return <PageLoader />;
   if (error) return <ErrorAlert error={error} />;
   const l = data.listing;
@@ -206,12 +243,12 @@ function ListingDetail() {
           {l.status === 'pending_review' && <Button onClick={() => moderate('approve')} loading={busy}><Check className="size-4" /> {tr('موافقة ونشر', 'Approve')}</Button>}
           {['pending_review', 'published', 'paused', 'sold_out'].includes(l.status) && <Button variant="danger-soft" onClick={() => setModal('reject')}>{tr('رفض / طلب تعديل', 'Reject')}</Button>}
           {l.status !== 'removed' && <Button variant="danger" onClick={() => setModal('remove')}><Ban className="size-4" /> {tr('إزالة', 'Remove')}</Button>}
-          {['removed', 'rejected'].includes(l.status) && <Button variant="secondary" onClick={() => moderate('restore')} loading={busy}>{tr('استعادة ونشر', 'Restore')}</Button>}
-          <Button variant="secondary" onClick={() => setEditOpen(true)}><Pencil className="size-4" /> {tr('تعديل المحتوى', 'Edit content')}</Button>
+          {['removed', 'rejected'].includes(l.status) && <Button variant="secondary" onClick={() => moderate('restore')} loading={busy}>{tr('رجّعه وانشره', 'Restore')}</Button>}
+          <Button variant="secondary" onClick={() => setEditOpen(true)}><Pencil className="size-4" /> {tr('عدّل المحتوى', 'Edit content')}</Button>
           <Button variant="ghost" to={`/market/l/${l.id}`}><Eye className="size-4" /> {tr('معاينة', 'Preview')}</Button>
         </div>
       </div>
-      {l.flaggedTerms.length > 0 && <Alert tone="warning">{tr('كلمات تحتاج مراجعة:', 'Terms needing review:')} {l.flaggedTerms.map((t) => `${t.term} (${tr(t.reasonAr || '', t.reasonEn || t.reasonAr || '')})`).join('، ')}</Alert>}
+      {l.flaggedTerms.length > 0 && <Alert tone="warning">{tr('كلمات تحتاج مراجعة:', 'Terms needing review:')} {l.flaggedTerms.map((t) => `${t.term} (${tr(t.reasonAr || '', t.reasonEn || t.reasonAr || '')})`).join(tr('، ', ', '))}</Alert>}
       {l.statusReason && <Alert tone="info">{tr('ملاحظة:', 'Note:')} {l.statusReason}</Alert>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="space-y-4">
@@ -252,10 +289,10 @@ function ListingDetail() {
       <Modal
         open={!!modal}
         onClose={() => setModal(null)}
-        title={modal === 'remove' ? tr('إزالة الإعلان', 'Remove listing') : tr('رفض الإعلان', 'Reject listing')}
+        title={modal === 'remove' ? tr('شيل الإعلان', 'Remove listing') : tr('رفض الإعلان', 'Reject listing')}
         footer={<><Button variant="secondary" onClick={() => setModal(null)}>{tr('إلغاء', 'Cancel')}</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={() => moderate(modal)}>{tr('تأكيد', 'Confirm')}</Button></>}
       >
-        <TextArea label={tr('السبب (يصل للبائع)', 'Reason (sent to the seller)')} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+        <TextArea label={tr('السبب (يوصل للبائع)', 'Reason (sent to the seller)')} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
       </Modal>
       {editOpen && (
         <AdminListingEdit
@@ -278,7 +315,7 @@ function AdminListingEdit({ listing, categories, L, onClose, onSaved }) {
       open
       onClose={onClose}
       size="max-w-2xl"
-      title={tr('تعديل محتوى الإعلان', 'Edit listing content')}
+      title={tr('عدّل محتوى الإعلان', 'Edit listing content')}
       footer={<><Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button><Button loading={f.submitting} onClick={() => f.submit(async (v) => { await patch(`/admin/market/listings/${listing.id}`, { ...v, categoryId: Number(v.categoryId) }); onSaved(); })}>{tr('حفظ', 'Save')}</Button></>}
     >
       <ErrorAlert error={f.error} className="mb-3" />
@@ -308,6 +345,7 @@ function Orders() {
   const { data, isLoading, error, page, setPage } = usePaged('admin-market-orders', `/admin/market/orders${toQuery({ status, q: term })}`, [status, term]);
   return (
     <div className="space-y-4">
+      <div className="flex justify-end"><ExportButton kind="market-orders" /></div>
       <div className="flex flex-wrap items-center gap-3">
         <select className="input w-auto" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} aria-label={tr('الحالة', 'Status')}>
           <option value="">{tr('كل الحالات', 'All statuses')}</option>
@@ -335,7 +373,7 @@ function Orders() {
           </Table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
-      ) : <EmptyState icon={ClipboardList} title={tr('لا توجد طلبات', 'No orders')} />}
+      ) : <EmptyState icon={ClipboardList} title={tr('ما فيه طلبات', 'No orders')} />}
     </div>
   );
 }
@@ -358,9 +396,9 @@ function OrderDetail() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-xl"><span className="ltr font-mono">{o.ref}</span> <span className="font-sans text-base"><OrderStatusBadge status={o.status} /></span></h2>
         <div className="flex flex-wrap gap-2">
-          {['order_created', 'payment_pending'].includes(o.status) && <Button variant="secondary" onClick={() => { f.setValues({ amount: String(o.total), reference: '', note: '' }); setModal('bank'); }}><Landmark className="size-4" /> {tr('تسجيل تحويل بنكي مستلم', 'Record received bank transfer')}</Button>}
+          {['order_created', 'payment_pending'].includes(o.status) && <Button variant="secondary" onClick={() => { f.setValues({ amount: String(o.total), reference: '', note: '' }); setModal('bank'); }}><Landmark className="size-4" /> {tr('سجّل تحويل بنكي مستلم', 'Record received bank transfer')}</Button>}
           {['ready', 'delivered'].includes(o.status) && <Button variant="secondary" onClick={() => setModal('complete')}>{tr('إكمال الطلب', 'Complete order')}</Button>}
-          {['inquiry', 'order_created', 'payment_pending', 'paid', 'processing', 'ready', 'delivered'].includes(o.status) && <Button variant="danger-soft" onClick={() => { f.setValues({ amount: '', reference: '', note: '' }); setModal('cancel'); }}>{tr('إلغاء (مع استرداد إن كان مدفوعًا)', 'Cancel (refund if paid)')}</Button>}
+          {['inquiry', 'order_created', 'payment_pending', 'paid', 'processing', 'ready', 'delivered'].includes(o.status) && <Button variant="danger-soft" onClick={() => { f.setValues({ amount: '', reference: '', note: '' }); setModal('cancel'); }}>{tr('ألغِ (مع استرداد إذا كان مدفوع)', 'Cancel (refund if paid)')}</Button>}
           {o.dispute && <Button variant="danger-soft" to={`/admin/market/disputes/${o.dispute.ref}`}><Scale className="size-4" /> {tr('النزاع', 'Dispute')}</Button>}
           {o.threadId && <Button variant="ghost" to={`/admin/market/threads/${o.threadId}`}><MessagesSquare className="size-4" /> {tr('المحادثة', 'Conversation')}</Button>}
         </div>
@@ -402,12 +440,12 @@ function OrderDetail() {
       </div>
       <div className="card p-5">
         <h3 className="mb-2 font-bold">{tr('مسار الطلب', 'Timeline')}</h3>
-        <ul className="space-y-1.5 text-sm">{o.timeline.map((t, i) => <li key={i}><span className="font-semibold">{timelineText(t, tr)}</span> <span className="ltr font-mono text-xs text-slate-400">{t.action}</span> <span className="text-slate-500">· {t.actorRole} · {formatDateTime(t.createdAt, locale)}</span>{t.note && <span className="block text-slate-600">{t.note}</span>}</li>)}</ul>
+        <ul className="space-y-1.5 text-sm">{o.timeline.map((t, i) => <li key={i}><span className="font-semibold">{timelineText(t, tr)}</span> <span className="ltr font-mono text-xs text-slate-500">{t.action}</span> <span className="text-slate-500">· {t.actorRole} · {formatDateTime(t.createdAt, locale)}</span>{t.note && <span className="block text-slate-600">{t.note}</span>}</li>)}</ul>
       </div>
       <Modal
         open={!!modal}
         onClose={() => setModal(null)}
-        title={modal === 'bank' ? tr('تسجيل تحويل بنكي', 'Record bank transfer') : modal === 'complete' ? tr('إكمال الطلب', 'Complete order') : tr('إلغاء الطلب', 'Cancel order')}
+        title={modal === 'bank' ? tr('سجّل تحويل بنكي', 'Record bank transfer') : modal === 'complete' ? tr('إكمال الطلب', 'Complete order') : tr('إلغاء الطلب', 'Cancel order')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModal(null)}>{tr('رجوع', 'Back')}</Button>
@@ -422,11 +460,11 @@ function OrderDetail() {
         }
       >
         <div className="space-y-3">
-          {modal === 'bank' && <Alert tone="warning">{tr('سجّل فقط تحويلًا وصل فعليًا لحساب صلّح. المبلغ يجب أن يطابق إجمالي الطلب تمامًا.', 'Only record a transfer that actually arrived in Sallah’s account. The amount must equal the order total.')}</Alert>}
-          {modal === 'cancel' && o.paymentStatus !== 'unpaid' && <Alert tone="warning">{tr('الطلب مدفوع: سيُسترد كامل المتبقي للمشتري عبر البوابة (أو أدخل مرجع التحويل البنكي إن كان الدفع بتحويل).', 'Paid order: the remaining amount is refunded via the gateway (or enter the bank transfer reference if paid by transfer).')}</Alert>}
+          {modal === 'bank' && <Alert tone="warning">{tr('سجّل بس تحويل وصل فعلًا لحساب فزعة. المبلغ لازم يطابق إجمالي الطلب بالضبط.', 'Only record a transfer that actually arrived in Fazaa’s account. The amount must equal the order total.')}</Alert>}
+          {modal === 'cancel' && o.paymentStatus !== 'unpaid' && <Alert tone="warning">{tr('الطلب مدفوع: الباقي كله بيرجع للمشتري عن طريق البوابة (أو أدخل مرجع التحويل البنكي إذا كان الدفع بتحويل).', 'Paid order: the remaining amount is refunded via the gateway (or enter the bank transfer reference if paid by transfer).')}</Alert>}
           {modal === 'bank' && <TextField label={tr('المبلغ المستلم (ريال)', 'Amount received (SAR)')} type="number" step="any" value={f.values.amount} onChange={f.set('amount')} />}
           {modal !== 'complete' && <TextField label={tr('المرجع البنكي', 'Bank reference')} value={f.values.reference} onChange={f.set('reference')} />}
-          <TextArea label={modal === 'cancel' ? tr('السبب (إلزامي، يصل للطرفين)', 'Reason (required, sent to both)') : tr('ملاحظة', 'Note')} value={f.values.note} onChange={f.set('note')} maxLength={500} />
+          <TextArea label={modal === 'cancel' ? tr('السبب (إلزامي، يوصل للطرفين)', 'Reason (required, sent to both)') : tr('ملاحظة', 'Note')} value={f.values.note} onChange={f.set('note')} maxLength={500} />
         </div>
       </Modal>
     </div>
@@ -459,7 +497,7 @@ function Disputes() {
           </Table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
-      ) : <EmptyState icon={Scale} title={tr('لا توجد نزاعات', 'No disputes')} />}
+      ) : <EmptyState icon={Scale} title={tr('ما فيه نزاعات', 'No disputes')} />}
     </div>
   );
 }
@@ -501,17 +539,17 @@ function DisputeDetail() {
             <SpecRow label={tr('العمولة', 'Commission')}>{o.commissionPercent}%</SpecRow>
             <SpecRow label={tr('طريقة الدفع', 'Payment method')}>{bank ? tr('تحويل بنكي', 'Bank transfer') : tr('بوابة ميسّر', 'Moyasar gateway')}</SpecRow>
           </dl>
-          {o.threadId && <Button size="sm" variant="ghost" className="mt-2" to={`/admin/market/threads/${o.threadId}`}><MessagesSquare className="size-4" /> {tr('قراءة المحادثة', 'Read the conversation')}</Button>}
+          {o.threadId && <Button size="sm" variant="ghost" className="mt-2" to={`/admin/market/threads/${o.threadId}`}><MessagesSquare className="size-4" /> {tr('اقرأ المحادثة', 'Read the conversation')}</Button>}
         </div>
         {active && (
           <>
             <div className="card space-y-3 p-5">
               <h3 className="font-bold">{tr('إجراءات المراجعة', 'Review actions')}</h3>
-              {d.status === 'open' && <Button size="sm" variant="secondary" loading={busy} onClick={() => act('start_review')}>{tr('بدء المراجعة', 'Start review')}</Button>}
+              {d.status === 'open' && <Button size="sm" variant="secondary" loading={busy} onClick={() => act('start_review')}>{tr('ابدأ المراجعة', 'Start review')}</Button>}
               <TextArea rows={2} label={tr('رسالة للطرفين', 'Message to both parties')} value={evNote} onChange={(e) => setEvNote(e.target.value)} maxLength={2000} />
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" loading={busy} disabled={!evNote.trim()} onClick={() => act('request_evidence', { note: evNote }).then((r) => r && setEvNote(''))}>{tr('طلب أدلة إضافية', 'Request evidence')}</Button>
-                <Button size="sm" variant="ghost" loading={busy} disabled={!evNote.trim()} onClick={() => act('note', { note: evNote }).then((r) => r && setEvNote(''))}>{tr('إضافة ملاحظة', 'Add note')}</Button>
+                <Button size="sm" variant="secondary" loading={busy} disabled={!evNote.trim()} onClick={() => act('request_evidence', { note: evNote }).then((r) => r && setEvNote(''))}>{tr('اطلب أدلة زيادة', 'Request evidence')}</Button>
+                <Button size="sm" variant="ghost" loading={busy} disabled={!evNote.trim()} onClick={() => act('note', { note: evNote }).then((r) => r && setEvNote(''))}>{tr('أضف ملاحظة', 'Add note')}</Button>
               </div>
             </div>
             <div className="card space-y-3 p-5">
@@ -522,15 +560,15 @@ function DisputeDetail() {
               </SelectField>
               {f.values.resolution === 'refund_partial' && <TextField label={tr(`مبلغ الاسترداد (أقل من ${d.refundable})`, `Refund amount (below ${d.refundable})`)} type="number" step="any" value={f.values.refundAmount} onChange={f.set('refundAmount')} error={f.errors.refundAmount} />}
               {bank && f.values.resolution.startsWith('refund') && <TextField label={tr('مرجع التحويل البنكي للاسترداد', 'Bank reference of the refund transfer')} value={f.values.refundReference} onChange={f.set('refundReference')} error={f.errors.reference} />}
-              <TextArea rows={3} label={tr('تسبيب القرار (يصل للطرفين)', 'Reasoning (sent to both)')} value={f.values.note} onChange={f.set('note')} error={f.errors.note} maxLength={2000} />
+              <TextArea rows={3} label={tr('سبب القرار (يوصل للطرفين)', 'Reasoning (sent to both)')} value={f.values.note} onChange={f.set('note')} error={f.errors.note} maxLength={2000} />
               <p className="text-xs text-slate-500">
                 {f.values.resolution === 'refund_partial'
-                  ? tr('يُسترد المبلغ للمشتري، ويكتمل الطلب بعمولة محسوبة على القيمة المتبقية.', 'The amount is refunded; the order completes with commission on the remaining value.')
+                  ? tr('المبلغ يرجع للمشتري، والطلب يكتمل بعمولة محسوبة على القيمة الباقية.', 'The amount is refunded; the order completes with commission on the remaining value.')
                   : f.values.resolution === 'refund_full'
-                    ? tr('يُسترد كامل المبلغ ويُغلق الطلب.', 'Full refund; the order is closed.')
+                    ? tr('المبلغ كله يرجع والطلب يتسكّر.', 'Full refund; the order is closed.')
                     : f.values.resolution === 'release_to_seller'
-                      ? tr('يكتمل الطلب ويُنشأ مستحق البائع.', 'The order completes and the seller payout is created.')
-                      : tr('يعود الطلب لحالته قبل النزاع.', 'The order returns to its previous status.')}
+                      ? tr('الطلب يكتمل وينسوّى مستحق البائع.', 'The order completes and the seller payout is created.')
+                      : tr('الطلب يرجع لحالته قبل النزاع.', 'The order returns to its previous status.')}
               </p>
               <Button
                 variant="danger"
@@ -541,7 +579,7 @@ function DisputeDetail() {
                   qc.invalidateQueries({ queryKey: key });
                 })}
               >
-                {tr('إصدار القرار', 'Issue decision')}
+                {tr('أصدر القرار', 'Issue decision')}
               </Button>
             </div>
           </>
@@ -577,13 +615,13 @@ function Payouts() {
                 <td className="px-4 py-3"><Tag map={ACCOUNT_STATUS} value={a.status} /></td>
                 <td className="px-4 py-3">
                   {a.status !== 'verified' && <Button size="sm" loading={busy} onClick={() => run(() => post(`/admin/market/payout-accounts/${a.companyId}`, { action: 'verify' }), ['admin-market-accounts', 'admin-market-payouts', 'admin-market-overview'])}>{tr('اعتماد', 'Verify')}</Button>}
-                  {a.status !== 'rejected' && <Button size="sm" variant="ghost" disabled={!note.trim()} title={tr('اكتب سبب الرفض في الحقل أدناه', 'Type the reason below')} onClick={() => run(() => post(`/admin/market/payout-accounts/${a.companyId}`, { action: 'reject', note }), ['admin-market-accounts'])}>{tr('رفض', 'Reject')}</Button>}
+                  {a.status !== 'rejected' && <Button size="sm" variant="ghost" disabled={!note.trim()} title={tr('اكتب سبب الرفض في الحقل تحت', 'Type the reason below')} onClick={() => run(() => post(`/admin/market/payout-accounts/${a.companyId}`, { action: 'reject', note }), ['admin-market-accounts'])}>{tr('رفض', 'Reject')}</Button>}
                 </td>
               </tr>
             ))}
           </Table>
-        ) : <p className="text-sm text-slate-500">{tr('لا توجد حسابات.', 'No accounts.')}</p>}
-        <TextField label={tr('سبب الرفض (للحساب الذي سترفضه)', 'Rejection reason')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+        ) : <p className="text-sm text-slate-500">{tr('ما فيه حسابات.', 'No accounts.')}</p>}
+        <TextField label={tr('سبب الرفض (للحساب اللي بترفضه)', 'Rejection reason')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
       </section>
 
       <section className="space-y-3">
@@ -608,7 +646,7 @@ function Payouts() {
             </Table>
             <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
           </>
-        ) : <EmptyState icon={Wallet} title={tr('لا توجد مستحقات', 'No payouts')} />}
+        ) : <EmptyState icon={Wallet} title={tr('ما فيه مستحقات', 'No payouts')} />}
       </section>
       {openId && <PayoutModal id={openId} onClose={() => setOpenId(null)} />}
     </div>
@@ -640,20 +678,20 @@ function PayoutModal({ id, onClose }) {
               <p className="font-bold">{tr('بيانات التحويل', 'Transfer details')} <Tag map={ACCOUNT_STATUS} value={p.account.status} /></p>
               <p>{p.account.beneficiaryName} · {p.account.bankName || '—'}</p>
               <p className="ltr mt-1 select-all font-mono text-base">{p.account.iban}</p>
-              <p className="mt-1 text-xs text-slate-500">{tr('عرض هذا الرقم مسجّل في سجل العمليات.', 'Viewing this number is recorded in the audit log.')}</p>
+              <p className="mt-1 text-xs text-slate-500">{tr('عرض هذا الرقم ينسجّل في سجل العمليات.', 'Viewing this number is recorded in the audit log.')}</p>
             </div>
-          ) : <Alert tone="warning">{tr('لا يوجد حساب آيبان لهذه المنشأة.', 'No IBAN on file for this business.')}</Alert>}
+          ) : <Alert tone="warning">{tr('ما فيه حساب آيبان لهذي المنشأة.', 'No IBAN on file for this business.')}</Alert>}
           {p.status === 'pending' && (
             <div className="space-y-2">
-              <TextField label={tr('مرجع التحويل البنكي (بعد تنفيذه)', 'Bank transfer reference (after sending)')} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
+              <TextField label={tr('مرجع التحويل البنكي (بعد ما تسويه)', 'Bank transfer reference (after sending)')} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
               <div className="flex flex-wrap gap-2">
-                <Button loading={busy} disabled={!reference.trim()} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'mark_paid', reference }), inval).then(done)}>{tr('تأكيد التحويل', 'Mark as paid')}</Button>
+                <Button loading={busy} disabled={!reference.trim()} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'mark_paid', reference }), inval).then(done)}>{tr('أكّد التحويل', 'Mark as paid')}</Button>
                 <Button variant="ghost" loading={busy} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'hold', note: note || null }), inval).then(done)}>{tr('تعليق', 'Hold')}</Button>
               </div>
               <TextField label={tr('سبب التعليق (اختياري)', 'Hold reason (optional)')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
             </div>
           )}
-          {p.status === 'on_hold' && <Button loading={busy} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'release' }), inval).then(done)}>{tr('إلغاء التعليق', 'Release hold')}</Button>}
+          {p.status === 'on_hold' && <Button loading={busy} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'release' }), inval).then(done)}>{tr('ألغِ التعليق', 'Release hold')}</Button>}
           {p.status === 'paid' && <p className="text-sm">{tr('تم التحويل', 'Paid')} {formatDateTime(p.paidAt, locale)} · <span className="ltr font-mono">{p.reference}</span></p>}
         </div>
       )}
@@ -679,7 +717,7 @@ function Finance() {
               <tr key={m.month}><td className="ltr px-4 py-2.5 font-mono">{m.month}</td><td className="px-4 py-2.5 tabular-nums">{money(m.collected, locale)}</td><td className="px-4 py-2.5 tabular-nums">{money(m.refunded, locale)}</td><td className="px-4 py-2.5 font-semibold tabular-nums">{money(m.commission, locale)}</td><td className="px-4 py-2.5 tabular-nums">{money(m.fees, locale)}</td><td className="px-4 py-2.5 tabular-nums">{money(m.payouts, locale)}</td></tr>
             ))}
           </Table>
-        ) : <p className="text-sm text-slate-500">{tr('لا توجد حركات مالية بعد.', 'No transactions yet.')}</p>}
+        ) : <p className="text-sm text-slate-500">{tr('ما فيه حركات مالية للحين.', 'No transactions yet.')}</p>}
       </section>
       {com.data?.orders.length > 0 && (
         <section className="space-y-3">
@@ -713,7 +751,7 @@ function Finance() {
             </Table>
             <Pagination page={pays.page} pageSize={pays.data.pageSize} total={pays.data.total} onChange={pays.setPage} />
           </>
-        ) : <EmptyState icon={Receipt} title={tr('لا توجد مدفوعات', 'No payments')} />}
+        ) : <EmptyState icon={Receipt} title={tr('ما فيه مدفوعات', 'No payments')} />}
       </section>
     </div>
   );
@@ -758,7 +796,7 @@ function Reports() {
           </div>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
-      ) : <EmptyState icon={Flag} title={tr('لا توجد بلاغات', 'No reports')} />}
+      ) : <EmptyState icon={Flag} title={tr('ما فيه بلاغات', 'No reports')} />}
     </div>
   );
 }
@@ -772,7 +810,7 @@ function Flags() {
   const { run, busy } = useAction();
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">{tr('يرصدها الخادم تلقائيًا: محاولات إرسال أرقام أو روابط، كلمات ممنوعة، إلغاءات متكررة، ودفعات غير متطابقة أو فشل استرداد.', 'Recorded automatically by the server: contact-sharing attempts, prohibited terms, repeated cancellations, mismatched payments and failed refunds.')}</p>
+      <p className="text-sm text-slate-600">{tr('الخادم يرصدها تلقائيًا: محاولات إرسال أرقام أو روابط، كلمات ممنوعة، إلغاءات كثيرة، ودفعات مو متطابقة أو فشل استرداد.', 'Recorded automatically by the server: contact-sharing attempts, prohibited terms, repeated cancellations, mismatched payments and failed refunds.')}</p>
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'open', label: tr('غير مراجعة', 'Unreviewed') }, { value: 'all', label: tr('الكل', 'All') }]} />
       <ErrorAlert error={error} />
       {isLoading ? <PageLoader /> : data.flags.length ? (
@@ -798,7 +836,7 @@ function Flags() {
           </Table>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
-      ) : <EmptyState icon={ShieldAlert} title={tr('لا يوجد نشاط مشبوه', 'No suspicious activity')} />}
+      ) : <EmptyState icon={ShieldAlert} title={tr('ما فيه نشاط مشبوه', 'No suspicious activity')} />}
     </div>
   );
 }
@@ -823,7 +861,7 @@ function Participants() {
         <Segmented value={type} onChange={setType} options={[{ value: 'sellers', label: tr('البائعون', 'Sellers') }, { value: 'buyers', label: tr('المشترون', 'Buyers') }]} />
         <form onSubmit={(e) => { e.preventDefault(); setTerm(q); }} className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4.5 -translate-y-1/2 text-slate-400" />
-          <input className="input ps-10" placeholder={tr('بحث بالاسم أو البريد', 'Search name or email')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('بحث', 'Search')} />
+          <input className="input ps-10" placeholder={tr('دوّر بالاسم أو الإيميل', 'Search name or email')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('بحث', 'Search')} />
         </form>
       </div>
       <ErrorAlert error={error} />
@@ -835,19 +873,19 @@ function Participants() {
               <td className="px-4 py-3 text-sm">{type === 'sellers' ? tr(`${formatNumber(r.listings, locale)} إعلان · ${formatNumber(r.orders, locale)} طلب`, `${r.listings} listings · ${r.orders} orders`) : tr(`${formatNumber(r.orders, locale)} طلب`, `${r.orders} orders`)}</td>
               <td className="px-4 py-3">{r.flags > 0 ? <Badge tone="amber">{r.flags}</Badge> : '—'}</td>
               <td className="px-4 py-3">{r.suspended ? <><Badge tone="red">{tr('موقوف', 'Suspended')}</Badge><p className="text-xs text-slate-500">{r.reason}</p></> : <Badge tone="green">{tr('نشط', 'Active')}</Badge>}</td>
-              <td className="px-4 py-3">{r.suspended ? <Button size="sm" variant="secondary" loading={busy} onClick={() => toggle(r, false)}>{tr('إعادة التفعيل', 'Reinstate')}</Button> : <Button size="sm" variant="danger-soft" onClick={() => { setReason(''); setTarget(r); }}>{tr('إيقاف', 'Suspend')}</Button>}</td>
+              <td className="px-4 py-3">{r.suspended ? <Button size="sm" variant="secondary" loading={busy} onClick={() => toggle(r, false)}>{tr('رجّع التفعيل', 'Reinstate')}</Button> : <Button size="sm" variant="danger-soft" onClick={() => { setReason(''); setTarget(r); }}>{tr('إيقاف', 'Suspend')}</Button>}</td>
             </tr>
           ))}
         </Table>
-      ) : <EmptyState icon={Users} title={tr('لا توجد نتائج', 'No results')} />}
+      ) : <EmptyState icon={Users} title={tr('ما فيه نتائج', 'No results')} />}
       <Modal
         open={!!target}
         onClose={() => setTarget(null)}
-        title={tr('إيقاف من السوق', 'Suspend from the market')}
+        title={tr('وقّف من السوق', 'Suspend from the market')}
         footer={<><Button variant="secondary" onClick={() => setTarget(null)}>{tr('إلغاء', 'Cancel')}</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={() => toggle(target, true)}>{tr('إيقاف', 'Suspend')}</Button></>}
       >
-        <p className="mb-3 text-slate-700">{type === 'sellers' ? tr('ستختفي إعلانات المنشأة من السوق ولن تستطيع النشر أو قبول طلبات جديدة. حسابها في صلّح للخدمات لا يتأثر.', 'The business’s listings are hidden and it can’t publish or confirm new orders. Its Sallah services account is not affected.') : tr('لن يستطيع المستخدم الشراء أو مراسلة البائعين.', 'The user won’t be able to buy or message sellers.')}</p>
-        <TextArea label={tr('السبب (يصل للمستخدم)', 'Reason (sent to the user)')} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+        <p className="mb-3 text-slate-700">{type === 'sellers' ? tr('إعلانات المنشأة بتختفي من السوق وما بتقدر تنشر أو تقبل طلبات جديدة. حسابها في فزعة للخدمات ما يتأثر.', 'The business’s listings are hidden and it can’t publish or confirm new orders. Its Fazaa services account is not affected.') : tr('المستخدم ما بيقدر يشتري أو يراسل البائعين.', 'The user won’t be able to buy or message sellers.')}</p>
+        <TextArea label={tr('السبب (يوصل للمستخدم)', 'Reason (sent to the user)')} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
       </Modal>
     </div>
   );
@@ -887,7 +925,7 @@ function Catalog() {
               <div className="mt-2 flex flex-wrap gap-2">
                 {c.children.map((ch) => (
                   <span key={ch.id} className={cx('chip', !ch.isActive && 'opacity-50')}>
-                    {L(ch)} <span className="text-xs text-slate-400">({ch.listings})</span>
+                    {L(ch)} <span className="text-xs text-slate-500">({ch.listings})</span>
                     <button type="button" onClick={() => setEditCat({ ...ch })} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-3.5" /></button>
                     <button type="button" onClick={() => setDelCat(ch)} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-3.5" /></button>
                   </span>
@@ -903,7 +941,7 @@ function Catalog() {
           <h3 className="font-sans text-lg font-bold">{tr('المواد الممنوعة', 'Prohibited items')}</h3>
           <Button size="sm" onClick={() => setEditTerm({})}><Plus className="size-4" /> {tr('إضافة كلمة', 'Add term')}</Button>
         </div>
-        <p className="text-sm text-slate-600">{tr('«منع» يرفض الإعلان فورًا. «مراجعة» يسمح بالحفظ لكنه يُلزم مراجعة الإدارة قبل النشر. المطابقة بكلمات كاملة.', '“Block” rejects the listing; “Review” forces admin review before publishing. Matching is by whole words.')}</p>
+        <p className="text-sm text-slate-600">{tr('«منع» يرفض الإعلان على طول. «مراجعة» يخلي الحفظ ممكن بس لازم الإدارة تراجعه قبل النشر. المطابقة بكلمات كاملة.', '“Block” rejects the listing; “Review” forces admin review before publishing. Matching is by whole words.')}</p>
         <ErrorAlert error={terms.error} />
         {terms.data && (
           <Table head={[tr('الكلمة', 'Term'), tr('الإجراء', 'Action'), tr('السبب', 'Reason'), tr('الحالة', 'Status'), '']} min={640}>
@@ -929,7 +967,7 @@ function Catalog() {
         open={!!delCat}
         onClose={() => setDelCat(null)}
         title={tr('حذف التصنيف', 'Delete category')}
-        message={tr('يمكن حذف التصنيف فقط إن لم يكن عليه إعلانات أو أنواع فرعية. الأفضل إيقافه.', 'Only categories without listings or sub-types can be deleted. Prefer deactivating.')}
+        message={tr('تقدر تحذف التصنيف بس إذا ما عليه إعلانات أو أنواع فرعية. الأفضل توقّفه.', 'Only categories without listings or sub-types can be deleted. Prefer deactivating.')}
         confirmLabel={tr('حذف', 'Delete')}
         onConfirm={() => run(() => del(`/admin/market/categories/${delCat.id}`), ['admin-market-categories', 'market-meta']).then(() => setDelCat(null))}
       />
@@ -948,7 +986,7 @@ function CategoryModal({ cat, categories, onClose, onSaved }) {
     <Modal
       open
       onClose={onClose}
-      title={isNew ? tr('تصنيف جديد', 'New category') : tr('تعديل التصنيف', 'Edit category')}
+      title={isNew ? tr('تصنيف جديد', 'New category') : tr('عدّل التصنيف', 'Edit category')}
       footer={<><Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button><Button loading={f.submitting} onClick={() => f.submit(async (v) => {
         const body = { ...v, parentId: v.parentId ? Number(v.parentId) : null, sortOrder: Number(v.sortOrder) || 0 };
         if (isNew) await post('/admin/market/categories', body); else await patch(`/admin/market/categories/${cat.id}`, body);
@@ -986,7 +1024,7 @@ function TermModal({ term, onClose, onSaved }) {
     <Modal
       open
       onClose={onClose}
-      title={isNew ? tr('كلمة ممنوعة جديدة', 'New prohibited term') : tr('تعديل الكلمة', 'Edit term')}
+      title={isNew ? tr('كلمة ممنوعة جديدة', 'New prohibited term') : tr('عدّل الكلمة', 'Edit term')}
       footer={<><Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button><Button loading={f.submitting} onClick={() => f.submit(async (v) => { if (isNew) await post('/admin/market/prohibited', v); else await patch(`/admin/market/prohibited/${term.id}`, v); onSaved(); })}>{tr('حفظ', 'Save')}</Button></>}
     >
       <ErrorAlert error={f.error} className="mb-3" />
@@ -1036,7 +1074,7 @@ function SettingsForm({ initial }) {
           f.setValues(res.settings);
           qc.invalidateQueries({ queryKey: ['market-meta'] });
           qc.invalidateQueries({ queryKey: ['admin-market-overview'] });
-          toast.success(tr('تم حفظ إعدادات السوق.', 'Market settings saved.'));
+          toast.success(tr('انحفظت إعدادات السوق.', 'Market settings saved.'));
         });
       }}
     >
@@ -1045,7 +1083,7 @@ function SettingsForm({ initial }) {
         <h3 className="font-sans text-lg font-bold">{tr('العمولة والدفع', 'Commission & payment')}</h3>
         <Checkbox label={tr('السوق مفعّل للمستخدمين', 'Market is enabled for users')} checked={v.enabled} onChange={f.set('enabled')} />
         <div className="grid gap-4 sm:grid-cols-3">
-          {num('commissionPercent', tr('نسبة العمولة %', 'Commission %'), { min: 0, max: 50, hint: tr('تُطبق على الطلبات التي تُؤكد بعد الحفظ فقط', 'Applies to orders confirmed after saving') })}
+          {num('commissionPercent', tr('نسبة العمولة %', 'Commission %'), { min: 0, max: 50, hint: tr('تنطبق بس على الطلبات اللي تتأكد بعد الحفظ', 'Applies to orders confirmed after saving') })}
           {num('minOrderAmount', tr('أقل قيمة طلب (ريال)', 'Min order value (SAR)'))}
           {num('maxOnlinePaymentAmount', tr('حد الدفع الإلكتروني (ريال)', 'Online payment limit (SAR)'))}
           {num('paymentWindowHours', tr('مهلة الدفع (ساعات)', 'Payment window (hours)'))}
@@ -1062,13 +1100,13 @@ function SettingsForm({ initial }) {
           <SelectField label={tr('كشف بيانات التواصل', 'Reveal contact details')} value={v.contactReveal} onChange={f.set('contactReveal')}>
             <option value="completed">{tr('بعد اكتمال الصفقة', 'After the deal completes')}</option>
             <option value="paid">{tr('بعد الدفع', 'After payment')}</option>
-            <option value="never">{tr('لا تُكشف (المحادثة فقط)', 'Never (messages only)')}</option>
+            <option value="never">{tr('ما تنكشف (المحادثة بس)', 'Never (messages only)')}</option>
           </SelectField>
         </div>
       </section>
       <section className="card space-y-4 p-5">
-        <h3 className="font-sans text-lg font-bold">{tr('التحويل البنكي لحساب صلّح (للطلبات الكبيرة)', 'Bank transfer to Sallah (large orders)')}</h3>
-        <Checkbox label={tr('إظهار بيانات التحويل البنكي للمشترين', 'Show bank transfer details to buyers')} checked={v.bankTransferEnabled} onChange={f.set('bankTransferEnabled')} />
+        <h3 className="font-sans text-lg font-bold">{tr('التحويل البنكي لحساب فزعة (للطلبات الكبيرة)', 'Bank transfer to Fazaa (large orders)')}</h3>
+        <Checkbox label={tr('طلّع بيانات التحويل البنكي للمشترين', 'Show bank transfer details to buyers')} checked={v.bankTransferEnabled} onChange={f.set('bankTransferEnabled')} />
         <div className="grid gap-4 sm:grid-cols-3">
           <TextField label={tr('اسم البنك', 'Bank name')} value={v.bankName} onChange={f.set('bankName')} error={f.errors.bankName} />
           <TextField label={tr('اسم المستفيد', 'Beneficiary')} value={v.bankBeneficiary} onChange={f.set('bankBeneficiary')} error={f.errors.bankBeneficiary} />
@@ -1080,7 +1118,7 @@ function SettingsForm({ initial }) {
         <TextArea rows={6} label={tr('بالعربية', 'Arabic')} value={v.rulesAr} onChange={f.set('rulesAr')} error={f.errors.rulesAr} />
         <TextArea rows={6} label={tr('بالإنجليزية', 'English')} value={v.rulesEn} onChange={f.set('rulesEn')} error={f.errors.rulesEn} />
       </section>
-      <Button type="submit" loading={f.submitting}>{tr('حفظ الإعدادات', 'Save settings')}</Button>
+      <Button type="submit" loading={f.submitting}>{tr('احفظ الإعدادات', 'Save settings')}</Button>
     </form>
   );
 }
@@ -1097,7 +1135,7 @@ function AdminThread() {
   const t = data.thread;
   return (
     <div className="space-y-4">
-      <Alert tone="info">{tr('قراءة المحادثة مسجّلة في سجل العمليات وتُستخدم للتحقيق في البلاغات والنزاعات فقط.', 'Reading conversations is audited and used only to investigate reports and disputes.')}</Alert>
+      <Alert tone="info">{tr('قراءة المحادثة تنسجّل في سجل العمليات، وتستخدم بس للتحقيق في البلاغات والنزاعات.', 'Reading conversations is audited and used only to investigate reports and disputes.')}</Alert>
       <div className="card p-4">
         <p className="font-bold">{t.listing.title}</p>
         <p className="text-sm text-slate-600">{tr('البائع:', 'Seller:')} {t.seller.name} · {tr('المشتري:', 'Buyer:')} {t.buyer.name}</p>
@@ -1109,7 +1147,7 @@ function AdminThread() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs text-slate-500">{m.side === 'buyer' ? tr('المشتري', 'Buyer') : tr('البائع', 'Seller')} · {formatDateTime(m.createdAt, locale)}</p>
-                  <p className={cx('whitespace-pre-line break-words', m.hidden && 'italic text-slate-400')}>{m.hidden ? tr('(مخفية)', '(hidden)') : m.body}</p>
+                  <p className={cx('whitespace-pre-line break-words', m.hidden && 'italic text-slate-500')}>{m.hidden ? tr('(مخفية)', '(hidden)') : m.body}</p>
                 </div>
                 <Button size="sm" variant="ghost" loading={busy} onClick={() => run(() => post(`/admin/market/messages/${m.id}/hide`, { hidden: !m.hidden }), ['admin-market-thread'])} aria-label={m.hidden ? tr('إظهار', 'Unhide') : tr('إخفاء', 'Hide')}>
                   {m.hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
@@ -1140,7 +1178,7 @@ export default function AdminMarket() {
   ];
   return (
     <div className="space-y-5">
-      <nav className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label={tr('أقسام إدارة السوق', 'Market sections')}>
+      <nav className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label={tr('أقسام إدارة السوق', 'Market sections')}>
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => cx('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold', isActive ? 'bg-ink-700 text-white' : 'bg-white text-slate-700 ring-1 ring-ink-100 hover:bg-slate-50')}>
             <t.icon className="size-4" aria-hidden="true" /> {t.label}

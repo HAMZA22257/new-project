@@ -1,75 +1,203 @@
 import { useState } from 'react';
-import { Routes, Route, Link, useNavigate } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LayoutDashboard, ClipboardList, Heart, Star, Bell, User, ShieldCheck, Building2, ChevronLeft, ChevronRight, Inbox, Search } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, Heart, Star, Bell, User, ShieldCheck, Building2, ChevronLeft, ChevronRight, Inbox, Search, Siren, MessagesSquare, Flag, Boxes, CreditCard, ShieldAlert, AlertTriangle, BadgeCheck, MessageCircle, Megaphone, XCircle, CheckCircle2, CheckCheck, CalendarClock, BellRing, Truck, RotateCcw, Download } from 'lucide-react';
 import { DashboardShell, RequestStatus, notificationText } from '../../components/Dashboard.jsx';
-import RequestDetail from '../../components/RequestDetail.jsx';
+import RequestDetail, { reorderState } from '../../components/RequestDetail.jsx';
+import DeleteAccount from '../../components/DeleteAccount.jsx';
+import ProfileCard from '../../components/ProfileCard.jsx';
+import QuoteCompare from './QuoteCompare.jsx';
 import CompanyCard from '../../components/CompanyCard.jsx';
-import { Alert, Button, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, PasswordField, Segmented, SelectField, StatCard, Stars, TextField, useForm, cx } from '../../components/ui.jsx';
+import ReviewPhotos from '../../components/ReviewPhotos.jsx';
+import { ServiceAlertsList } from '../../components/ServiceAlerts.jsx';
+import Icon from '../../components/Icon.jsx';
+import { CountUp } from '../../components/Motion.jsx';
+import { Alert, Avatar, Badge, Button, EmptyState, ErrorAlert, PageLoader, Pagination, Segmented, SelectField, Stars, TextField, useForm, cx } from '../../components/ui.jsx';
+import PhoneField from '../../components/PhoneField.jsx';
 import Security from './Security.jsx';
 import NotFound from '../NotFound.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth, homeFor } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
-import { get, post, patch, del } from '../../lib/api.js';
-import { displayPhone, formatDate, timeAgo } from '../../lib/format.js';
+import { errorMessage } from '../../lib/messages.js';
+import { downloadFile, get, post, patch } from '../../lib/api.js';
+import { formatDate, formatPrice, timeAgo } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { PushCard } from '../../components/PushCard.jsx';
+import { AddressBook } from '../../components/AddressBook.jsx';
 
-function RequestRow({ r, to }) {
-  const { L, locale, isAr } = useI18n();
+// مكان الطلب على مساره (لشريط التقدم الصغير في البطاقة)
+const PROGRESS = { new: 1, quoted: 1, accepted: 2, in_progress: 3, completed: 4 };
+
+/** بطاقة طلب: الخدمة والشركة والحالة، وشريط صغير يوضح وين وصل الطلب */
+function RequestCard({ r, to, i = 0, reorder = false }) {
+  const { tr, L, locale, isAr } = useI18n();
   const Chevron = isAr ? ChevronLeft : ChevronRight;
+  const stopped = r.status === 'rejected' || r.status === 'cancelled';
+  const step = (PROGRESS[r.status] || 1) + (r.hasReview ? 1 : 0);
   return (
-    <li>
-      <Link to={to} className="flex items-center gap-4 px-4 py-3.5 transition hover:bg-slate-50 sm:px-5">
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold text-slate-900">{L({ nameAr: r.serviceAr, nameEn: r.serviceEn })} {r.companyName && <span className="font-normal text-slate-500">— {r.companyName}</span>}</p>
-          <p className="text-sm text-slate-500"><bdi className="font-mono">{r.ref}</bdi> · {formatDate(r.createdAt, locale)}</p>
+    <li style={{ '--i': i % 2 }}>
+      <Link to={to} className="panel spot group relative isolate flex h-full flex-col gap-4 p-4 transition duration-300 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)] sm:p-5">
+        <div className="flex items-start gap-3.5">
+          <span className="service-icon"><Icon name={r.serviceIcon} className="size-[22px]" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-slate-900 group-hover:text-brand-700">{L({ nameAr: r.serviceAr, nameEn: r.serviceEn })}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-slate-600">
+              {r.companyName && (
+                <>
+                  <Avatar src={r.companyLogo} name={r.companyName} size="size-5" className="rounded-md text-[10px]" />
+                  <span className="truncate">{r.companyName}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <RequestStatus status={r.status} />
         </div>
-        <RequestStatus status={r.status} />
-        <Chevron className="size-4 text-slate-400" />
+        <div className="flex gap-1" aria-hidden="true">
+          {[1, 2, 3, 4, 5].map((s) => (
+            <span key={s} className={cx('h-1.5 flex-1 rounded-full', stopped ? 'bg-slate-200' : s <= step ? 'bg-brand-500' : 'bg-slate-200')} />
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-2 text-sm text-slate-500">
+          <span><bdi className="font-mono">{r.ref}</bdi> — {formatDate(r.createdAt, locale)}</span>
+          <span className="flex items-center gap-2">
+            {r.quoteGroup && <Badge tone="brand">{r.quoteAmount != null ? formatPrice(r.quoteAmount, locale) : tr('عرض سعر', 'Quote')}</Badge>}
+            <Chevron className="size-4 text-slate-400 transition group-hover:text-brand-600" />
+          </span>
+        </div>
       </Link>
+      {reorder && r.status === 'completed' && r.companySlug && <ReorderButton r={r} />}
     </li>
   );
 }
 
+/** "حمّل نسخة من بياناتك": ملف فيه كل بيانات الحساب */
+function DownloadMyData() {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      await downloadFile('/me/export');
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel flex flex-wrap items-center gap-4 p-5 sm:p-6">
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-bold">{tr('نسخة من بياناتك', 'A copy of your data')}</h2>
+        <p className="mt-1 text-slate-600">{tr('ملف فيه كل اللي محفوظ عندنا عنك: حسابك، وطلباتك، ورسايلك، وتقييماتك، وعناوينك، وسجل دخولك.', 'One file with everything we keep about you: account, requests, messages, reviews, addresses and sign-ins.')}</p>
+      </div>
+      <Button variant="secondary" onClick={run} loading={busy}><Download className="size-4.5" /> {tr('حمّل بياناتي', 'Download my data')}</Button>
+    </section>
+  );
+}
+
+/** "اطلبها تاني" من القائمة مباشرة (بدون فتح الطلب) */
+function ReorderButton({ r }) {
+  const { tr, locale } = useI18n();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      const { request } = await get(`/requests/${r.ref}`);
+      navigate(`/companies/${r.companySlug}`, { state: { reorder: reorderState(request) } });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+      setBusy(false);
+    }
+  }
+  return (
+    <button type="button" onClick={go} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60">
+      <RotateCcw className={cx('size-4', busy && 'animate-spin')} /> {tr('اطلبها تاني', 'Order again')}
+    </button>
+  );
+}
+
 function Overview() {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const { user } = useAuth();
   usePageTitle(tr('حسابي', 'My account'));
   const isCustomer = user.role === 'customer';
   const { data: open } = useQuery({ queryKey: ['requests', 'mine', 'open', 1], queryFn: () => get('/requests/mine?status=open'), enabled: isCustomer });
   const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => get('/me/favorites'), enabled: isCustomer });
+  const stats = [
+    [ClipboardList, tr('طلبات مفتوحة', 'Open requests'), open?.total, '/account/requests'],
+    [Heart, tr('شركات محفوظة', 'Saved companies'), favs?.results.length, '/account/favorites'],
+    [Bell, tr('إشعارات جديدة', 'New notifications'), user.unreadNotifications, '/account/notifications'],
+  ];
 
   return (
     <div className="space-y-6">
       {user.role !== 'customer' && (
         <Alert tone="info" action={<Button to={homeFor(user)}>{user.role === 'admin' ? tr('لوحة الإدارة', 'Admin panel') : tr('لوحة الشركة', 'Company dashboard')}</Button>}>
-          {user.role === 'admin' ? tr('أنت مسجل كمدير للمنصة.', 'You are signed in as an admin.') : tr('هذا حساب شركة. إدارة شركتك وطلباتها من لوحة الشركة.', 'This is a business account. Manage your company from the dashboard.')}
+          {user.role === 'admin' ? tr('أنت داخل كمدير للمنصة.', 'You are signed in as an admin.') : tr('هذا حساب شركة. تدير شركتك وطلباتها من لوحة الشركة.', 'This is a business account. Manage your company from the dashboard.')}
         </Alert>
       )}
       {isCustomer && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label={tr('طلبات مفتوحة', 'Open requests')} value={open?.total ?? '—'} icon={ClipboardList} />
-            <StatCard label={tr('شركات محفوظة', 'Saved companies')} value={favs?.results.length ?? '—'} icon={Heart} tone="red" />
-            <StatCard label={tr('إشعارات غير مقروءة', 'Unread notifications')} value={user.unreadNotifications} icon={Bell} tone="amber" />
+          <section className="deep relative overflow-hidden rounded-[28px] p-6 sm:p-8">
+            <div className="deep-lines" aria-hidden="true" />
+            <div className="relative flex flex-wrap items-center justify-between gap-5">
+              <div>
+                <h2 className="text-xl font-bold sm:text-2xl">{tr('وش تحتاج اليوم؟', 'What do you need today?')}</h2>
+                <p className="mt-1 text-white/75">{tr('دوّر على خدمة وقارن الشركات الموثّقة في مدينتك.', 'Find a service and compare verified companies in your city.')}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="white" to="/services"><Search className="size-4.5" /> {tr('دوّر على خدمة', 'Find a service')}</Button>
+                <Button variant="outline-light" to="/now"><Siren className="size-4.5" /> {tr('فزعة الآن', 'Fazaa Now')}</Button>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {stats.map(([IconC, label, value, to]) => (
+              <Link key={to} to={to} className="panel spot relative isolate flex items-center gap-4 p-4 transition hover:-translate-y-0.5 hover:border-brand-300">
+                <span className="flex size-11 items-center justify-center rounded-2xl bg-brand-50 text-brand-700"><IconC className="size-5" /></span>
+                <span>
+                  <span className="block text-2xl font-extrabold tabular-nums text-ink-700">{value == null ? '—' : <CountUp value={value} locale={locale} />}</span>
+                  <span className="block text-sm text-slate-600">{label}</span>
+                </span>
+              </Link>
+            ))}
           </div>
-          <section className="card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+
+          <section>
+            <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-bold">{tr('طلباتك المفتوحة', 'Your open requests')}</h2>
               <Link to="/account/requests" className="link text-sm">{tr('كل الطلبات', 'All requests')}</Link>
             </div>
             {open?.requests.length ? (
-              <ul className="divide-y divide-slate-100">
-                {open.requests.slice(0, 5).map((r) => <RequestRow key={r.ref} r={r} to={`/account/requests/${r.ref}`} />)}
+              <ul className="reveal-items grid gap-3 md:grid-cols-2">
+                {open.requests.slice(0, 4).map((r, i) => <RequestCard key={r.ref} r={r} i={i} to={`/account/requests/${r.ref}`} />)}
               </ul>
             ) : (
-              <div className="p-6 text-center">
-                <p className="text-slate-600">{tr('لا توجد طلبات مفتوحة.', 'No open requests.')}</p>
-                <Button to="/services" variant="soft" className="mt-3"><Search className="size-4" /> {tr('ابحث عن خدمة', 'Find a service')}</Button>
-              </div>
+              <EmptyState
+                icon={ClipboardList}
+                title={tr('ما عندك طلبات مفتوحة', 'No open requests')}
+                description={tr('اختر خدمة وأرسل طلبك لشركة موثّقة، وتابعه من هنا خطوة بخطوة.', 'Pick a service, send a request to a verified company, and follow it here step by step.')}
+                action={<Button to="/services"><Search className="size-4" /> {tr('دوّر على خدمة', 'Find a service')}</Button>}
+              />
             )}
           </section>
+
+          {favs?.results.length > 0 && (
+            <section>
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-lg font-bold">{tr('محفوظة عندك', 'Saved by you')}</h2>
+                <Link to="/account/favorites" className="link text-sm">{tr('كل المحفوظة', 'All saved')}</Link>
+              </div>
+              <div className="reveal-items grid gap-3 md:grid-cols-2">
+                {favs.results.slice(0, 2).map((c, i) => <div key={c.id} style={{ '--i': i }}><CompanyCard company={c} /></div>)}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>
@@ -82,6 +210,12 @@ function MyRequests() {
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
   const { data, isLoading, error } = useQuery({ queryKey: ['requests', 'mine', status, page], queryFn: () => get(`/requests/mine?status=${status}&page=${page}`) });
+  const empty = {
+    all: [tr('ما فيه طلبات للحين', 'No requests yet'), tr('لما ترسل طلب خدمة لأي شركة بيطلع هنا، وتتابع حالته خطوة بخطوة.', 'Requests you send will appear here, step by step.')],
+    open: [tr('ما عندك طلبات مفتوحة', 'No open requests'), tr('كل طلباتك خلصت أو انقفلت. تبي شي جديد؟', 'Everything is done. Need something new?')],
+    completed: [tr('ما فيه طلبات مكتملة', 'No completed requests'), tr('لما يخلص أي طلب يطلع هنا وتقدر تقيّم الشركة.', 'Completed requests appear here so you can review them.')],
+    closed: [tr('ما فيه طلبات ملغاة', 'No closed requests'), tr('الطلبات اللي انلغت أو اعتذرت عنها الشركة تطلع هنا.', 'Cancelled or declined requests appear here.')],
+  }[status];
   return (
     <div className="space-y-4">
       <Segmented
@@ -97,13 +231,13 @@ function MyRequests() {
       <ErrorAlert error={error} />
       {isLoading ? <PageLoader /> : data?.requests.length ? (
         <>
-          <ul className="card divide-y divide-slate-100 overflow-hidden">
-            {data.requests.map((r) => <RequestRow key={r.ref} r={r} to={`/account/requests/${r.ref}`} />)}
+          <ul key={status} className="reveal-items grid gap-3 md:grid-cols-2">
+            {data.requests.map((r, i) => <RequestCard key={r.ref} r={r} i={i} to={`/account/requests/${r.ref}`} reorder />)}
           </ul>
           <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
       ) : (
-        <EmptyState icon={ClipboardList} title={tr('لا توجد طلبات', 'No requests')} description={tr('عندما ترسل طلب خدمة لأي شركة سيظهر هنا وتتابع حالته.', 'Requests you send will appear here.')} action={<Button to="/services">{tr('ابحث عن خدمة', 'Find a service')}</Button>} />
+        <EmptyState icon={ClipboardList} title={empty[0]} description={empty[1]} action={<Button to="/services"><Search className="size-4" /> {tr('دوّر على خدمة', 'Find a service')}</Button>} />
       )}
     </div>
   );
@@ -115,10 +249,24 @@ function Favorites() {
   const { data, isLoading } = useQuery({ queryKey: ['favorites'], queryFn: () => get('/me/favorites') });
   if (isLoading) return <PageLoader />;
   if (!data?.results.length)
-    return <EmptyState icon={Heart} title={tr('لا توجد شركات محفوظة', 'No saved companies')} description={tr('اضغط على ♡ في أي شركة لحفظها والرجوع لها لاحقًا.', 'Tap ♡ on any company to save it.')} action={<Button to="/search">{tr('تصفح الشركات', 'Browse companies')}</Button>} />;
+    return (
+      <div>
+        <EmptyState
+          icon={Heart}
+          title={tr('ما فيه شركات محفوظة', 'No saved companies')}
+          description={tr('اضغط على القلب في أي شركة عشان تحفظها هنا وترجع لها بسرعة وقت ما تحتاجها.', 'Tap the heart on any company to keep it here for later.')}
+          action={<Button to="/search"><Search className="size-4" /> {tr('تصفّح الشركات', 'Browse companies')}</Button>}
+        />
+        <ServiceAlertsList />
+      </div>
+    );
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {data.results.map((c) => <CompanyCard key={c.id} company={c} />)}
+    <div className="space-y-4">
+      <p className="text-slate-600">{tr(`${data.results.length} شركة محفوظة`, `${data.results.length} saved`)}</p>
+      <div className="reveal-items grid gap-4 md:grid-cols-2">
+        {data.results.map((c, i) => <div key={c.id} style={{ '--i': i % 2 }}><CompanyCard company={c} /></div>)}
+      </div>
+      <ServiceAlertsList />
     </div>
   );
 }
@@ -128,23 +276,69 @@ function MyReviews() {
   usePageTitle(tr('تقييماتي', 'My reviews'));
   const { data, isLoading } = useQuery({ queryKey: ['my-reviews'], queryFn: () => get('/me/reviews') });
   if (isLoading) return <PageLoader />;
-  if (!data?.reviews.length) return <EmptyState icon={Star} title={tr('لم تكتب تقييمات بعد', 'No reviews yet')} description={tr('بعد إنجاز أي طلب يمكنك تقييم الشركة من صفحة الطلب.', 'After a request is completed you can review it.')} />;
+  if (!data?.reviews.length) return <EmptyState icon={Star} title={tr('ما كتبت تقييمات للحين', 'No reviews yet')} description={tr('بعد ما يخلص أي طلب تقدر تقيّم الشركة من صفحة الطلب.', 'After a request is completed you can review it.')} />;
   return (
-    <ul className="space-y-3">
-      {data.reviews.map((r) => (
-        <li key={r.id} className="card p-5">
+    <ul className="reveal-items space-y-3">
+      {data.reviews.map((r, i) => (
+        <li key={r.id} className="panel p-5" style={{ '--i': i % 4 }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link to={`/companies/${r.companySlug}`} className="font-bold hover:text-brand-700">{r.companyName}</Link>
+            <Link to={`/companies/${r.companySlug}`} className="flex items-center gap-2 font-bold hover:text-brand-700"><Building2 className="size-4 text-brand-600" />{r.companyName}</Link>
             <span className="text-sm text-slate-500">{formatDate(r.createdAt, locale)}</span>
           </div>
           <Stars value={r.rating} className="mt-1" />
           {r.comment && <p className="mt-2 text-slate-700">{r.comment}</p>}
-          {r.reply && <p className="mt-2 rounded-xl bg-brand-50 p-3 text-[15px]"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.reply}</p>}
-          {r.status === 'hidden' && <p className="mt-2 text-sm text-red-600">{tr('تم إخفاء هذا التقييم من قبل الإدارة.', 'Hidden by moderators.')}</p>}
+          <ReviewPhotos photos={r.photos} />
+          {r.reply && <p className="mt-3 rounded-2xl border-s-4 border-brand-400 bg-brand-50 p-3 text-[15px]"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.reply}</p>}
+          {r.status === 'hidden' && <p className="mt-2 text-sm text-red-600">{tr('الإدارة أخفت هذا التقييم.', 'Hidden by moderators.')}</p>}
         </li>
       ))}
     </ul>
   );
+}
+
+// نوع الإشعار ← أيقونة ولون (الأخضر للتقدم، الأحمر للمشاكل، الذهبي للتقييمات، الكهرماني للماركت)
+const NOTE_TONES = {
+  brand: 'bg-brand-50 text-brand-700',
+  green: 'bg-emerald-50 text-emerald-700',
+  rose: 'bg-rose-50 text-rose-700',
+  amber: 'bg-amber-50 text-amber-700',
+  market: 'bg-[color-mix(in_oklab,var(--market-glow)_18%,var(--surface))] text-[var(--market)]',
+  slate: 'bg-slate-100 text-slate-600',
+};
+function noteKind(type = '') {
+  const bad = /rejected|cancel|declined|suspended|failed|expired|lost|not_chosen|removed|dispute/.test(type);
+  const good = /accepted|completed|verified|activated|chosen|approved|paid|confirmed|delivered|reinstated|resolved|sent/.test(type);
+  if (type === 'market_message') return [MessagesSquare, 'market'];
+  if (type === 'request_message') return [MessagesSquare, 'brand'];
+  if (type === 'request_appointment' || type === 'appointment_reminder' || type === 'reschedule_approved') return [CalendarClock, 'green'];
+  if (type === 'request_reschedule' || type === 'request_time_changed') return [CalendarClock, 'amber'];
+  if (type === 'request_on_the_way') return [Truck, 'brand'];
+  if (type === 'upkeep_reminder') return [RotateCcw, 'amber'];
+  if (type === 'urgent_request_waiting') return [Siren, 'rose'];
+  if (type === 'urgent_request_new') return [Siren, 'rose'];
+  if (type === 'new_device_login') return [ShieldAlert, 'rose'];
+  if (type === 'error_repeating') return [AlertTriangle, 'rose'];
+  if (type === 'service_alert') return [BellRing, 'amber'];
+  if (/report|dispute/.test(type)) return [Flag, 'rose'];
+  if (type.startsWith('market_')) return [Boxes, bad ? 'rose' : 'market'];
+  if (type.startsWith('review')) return [Star, 'amber'];
+  if (/^(plan_|payment_|bank_transfer)/.test(type)) return [CreditCard, bad ? 'rose' : good ? 'green' : 'brand'];
+  if (/^(company_|cr_|contact_|document_)/.test(type)) return [bad ? ShieldAlert : BadgeCheck, bad ? 'rose' : good ? 'green' : 'brand'];
+  if (type === 'whatsapp_link_lost') return [MessageCircle, 'rose'];
+  if (type === 'broadcast') return [Megaphone, 'brand'];
+  if (/^(request_|quote_)/.test(type)) return [bad ? XCircle : good ? CheckCircle2 : ClipboardList, bad ? 'rose' : good ? 'green' : 'brand'];
+  return [Bell, 'slate'];
+}
+
+/** عنوان مجموعة اليوم: اليوم، أمس، اسم اليوم خلال الأسبوع، وإلا التاريخ */
+function dayLabel(date, tr, locale) {
+  const d = new Date(date);
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(new Date()) - start(d)) / 86_400_000);
+  if (diff <= 0) return tr('اليوم', 'Today');
+  if (diff === 1) return tr('أمس', 'Yesterday');
+  if (diff < 7) return d.toLocaleDateString(locale === 'ar' ? 'ar-SA' : 'en-GB', { weekday: 'long' });
+  return formatDate(date, locale);
 }
 
 export function Notifications() {
@@ -170,31 +364,55 @@ export function Notifications() {
   }
 
   if (isLoading) return <PageLoader />;
+  // تجميع حسب اليوم مع الحفاظ على الترتيب (الأحدث أول)
+  const groups = [];
+  for (const n of data.notifications) {
+    const label = dayLabel(n.createdAt, tr, locale);
+    if (groups.at(-1)?.label !== label) groups.push({ label, items: [] });
+    groups.at(-1).items.push(n);
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-slate-600">{tr(`${data.unread} غير مقروء`, `${data.unread} unread`)}</p>
-        {data.unread > 0 && <Button variant="secondary" size="sm" onClick={markAll}>{tr('تحديد الكل كمقروء', 'Mark all read')}</Button>}
+    <div className="space-y-5">
+      <PushCard />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-slate-600">
+          {data.unread > 0 && <span className="size-2 rounded-full bg-brand-600" aria-hidden="true" />}
+          {data.unread > 0 ? tr(`${data.unread} غير مقروء`, `${data.unread} unread`) : tr('قريت كل إشعاراتك', 'You’re all caught up')}
+        </p>
+        {data.unread > 0 && <Button variant="secondary" size="sm" onClick={markAll}><CheckCheck className="size-4" /> {tr('خلّها كلها مقروءة', 'Mark all read')}</Button>}
       </div>
-      {data.notifications.length ? (
+      {groups.length ? (
         <>
-          <ul className="card divide-y divide-slate-100 overflow-hidden">
-            {data.notifications.map((n) => (
-              <li key={n.id}>
-                <button type="button" onClick={() => open(n)} className={cx('flex w-full items-start gap-3 px-5 py-4 text-start transition hover:bg-slate-50', !n.read && 'bg-brand-50/50')}>
-                  <span className={cx('mt-2 size-2.5 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-brand-600')} />
-                  <span className="flex-1">
-                    <span className={cx('block text-[15px]', !n.read && 'font-semibold')}>{notificationText(n, tr)}</span>
-                    <span className="text-sm text-slate-500">{timeAgo(n.createdAt, locale)}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          {groups.map((g) => (
+            <section key={g.label} aria-label={g.label}>
+              <h2 className="mb-2 px-1 text-sm font-bold text-slate-500">{g.label}</h2>
+              <ul className="panel reveal-items divide-y divide-[var(--line)] overflow-hidden">
+                {g.items.map((n, i) => {
+                  const [IconC, tone] = noteKind(n.type);
+                  return (
+                    <li key={n.id} style={{ '--i': i % 6 }}>
+                      <button type="button" onClick={() => open(n)} className={cx('group flex w-full items-start gap-3.5 px-4 py-3.5 text-start transition hover:bg-brand-50/60 sm:px-5', !n.read && 'bg-brand-50/40')}>
+                        <span className={cx('relative flex size-10 shrink-0 items-center justify-center rounded-2xl', NOTE_TONES[tone])}>
+                          <IconC className="size-[18px]" aria-hidden="true" />
+                          {!n.read && <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-brand-600 ring-2 ring-[var(--surface)]" aria-label={tr('جديد', 'New')} />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className={cx('block text-[15px] leading-relaxed', n.read ? 'text-slate-700' : 'font-semibold text-slate-900')}>{notificationText(n, tr)}</span>
+                          <span className="text-sm text-slate-500">{timeAgo(n.createdAt, locale)}</span>
+                        </span>
+                        {n.link?.startsWith('/') && <ChevronLeft className="mt-2.5 size-4 shrink-0 text-slate-300 transition group-hover:text-brand-600 ltr:rotate-180" aria-hidden="true" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
           <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
       ) : (
-        <EmptyState icon={Inbox} title={tr('لا توجد إشعارات', 'No notifications')} description={tr('ستصلك هنا تحديثات الطلبات والتقييمات.', 'Updates about requests and reviews will show here.')} />
+        <EmptyState icon={Inbox} title={tr('ما فيه إشعارات', 'No notifications')} description={tr('بتوصلك هنا تحديثات طلباتك والتقييمات وكل جديد يخصك.', 'Updates about your requests, reviews and account will show here.')} />
       )}
     </div>
   );
@@ -202,74 +420,43 @@ export function Notifications() {
 
 function Profile() {
   const { tr, setLocale } = useI18n();
-  const { user, setUser, logout } = useAuth();
+  const { user, setUser } = useAuth();
   const toast = useToast();
-  const navigate = useNavigate();
   usePageTitle(tr('الملف الشخصي', 'Profile'));
-  const f = useForm({ name: user.name, phone: user.phone ? displayPhone(user.phone).replace(/\s/g, '') : '', locale: user.locale });
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const d = useForm({ password: '' });
+  const f = useForm({ name: user.name, phone: user.phone || '', locale: user.locale });
 
   async function save(e) {
     e.preventDefault();
-    const res = await f.submit((v) => patch('/me', { name: v.name, phone: v.phone.trim() || null, locale: v.locale }));
+    // الجوال ينضاف مرة وحدة بس (لو فاضي) — بعدها ما يتعدل من هنا
+    const res = await f.submit((v) => patch('/me', { name: v.name, locale: v.locale, ...(user.phone ? {} : { phone: v.phone.trim() || null }) }));
     if (res?.user) {
       setUser(res.user);
       setLocale(res.user.locale);
-      toast.success(tr('تم حفظ التغييرات', 'Saved'));
-    }
-  }
-
-  async function deleteAccount(e) {
-    e.preventDefault();
-    const ok = await d.submit((v) => del('/me', { password: v.password }));
-    if (ok !== undefined) {
-      await logout();
-      navigate('/');
-      toast.success(tr('تم حذف حسابك نهائيًا.', 'Your account was deleted.'));
+      toast.success(tr('انحفظت التغييرات', 'Saved'));
     }
   }
 
   return (
     <div className="space-y-6">
-      <form onSubmit={save} className="card space-y-5 p-5 sm:p-6" noValidate>
-        <h2 className="text-lg font-bold">{tr('معلوماتك', 'Your info')}</h2>
+      <ProfileCard />
+      <form onSubmit={save} className="panel space-y-5 p-5 sm:p-6" noValidate>
+        <h2 className="text-lg font-bold">{tr('عدّل معلوماتك', 'Edit your info')}</h2>
         <ErrorAlert error={f.error} />
         <TextField label={tr('الاسم', 'Name')} value={f.values.name} onChange={f.set('name')} error={f.errors.name} maxLength={80} />
-        <TextField label={tr('البريد الإلكتروني', 'Email')} type="email" value={user.email} disabled hint={tr('لتغيير البريد تواصل مع الدعم.', 'Contact support to change email.')} />
-        <TextField label={tr('رقم الجوال', 'Mobile')} type="tel" placeholder="05XXXXXXXX" value={f.values.phone} onChange={f.set('phone')} error={f.errors.phone} />
+        {!user.phone && (
+          <PhoneField label={tr('رقم الجوال', 'Mobile')} value={f.values.phone} onChange={f.set('phone')} error={f.errors.phone} hint={tr('ينضاف مرة وحدة — وبعدها ما يتغير إلا عن طريق الدعم.', 'Added once — after that only support can change it.')} />
+        )}
         <SelectField label={tr('لغة الموقع', 'Language')} value={f.values.locale} onChange={f.set('locale')}>
           <option value="ar">العربية</option>
           <option value="en">English</option>
         </SelectField>
-        <Button type="submit" loading={f.submitting}>{tr('حفظ التغييرات', 'Save changes')}</Button>
+        <Button type="submit" loading={f.submitting}>{tr('احفظ التغييرات', 'Save changes')}</Button>
       </form>
 
-      {user.role === 'customer' && (
-        <section className="card border-red-200 p-5 sm:p-6">
-          <h2 className="text-lg font-bold text-red-700">{tr('حذف الحساب', 'Delete account')}</h2>
-          <p className="mt-1 text-slate-600">{tr('سيتم حذف بياناتك الشخصية ومحفوظاتك وإشعاراتك نهائيًا. التقييمات تبقى باسم "مستخدم محذوف".', 'Your personal data, saved companies and notifications are deleted permanently.')}</p>
-          <Button variant="danger-soft" className="mt-4" onClick={() => setDeleteOpen(true)}>{tr('حذف حسابي', 'Delete my account')}</Button>
-        </section>
-      )}
+      {user.role === 'customer' && <AddressBook />}
 
-      <Modal
-        open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        title={tr('تأكيد حذف الحساب', 'Confirm deletion')}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setDeleteOpen(false)}>{tr('إلغاء', 'Cancel')}</Button>
-            <Button variant="danger" type="submit" form="delete-form" loading={d.submitting}>{tr('حذف نهائي', 'Delete permanently')}</Button>
-          </>
-        }
-      >
-        <form id="delete-form" onSubmit={deleteAccount} className="space-y-4">
-          <Alert tone="error">{tr('لا يمكن التراجع عن هذا الإجراء.', 'This cannot be undone.')}</Alert>
-          <ErrorAlert error={d.error} />
-          <PasswordField label={tr('أدخل كلمة المرور للتأكيد', 'Enter your password to confirm')} autoComplete="current-password" value={d.values.password} onChange={d.set('password')} error={d.errors.password} />
-        </form>
-      </Modal>
+      <DownloadMyData />
+      <DeleteAccount />
     </div>
   );
 }
@@ -278,8 +465,9 @@ export default function AccountRoutes() {
   const { tr } = useI18n();
   const { user } = useAuth();
   const isCustomer = user.role === 'customer';
+  // حساب الشركة/الإدارة: هنا إعدادات الحساب فقط (الإشعارات، الملف الشخصي، الأمان) — صفحات العميل للعملاء وحدهم
   const nav = [
-    { to: '/account', end: true, label: tr('نظرة عامة', 'Overview'), icon: LayoutDashboard },
+    isCustomer && { to: '/account', end: true, label: tr('نظرة عامة', 'Overview'), icon: LayoutDashboard },
     user.role === 'company' && { to: '/company', label: tr('لوحة الشركة', 'Company dashboard'), icon: Building2 },
     user.role === 'admin' && { to: '/admin', label: tr('لوحة الإدارة', 'Admin panel'), icon: ShieldCheck },
     isCustomer && { to: '/account/requests', label: tr('طلباتي', 'My requests'), icon: ClipboardList },
@@ -289,14 +477,16 @@ export default function AccountRoutes() {
     { to: '/account/profile', label: tr('الملف الشخصي', 'Profile'), icon: User },
     { to: '/account/security', label: tr('الأمان', 'Security'), icon: ShieldCheck },
   ];
+  const customerOnly = (el) => (isCustomer ? el : <Navigate to={homeFor(user)} replace />);
   return (
-    <DashboardShell title={tr(`مرحبًا، ${user.name.split(' ')[0]}`, `Hi, ${user.name.split(' ')[0]}`)} nav={nav}>
+    <DashboardShell title={isCustomer ? tr(`هلا ${user.name.split(' ')[0]}`, `Hi, ${user.name.split(' ')[0]}`) : tr('إعدادات الحساب', 'Account settings')} nav={nav}>
       <Routes>
-        <Route index element={<Overview />} />
-        <Route path="requests" element={<MyRequests />} />
-        <Route path="requests/:ref" element={<RequestDetail side="customer" />} />
-        <Route path="favorites" element={<Favorites />} />
-        <Route path="reviews" element={<MyReviews />} />
+        <Route index element={customerOnly(<Overview />)} />
+        <Route path="requests" element={customerOnly(<MyRequests />)} />
+        <Route path="requests/:ref" element={customerOnly(<RequestDetail side="customer" />)} />
+        <Route path="quotes/:group" element={customerOnly(<QuoteCompare />)} />
+        <Route path="favorites" element={customerOnly(<Favorites />)} />
+        <Route path="reviews" element={customerOnly(<MyReviews />)} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />
         <Route path="security" element={<Security />} />

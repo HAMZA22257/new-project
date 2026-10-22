@@ -15,7 +15,10 @@ import { features } from '../services/settings.js';
 import { sendMail, emails, emailConfigured } from '../integrations/email.js';
 import { audit } from '../lib/audit.js';
 import { limits } from '../middleware/security.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, STEP_UP_MINUTES } from '../middleware/auth.js';
+import { googleStatus, buildAuthRequest, exchangeCode } from '../integrations/google.js';
+import { trackDevice, listDevices, forgetDevice, deviceLabel } from '../services/devices.js';
+import { notify } from '../services/notifications.js';
 
 const r = Router();
 
@@ -54,20 +57,55 @@ async function assertDeliverable(email) {
   if (problem) throw new HttpError(422, 'validation_failed', { fields: { email: problem.code }, suggestion: problem.suggestion });
 }
 
-async function completeLogin(req, res, user, remember) {
-  await createSession(req, res, user, { remember });
-  await sql`UPDATE users SET last_login_at = now(), failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
-  await audit(req, 'auth.login', { actorId: user.id, targetType: 'user', targetId: user.id });
-  // تنبيه فوري بالبريد عند كل دخول لحساب الإدارة
+/**
+ * بعد كل دخول ناجح (بكلمة المرور أو بجوجل): يسجل الجهاز ثم يسجل الدخول في السجل، وينبه:
+ * حساب الإدارة ← بريد عند كل دخول. باقي الحسابات ← عند الدخول من جهاز جديد: بريد + إشعار في الموقع + إشعار على الجوال.
+ * لازم يُستدعى قبل تسجيل هذا الدخول في audit_logs (فحص "نفس الشبكة" يقرأ الدخولات السابقة فقط).
+ */
+async function loginAlerts(req, res, user, method) {
+  const device = await trackDevice(req, res, user.id);
+  await audit(req, 'auth.login', { actorId: user.id, targetType: 'user', targetId: user.id, meta: method ? { method } : undefined });
+  const details = {
+    ip: req.ip || '—',
+    device: `${device.label} — ${String(req.get('user-agent') || '—').slice(0, 120)}`,
+    time: new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh' }) + ' (Riyadh)',
+  };
   if (user.role === 'admin') {
-    const alert = emails.adminLogin(user.name, {
-      ip: req.ip || '—',
-      device: String(req.get('user-agent') || '—').slice(0, 160),
-      time: new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh' }) + ' (Riyadh)',
-    });
-    sendMail({ to: user.email, ...alert }).catch(() => {});
+    sendMail({ to: user.email, ...emails.adminLogin(user.name, details) }).catch(() => {});
+  } else if (device.isNew) {
+    sendMail({ to: user.email, ...emails.newDeviceLogin(user.name, details) }).catch(() => {});
+    const link = user.role === 'staff' ? '/team/security' : '/account/security';
+    await notify(user.id, 'new_device_login', { device: device.label }, link).catch(() => {});
   }
+}
+
+async function completeLogin(req, res, user, remember, { mfa = false } = {}) {
+  await createSession(req, res, user, { remember, mfa });
+  await sql`UPDATE users SET last_login_at = now(), failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
+  await loginAlerts(req, res, user);
   return { user: await userPayload(user.id) };
+}
+
+// ——— خطوة التحقق الثانية: رمز بالبريد (أساسي) أو تطبيق المصادقة / رموز الاسترداد (بديل) ———
+const MFA_TTL = 10 * MINUTE;
+
+function maskEmail(email) {
+  const [local, domain] = String(email).split('@');
+  return `${local.slice(0, 2)}${'•'.repeat(Math.max(2, local.length - 2))}@${domain}`;
+}
+
+/** يرسل رمز دخول جديدًا مرتبطًا بمحاولة الدخول. يعيد true فقط إذا خرجت الرسالة فعلًا إلى البريد */
+async function sendLoginCode(challengeId, user) {
+  if (!emailConfigured()) return false;
+  const code = randomDigits(6);
+  await sql`
+    UPDATE mfa_challenges SET email_code_hash = ${hmac(`mfa:${challengeId}:${code}`)}, email_code_sent_at = now(),
+      email_code_expires_at = ${addMs(MFA_TTL)}
+    WHERE id = ${challengeId}`;
+  const result = await sendMail({ to: user.email, ...emails.loginCode(user.name, code) });
+  if (!result.delivered) await sql`UPDATE mfa_challenges SET email_code_hash = NULL WHERE id = ${challengeId}`;
+  // وضع التطوير بدون SMTP يطبع الرمز في نافذة الخادم فقط — لا نقول للمستخدم إنه أُرسل لبريده
+  return !!result.delivered && !result.dev;
 }
 
 function checkPasswordStrength(password, ctx, field = 'password') {
@@ -88,18 +126,24 @@ r.get('/me', async (req, res) => {
 r.post(
   '/register',
   limits.register,
+  // التسجيل بحساب جوجل فقط (طلب المالك): متى كان الدخول بجوجل مُعدًّا يُغلق إنشاء الحسابات بالبريد وكلمة المرور.
+  // بدون إعداد جوجل (مثل جهاز جديد قبل SETUP-SALLAH) يبقى التسجيل بالبريد متاحًا حتى لا يتوقف التسجيل تمامًا.
+  (_req, _res, next) => next(googleStatus().configured ? new HttpError(403, 'google_only') : undefined),
   validate({
     body: z.object({
       name: zText(2, 80),
       email: zEmail,
       password: zPassword,
       phone: optional(zMobile),
-      accountType: z.enum(['customer', 'company']),
+      // technician = فني مستقل (حساب شركة بدون سجل تجاري)
+      accountType: z.enum(['customer', 'company', 'technician']),
       acceptTerms: z.literal(true, { errorMap: () => ({ message: 'must_accept_terms' }) }),
     }),
   }),
   async (req, res) => {
-    const { name, email, password, phone, accountType } = req.v.body;
+    const { name, email, password, phone } = req.v.body;
+    const accountType = req.v.body.accountType === 'technician' ? 'company' : req.v.body.accountType;
+    const businessKind = req.v.body.accountType === 'technician' ? 'individual' : accountType === 'company' ? 'business' : null;
     const f = await features();
     if ((accountType === 'customer' && !f.customerRegistration) || (accountType === 'company' && !f.companyRegistration)) {
       throw new HttpError(403, 'registration_closed');
@@ -116,8 +160,8 @@ r.post(
     let user;
     try {
       [user] = await sql`
-        INSERT INTO users (name, email, phone, password_hash, role, password_changed_at)
-        VALUES (${name}, ${email}, ${phone}, ${hash}, ${accountType}, now())
+        INSERT INTO users (name, email, phone, password_hash, role, business_kind, password_changed_at)
+        VALUES (${name}, ${email}, ${phone}, ${hash}, ${accountType}, ${businessKind}, now())
         RETURNING id, name, email, role`;
     } catch (err) {
       if (err.code === '23505') throw new HttpError(409, 'email_taken', { fields: { email: 'email_taken' } });
@@ -126,6 +170,8 @@ r.post(
 
     const emailSent = await sendVerificationEmail(user);
     await createSession(req, res, user, { remember: true });
+    // أول جهاز للحساب (بدون تنبيه) — الدخول بعدين من جهاز ثاني ينبّه
+    await trackDevice(req, res, user.id);
     await audit(req, 'auth.register', { actorId: user.id, targetType: 'user', targetId: user.id, meta: { role: accountType, emailSent } });
     res.status(201).json({ user: await userPayload(user.id), emailSent });
   }
@@ -219,13 +265,15 @@ r.post(
 
     if (user.totp_enabled) {
       const token = randomToken(32);
+      const challengeId = sha256(token);
       await sql.begin(async (tx) => {
         await tx`DELETE FROM mfa_challenges WHERE user_id = ${user.id}`;
-        await tx`INSERT INTO mfa_challenges (id, user_id, remember, expires_at) VALUES (${sha256(token)}, ${user.id}, ${remember}, ${addMs(5 * MINUTE)})`;
+        await tx`INSERT INTO mfa_challenges (id, user_id, remember, expires_at) VALUES (${challengeId}, ${user.id}, ${remember}, ${addMs(MFA_TTL)})`;
         await tx`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
       });
-      res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: 5 * MINUTE });
-      return res.json({ mfaRequired: true });
+      res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });
+      const emailSent = await sendLoginCode(challengeId, user);
+      return res.json({ mfaRequired: true, emailSent, emailHint: maskEmail(user.email) });
     }
 
     res.json(await completeLogin(req, res, user, remember));
@@ -256,14 +304,26 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
   if (!user || user.status !== 'active' || !user.totp_enabled) throw new HttpError(401, 'mfa_expired');
 
   const { code } = req.v.body;
+  const digits = code.replace(/\s/g, '');
   let success = false;
-  if (/^\d{6}$/.test(code.replace(/\s/g, ''))) {
-    const step = verifyTotp(decrypt(user.totp_secret_enc), code, user.totp_last_step == null ? null : Number(user.totp_last_step));
-    if (step != null) {
-      // منع إعادة استخدام نفس الرمز (تحديث مشروط ذري)
-      const updated = await sql`
-        UPDATE users SET totp_last_step = ${step} WHERE id = ${user.id} AND (totp_last_step IS NULL OR totp_last_step < ${step}) RETURNING id`;
-      success = updated.count === 1;
+  let method = null;
+  if (/^\d{6}$/.test(digits)) {
+    // 1) رمز البريد المرتبط بنفس محاولة الدخول (يُستخدم مرة واحدة: تُحذف المحاولة بعد النجاح)
+    const emailValid =
+      challenge.email_code_hash && challenge.email_code_expires_at > new Date() && safeEqual(challenge.email_code_hash, hmac(`mfa:${challenge.id}:${digits}`));
+    if (emailValid) {
+      success = true;
+      method = 'email';
+    } else {
+      // 2) تطبيق المصادقة
+      const step = verifyTotp(decrypt(user.totp_secret_enc), digits, user.totp_last_step == null ? null : Number(user.totp_last_step));
+      if (step != null) {
+        // منع إعادة استخدام نفس الرمز (تحديث مشروط ذري)
+        const updated = await sql`
+          UPDATE users SET totp_last_step = ${step} WHERE id = ${user.id} AND (totp_last_step IS NULL OR totp_last_step < ${step}) RETURNING id`;
+        success = updated.count === 1;
+        method = 'app';
+      }
     }
   } else {
     const remaining = checkRecoveryCode(user, code);
@@ -271,18 +331,96 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
       await sql`UPDATE users SET recovery_codes = ${sql.json(remaining)} WHERE id = ${user.id}`;
       await audit(req, 'auth.recovery_code_used', { actorId: user.id, meta: { remaining: remaining.length } });
       success = true;
+      method = 'recovery';
     }
   }
 
   if (!success) {
     await sql`UPDATE mfa_challenges SET attempts = attempts + 1 WHERE id = ${challenge.id}`;
     await audit(req, 'auth.mfa_failed', { actorId: user.id });
-    throw new HttpError(401, 'invalid_code');
+    throw new HttpError(401, 'invalid_code', { attemptsLeft: Math.max(0, 4 - challenge.attempts) });
   }
 
   await sql`DELETE FROM mfa_challenges WHERE id = ${challenge.id}`;
   res.clearCookie(COOKIE.mfa, { ...baseCookie(), sameSite: 'strict' });
-  res.json(await completeLogin(req, res, user, challenge.remember));
+  await audit(req, 'auth.mfa_passed', { actorId: user.id, meta: { method } });
+  res.json(await completeLogin(req, res, user, challenge.remember, { mfa: true }));
+});
+
+// ——— تأكيد الهوية للعمليات الحساسة (Step-up): رمز تطبيق المصادقة أو رمز يُرسل للبريد ———
+// العمليات اللي فيها فلوس أو حذف أو ربط واتساب تطلب تحققًا خلال آخر 15 دقيقة (middleware/auth.js ← requireRecentMfa)
+const STEP_UP_CODE_TTL = 10 * MINUTE;
+
+r.post('/step-up/email', requireAuth, limits.mfa, async (req, res) => {
+  const s = await one(sql`SELECT stepup_sent_at FROM sessions WHERE id = ${req.sessionId}`);
+  if (!s) throw new HttpError(401, 'auth_required');
+  const since = s.stepup_sent_at ? Date.now() - s.stepup_sent_at.getTime() : Infinity;
+  if (since < 60_000) throw new HttpError(429, 'otp_cooldown', { retryAfter: Math.ceil((60_000 - since) / 1000) });
+  const code = randomDigits(6);
+  await sql`
+    UPDATE sessions SET stepup_code_hash = ${hmac(`stepup:${req.user.id}:${code}`)}, stepup_sent_at = now(), stepup_attempts = 0
+    WHERE id = ${req.sessionId}`;
+  const result = await sendMail({ to: req.user.email, ...emails.stepUpCode(req.user.name, code) });
+  if (!result.delivered) {
+    await sql`UPDATE sessions SET stepup_code_hash = NULL WHERE id = ${req.sessionId}`;
+    throw new HttpError(502, 'email_send_failed');
+  }
+  await audit(req, 'auth.step_up_code_sent');
+  res.json({ sent: true, email: maskEmail(req.user.email) });
+});
+
+r.post('/step-up', requireAuth, limits.mfa, validate({ body: z.object({ code: z.string().trim().min(6).max(20) }) }), async (req, res) => {
+  const digits = req.v.body.code.replace(/\s/g, '');
+  const s = await one(sql`SELECT stepup_code_hash, stepup_sent_at, stepup_attempts FROM sessions WHERE id = ${req.sessionId}`);
+  if (!s) throw new HttpError(401, 'auth_required');
+  if (s.stepup_attempts >= 5) {
+    await sql`UPDATE sessions SET stepup_code_hash = NULL WHERE id = ${req.sessionId}`;
+    throw new HttpError(429, 'too_many_requests');
+  }
+  const user = await one(sql`SELECT id, totp_enabled, totp_secret_enc, totp_last_step FROM users WHERE id = ${req.user.id}`);
+  let method = null;
+  if (/^\d{6}$/.test(digits)) {
+    const emailValid =
+      s.stepup_code_hash && s.stepup_sent_at && Date.now() - s.stepup_sent_at.getTime() < STEP_UP_CODE_TTL &&
+      safeEqual(s.stepup_code_hash, hmac(`stepup:${user.id}:${digits}`));
+    if (emailValid) method = 'email';
+    else if (user.totp_enabled) {
+      const step = verifyTotp(decrypt(user.totp_secret_enc), digits, user.totp_last_step == null ? null : Number(user.totp_last_step));
+      if (step != null) {
+        // نفس الرمز لا يُقبل مرتين (تحديث مشروط ذري)
+        const updated = await sql`
+          UPDATE users SET totp_last_step = ${step} WHERE id = ${user.id} AND (totp_last_step IS NULL OR totp_last_step < ${step}) RETURNING id`;
+        if (updated.count === 1) method = 'app';
+      }
+    }
+  }
+  if (!method) {
+    await sql`UPDATE sessions SET stepup_attempts = stepup_attempts + 1 WHERE id = ${req.sessionId}`;
+    await audit(req, 'auth.step_up_failed');
+    throw new HttpError(422, 'validation_failed', { fields: { code: 'invalid_code' } });
+  }
+  await sql`UPDATE sessions SET mfa_at = now(), stepup_code_hash = NULL, stepup_attempts = 0 WHERE id = ${req.sessionId}`;
+  await audit(req, 'auth.step_up_passed', { meta: { method } });
+  res.json({ ok: true, validMinutes: STEP_UP_MINUTES, method });
+});
+
+/** إعادة إرسال رمز الدخول للبريد (مرة كل دقيقة، ولنفس محاولة الدخول فقط) */
+r.post('/login/mfa/email', limits.emailResend, async (req, res) => {
+  const token = req.cookies?.[COOKIE.mfa];
+  const challenge = token ? await one(sql`SELECT * FROM mfa_challenges WHERE id = ${sha256(token)} AND expires_at > now()`) : null;
+  if (!challenge || challenge.attempts >= 5) throw new HttpError(401, 'mfa_expired');
+  if (challenge.email_code_sent_at) {
+    const wait = Math.ceil((60_000 - (Date.now() - challenge.email_code_sent_at.getTime())) / 1000);
+    if (wait > 0) throw new HttpError(429, 'email_cooldown', { retryAfter: wait });
+  }
+  const user = await one(sql`SELECT * FROM users WHERE id = ${challenge.user_id} AND status = 'active'`);
+  if (!user) throw new HttpError(401, 'mfa_expired');
+  // نمد صلاحية المحاولة حتى يتسع الوقت لاستخدام الرمز الجديد
+  await sql`UPDATE mfa_challenges SET expires_at = ${addMs(MFA_TTL)} WHERE id = ${challenge.id}`;
+  res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });
+  const emailSent = await sendLoginCode(challenge.id, user);
+  if (!emailSent) throw new HttpError(503, 'email_unavailable');
+  res.json({ emailSent: true, emailHint: maskEmail(user.email) });
 });
 
 r.post('/logout', async (req, res) => {
@@ -410,6 +548,24 @@ r.delete('/sessions/:id', requireAuth, validate({ params: z.object({ id: z.strin
   res.status(204).end();
 });
 
+// سجل الدخول: آخر 20 دخول للحساب (من سجل العمليات)
+r.get('/logins', requireAuth, async (req, res) => {
+  const rows = await sql`
+    SELECT created_at, ip, user_agent, meta->>'method' AS method FROM audit_logs
+    WHERE actor_id = ${req.user.id} AND action = 'auth.login' ORDER BY id DESC LIMIT 20`;
+  res.json({ logins: rows.map((l) => ({ at: l.created_at, ip: l.ip, device: deviceLabel(l.user_agent), method: l.method === 'google' ? 'google' : 'password' })) });
+});
+
+// الأجهزة المعروفة (اللي ما يجي منها تنبيه "جهاز جديد")
+r.get('/devices', requireAuth, async (req, res) => {
+  res.json({ devices: await listDevices(req, req.user.id) });
+});
+r.delete('/devices/:id', requireAuth, validate({ params: z.object({ id: z.string().regex(/^[a-f0-9]{16}$/) }) }), async (req, res) => {
+  const gone = await forgetDevice(req.user.id, req.v.params.id);
+  if (gone) await audit(req, 'auth.device_forgotten', { meta: { label: gone.label } });
+  res.status(204).end();
+});
+
 // ——— التحقق بخطوتين (TOTP) ———
 function generateRecoveryCodes() {
   const codes = Array.from({ length: 10 }, () => randomRef(10));
@@ -424,7 +580,7 @@ r.post('/2fa/setup', requireAuth, limits.mfa, async (req, res) => {
   if (user.totp_enabled) throw badRequest('mfa_already_enabled');
   const secret = generateTotpSecret();
   await sql`UPDATE users SET totp_secret_enc = ${encrypt(secret)} WHERE id = ${req.user.id}`;
-  const url = otpauthUrl(secret, req.user.email, 'Sallah');
+  const url = otpauthUrl(secret, req.user.email, 'Fazaa');
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
   res.json({ secret, otpauthUrl: url, qr });
 });
@@ -481,6 +637,92 @@ r.post('/2fa/recovery-codes', requireAuth, limits.mfa, validate({ body: z.object
   await sql`UPDATE users SET recovery_codes = ${sql.json(codes.hashes)}, totp_last_step = ${step} WHERE id = ${user.id}`;
   await audit(req, 'auth.recovery_codes_regenerated');
   res.json({ recoveryCodes: codes.display });
+});
+
+// ——— الدخول بحساب جوجل ———
+// /google/start ← صفحة جوجل ← /google/callback ← جلسة جديدة ثم العودة للموقع.
+// حسابات الإدارة والحسابات المفعّل عليها التحقق بخطوتين لا تدخل بجوجل (تدخل بالباسورد + الرمز فقط).
+const OAUTH_TTL = 10 * MINUTE;
+const safePath = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') && p.length <= 300 ? p : null);
+
+function googleFail(res, reason) {
+  res.clearCookie(COOKIE.oauth, baseCookie());
+  res.redirect(302, `/login?google=${encodeURIComponent(reason)}`);
+}
+
+r.get(
+  '/google/start',
+  limits.login,
+  validate({ query: z.object({ type: z.enum(['customer', 'company', 'technician']).optional(), next: z.string().max(300).optional() }) }),
+  async (req, res) => {
+    if (!googleStatus().configured) return googleFail(res, 'unavailable');
+    const { url, state, nonce, verifier } = buildAuthRequest();
+    const payload = { state, nonce, verifier, type: req.v.query.type || 'customer', next: safePath(req.v.query.next), exp: Date.now() + OAUTH_TTL };
+    // Lax (وليس Strict) حتى يُرسل الكوكي عند رجوع المتصفح من جوجل إلى موقعنا
+    res.cookie(COOKIE.oauth, encrypt(JSON.stringify(payload)), { ...baseCookie(), sameSite: 'lax', maxAge: OAUTH_TTL });
+    res.redirect(302, url);
+  }
+);
+
+r.get('/google/callback', limits.login, async (req, res) => {
+  let saved = null;
+  try {
+    saved = JSON.parse(decrypt(req.cookies?.[COOKIE.oauth] || ''));
+  } catch {
+    saved = null;
+  }
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  if (!saved || !(saved.exp > Date.now()) || !safeEqual(saved.state, state)) return googleFail(res, 'expired');
+  if (req.query.error || !code) return googleFail(res, 'cancelled');
+  res.clearCookie(COOKIE.oauth, baseCookie());
+
+  let identity;
+  try {
+    identity = await exchangeCode(code, saved);
+  } catch (err) {
+    return googleFail(res, err.message === 'google_email_unverified' ? 'email_unverified' : 'failed');
+  }
+
+  let user = await one(sql`SELECT * FROM users WHERE google_sub = ${identity.sub}`);
+  if (!user) user = await one(sql`SELECT * FROM users WHERE email = ${identity.email}`);
+
+  let created = false;
+  if (user) {
+    if (user.status !== 'active') return googleFail(res, user.status === 'suspended' ? 'suspended' : 'failed');
+    if (user.role === 'admin') return googleFail(res, 'admin');
+    if (user.totp_enabled) return googleFail(res, 'two_factor');
+    if (user.google_sub && user.google_sub !== identity.sub) return googleFail(res, 'failed');
+    // ربط حساب جوجل بالحساب الموجود بنفس البريد (جوجل أكّد ملكية البريد) — ويُعتبر البريد مؤكدًا
+    await sql`
+      UPDATE users SET google_sub = ${identity.sub}, email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
+      WHERE id = ${user.id}`;
+  } else {
+    const f = await features();
+    const type = saved.type === 'company' || saved.type === 'technician' ? 'company' : 'customer';
+    const businessKind = saved.type === 'technician' ? 'individual' : type === 'company' ? 'business' : null;
+    if ((type === 'customer' && !f.customerRegistration) || (type === 'company' && !f.companyRegistration)) return googleFail(res, 'registration_closed');
+    // باسورد عشوائي لا يعرفه أحد — يستطيع المستخدم تعيين باسورد لاحقًا من "نسيت كلمة المرور"
+    const hash = await hashPassword(randomToken(32));
+    try {
+      [user] = await sql`
+        INSERT INTO users (name, email, password_hash, role, business_kind, email_verified_at, google_sub, password_changed_at)
+        VALUES (${identity.name || identity.email.split('@')[0]}, ${identity.email}, ${hash}, ${type}, ${businessKind}, now(), ${identity.sub}, now())
+        RETURNING *`;
+    } catch (err) {
+      if (err.code === '23505') return googleFail(res, 'failed');
+      throw err;
+    }
+    created = true;
+    await audit(req, 'auth.register', { actorId: user.id, targetType: 'user', targetId: user.id, meta: { role: type, method: 'google' } });
+  }
+
+  await createSession(req, res, user, { remember: true });
+  await sql`UPDATE users SET last_login_at = now(), failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
+  await loginAlerts(req, res, user, 'google');
+  const company = user.role === 'company' ? await one(sql`SELECT id FROM companies WHERE owner_id = ${user.id}`) : null;
+  const home = user.role === 'company' ? (company ? '/company' : '/company/onboarding') : '/account';
+  res.redirect(302, created && user.role === 'company' ? '/company/onboarding' : saved.next || home);
 });
 
 export default r;

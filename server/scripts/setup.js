@@ -1,4 +1,4 @@
-// معالج إعداد صلّح على هذا الجهاز (يُشغّل بدبل كليك على SETUP-SALLAH.bat):
+// معالج إعداد فزعة على هذا الجهاز (يُشغّل بدبل كليك على SETUP-SALLAH.bat):
 //   1) البريد الإلكتروني الحقيقي (Gmail أو أي SMTP) — حتى تصل رموز التأكيد للبريد فعلًا
 //   2) حساب المالك (الأدمن)
 //   3) الدفع الإلكتروني (ميسّر)
@@ -26,19 +26,54 @@ function ask(question) {
   });
 }
 
-/** إدخال مخفي (تظهر نجوم بدل الحروف) */
+/** إدخال مخفي: نجمة لكل حرف، والسؤال يبقى ظاهرًا (readline كان يمسح سطر السؤال عند الكتابة أو اللصق) */
 function askHidden(question) {
   return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    const stdin = process.stdin;
     process.stdout.write(question);
-    rl._writeToOutput = (s) => {
-      if (s.includes('\n') || s.includes('\r')) rl.output.write('\n');
-      else if (s.length) rl.output.write('*');
+    if (!stdin.isTTY) {
+      const rl = readline.createInterface({ input: stdin });
+      rl.once('line', (answer) => {
+        rl.close();
+        resolve(answer.trim());
+      });
+      return;
+    }
+    let value = '';
+    const finish = () => {
+      stdin.off('data', onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      process.stdout.write(`  (${value.length} characters)\n`);
+      resolve(value.trim());
     };
-    rl.question('', (answer) => {
-      rl.close();
-      resolve(answer.trim());
-    });
+    const onData = (chunk) => {
+      for (const ch of String(chunk).replace(/\x1b\[20[01]~/g, '')) {
+        // سطر فارغ في بداية النص الملصوق لا يُنهي الإدخال قبل وصول الباسورد نفسه
+        if (ch === '\r' || ch === '\n') {
+          if (value.trim()) return finish();
+          continue;
+        }
+        if (ch === '\u0003') {
+          process.stdout.write('\n');
+          process.exit(1);
+        }
+        if (ch === '\u007f' || ch === '\b') {
+          if (value) {
+            value = value.slice(0, -1);
+            process.stdout.write('\b \b');
+          }
+        } else if (ch >= ' ') {
+          value += ch;
+          process.stdout.write('*');
+        }
+      }
+      return undefined;
+    };
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
+    stdin.resume();
+    stdin.on('data', onData);
   });
 }
 
@@ -106,12 +141,19 @@ async function setupEmail() {
     console.log(' Gmail needs an "App Password" (NOT your normal Gmail password):');
     console.log('   a) Turn on 2-Step Verification:  https://myaccount.google.com/signinoptions/twosv');
     console.log('   b) Create an App Password:       https://myaccount.google.com/apppasswords');
-    console.log('      Name it "Sallah", click Create, and copy the 16-letter password.');
+    console.log('      Name it "Fazaa", click Create, and copy the 16-letter password.');
     console.log('');
     const open = (await ask(' Open the App Passwords page in your browser now? (y/n) [y]: ')) || 'y';
     if (/^y/i.test(open)) spawn('cmd', ['/c', 'start', '', 'https://myaccount.google.com/apppasswords'], { detached: true, stdio: 'ignore' }).unref();
     user = await ask(' Your Gmail address (the site sends from it): ');
-    pass = (await askHidden(' Paste the 16-letter App Password (right-click to paste), then Enter: ')).replace(/\s+/g, '');
+    for (let attempt = 1; attempt <= 3 && !pass; attempt++) {
+      pass = (await askHidden(' Paste the 16-letter App Password (Ctrl+V or right-click), then Enter: ')).replace(/\s+/g, '');
+      if (!/^[A-Za-z]{16}$/.test(pass)) {
+        console.log(`   x You pasted ${pass.length} letters, but a Gmail App Password is exactly 16 letters.`);
+        console.log('     Copy it again from the Google page (or create a new one) and paste it here.');
+        pass = '';
+      }
+    }
     host = 'smtp.gmail.com';
     port = 465;
     secure = true;
@@ -127,10 +169,10 @@ async function setupEmail() {
   try {
     await transport.verify();
     await transport.sendMail({
-      from: `"Sallah" <${user}>`,
+      from: `"Fazaa" <${user}>`,
       to: user,
-      subject: 'Sallah email is working ✓ — البريد يعمل',
-      text: 'Email sending for your Sallah site is now set up. تم إعداد إرسال البريد لموقع صلّح بنجاح.',
+      subject: 'Fazaa email is working — البريد يعمل',
+      text: 'Email sending for your Fazaa site is now set up. تم إعداد إرسال البريد لموقع فزعة بنجاح.',
     });
   } catch (err) {
     console.log('\n x It did not work:', err.code || '', err.message);
@@ -145,13 +187,13 @@ async function setupEmail() {
   }
 
   writeEnv(
-    { SMTP_HOST: host, SMTP_PORT: String(port), SMTP_SECURE: secure ? 'true' : 'false', SMTP_USER: user, SMTP_PASS: pass, SMTP_FROM: `صلّح <${user}>` },
+    { SMTP_HOST: host, SMTP_PORT: String(port), SMTP_SECURE: secure ? 'true' : 'false', SMTP_USER: user, SMTP_PASS: pass, SMTP_FROM: `فزعة <${user}>` },
     'Email (SMTP) — added by SETUP-SALLAH'
   );
   console.log('\n OK! A test email was sent to', user, '— check the inbox (and Spam).');
   console.log(' Saved in server/.env. The running site picks this up automatically within a few seconds');
-  console.log(' (if it does not, close the black Sallah window and open START-SALLAH.bat again).');
-  console.log(' Then on the verification page click "Resend code" (اعادة ارسال الرمز).');
+  console.log(' (if it does not, close the black Fazaa window and open START-SALLAH.bat again).');
+  console.log(' Then on the verification page click "Resend code".');
 }
 
 // ——— 2) حساب المالك ———
@@ -160,7 +202,7 @@ async function setupOwner() {
   console.log(' OWNER (ADMIN) ACCOUNT');
   line();
   console.log(' The owner account controls the whole platform (/admin).');
-  console.log(' Tip: one Gmail can hold several Sallah accounts using "+":');
+  console.log(' Tip: one Gmail can hold several Fazaa accounts using "+":');
   console.log('      you@gmail.com (owner), you+company@gmail.com (business), you+buyer@gmail.com (customer)');
   console.log('      all arrive in the same Gmail inbox.');
   const email = (await ask(' Owner email: ')).toLowerCase();
@@ -228,11 +270,141 @@ async function setupPayments() {
   console.log('   Secret token: (the MOYASAR_WEBHOOK_SECRET value in server/.env)');
 }
 
+// ——— 4) الدخول بحساب جوجل ———
+async function setupGoogle() {
+  line();
+  console.log(' SIGN IN WITH GOOGLE');
+  line();
+  const redirect = `${APP_URL}/api/auth/google/callback`;
+  console.log(' Free, one time, about 5 minutes. Sign in with the Gmail you use for the site.');
+  console.log('');
+  console.log(' 1) Open  https://console.cloud.google.com/auth/overview');
+  console.log('    If asked, create a project (any name, e.g. "Fazaa").');
+  console.log(' 2) Click "Get started":');
+  console.log('      App name: Fazaa   |  User support email: your Gmail');
+  console.log('      Audience: External  |  Contact email: your Gmail  -> agree -> Create');
+  console.log(' 3) Left menu "Clients" -> "Create client" -> Application type: Web application.');
+  console.log('    Under "Authorized redirect URIs" click "Add URI" and paste exactly:');
+  console.log(`      ${redirect}`);
+  console.log('    (when the site is online, also add  https://YOUR-DOMAIN/api/auth/google/callback)');
+  console.log(' 4) Click Create. A window shows the "Client ID" and "Client secret" —');
+  console.log('    copy BOTH right away (you can also click "Download JSON" to keep a copy).');
+  console.log(' 5) Left menu "Audience" -> "Publish app" -> Confirm  (so everyone can sign in, not only test users).');
+  const open = (await ask(' Open Google Cloud now? (y/n) [y]: ')) || 'y';
+  if (/^y/i.test(open)) spawn('cmd', ['/c', 'start', '', 'https://console.cloud.google.com/auth/overview'], { detached: true, stdio: 'ignore' }).unref();
+  const clientId = (await ask(' Paste the Client ID: ')).trim();
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+    console.log(' x That does not look like a Google Client ID (it ends with .apps.googleusercontent.com). Nothing was saved.');
+    return;
+  }
+  const secret = (await askHidden(' Paste the Client secret (Ctrl+V or right-click), then Enter: ')).trim();
+  if (!/^[\w-]{20,}$/.test(secret)) {
+    console.log(' x That does not look like a Google Client secret. Nothing was saved.');
+    return;
+  }
+  writeEnv({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: secret }, 'Sign in with Google — added by SETUP-SALLAH');
+  console.log('\n OK! Google sign-in is saved in server/.env. The running site picks it up within a few seconds.');
+  console.log(' The "Continue with Google" button now appears on the sign-in page, and new accounts');
+  console.log(' sign up with Google only (older accounts and the admin still use email + password).');
+  console.log(' Note: if you skipped step 5 ("Publish app"), only the test users listed under "Audience" can sign in.');
+}
+
+// ——— 5) رموز التحقق عبر واتساب (WhatsApp Business Platform من Meta) ———
+/** رقم بالصيغة الدولية: يقبل 05XXXXXXXX (سعودي) و 01XXXXXXXXX (مصري) أو +رمز الدولة */
+function normalizeMobile(input) {
+  const digits = String(input).replace(/[^\d+]/g, '');
+  if (/^05\d{8}$/.test(digits)) return `+966${digits.slice(1)}`;
+  if (/^01[0125]\d{8}$/.test(digits)) return `+20${digits.slice(1)}`;
+  if (/^00\d{8,15}$/.test(digits)) return `+${digits.slice(2)}`;
+  if (/^\+\d{8,15}$/.test(digits)) return digits;
+  if (/^\d{10,15}$/.test(digits)) return `+${digits}`;
+  return null;
+}
+
+async function setupWhatsapp() {
+  line();
+  console.log(' WHATSAPP VIA META (Cloud API) — OPTIONAL, YOU DO NOT NEED THIS');
+  line();
+  console.log(' To verify company numbers automatically, link your WhatsApp from the SITE instead:');
+  console.log('   Admin panel -> Integrations -> "Link with QR code" -> scan it from WhatsApp > Linked devices.');
+  console.log(' No Facebook / Meta account is needed for that.');
+  console.log('');
+  const meta = (await ask(' Set up the Meta Cloud API anyway? (y/n) [n]: ')) || 'n';
+  if (!/^y/i.test(meta)) {
+    console.log(' OK — nothing changed.');
+    return;
+  }
+  console.log('');
+  console.log(' Before you start:');
+  console.log('  - The number you connect here is used by Meta\'s API. It usually CANNOT stay active in the');
+  console.log('    WhatsApp / WhatsApp Business app on a phone at the same time. A dedicated SIM is best.');
+  console.log('  - Customers will see the business name and photo you set — and the number in its profile.');
+  console.log('');
+  console.log(' Steps (in your browser):');
+  console.log('  1) https://business.facebook.com  -> create a business portfolio named "Fazaa".');
+  console.log('  2) https://developers.facebook.com/apps  -> Create app -> type "Business" -> add the "WhatsApp" product.');
+  console.log('  3) WhatsApp > API Setup -> "Add phone number": enter the number, verify it by SMS/call,');
+  console.log('     and set the display name "Fazaa" (Meta reviews the name).');
+  console.log('  4) WhatsApp Manager > Phone numbers > Profile: upload the Fazaa logo as the profile photo.');
+  console.log('  5) WhatsApp Manager > Message templates > Create template:');
+  console.log('       Category: AUTHENTICATION   Name: fazaa_code   Language: Arabic   Button: "Copy code"');
+  console.log('     Wait until its status is "Active" (usually minutes).');
+  console.log('  6) Business settings > Users > System users > Add (Admin) > Assign the app (full control) >');
+  console.log('     Generate token with: whatsapp_business_messaging, whatsapp_business_management. Copy it.');
+  console.log('  7) Add a payment method in WhatsApp Manager (codes are charged per message by Meta).');
+  console.log('  8) From WhatsApp > API Setup copy the "Phone number ID" (a long number, NOT the phone number).');
+  const open = (await ask(' Open Meta for Developers now? (y/n) [y]: ')) || 'y';
+  if (/^y/i.test(open)) spawn('cmd', ['/c', 'start', '', 'https://developers.facebook.com/apps'], { detached: true, stdio: 'ignore' }).unref();
+
+  const phoneNumberId = (await ask(' Phone number ID: ')).trim();
+  if (!/^\d{8,25}$/.test(phoneNumberId)) {
+    console.log(' x The Phone number ID is a long number shown on the API Setup page. Nothing was saved.');
+    return;
+  }
+  const token = (await askHidden(' Paste the permanent access token (Ctrl+V or right-click), then Enter: ')).trim();
+  if (!/^[A-Za-z0-9_-]{40,}$/.test(token)) {
+    console.log(' x That does not look like a Meta access token. Nothing was saved.');
+    return;
+  }
+  const template = ((await ask(' Template name [fazaa_code]: ')) || 'fazaa_code').trim();
+  const language = ((await ask(' Template language code [ar]: ')) || 'ar').trim();
+  if (!/^[a-z0-9_]{1,512}$/.test(template) || !/^[a-z]{2}(_[A-Z]{2})?$/.test(language)) {
+    console.log(' x Invalid template name or language code. Nothing was saved.');
+    return;
+  }
+  const to = normalizeMobile(await ask(' Your WhatsApp number for a test code (e.g. +9665XXXXXXXX or 01XXXXXXXXX): '));
+  if (!to) {
+    console.log(' x That is not a valid number — nothing was saved.');
+    return;
+  }
+
+  console.log('\n Sending a test code on WhatsApp to', to, '...');
+  // نفس كود الإرسال الذي يستخدمه الموقع، بالبيانات الجديدة (تُضبط مباشرة حتى تعمل إعادة المحاولة بدون إعادة تشغيل)
+  process.env.SALLAH_SKIP_ENV_FILE = '1';
+  const { config } = await import('../src/config.js');
+  Object.assign(config.whatsapp, { token, phoneNumberId, template, language });
+  const { sendWhatsappCode } = await import('../src/integrations/whatsapp.js');
+  const code = String(crypto.randomInt(100000, 1000000));
+  const result = await sendWhatsappCode(to, code);
+  if (!result.delivered) {
+    console.log(` x Meta rejected the message${result.status ? ` (HTTP ${result.status})` : ''}: ${result.detail || 'unknown error'}`);
+    console.log('   Common causes: the template is not "Active" yet, wrong template name/language, the token is');
+    console.log('   missing permissions, or no payment method. Nothing was saved.');
+    return;
+  }
+  writeEnv(
+    { WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_TOKEN: token, WHATSAPP_TEMPLATE: template, WHATSAPP_TEMPLATE_LANG: language },
+    'WhatsApp verification codes — added by SETUP-SALLAH'
+  );
+  console.log(`\n OK! Meta accepted the message — you should get the code ${code} on WhatsApp. Saved in server/.env.`);
+  console.log(' The running site picks this up within a few seconds; company phone codes now go out on WhatsApp.');
+}
+
 // ——— القائمة ———
 async function main() {
   console.log('');
   console.log('  ================================================');
-  console.log('     SALLAH SETUP  —  اعداد صلّح على هذا الجهاز');
+  console.log('     FAZAA SETUP  -  settings for this computer');
   console.log('  ================================================');
   for (;;) {
     const env = readEnv();
@@ -241,12 +413,16 @@ async function main() {
     console.log(`   1) Email (real verification emails)     ${has('SMTP_HOST') ? '[configured]' : '[NOT set up]'}`);
     console.log('   2) Owner / admin account');
     console.log(`   3) Online payments (Moyasar)            ${has('MOYASAR_SECRET_KEY') ? '[configured]' : '[NOT set up]'}`);
+    console.log(`   4) Sign in with Google                  ${has('GOOGLE_CLIENT_ID') ? '[configured]' : '[NOT set up]'}`);
+    console.log(`   5) WhatsApp via Meta (optional)         ${has('WHATSAPP_TOKEN') ? '[configured]' : '[not needed — link WhatsApp from the admin panel]'}`);
     console.log('   0) Exit');
     const choice = await ask('\n  Choose a number: ');
     try {
       if (choice === '1') await setupEmail();
       else if (choice === '2') await setupOwner();
       else if (choice === '3') await setupPayments();
+      else if (choice === '4') await setupGoogle();
+      else if (choice === '5') await setupWhatsapp();
       else if (choice === '0' || choice === '') break;
     } catch (err) {
       console.log(' x Unexpected error:', err.message);

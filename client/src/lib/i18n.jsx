@@ -14,18 +14,28 @@ function initialLocale() {
   return 'ar';
 }
 
+/** لغة الصفحة واتجاهها على <html> */
+function applyDocumentLocale(locale) {
+  document.documentElement.lang = locale;
+  document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+}
+
 export function I18nProvider({ children }) {
   const [locale, setLocaleState] = useState(initialLocale);
 
   useEffect(() => {
-    document.documentElement.lang = locale;
-    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    applyDocumentLocale(locale);
     try {
       localStorage.setItem(STORAGE_KEY, locale);
     } catch {}
   }, [locale]);
 
-  const setLocale = useCallback((l) => setLocaleState(l === 'en' ? 'en' : 'ar'), []);
+  // الاتجاه يتغير فورًا (قبل رسم الواجهة باللغة الجديدة)، حتى تقيس العناصر — مثل مؤشر الهيدر — أماكنها في الاتجاه الصحيح
+  const setLocale = useCallback((l) => {
+    const next = l === 'en' ? 'en' : 'ar';
+    applyDocumentLocale(next);
+    setLocaleState(next);
+  }, []);
 
   const value = useMemo(() => {
     const isAr = locale === 'ar';

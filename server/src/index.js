@@ -14,7 +14,7 @@ const { startJobs } = await import('./jobs.js');
 
 const app = createApp();
 const server = app.listen(config.port, config.host, () => {
-  log.info(`Sallah API listening on http://${config.host}:${config.port} (${config.env})`);
+  log.info(`Fazaa API listening on http://${config.host}:${config.port} (${config.env})`);
 });
 
 // حماية من الاتصالات البطيئة (Slowloris)
@@ -23,6 +23,16 @@ server.requestTimeout = 60_000;
 server.keepAliveTimeout = 5_000;
 
 if (config.runJobs) startJobs();
+
+// رقم واتساب المالك المربوط (إن وُجد): يستقبل رسائل توثيق الشركات ويوثّقها تلقائيًا
+const { initWhatsappLink, stopWhatsappLink, onWhatsappMessage, onWhatsappLinkLost } = await import('./integrations/whatsappLink.js');
+{
+  const { handleIncomingWhatsapp } = await import('./services/phoneCode.js');
+  const { notifyAdmins } = await import('./services/notifications.js');
+  onWhatsappMessage(handleIncomingWhatsapp);
+  onWhatsappLinkLost((reason) => notifyAdmins('whatsapp_link_lost', { reason }, '/admin/system').catch(() => {}));
+  initWhatsappLink();
+}
 
 // تنبيهات التشغيل: ما الذي لم يُعد بعد (بصدق — لا شيء يُعرض كأنه يعمل وهو غير مُعد)
 {
@@ -42,13 +52,14 @@ if (config.runJobs) startJobs();
   if (!pay.configured) log.warn('Payments: MOYASAR_SECRET_KEY not set — subscriptions checkout is disabled (shown as "pending configuration").');
   else if (pay.testMode) log.warn('Payments: Moyasar is in TEST mode (sk_test_...). No real money is charged.');
   if (!antivirusStatus().configured) log.warn('Antivirus: CLAMAV_HOST not set — uploaded documents are stored as "not scanned".');
-  log.info('Sallah Market payouts: manual bank transfers recorded by an admin (automatic payouts are not connected — pending a payouts agreement).');
+  log.info('Fazaa Market payouts: manual bank transfers recorded by an admin (automatic payouts are not connected — pending a payouts agreement).');
   const [{ n: admins }] = await sql`SELECT COUNT(*)::int AS n FROM users WHERE role = 'admin' AND status = 'active'`;
   if (!admins) log.warn('No owner/admin account yet. Create it with: npm run owner -- --email you@example.com');
 }
 
 function shutdown(signal) {
   log.info(`shutting down (${signal})`);
+  stopWhatsappLink();
   server.close(async () => {
     await closeDb();
     process.exit(0);

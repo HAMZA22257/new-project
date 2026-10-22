@@ -4,17 +4,23 @@ import { notFound } from '../lib/errors.js';
 import { validate, z, zText, zEmail, zPhone, optional, zPage, zBool, zOptText } from '../lib/validation.js';
 import { hmac } from '../lib/crypto.js';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
-import { getCatalog } from '../services/catalog.js';
+import { getCatalog, findService, findCity } from '../services/catalog.js';
+import { priceGuide, cityOverview, bestList } from '../services/discovery.js';
+import { serviceFaq } from '../services/serviceFaq.js';
 import { searchCompanies, SORTS } from '../services/search.js';
-import { maskName } from '../services/companies.js';
-import { effectivePlan, listPlans, planView } from '../services/billing.js';
+import { maskName, reviewPhotos, fastReply, vacationUntil, isPro } from '../services/companies.js';
+import { listArticles, findArticle, articleFull, relatedArticles } from '../services/articles.js';
+import { effectivePlan, listPlans, planView, bankSettings, bankReady } from '../services/billing.js';
 import { allSiteSettings, features } from '../services/settings.js';
 import { notifyAdmins } from '../services/notifications.js';
 import { emailConfigured } from '../integrations/email.js';
 import { moyasarStatus } from '../integrations/moyasar.js';
-import { publicUrl } from '../integrations/storage.js';
+import { googleStatus } from '../integrations/google.js';
+import { publicUrl, thumbUrl } from '../integrations/storage.js';
 import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
+import { vapidKeys } from '../services/push.js';
+import { recordError } from '../services/errorLog.js';
 
 const r = Router();
 
@@ -35,8 +41,16 @@ r.get('/settings', async (_req, res) => {
       companies: site.features.companyRegistration,
       emailReady: emailConfigured(),
     },
-    payments: { enabled: gateway.configured && site.features.subscriptions, testMode: !!gateway.testMode },
+    // طرق دفع الاشتراكات المتاحة الآن (بدون أي تفاصيل حساب — تظهر لصاحب الشركة فقط في صفحة الاشتراك)
+    payments: { enabled: gateway.configured && site.features.subscriptions, testMode: !!gateway.testMode, bank: bankReady(await bankSettings()) && site.features.subscriptions },
+    auth: { google: googleStatus().configured },
   });
+});
+
+// المفتاح العام لإشعارات الجوال (يحتاجه المتصفح عشان يشترك)
+r.get('/push/key', (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.json({ publicKey: vapidKeys().publicKey });
 });
 
 r.get('/plans', async (_req, res) => {
@@ -69,14 +83,65 @@ r.get('/search', limits.search, validate({ query: searchQuery }), async (req, re
   res.json(await searchCompanies(req.v.query, { userId: req.user?.id ?? null }));
 });
 
+// ——— دليل الأسعار وصفحات المدن و"أفضل الشركات" (services/discovery.js) ———
+// أسئلة وأجوبة صفحة الخدمة (نفس النص اللي يروح لجوجل) — services/serviceFaq.js
+r.get('/service-faq', validate({ query: z.object({ service: z.string().max(60), city: z.string().max(60).optional() }) }), async (req, res) => {
+  const service = await findService(req.v.query.service);
+  if (!service) throw notFound();
+  const city = req.v.query.city ? await findCity(req.v.query.city) : null;
+  res.setHeader('Cache-Control', 'public, max-age=600');
+  res.json({ items: await serviceFaq(service, city) });
+});
+
+r.get('/price-guide', validate({ query: z.object({ service: z.string().max(60), city: z.string().max(60).optional() }) }), async (req, res) => {
+  const service = await findService(req.v.query.service);
+  if (!service) throw notFound();
+  const city = req.v.query.city ? await findCity(req.v.query.city) : null;
+  let guide = await priceGuide(service.id, city?.id ?? null);
+  let scope = city ? 'city' : 'national';
+  // المدينة ما فيها بيانات كفاية: نعرض متوسط السعودية ونوضح ذلك
+  if (!guide && city) {
+    guide = await priceGuide(service.id, null);
+    scope = 'national';
+  }
+  res.setHeader('Cache-Control', 'public, max-age=600');
+  res.json({ guide: guide ? { ...guide, scope } : null });
+});
+
+r.get('/cities/:slug', validate({ params: z.object({ slug: z.string().max(60) }) }), async (req, res) => {
+  const city = await findCity(req.v.params.slug);
+  if (!city) throw notFound();
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  res.json({ city: { id: city.id, slug: city.slug, nameAr: city.nameAr, nameEn: city.nameEn, regionAr: city.regionAr, regionEn: city.regionEn }, ...(await cityOverview(city)) });
+});
+
+r.get('/best/:service/:city', validate({ params: z.object({ service: z.string().max(60), city: z.string().max(60) }) }), async (req, res) => {
+  const service = await findService(req.v.params.service);
+  const city = await findCity(req.v.params.city);
+  if (!service || !city) throw notFound();
+  const list = await bestList(service.id, city.id);
+  if (!list) throw notFound('not_enough_companies');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json({
+    service: { id: service.id, slug: service.slug, nameAr: service.nameAr, nameEn: service.nameEn, icon: service.icon },
+    city: { id: city.id, slug: city.slug, nameAr: city.nameAr, nameEn: city.nameEn },
+    ...list,
+    guide: await priceGuide(service.id, city.id),
+  });
+});
+
 // ——— صفحة الشركة العامة ———
 async function loadPublicCompany(req, slug) {
   const company = await one(sql`SELECT * FROM companies WHERE slug = ${slug}`);
   if (!company) throw notFound();
   const isOwner = !!req.user && req.user.id === company.owner_id;
   const isAdmin = req.user?.role === 'admin';
-  // الشركة لا تظهر للعامة إلا بعد التحقق والموافقة (المالك والإدارة يرون معاينة)
-  if (company.status !== 'verified' && !isOwner && !isAdmin) throw notFound();
+  // الشركة لا تظهر للعامة إلا بعد التحقق والموافقة، وبشرط أن تقدم خدمة واحدة على الأقل
+  // (المالك والإدارة يرون معاينة)
+  if (!isOwner && !isAdmin) {
+    if (company.status !== 'verified') throw notFound();
+    if (!(await one(sql`SELECT 1 FROM company_services WHERE company_id = ${company.id} LIMIT 1`))) throw notFound();
+  }
   return { company, isOwner, isAdmin };
 }
 
@@ -93,7 +158,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
     sql`
       SELECT p.* FROM prices p JOIN company_services cs ON cs.id = p.company_service_id
       WHERE cs.company_id = ${c.id} ORDER BY p.sort_order, p.id`,
-    sql`SELECT id, storage_key, caption, kind, width, height FROM portfolio_images WHERE company_id = ${c.id} ORDER BY sort_order, id`,
+    sql`SELECT id, storage_key, caption, kind, width, height, pair_of FROM portfolio_images WHERE company_id = ${c.id} ORDER BY sort_order, id`,
     sql`SELECT * FROM company_hours WHERE company_id = ${c.id} ORDER BY day`,
     sql`SELECT city_id, area_id FROM company_service_areas WHERE company_id = ${c.id}`,
     sql`
@@ -124,6 +189,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       max: p.amount_max,
       unit: p.unit,
       currency: p.currency,
+      includes: p.includes,
     });
   }
 
@@ -133,6 +199,8 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       slug: c.slug,
       name: c.name,
       legalName: c.cr_verified_at ? c.cr_legal_name : null,
+      kind: c.kind,
+      freelanceDoc: c.freelance_doc,
       crNumber: c.cr_number,
       crVerified: !!c.cr_verified_at,
       crVerifiedAt: c.cr_verified_at,
@@ -152,6 +220,11 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       yearsExperience: c.founded_year ? Math.max(0, year - c.founded_year) : null,
       paymentMethods: c.payment_methods || [],
       acceptsRequests: c.accepts_requests,
+      vacationUntil: vacationUntil(c),
+      vacationNote: vacationUntil(c) ? c.vacation_note : null,
+      fastReply: fastReply(c),
+      pro: isPro(c),
+      responseMinutes: c.response_sample >= 3 ? c.response_minutes : null,
       rating: round1(c.rating_avg),
       ratingCount: c.rating_count,
       completedCount: c.completed_count,
@@ -187,12 +260,14 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
     })),
     // تنبيه دائم: الأسعار المعروضة تقديرية وقد يختلف السعر النهائي حسب العمل
     pricesNote: 'final_price_may_vary',
-    gallery: shownGallery.map((g) => ({ id: g.id, url: publicUrl(g.storage_key), caption: g.caption, kind: g.kind, width: g.width, height: g.height })),
+    gallery: shownGallery.map((g) => ({ id: g.id, url: publicUrl(g.storage_key), thumb: thumbUrl(g.storage_key), caption: g.caption, kind: g.kind, width: g.width, height: g.height, pairOf: g.pair_of })),
     hours: hours.map((h) => ({ day: h.day, opens: h.opens, closes: h.closes, isClosed: h.is_closed })),
     openNow: isOpenAt(hours, riyadhNow()),
     isFavorite: fav.length > 0,
     isOwner,
-    preview: c.status !== 'verified',
+    // معاينة للمالك/الإدارة فقط: غير موثقة بعد، أو مخفية عن العامة لأنها لا تقدم أي خدمة
+    preview: c.status !== 'verified' || offerings.length === 0,
+    hiddenNoServices: c.status === 'verified' && offerings.length === 0,
   });
 });
 
@@ -207,11 +282,13 @@ r.get('/companies/:slug/reviews', validate({ params: slugParams, query: z.object
     JOIN service_requests sr ON sr.id = rv.request_id JOIN services s ON s.id = sr.service_id
     WHERE rv.company_id = ${company.id} AND rv.status = 'published'
     ORDER BY rv.created_at DESC LIMIT ${size} OFFSET ${(page - 1) * size}`;
+  const photos = await reviewPhotos(rows.map((x) => x.id));
   res.json({
     total,
     page,
     pageSize: size,
     reviews: rows.map((x) => ({
+      photos: photos.get(x.id) || [],
       id: x.id,
       rating: x.rating,
       quality: x.quality,
@@ -231,11 +308,30 @@ r.get('/companies/:slug/reviews', validate({ params: slugParams, query: z.object
   });
 });
 
+// ——— نصائح فزعة (مقالات قصيرة) ———
+r.get('/articles', validate({ query: z.object({ page: zPage, service: z.string().max(80).optional() }) }), async (req, res) => {
+  const { page, service: slug } = req.v.query;
+  let serviceId = null;
+  if (slug) {
+    const { categories } = await getCatalog();
+    serviceId = categories.flatMap((c) => c.services).find((s) => s.slug === slug)?.id ?? -1;
+  }
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json(await listArticles({ page, serviceId }));
+});
+
+r.get('/articles/:slug', validate({ params: z.object({ slug: z.string().max(80) }) }), async (req, res) => {
+  const a = await findArticle({ slug: req.v.params.slug });
+  if (!a) throw notFound();
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json({ article: articleFull(a), related: await relatedArticles(a) });
+});
+
 // تسجيل التفاعل (زيارة، اتصال، واتساب، الموقع، البريد) — زائر فريد يوميًا وبدون تخزين IP
 r.post(
   '/companies/:slug/events',
   limits.events,
-  validate({ params: slugParams, body: z.object({ type: z.enum(['view', 'call', 'whatsapp', 'website', 'email']) }) }),
+  validate({ params: slugParams, body: z.object({ type: z.enum(['view', 'call', 'whatsapp', 'website', 'email', 'qr', 'widget']) }) }),
   async (req, res) => {
     const company = await one(sql`SELECT id, owner_id FROM companies WHERE slug = ${req.v.params.slug} AND status = 'verified'`);
     if (!company) throw notFound();
@@ -246,6 +342,17 @@ r.post(
         INSERT INTO company_events (company_id, day, type, visitor) VALUES (${company.id}, ${day}, ${req.v.body.type}, ${visitor})
         ON CONFLICT DO NOTHING`;
     }
+    res.status(204).end();
+  }
+);
+
+// ——— أخطاء الواجهة: المتصفح يبلّغ عن الأخطاء غير المتوقعة (تظهر في سجل الأخطاء) ———
+r.post(
+  '/client-errors',
+  limits.clientErrors,
+  validate({ body: z.object({ message: z.string().max(500), stack: z.string().max(4000).optional(), path: z.string().max(300).optional() }) }),
+  async (req, res) => {
+    await recordError({ source: 'client', message: req.v.body.message, stack: req.v.body.stack, path: req.v.body.path, userId: req.user?.id ?? null });
     res.status(204).end();
   }
 );

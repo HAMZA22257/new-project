@@ -23,6 +23,23 @@ export function isOpenAt(hours, { day, time }) {
   });
 }
 
+/**
+ * أقرب وقت تفتح فيه الشركة (Date) حسب ساعات دوامها بتوقيت الرياض — الحين لو هي فاتحة، أو null لو ما لها دوام.
+ * hours = صفوف company_hours (day, opens, closes, is_closed)
+ */
+export function nextOpenAt(hours, now = Date.now()) {
+  const r = riyadhNow(now);
+  if (isOpenAt(hours, r)) return new Date(now);
+  for (let i = 0; i < 8; i++) {
+    const day = (r.day + i) % 7;
+    const h = hours.find((x) => x.day === day && !x.is_closed && x.opens);
+    if (!h || (i === 0 && h.opens <= r.time)) continue;
+    const date = new Date(Date.parse(r.date) + i * DAY).toISOString().slice(0, 10);
+    return new Date(Date.parse(`${date}T${h.opens}:00+03:00`));
+  }
+  return null;
+}
+
 /** تاريخ اليوم بتوقيت UTC بصيغة YYYY-MM-DD بعد إزاحة أيام */
 export function isoDay(offsetDays = 0, from = Date.now()) {
   return new Date(from + offsetDays * DAY).toISOString().slice(0, 10);

@@ -99,10 +99,10 @@ test('checkout: unverified companies cannot pay; price comes from the database, 
 
   const { url, payment } = await checkout('pro_monthly', { amount: 1, price: 1 });
   assert.match(url, /^https:\/\/checkout\.moyasar\.com\//);
-  assert.equal(payment.amount_halalas, 10000, '100 SAR');
+  assert.equal(payment.amount_halalas, 15000, '150 SAR');
   assert.equal(payment.status, 'pending');
   const sent = invoices.get(payment.provider_id).request;
-  assert.equal(sent.amount, 10000);
+  assert.equal(sent.amount, 15000);
   assert.equal(sent.currency, 'SAR');
   // إشعار الخادم يُرسل فقط لعنوان عام https (هنا localhost: التأكيد يتم بالتحقق من ميسّر عند العودة)
   assert.equal(sent.callback_url, undefined);
@@ -124,7 +124,7 @@ test('payment is verified server-side with the gateway; tampered amounts never a
   assert.equal(tampered.body.billing.plan, 'free');
 
   // الدفع الصحيح
-  invoices.get(payment.provider_id).amount = 10000;
+  invoices.get(payment.provider_id).amount = 15000;
   const paid = await co.owner.post(`/api/company/billing/payments/${ref}/verify`);
   assert.equal(paid.body.payment.status, 'paid');
   assert.equal(paid.body.billing.plan, 'pro');
@@ -141,14 +141,14 @@ test('payment is verified server-side with the gateway; tampered amounts never a
 test('webhook: rejects bad secret; activates once; duplicate events are ignored; renewal extends the period', async () => {
   const before = (await co.owner.get('/api/company/billing')).body.billing.expiresAt;
   const { payment } = await checkout('pro_yearly');
-  assert.equal(payment.amount_halalas, 50000, '500 SAR/year');
+  assert.equal(payment.amount_halalas, 100000, '1000 SAR/year (saves 800 vs 12 × 150)');
   payInvoice(payment.provider_id);
   const event = {
     id: crypto.randomUUID(),
     type: 'payment_paid',
     secret_token: WEBHOOK_SECRET,
     live: false,
-    data: { id: crypto.randomUUID(), status: 'paid', amount: 50000, invoice_id: payment.provider_id },
+    data: { id: crypto.randomUUID(), status: 'paid', amount: 100000, invoice_id: payment.provider_id },
   };
   const anon = ctx.client();
   const bad = await anon.request('POST', '/api/payments/moyasar/webhook', { body: { ...event, secret_token: 'wrong' }, csrf: false, origin: null });
@@ -234,4 +234,57 @@ test('company/customer cannot reach billing admin endpoints or other companies p
   const other = await verifiedCompany(ctx, admin, { name: 'شركة ثانية' });
   const { ref } = await checkout('pro_monthly');
   assert.equal((await other.owner.post(`/api/company/billing/payments/${ref}/verify`)).status, 404);
+});
+
+test('bank transfer: off until the admin adds an account; one pending per company; approve activates Pro, reject notifies', async () => {
+  const t = await verifiedCompany(ctx, admin, { name: 'شركة التحويل البنكي' });
+  const send = (body = {}) => t.owner.post('/api/company/billing/bank-transfer', { planCode: 'pro_yearly', payerName: 'مؤسسة التحويل', payerReference: 'TRX-1001', ...body });
+
+  const off = await send();
+  assert.equal(off.status, 503);
+  assert.equal(off.body.error.code, 'bank_transfer_unavailable');
+  assert.equal((await t.owner.get('/api/company/billing')).body.canTransfer, false);
+
+  assert.equal((await admin.put('/api/admin/billing/bank', { enabled: true, bankName: 'بنك', beneficiary: 'فزعة', iban: 'SA0380000000608010167518' })).status, 422, 'bad checksum');
+  assert.equal((await admin.put('/api/admin/billing/bank', { enabled: true, bankName: '', beneficiary: '', iban: '' })).status, 422, 'details required');
+  assert.equal((await t.owner.put('/api/admin/billing/bank', { enabled: false })).status, 403);
+  const saved = await admin.put('/api/admin/billing/bank', { enabled: true, bankName: 'البنك الأهلي', beneficiary: 'منصة فزعة', iban: 'SA03 8000 0000 6080 1016 7519' });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.bank.iban, 'SA0380000000608010167519');
+
+  const billing = (await t.owner.get('/api/company/billing')).body;
+  assert.equal(billing.canTransfer, true);
+  assert.equal(billing.bank.iban, 'SA0380000000608010167519');
+
+  assert.equal((await send({ payerName: '' })).status, 422);
+  const first = await send();
+  assert.equal(first.status, 201);
+  assert.equal((await send()).status, 409, 'only one pending transfer at a time');
+  const [row] = await ctx.sql`SELECT * FROM payments WHERE ref = ${first.body.ref}`;
+  assert.equal(row.provider, 'bank_transfer');
+  assert.equal(row.amount_halalas, 100000, 'price comes from the plan, never from the client');
+  assert.equal(row.payer_reference, 'TRX-1001');
+
+  // الإدارة ترى التحويل وترفضه → يعود للشركة كفاشل مع إشعار
+  const pending = await admin.get('/api/admin/payments?status=pending&provider=bank_transfer');
+  assert.ok(pending.body.payments.some((p) => p.ref === first.body.ref && p.payerName === 'مؤسسة التحويل'));
+  assert.equal((await admin.post(`/api/admin/payments/${first.body.ref}/review`, { action: 'reject', reason: 'لم يصل المبلغ' })).status, 200);
+  assert.equal((await admin.post(`/api/admin/payments/${first.body.ref}/review`, { action: 'approve' })).status, 409, 'a reviewed transfer cannot be approved later');
+  const notes = (await t.owner.get('/api/me/notifications')).body.notifications.map((n) => n.type);
+  assert.ok(notes.includes('bank_transfer_rejected'));
+  assert.equal((await t.owner.get('/api/company/billing')).body.billing.plan, 'free');
+
+  // تحويل جديد، والشركة تستطيع إلغاءه، ثم تحويل ثالث تؤكده الإدارة فيتفعّل Pro لسنة
+  const second = await send();
+  assert.equal((await t.owner.post(`/api/company/billing/bank-transfer/${second.body.ref}/cancel`)).status, 200);
+  const third = await send();
+  assert.equal(third.status, 201);
+  const ok = await admin.post(`/api/admin/payments/${third.body.ref}/review`, { action: 'approve' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.activated, true);
+  const after = (await t.owner.get('/api/company/billing')).body.billing;
+  assert.equal(after.plan, 'pro');
+  const days = Math.round((new Date(after.expiresAt) - Date.now()) / 86400000);
+  assert.ok(days >= 364 && days <= 365, `period ≈ 1 year (got ${days})`);
+  await admin.put('/api/admin/billing/bank', { enabled: false, bankName: '', beneficiary: '', iban: '' });
 });

@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer';
 import { config } from '../config.js';
 import { log } from '../lib/logger.js';
+import { escapeHtml } from '../lib/text.js';
+import { siteSetting } from '../services/settings.js';
 
 // البريد الإلكتروني عبر SMTP (أي مزود: Amazon SES، Zoho، Google Workspace، Mailgun...).
 // الإعدادات من متغيرات البيئة فقط. في التطوير بدون SMTP تُطبع الرسائل في نافذة الخادم.
@@ -45,33 +47,52 @@ export async function verifySmtp() {
   }
 }
 
-export function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-}
+// ألوان رسمية هادئة (نفس هوية الموقع الافتراضية)
+const MAIL = { brand: '#0f9b5a', ink: '#1f2a24', muted: '#5f6b62', line: '#e3eae6', soft: '#f5fbf8', mint: '#12b76a', sun: '#ffc53d' };
 
+// قالب الرسائل: فاتح ونضيف بهوية فزعة الجديدة — الشعار فوق، بطاقة بزوايا دائرية، وزر نعناعي
 function layout(title, bodyHtml) {
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;background:#f5f7f3;font-family:Tahoma,Arial,sans-serif;color:#1e2945">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
-<table role="presentation" width="100%" style="max-width:560px;background:#fff;border-radius:18px;overflow:hidden;border:1px solid #ebe5d8" cellpadding="0" cellspacing="0">
-<tr><td style="background:#0f5c55;color:#fff;padding:20px 28px;font-size:22px;font-weight:bold">صلّح <span style="color:#f2b35e">●</span></td></tr>
-<tr><td style="padding:28px;font-size:15px;line-height:1.9;text-align:right">${bodyHtml}</td></tr>
-<tr><td style="padding:16px 28px;background:#fbf9f4;color:#64748b;font-size:12px;text-align:right">
-هذه رسالة آلية من منصة صلّح. إذا لم تطلب هذا الإجراء يمكنك تجاهل الرسالة بأمان، ولن يطلب منك فريق صلّح أي رمز أبدًا.</td></tr>
+  const logo = config.appUrl ? `<img src="${escapeHtml(config.appUrl)}/brand/email-logo.png" alt="فزعة" height="40" style="display:block;height:40px;border:0">` : '<span style="font-size:24px;font-weight:bold">فزعة ⚡</span>';
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+<body style="margin:0;background:${MAIL.soft};font-family:Tahoma,Arial,sans-serif;color:${MAIL.ink}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 14px">
+<table role="presentation" width="100%" style="max-width:560px" cellpadding="0" cellspacing="0">
+<tr><td align="right" style="padding:4px 8px 18px">${logo}</td></tr>
+<tr><td style="background:#ffffff;border-radius:24px;border:1px solid ${MAIL.line};overflow:hidden">
+<div style="height:6px;background:${MAIL.mint};background-image:linear-gradient(90deg,${MAIL.mint},#3ddc97 60%,${MAIL.sun})"></div>
+<div style="padding:28px;font-size:15px;line-height:1.9;text-align:right">${bodyHtml}</div>
+</td></tr>
+<tr><td style="padding:16px 12px;color:${MAIL.muted};font-size:12px;line-height:1.8;text-align:right">
+هذي رسالة تلقائية من منصة فزعة. إذا مو أنت اللي طلبت هذا الإجراء تجاهل الرسالة عادي، وفريق فزعة عمره ما بيطلب منك أي رمز.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 function button(href, label) {
-  return `<p style="margin:24px 0"><a href="${escapeHtml(href)}" style="background:#0f5c55;color:#fff;text-decoration:none;padding:12px 24px;border-radius:12px;display:inline-block;font-weight:bold">${escapeHtml(label)}</a></p>
-<p style="color:#64748b;font-size:13px">إذا لم يعمل الزر، انسخ هذا الرابط في المتصفح:<br><span dir="ltr" style="word-break:break-all">${escapeHtml(href)}</span></p>`;
+  return `<p style="margin:24px 0"><a href="${escapeHtml(href)}" style="background:${MAIL.brand};color:#fff;text-decoration:none;padding:13px 28px;border-radius:999px;display:inline-block;font-weight:bold">${escapeHtml(label)}</a></p>
+<p style="color:${MAIL.muted};font-size:13px">إذا الزر ما اشتغل، انسخ هذا الرابط في المتصفح:<br><span dir="ltr" style="word-break:break-all">${escapeHtml(href)}</span></p>`;
 }
 
 function codeBox(code) {
-  return `<p style="margin:20px 0;text-align:center"><span dir="ltr" style="display:inline-block;background:#eef8f5;border:2px dashed #2f9e8f;color:#0f4d47;font-size:32px;font-weight:bold;letter-spacing:8px;padding:12px 24px;border-radius:14px;font-family:Consolas,monospace">${escapeHtml(code)}</span></p>`;
+  return `<p style="margin:20px 0;text-align:center"><span dir="ltr" style="display:inline-block;background:${MAIL.soft};border:1px solid ${MAIL.line};color:${MAIL.ink};font-size:30px;font-weight:bold;letter-spacing:8px;padding:12px 24px;border-radius:16px;font-family:Consolas,monospace">${escapeHtml(code)}</span></p>`;
 }
 
 // في بيئة الاختبارات فقط: تُحفظ الرسائل في الذاكرة حتى تقرأها الاختبارات الآلية
 export const testOutbox = [];
+
+/** اسم المرسل = اسم المنصة الحالي من لوحة الإدارة، والعنوان من SMTP_FROM (أو SMTP_USER) */
+async function fromHeader() {
+  const raw = String(config.smtp.from || config.smtp.user || '');
+  const angled = raw.match(/<([^<>\s]+@[^<>\s]+)>/);
+  const bare = raw.match(/[^<>\s"]+@[^<>\s"]+/);
+  const address = angled ? angled[1] : bare ? bare[0] : '';
+  try {
+    const branding = await siteSetting('branding');
+    if (branding?.nameAr && address) return { name: branding.nameAr, address };
+  } catch (err) {
+    log.warn('email: could not read the platform name for the sender', { message: err.message });
+  }
+  return raw;
+}
 
 /** يرسل الرسالة فعليًا. يعيد { delivered, error } */
 export async function sendMail({ to, subject, html, text }) {
@@ -89,7 +110,7 @@ export async function sendMail({ to, subject, html, text }) {
     return { delivered: false, error: 'email_not_configured' };
   }
   try {
-    await t.sendMail({ from: config.smtp.from, to, subject, html, text });
+    await t.sendMail({ from: await fromHeader(), to, subject, html, text });
     return { delivered: true };
   } catch (err) {
     log.error('email send failed', { code: err.code, message: err.message });
@@ -98,65 +119,125 @@ export async function sendMail({ to, subject, html, text }) {
 }
 
 // ——— القوالب ———
+const stat = (value, label) =>
+  `<td align="center" style="padding:6px"><div style="background:${MAIL.soft};border-radius:18px;padding:14px 6px"><div style="font-size:24px;font-weight:bold;color:${MAIL.ink}">${escapeHtml(String(value ?? '—'))}</div><div style="font-size:12px;color:${MAIL.muted}">${escapeHtml(label)}</div></div></td>`;
+
 export const emails = {
+  weeklyReport(name, company, s, tip, link) {
+    return {
+      subject: `تقرير أسبوعك في فزعة — ${company}`,
+      html: layout(
+        'تقرير الأسبوع',
+        `<p>هلا ${escapeHtml(name)}،</p><p>هذا ملخص أسبوع <b>${escapeHtml(company)}</b> في فزعة:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${stat(s.views, 'زيارة لصفحتك')}${stat(s.contacts, 'اتصال وواتساب')}${stat(s.newRequests, 'طلب جديد')}</tr>
+<tr>${stat(s.completed, 'طلب مكتمل')}${stat(s.saves, 'حفظ لشركتك')}${stat(s.rating ?? '—', 'تقييمك')}</tr></table>
+<p style="margin-top:18px;background:#fff8e1;border-radius:16px;padding:12px 16px">💡 ${escapeHtml(tip)}</p>${button(link, 'افتح لوحة شركتك')}
+<p style="color:${MAIL.muted};font-size:12px">تقدر توقف التقرير الأسبوعي من بيانات الشركة في لوحتك.</p>`
+      ),
+      text: `هلا ${name}، ملخص أسبوع ${company}: ${s.views} زيارة، ${s.contacts} اتصال، ${s.newRequests} طلب جديد، ${s.completed} مكتمل. نصيحة: ${tip} — ${link}`,
+    };
+  },
   verifyCode(name, code, link) {
     return {
-      subject: `${code} هو رمز تأكيد بريدك في صلّح`,
+      subject: `${code} هو رمز تأكيد بريدك في فزعة`,
       html: layout(
-        'تأكيد البريد',
-        `<p>مرحبًا ${escapeHtml(name)}،</p><p>شكرًا لتسجيلك في صلّح. أدخل هذا الرمز في صفحة التأكيد (صالح لمدة 30 دقيقة):</p>${codeBox(code)}<p>أو أكّد مباشرة بالضغط على الزر:</p>${button(link, 'تأكيد البريد')}`
+        'تأكيد الإيميل',
+        `<p>هلا ${escapeHtml(name)}،</p><p>شكرًا إنك سجّلت في فزعة. أدخل هذا الرمز في صفحة التأكيد (صالح 30 دقيقة):</p>${codeBox(code)}<p>أو أكّد على طول من الزر:</p>${button(link, 'أكّد إيميلك')}`
       ),
-      text: `مرحبًا ${name}، رمز تأكيد بريدك في صلّح هو: ${code} (صالح 30 دقيقة). أو أكّد عبر الرابط: ${link}`,
+      text: `هلا ${name}، رمز تأكيد إيميلك في فزعة: ${code} (صالح 30 دقيقة). أو أكّد من الرابط: ${link}`,
     };
   },
   resetPassword(name, link) {
     return {
-      subject: 'استعادة كلمة المرور — صلّح',
-      html: layout('استعادة كلمة المرور', `<p>مرحبًا ${escapeHtml(name)}،</p><p>وصلنا طلب لإعادة تعيين كلمة المرور. الرابط صالح لمدة 30 دقيقة ويُستخدم مرة واحدة فقط.</p>${button(link, 'تعيين كلمة مرور جديدة')}`),
-      text: `مرحبًا ${name}، لتعيين كلمة مرور جديدة: ${link} (صالح 30 دقيقة)`,
+      subject: 'استعادة كلمة المرور — فزعة',
+      html: layout('استعادة كلمة المرور', `<p>هلا ${escapeHtml(name)}،</p><p>وصلنا طلب تغيير كلمة المرور. الرابط صالح 30 دقيقة ويشتغل مرة وحدة بس.</p>${button(link, 'عيّن كلمة مرور جديدة')}`),
+      text: `هلا ${name}، عشان تعيّن كلمة مرور جديدة: ${link} (صالح 30 دقيقة)`,
     };
   },
   passwordChanged(name) {
     return {
-      subject: 'تم تغيير كلمة المرور — صلّح',
-      html: layout('تغيير كلمة المرور', `<p>مرحبًا ${escapeHtml(name)}،</p><p>تم تغيير كلمة مرور حسابك وتسجيل الخروج من جميع الأجهزة. إذا لم تقم بذلك، تواصل معنا فورًا.</p>`),
-      text: `مرحبًا ${name}، تم تغيير كلمة مرور حسابك. إذا لم تقم بذلك تواصل معنا فورًا.`,
+      subject: 'تم تغيير كلمة المرور — فزعة',
+      html: layout('تغيير كلمة المرور', `<p>هلا ${escapeHtml(name)}،</p><p>تغيّرت كلمة مرور حسابك وطلّعناك من كل الأجهزة. إذا مو أنت اللي غيّرتها، كلّمنا على طول.</p>`),
+      text: `هلا ${name}، تغيّرت كلمة مرور حسابك. إذا مو أنت اللي غيّرتها كلّمنا على طول.`,
     };
   },
   notification(name, message, link) {
     return {
-      subject: `صلّح — ${message}`,
-      html: layout('إشعار', `<p>مرحبًا ${escapeHtml(name)}،</p><p>${escapeHtml(message)}</p>${link ? button(link, 'عرض التفاصيل') : ''}`),
-      text: `مرحبًا ${name}، ${message} ${link || ''}`,
+      subject: `فزعة — ${message}`,
+      html: layout('إشعار', `<p>هلا ${escapeHtml(name)}،</p><p>${escapeHtml(message)}</p>${link ? button(link, 'شوف التفاصيل') : ''}`),
+      text: `هلا ${name}، ${message} ${link || ''}`,
     };
   },
   adminLogin(name, { ip, device, time }) {
     return {
-      subject: 'تنبيه أمني: تسجيل دخول إلى لوحة إدارة صلّح',
+      subject: 'تنبيه أمني: تسجيل دخول إلى لوحة إدارة فزعة',
       html: layout(
         'تسجيل دخول',
-        `<p>مرحبًا ${escapeHtml(name)}،</p><p>تم تسجيل الدخول إلى حساب الإدارة الآن.</p>
+        `<p>هلا ${escapeHtml(name)}،</p><p>فيه تسجيل دخول لحساب الإدارة الحين.</p>
 <p style="background:#f8f6f0;border-radius:12px;padding:12px 16px;font-size:14px">الوقت: <span dir="ltr">${escapeHtml(time)}</span><br>عنوان IP: <span dir="ltr">${escapeHtml(ip)}</span><br>الجهاز: <span dir="ltr">${escapeHtml(device)}</span></p>
-<p><strong>إذا لم تكن أنت:</strong> غيّر كلمة المرور فورًا من صفحة الأمان، واضغط "الخروج من كل الأجهزة".</p>`
+<p><strong>إذا مو أنت:</strong> غيّر كلمة المرور على طول من صفحة الأمان، واضغط "اطلع من كل الأجهزة".</p>`
       ),
-      text: `تم تسجيل الدخول إلى حساب الإدارة. الوقت: ${time} — IP: ${ip} — الجهاز: ${device}. إذا لم تكن أنت غيّر كلمة المرور فورًا.`,
+      text: `فيه تسجيل دخول لحساب الإدارة. الوقت: ${time} — IP: ${ip} — الجهاز: ${device}. إذا مو أنت غيّر كلمة المرور على طول.`,
     };
   },
   registrationAttempt(name, loginLink, resetLink) {
     return {
-      subject: 'محاولة تسجيل ببريدك في صلّح',
+      subject: 'فيه أحد حاول يسجّل بإيميلك في فزعة',
       html: layout(
         'محاولة تسجيل',
-        `<p>مرحبًا ${escapeHtml(name)}،</p><p>حاول أحدهم إنشاء حساب جديد في صلّح باستخدام بريدك، لكن لديك حساب بالفعل.</p>${button(loginLink, 'تسجيل الدخول')}<p>نسيت كلمة المرور؟ <a href="${escapeHtml(resetLink)}">استعدها من هنا</a>. إذا لم تكن أنت فتجاهل هذه الرسالة.</p>`
+        `<p>هلا ${escapeHtml(name)}،</p><p>فيه أحد حاول يسوي حساب جديد في فزعة بإيميلك، بس عندك حساب من قبل.</p>${button(loginLink, 'سجّل دخولك')}<p>نسيت كلمة المرور؟ <a href="${escapeHtml(resetLink)}">رجّعها من هنا</a>. إذا مو أنت تجاهل هذي الرسالة.</p>`
       ),
-      text: `مرحبًا ${name}، حاول أحدهم التسجيل في صلّح ببريدك ولديك حساب بالفعل. للدخول: ${loginLink} — لاستعادة كلمة المرور: ${resetLink}`,
+      text: `هلا ${name}، فيه أحد حاول يسجّل في فزعة بإيميلك وعندك حساب من قبل. للدخول: ${loginLink} — لاستعادة كلمة المرور: ${resetLink}`,
+    };
+  },
+  loginCode(name, code) {
+    return {
+      subject: `${code} هو رمز الدخول إلى حسابك في فزعة`,
+      html: layout(
+        'رمز الدخول',
+        `<p>هلا ${escapeHtml(name)}،</p><p>انكتبت كلمة المرور الصحيحة لحسابك الحين. عشان تكمّل الدخول أدخل هذا الرمز (صالح 10 دقايق ومرة وحدة):</p>${codeBox(code)}<p><strong>إذا مو أنت:</strong> لا تعطي الرمز لأحد، وغيّر كلمة المرور على طول.</p>`
+      ),
+      text: `هلا ${name}، رمز الدخول لحسابك في فزعة: ${code} (صالح 10 دقايق). إذا مو أنت غيّر كلمة المرور على طول.`,
+    };
+  },
+  stepUpCode(name, code) {
+    return {
+      subject: `${code} هو رمز تأكيد عملية حساسة في فزعة`,
+      html: layout(
+        'تأكيد عملية',
+        `<p>هلا ${escapeHtml(name)}،</p><p>انطلب تأكيد هويتك عشان عملية حساسة (مثل استرداد مبلغ أو تحويل مستحقات). أدخل هذا الرمز (صالح 10 دقايق ومرة وحدة):</p>${codeBox(code)}<p><strong>إذا مو أنت:</strong> لا تعطي الرمز لأحد، وغيّر كلمة المرور على طول واضغط "اطلع من كل الأجهزة".</p>`
+      ),
+      text: `هلا ${name}، رمز تأكيد العملية الحساسة في فزعة: ${code} (صالح 10 دقايق). إذا مو أنت غيّر كلمة المرور على طول.`,
+    };
+  },
+  newDeviceLogin(name, { ip, device, time }) {
+    return {
+      subject: 'تنبيه أمني: تسجيل دخول من جهاز جديد — فزعة',
+      html: layout(
+        'جهاز جديد',
+        `<p>هلا ${escapeHtml(name)}،</p><p>فيه تسجيل دخول لحسابك من جهاز ما شفناه قبل.</p>
+<p style="background:#f8f6f0;border-radius:12px;padding:12px 16px;font-size:14px">الوقت: <span dir="ltr">${escapeHtml(time)}</span><br>عنوان IP: <span dir="ltr">${escapeHtml(ip)}</span><br>الجهاز: <span dir="ltr">${escapeHtml(device)}</span></p>
+<p><strong>إذا مو أنت:</strong> غيّر كلمة المرور على طول من صفحة الأمان، واضغط "اطلع من كل الأجهزة".</p>`
+      ),
+      text: `فيه تسجيل دخول لحسابك في فزعة من جهاز جديد. الوقت: ${time} — IP: ${ip} — الجهاز: ${device}. إذا مو أنت غيّر كلمة المرور على طول.`,
+    };
+  },
+  teamInvite(name, company, link) {
+    return {
+      subject: `${company} أضافتك لفريقها في فزعة`,
+      html: layout(
+        'دعوة للفريق',
+        `<p>هلا ${escapeHtml(name)}،</p><p><strong>${escapeHtml(company)}</strong> أضافتك كفني في حسابها على فزعة. من حسابك تشوف الطلبات اللي تنوزّع عليك، وتبلّغ العميل إنك في الطريق، وتراسله من داخل الطلب.</p>
+<p>اضغط الزر وحط كلمة مرور لحسابك (الرابط صالح 7 أيام):</p>${button(link, 'فعّل حسابي')}`
+      ),
+      text: `هلا ${name}، ${company} أضافتك كفني في فزعة. فعّل حسابك وحط كلمة مرور من هذا الرابط (صالح 7 أيام): ${link}`,
     };
   },
   test(name) {
     return {
-      subject: 'رسالة تجريبية من صلّح ✓',
-      html: layout('رسالة تجريبية', `<p>مرحبًا ${escapeHtml(name)}،</p><p>ممتاز! إعدادات البريد في صلّح تعمل بشكل صحيح.</p>`),
-      text: `مرحبًا ${name}، إعدادات البريد في صلّح تعمل بشكل صحيح.`,
+      subject: 'رسالة تجريبية من فزعة',
+      html: layout('رسالة تجريبية', `<p>هلا ${escapeHtml(name)}،</p><p>كفو! إعدادات الإيميل في فزعة شغّالة صح.</p>`),
+      text: `هلا ${name}، إعدادات الإيميل في فزعة شغّالة صح.`,
     };
   },
 };

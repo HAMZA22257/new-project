@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ImagePlus, X, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { Alert, Button, ErrorAlert, Modal, SelectField, TextArea, TextField, useForm } from './ui.jsx';
+import PhotoPicker from './PhotoPicker.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { post, upload } from '../lib/api.js';
-import { displayPhone } from '../lib/format.js';
+import PhoneField from './PhoneField.jsx';
+import ServiceQuestions, { appendAnswers } from './ServiceQuestions.jsx';
+import { AddressChips, SaveAddressOption, saveRequestAddress, useAddresses } from './AddressBook.jsx';
 
 function LoginPrompt({ onClose, reason }) {
   const { tr } = useI18n();
@@ -28,70 +32,134 @@ function LoginPrompt({ onClose, reason }) {
   );
 }
 
-export function RequestModal({ open, onClose, company, offerings }) {
+/** طلبات الخدمة لحسابات العملاء المؤكدة فقط: يعيد رسالة توضيحية لغيرهم (أو null إن كان مسموحًا) */
+export function CustomerGate({ onClose, reason }) {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  if (!user) return <LoginPrompt onClose={onClose} reason={reason} />;
+  if (user.role !== 'customer')
+    return <Alert tone="info">{tr('طلبات الخدمة لحسابات العملاء بس. تقدر تكلّم الشركات على طول.', 'Service requests are for customer accounts. You can contact companies directly.')}</Alert>;
+  if (!user.emailVerified)
+    return <Alert tone="warning" title={tr('أكّد إيميلك أول', 'Verify your email first')}>{tr('أرسلنا لك رمز التأكيد على إيميلك. بعد التأكيد تقدر ترسل طلبات.', 'Check your inbox for the confirmation code.')}</Alert>;
+  return null;
+}
+
+/** حقول الطلب المشتركة (طلب من شركة واحدة أو عروض أسعار من عدة شركات): العنوان والميزانية والموعد والجوال والصور */
+export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSaveAddress }) {
+  const { tr } = useI18n();
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <>
+      <TextField
+        className="sm:col-span-2"
+        label={tr('العنوان التفصيلي', 'Detailed address')}
+        hint={tr('ما يطلع للشركة إلا بعد ما تقبل طلبك.', 'Only shown to the company after it accepts.')}
+        value={f.values.address}
+        onChange={(e) => f.setValues((s) => ({ ...s, address: e.target.value, addressId: null }))}
+        error={f.errors.address}
+        maxLength={300}
+      />
+      {setSaveAddress && !f.values.addressId && <SaveAddressOption checked={saveAddress} onChange={setSaveAddress} className="-mt-1" />}
+      <TextField type="number" min="0" inputMode="numeric" label={tr('ميزانيتك التقريبية (ريال، اختياري)', 'Approx. budget (SAR, optional)')} value={f.values.budget} onChange={f.set('budget')} error={f.errors.budget} />
+      <TextField type="date" label={tr('الموعد المناسب', 'Preferred date')} min={today} value={f.values.preferredDate} onChange={f.set('preferredDate')} error={f.errors.preferredDate} />
+      <SelectField label={tr('الوقت المناسب', 'Preferred time')} value={f.values.preferredTime} onChange={f.set('preferredTime')}>
+        <option value="any">{tr('أي وقت', 'Any time')}</option>
+        <option value="morning">{tr('صباحًا', 'Morning')}</option>
+        <option value="afternoon">{tr('بعد الظهر', 'Afternoon')}</option>
+        <option value="evening">{tr('مساءً', 'Evening')}</option>
+      </SelectField>
+      <PhoneField
+        label={tr('رقم جوالك للتواصل', 'Your mobile number')}
+        required
+        hint={tr('يطلع للشركة بس بعد ما تقبل الطلب.', 'Shown to the company only after acceptance.')}
+        value={f.values.contactPhone}
+        onChange={f.set('contactPhone')}
+        error={f.errors.contactPhone}
+      />
+      <div className="sm:col-span-2">
+        <PhotoPicker
+          photos={photos}
+          onChange={setPhotos}
+          label={tr('صور المشكلة (اختياري، حتى 4 صور)', 'Photos (optional, up to 4)')}
+          hint={tr('نشيل بيانات الموقع المخفية من الصور تلقائيًا، وما يشوفها إلا أنت والشركات.', 'We strip hidden location data from photos. Only you and the companies can see them.')}
+        />
+      </div>
+    </>
+  );
+}
+
+/** اختيار عنوان محفوظ يعبّي المدينة والحي والعنوان */
+export function pickAddress(f, a) {
+  f.setValues((s) => ({ ...s, addressId: a.id, cityId: String(a.cityId), areaId: a.areaId ? String(a.areaId) : '', district: a.district || '', address: a.address || '' }));
+}
+
+/** هل يستطيع المستخدم الحالي إرسال طلبات خدمة؟ */
+export function useCanRequest() {
+  const { user } = useAuth();
+  return !!user && user.role === 'customer' && user.emailVerified;
+}
+
+export function RequestModal({ open, onClose, company, offerings, initial }) {
   const { tr, L } = useI18n();
   const { user } = useAuth();
+  const canRequest = useCanRequest();
   const { serviceById, cities } = useCatalog();
   const toast = useToast();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [photos, setPhotos] = useState([]);
+  const [answers, setAnswers] = useState({});
+  const [saveAddress, setSaveAddress] = useState(false);
+  const { data: book } = useAddresses();
 
   const serviceIds = useMemo(() => [...new Set(offerings.map((o) => o.serviceId))], [offerings]);
-  const previews = useMemo(() => photos.map((p) => URL.createObjectURL(p)), [photos]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
   // المدن والأحياء التي تخدمها الشركة فقط
   const served = company.areas || [];
   const areaCities = cities.filter((c) => c.id === company.cityId || served.some((a) => a.cityId === c.id));
 
+  // initial = بيانات طلب سابق ("اطلبها تاني") — نعبيها بس إذا الشركة لسه تقدم نفس الخدمة
+  const again = initial && serviceIds.includes(initial.serviceId) ? initial : null;
   const f = useForm({
-    serviceId: String(serviceIds[0] || ''),
-    serviceTypeId: '',
-    details: '',
-    cityId: String(company.cityId || areaCities[0]?.id || ''),
-    areaId: '',
-    district: '',
+    serviceId: String(again?.serviceId || serviceIds[0] || ''),
+    serviceTypeId: again?.serviceTypeId ? String(again.serviceTypeId) : '',
+    details: again?.details || (again?.packageLabel ? `أبي باقة: ${again.packageLabel}` : ''),
+    cityId: String(again?.cityId || company.cityId || areaCities[0]?.id || ''),
+    areaId: again?.areaId ? String(again.areaId) : '',
+    district: again?.district || '',
     address: '',
-    budget: '',
+    budget: again?.budget ? String(Math.round(Number(again.budget))) : '',
     preferredDate: '',
     preferredTime: 'any',
-    contactPhone: user?.phone ? displayPhone(user.phone).replace(/\s/g, '') : '',
+    contactPhone: user?.phone || '',
+    addressId: null,
   });
   const service = serviceById(f.values.serviceId);
   const city = cities.find((c) => c.id === Number(f.values.cityId));
   const cityRows = served.filter((a) => a.cityId === Number(f.values.cityId));
   const wholeCity = !cityRows.length || cityRows.some((a) => !a.areaId);
   const areaOptions = (city?.areas || []).filter((a) => wholeCity || cityRows.some((r) => r.areaId === a.id));
-  const today = new Date().toISOString().slice(0, 10);
-
-  function addPhotos(e) {
-    const files = Array.from(e.target.files || []).filter((file) => file.type.startsWith('image/'));
-    setPhotos((p) => [...p, ...files].slice(0, 4));
-    e.target.value = '';
-  }
 
   async function submit(e) {
     e.preventDefault();
     const res = await f.submit(async (v) => {
       const form = new FormData();
       form.append('companyId', String(company.id));
-      for (const [k, val] of Object.entries(v)) form.append(k, val ?? '');
+      for (const [k, val] of Object.entries(v)) if (k !== 'addressId') form.append(k, val ?? '');
+      appendAnswers(form, service, answers);
+      if (again?.priceId && String(again.serviceId) === v.serviceId) form.append('priceId', String(again.priceId));
       photos.forEach((p) => form.append('photos', p));
       return upload('/requests', form);
     });
     if (res?.ref) {
-      toast.success(tr('تم إرسال طلبك! ستصلك إشعارات عند رد الشركة.', 'Request sent! You will be notified when the company responds.'));
+      if (saveAddress && !f.values.addressId) await saveRequestAddress(qc, f.values);
+      toast.success(tr('أرسلنا طلبك! بيوصلك إشعار لما ترد الشركة.', 'Request sent! You will be notified when the company responds.'));
       onClose();
       navigate(`/account/requests/${res.ref}`);
     }
   }
 
-  let body;
-  if (!user) body = <LoginPrompt onClose={onClose} reason={tr('سجّل دخولك لإرسال طلب خدمة ومتابعة حالته.', 'Sign in to send a request and track it.')} />;
-  else if (user.role !== 'customer')
-    body = <Alert tone="info">{tr('طلبات الخدمة متاحة لحسابات العملاء فقط. يمكنك التواصل مع الشركة مباشرة.', 'Service requests are for customer accounts. You can contact the company directly.')}</Alert>;
-  else if (!user.emailVerified)
-    body = <Alert tone="warning" title={tr('أكّد بريدك أولًا', 'Verify your email first')}>{tr('أرسلنا لك رمز التأكيد على بريدك. بعد التأكيد يمكنك إرسال الطلبات.', 'Check your inbox for the confirmation code.')}</Alert>;
+  const body = canRequest ? null : <CustomerGate onClose={onClose} reason={tr('سجّل دخولك عشان ترسل طلب خدمة وتتابعه.', 'Sign in to send a request and track it.')} />;
 
   return (
     <Modal
@@ -103,7 +171,7 @@ export function RequestModal({ open, onClose, company, offerings }) {
         !body && (
           <>
             <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
-            <Button type="submit" form="request-form" loading={f.submitting}>{tr('إرسال الطلب', 'Send request')}</Button>
+            <Button type="submit" form="request-form" loading={f.submitting}>{tr('أرسل الطلب', 'Send request')}</Button>
           </>
         )
       }
@@ -111,7 +179,13 @@ export function RequestModal({ open, onClose, company, offerings }) {
       {body || (
         <form id="request-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
           <ErrorAlert error={f.error} className="sm:col-span-2" />
-          <SelectField label={tr('الخدمة', 'Service')} required value={f.values.serviceId} onChange={(e) => f.setValues((s) => ({ ...s, serviceId: e.target.value, serviceTypeId: '' }))} error={f.errors.serviceId}>
+          {again?.packageLabel && String(again.serviceId) === f.values.serviceId && (
+            <p className="flex flex-wrap items-center gap-2 rounded-[20px] bg-brand-50 px-4 py-3 text-[15px] ring-1 ring-brand-100 sm:col-span-2">
+              <span className="font-bold text-brand-900">{tr('الباقة:', 'Package:')}</span> {again.packageLabel}
+              {again.packagePrice && <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-bold tabular-nums text-brand-800">{again.packagePrice}</span>}
+            </p>
+          )}
+          <SelectField label={tr('الخدمة', 'Service')} required value={f.values.serviceId} onChange={(e) => { f.setValues((s) => ({ ...s, serviceId: e.target.value, serviceTypeId: '' })); setAnswers({}); }} error={f.errors.serviceId}>
             {serviceIds.map((id) => (
               <option key={id} value={id}>{L(serviceById(id))}</option>
             ))}
@@ -124,16 +198,18 @@ export function RequestModal({ open, onClose, company, offerings }) {
           </SelectField>
           <TextArea
             className="sm:col-span-2"
-            label={tr('اشرح المشكلة أو ما تحتاجه', 'Describe the problem or what you need')}
+            label={tr('اشرح المشكلة أو وش تحتاج', 'Describe the problem or what you need')}
             required
             rows={4}
             maxLength={2000}
-            placeholder={tr('مثال: مكيف سبليت في غرفة النوم لا يبرد ويصدر صوتًا عاليًا.', 'e.g. The bedroom split AC is not cooling and is noisy.')}
+            placeholder={tr('مثلًا: مكيف سبليت في غرفة النوم ما يبرد وصوته عالي.', 'e.g. The bedroom split AC is not cooling and is noisy.')}
             value={f.values.details}
             onChange={f.set('details')}
             error={f.errors.details}
           />
-          <SelectField label={tr('المدينة', 'City')} required value={f.values.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '' }))} error={f.errors.cityId}>
+          <ServiceQuestions service={service} value={answers} onChange={setAnswers} errors={f.errors} />
+          <AddressChips selectedId={f.values.addressId} allowedCityIds={areaCities.map((c) => c.id)} onPick={(a) => pickAddress(f, a)} />
+          <SelectField label={tr('المدينة', 'City')} required value={f.values.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '', addressId: null }))} error={f.errors.cityId}>
             {areaCities.map((c) => (
               <option key={c.id} value={c.id}>{L(c)}</option>
             ))}
@@ -146,58 +222,9 @@ export function RequestModal({ open, onClose, company, offerings }) {
               ))}
             </SelectField>
           ) : (
-            <TextField label={tr('الحي', 'District')} value={f.values.district} onChange={f.set('district')} error={f.errors.district} placeholder={tr('مثال: حي الشاطئ', 'e.g. Al Shati')} maxLength={80} />
+            <TextField label={tr('الحي', 'District')} value={f.values.district} onChange={f.set('district')} error={f.errors.district} placeholder={tr('مثلًا: حي الشاطئ', 'e.g. Al Shati')} maxLength={80} />
           )}
-          <TextField
-            className="sm:col-span-2"
-            label={tr('العنوان التفصيلي', 'Detailed address')}
-            hint={tr('لا يظهر للشركة إلا بعد قبول طلبك.', 'Only shown to the company after it accepts.')}
-            value={f.values.address}
-            onChange={f.set('address')}
-            error={f.errors.address}
-            maxLength={300}
-          />
-          <TextField type="number" min="0" inputMode="numeric" label={tr('ميزانيتك التقريبية (ريال، اختياري)', 'Approx. budget (SAR, optional)')} value={f.values.budget} onChange={f.set('budget')} error={f.errors.budget} />
-          <TextField type="date" label={tr('الموعد المناسب', 'Preferred date')} min={today} value={f.values.preferredDate} onChange={f.set('preferredDate')} error={f.errors.preferredDate} />
-          <SelectField label={tr('الوقت المناسب', 'Preferred time')} value={f.values.preferredTime} onChange={f.set('preferredTime')}>
-            <option value="any">{tr('أي وقت', 'Any time')}</option>
-            <option value="morning">{tr('صباحًا', 'Morning')}</option>
-            <option value="afternoon">{tr('بعد الظهر', 'Afternoon')}</option>
-            <option value="evening">{tr('مساءً', 'Evening')}</option>
-          </SelectField>
-          <TextField
-            type="tel"
-            inputMode="tel"
-            label={tr('رقم جوالك للتواصل', 'Your mobile number')}
-            required
-            placeholder="05XXXXXXXX"
-            hint={tr('يظهر للشركة بعد قبول الطلب فقط.', 'Shown to the company only after acceptance.')}
-            value={f.values.contactPhone}
-            onChange={f.set('contactPhone')}
-            error={f.errors.contactPhone}
-            maxLength={20}
-          />
-          <div className="sm:col-span-2">
-            <p className="label">{tr('صور المشكلة (اختياري، حتى 4 صور)', 'Photos (optional, up to 4)')}</p>
-            <div className="flex flex-wrap gap-3">
-              {photos.map((p, i) => (
-                <div key={i} className="relative">
-                  <img src={previews[i]} alt="" className="size-20 rounded-xl object-cover" />
-                  <button type="button" onClick={() => setPhotos((list) => list.filter((_, j) => j !== i))} className="absolute -top-2 -end-2 rounded-full bg-ink-700 p-1 text-white" aria-label={tr('حذف الصورة', 'Remove photo')}>
-                    <X className="size-3.5" />
-                  </button>
-                </div>
-              ))}
-              {photos.length < 4 && (
-                <label className="flex size-20 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 text-slate-500 hover:border-brand-400 hover:text-brand-600">
-                  <ImagePlus className="size-6" />
-                  <span className="text-xs">{tr('إضافة', 'Add')}</span>
-                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={addPhotos} />
-                </label>
-              )}
-            </div>
-            <p className="mt-1.5 text-sm text-slate-500">{tr('نزيل بيانات الموقع المخفية من الصور تلقائيًا، ولا يراها إلا أنت والشركة.', 'We strip hidden location data from photos. Only you and the company can see them.')}</p>
-          </div>
+          <RequestContactFields f={f} photos={photos} setPhotos={setPhotos} saveAddress={saveAddress} setSaveAddress={book ? setSaveAddress : null} />
         </form>
       )}
     </Modal>
@@ -222,9 +249,9 @@ export function ReportModal({ open, onClose, company, target }) {
   const f = useForm({ reason: '', details: '' });
   const type = target?.targetType || 'company';
   const title = {
-    company: tr('الإبلاغ عن هذه الشركة', 'Report this company'),
-    review: tr('الإبلاغ عن تقييم', 'Report a review'),
-    photo: tr('الإبلاغ عن صورة', 'Report a photo'),
+    company: tr('بلّغ عن هذي الشركة', 'Report this company'),
+    review: tr('بلّغ عن تقييم', 'Report a review'),
+    photo: tr('بلّغ عن صورة', 'Report a photo'),
   }[type];
 
   async function submit(e) {
@@ -233,7 +260,7 @@ export function ReportModal({ open, onClose, company, target }) {
       post('/reports', { companyId: company.id, targetType: type, reviewId: target?.reviewId, photoId: target?.photoId, reason: v.reason, details: v.details })
     );
     if (ok) {
-      toast.success(tr(`وصل بلاغك لفريق ${brandName} وسنراجعه. شكرًا لك.`, 'Your report was sent. Thank you.'));
+      toast.success(tr(`وصل بلاغك لفريق ${brandName} وبنراجعه. شكرًا لك.`, 'Your report was sent. Thank you.'));
       f.setValues({ reason: '', details: '' });
       onClose();
     }
@@ -248,13 +275,13 @@ export function ReportModal({ open, onClose, company, target }) {
         user && (
           <>
             <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
-            <Button variant="danger" type="submit" form="report-form" loading={f.submitting} disabled={!f.values.reason}>{tr('إرسال البلاغ', 'Send report')}</Button>
+            <Button variant="danger" type="submit" form="report-form" loading={f.submitting} disabled={!f.values.reason}>{tr('أرسل البلاغ', 'Send report')}</Button>
           </>
         )
       }
     >
       {!user ? (
-        <LoginPrompt onClose={onClose} reason={tr('سجّل دخولك لإرسال بلاغ. هذا يحمي الشركات من البلاغات الكيدية.', 'Sign in to report. This protects companies from abuse.')} />
+        <LoginPrompt onClose={onClose} reason={tr('سجّل دخولك عشان ترسل بلاغ. هذا يحمي الشركات من البلاغات الكيدية.', 'Sign in to report. This protects companies from abuse.')} />
       ) : (
         <form id="report-form" onSubmit={submit} className="space-y-4">
           <ErrorAlert error={f.error} />

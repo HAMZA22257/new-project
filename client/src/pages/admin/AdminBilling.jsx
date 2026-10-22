@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Wallet, CalendarClock, Receipt } from 'lucide-react';
+import { Pencil, Wallet, CalendarClock, Receipt, Landmark, Check, X, Gift, TicketPercent, Plus } from 'lucide-react';
 import { Badge, Button, Checkbox, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, StatCard, TextArea, TextField, useForm } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
-import { get, patch } from '../../lib/api.js';
+import { get, patch, post, put } from '../../lib/api.js';
+import { errorMessage } from '../../lib/messages.js';
 import { formatDate, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { ExportButton } from './AdminOps.jsx';
 
 const PSTATUS = {
-  pending: ['بانتظار الدفع', 'Pending', 'amber'],
+  pending: ['ينتظر الدفع', 'Pending', 'amber'],
   paid: ['مدفوع', 'Paid', 'green'],
   failed: ['فشل', 'Failed', 'red'],
   expired: ['منتهية', 'Expired', 'slate'],
@@ -60,7 +62,7 @@ function PlanForm({ plan, onClose }) {
     );
     if (res?.ok) {
       qc.invalidateQueries({ queryKey: ['admin-plans'] });
-      toast.success(tr('تم حفظ الباقة. السعر الجديد يُطبق على عمليات الدفع القادمة فقط.', 'Plan saved. New prices apply to future checkouts only.'));
+      toast.success(tr('انحفظت الباقة. السعر الجديد ينطبق على عمليات الدفع الجاية بس.', 'Plan saved. New prices apply to future checkouts only.'));
       onClose();
     }
   }
@@ -69,12 +71,12 @@ function PlanForm({ plan, onClose }) {
     <Modal
       open
       onClose={onClose}
-      title={tr('تعديل الباقة', 'Edit plan')}
+      title={tr('عدّل الباقة', 'Edit plan')}
       size="max-w-2xl"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
-          <Button type="submit" form="plan-form" loading={f.submitting}>{tr('حفظ', 'Save')}</Button>
+          <Button type="submit" form="plan-form" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
         </>
       }
     >
@@ -94,7 +96,7 @@ function PlanForm({ plan, onClose }) {
         <TextField type="number" min="1" label={tr('حد الخدمات (فارغ = بلا حد)', 'Services limit (empty = unlimited)')} value={v.maxServices} onChange={f.set('maxServices')} error={f.errors.maxServices} />
         <TextField type="number" min="7" max="365" label={tr('أيام الإحصائيات المتاحة', 'Analytics days')} value={v.analyticsDays} onChange={f.set('analyticsDays')} error={f.errors['features.analyticsDays']} />
         <TextField type="number" min="0" label={tr('الترتيب', 'Sort order')} value={v.sortOrder} onChange={f.set('sortOrder')} />
-        <Checkbox label={tr('إظهار روابط الموقع والحسابات', 'Show website & social links')} checked={v.websiteLink} onChange={f.set('websiteLink')} />
+        <Checkbox label={tr('طلّع روابط الموقع والحسابات', 'Show website & social links')} checked={v.websiteLink} onChange={f.set('websiteLink')} />
         <Checkbox label={tr('الظهور في قسم المميزة', 'Featured placement')} checked={v.featured} onChange={f.set('featured')} />
         <Checkbox label={tr('الباقة متاحة للاشتراك', 'Available for purchase')} checked={v.isActive} onChange={f.set('isActive')} disabled={free} />
       </form>
@@ -118,7 +120,7 @@ function Plans() {
                 <h3 className="font-bold">{L(p)}</h3>
                 <p className="text-sm text-slate-500"><bdi className="font-mono">{p.code}</bdi></p>
               </div>
-              <Button variant="ghost" size="icon" onClick={() => setEditing(p)} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => setEditing(p)} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4" /></Button>
             </div>
             <p className="mt-3 text-2xl font-bold text-ink-700">
               {p.tier === 'free' ? tr('مجانًا', 'Free') : formatPrice(p.price, locale)}
@@ -138,6 +140,130 @@ function Plans() {
         ))}
       </div>
       {editing && <PlanForm plan={editing} onClose={() => setEditing(null)} />}
+    </section>
+  );
+}
+
+/** حساب فزعة البنكي: يظهر للشركات كطريقة دفع عند تفعيله (يعمل حتى بدون بوابة دفع إلكتروني) */
+function BankSettings() {
+  const { tr } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data, isLoading } = useQuery({ queryKey: ['admin-billing-bank'], queryFn: () => get('/admin/billing/bank') });
+  if (isLoading) return <PageLoader />;
+  return (
+    <BankForm
+      bank={data.bank}
+      onSaved={() => {
+        qc.invalidateQueries({ queryKey: ['admin-billing-bank'] });
+        toast.success(tr('انحفظت بيانات الحساب البنكي', 'Bank details saved'));
+      }}
+    />
+  );
+}
+
+function BankForm({ bank, onSaved }) {
+  const { tr } = useI18n();
+  const f = useForm({ enabled: !!bank.enabled, bankName: bank.bankName || '', beneficiary: bank.beneficiary || '', iban: bank.iban || '' });
+  const v = f.values;
+  async function submit(e) {
+    e.preventDefault();
+    const res = await f.submit(() => put('/admin/billing/bank', { enabled: v.enabled, bankName: v.bankName || null, beneficiary: v.beneficiary || null, iban: v.iban }));
+    if (res?.ok) onSaved();
+  }
+  return (
+    <section className="panel space-y-4 p-5 sm:p-6">
+      <div>
+        <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><Landmark className="size-5 text-brand-600" /> {tr('التحويل البنكي للاشتراكات', 'Bank transfer for subscriptions')}</h2>
+        <p className="mt-1 text-sm text-slate-500">{tr('إذا فعّلته تطلع بيانات حسابك للشركات في صفحة الاشتراك. الشركة تحوّل وتبلغك، وأنت تأكد إن المبلغ وصل بضغطة ويتفعّل اشتراكها تلقائيًا.', 'When on, companies see these details on their subscription page. They transfer and notify you; one click from you confirms it and activates their plan automatically.')}</p>
+      </div>
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <ErrorAlert error={f.error} />
+        <Checkbox label={tr('قبول الاشتراك بالتحويل البنكي', 'Accept bank transfers for subscriptions')} checked={v.enabled} onChange={f.set('enabled')} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TextField label={tr('اسم البنك', 'Bank name')} value={v.bankName} onChange={f.set('bankName')} error={f.errors.bankName} />
+          <TextField label={tr('اسم المستفيد', 'Beneficiary')} value={v.beneficiary} onChange={f.set('beneficiary')} error={f.errors.beneficiary} />
+          <TextField label="IBAN" dir="ltr" placeholder="SA00 0000 0000 0000 0000 0000" value={v.iban} onChange={f.set('iban')} error={f.errors.iban} />
+        </div>
+        <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
+      </form>
+    </section>
+  );
+}
+
+/** التحويلات البنكية التي تنتظر تأكيد الإدارة */
+function PendingTransfers() {
+  const { tr, L, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [rejecting, setRejecting] = useState(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(null);
+  const { data } = useQuery({ queryKey: ['admin-transfers'], queryFn: () => get('/admin/payments?status=pending&provider=bank_transfer') });
+  const list = data?.payments || [];
+  if (!list.length) return null;
+
+  async function review(ref, action, why) {
+    setBusy(ref + action);
+    try {
+      await post(`/admin/payments/${encodeURIComponent(ref)}/review`, { action, reason: why || null });
+      toast.success(action === 'approve' ? tr('أكدنا التحويل وتفعّل الاشتراك', 'Transfer confirmed — plan activated') : tr('رفضنا التحويل وبلّغنا الشركة', 'Transfer rejected — the company was notified'));
+      qc.invalidateQueries({ queryKey: ['admin-transfers'] });
+      qc.invalidateQueries({ queryKey: ['admin-payments'] });
+      qc.invalidateQueries({ queryKey: ['admin-subscriptions'] });
+      setRejecting(null);
+      setReason('');
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <h2 className="flex items-center gap-2 font-sans text-lg font-bold">
+        <Landmark className="size-5 text-brand-600" /> {tr('تحويلات تنتظر التأكيد', 'Transfers awaiting confirmation')}
+        <Badge tone="amber">{formatNumber(list.length, locale)}</Badge>
+      </h2>
+      <p className="text-sm text-slate-500">{tr('تأكد إن المبلغ وصل في كشف حسابك البنكي (الاسم ورقم العملية والمبلغ) قبل ما تأكد.', 'Check your bank statement (name, transaction number and amount) before confirming.')}</p>
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {list.map((p) => (
+          <li key={p.ref} className="panel p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <Link to={`/admin/companies/${p.companyId}`} className="link font-bold">{p.companyName}</Link>
+                <p className="text-sm text-slate-500">{L({ nameAr: p.planNameAr, nameEn: p.planNameEn })} — {formatDate(p.createdAt, locale)}</p>
+              </div>
+              <p className="text-xl font-extrabold tabular-nums text-ink-700">{formatPrice(p.amount, locale)}</p>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-sm">
+              <div><dt className="text-slate-500">{tr('اسم المحوِّل', 'Sender')}</dt><dd className="font-semibold">{p.payerName}</dd></div>
+              <div><dt className="text-slate-500">{tr('رقم العملية', 'Transaction no.')}</dt><dd className="ltr font-mono">{p.payerReference || '—'}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-500">{tr('رقم الطلب', 'Ref')}</dt><dd className="ltr font-mono">{p.ref}</dd></div>
+            </dl>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" loading={busy === p.ref + 'approve'} onClick={() => review(p.ref, 'approve')}><Check className="size-4" /> {tr('وصل المبلغ — فعّل الاشتراك', 'Received — activate')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setRejecting(p)}><X className="size-4" /> {tr('ما وصل', 'Not received')}</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {rejecting && (
+        <Modal
+          open
+          onClose={() => setRejecting(null)}
+          title={tr('ارفض التحويل', 'Reject transfer')}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setRejecting(null)}>{tr('رجوع', 'Back')}</Button>
+              <Button variant="danger" loading={busy === rejecting.ref + 'reject'} onClick={() => review(rejecting.ref, 'reject', reason)}>{tr('ارفض وبلّغ الشركة', 'Reject & notify')}</Button>
+            </>
+          }
+        >
+          <TextArea label={tr('السبب (يطلع لصاحب الشركة)', 'Reason (shown to the company)')} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder={tr('مثلًا: المبلغ ما وصل حسابنا للحين', 'e.g. The amount has not reached our account yet')} />
+        </Modal>
+      )}
     </section>
   );
 }
@@ -176,7 +302,7 @@ function Subscriptions() {
                   <tr key={s.id}>
                     <td className="px-4 py-3"><Link to={`/admin/companies/${s.companyId}`} className="link">{s.companyName}</Link></td>
                     <td className="px-4 py-3">{L({ nameAr: s.planNameAr, nameEn: s.planNameEn })}</td>
-                    <td className="px-4 py-3"><Badge tone={tone}>{tr(ar, en)}</Badge>{s.cancelAtPeriodEnd && s.status === 'active' && <Badge className="ms-1">{tr('لن يتجدد', 'Not renewing')}</Badge>}</td>
+                    <td className="px-4 py-3"><Badge tone={tone}>{tr(ar, en)}</Badge>{s.cancelAtPeriodEnd && s.status === 'active' && <Badge className="ms-1">{tr('ما بيتجدد', 'Not renewing')}</Badge>}</td>
                     <td className="px-4 py-3 text-sm">{formatDate(s.periodEnd, locale)}</td>
                   </tr>
                 );
@@ -185,7 +311,7 @@ function Subscriptions() {
           </table>
           <div className="px-4 pb-4"><Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} /></div>
         </div>
-      ) : <EmptyState title={tr('لا توجد اشتراكات هنا', 'No subscriptions')} />}
+      ) : <EmptyState title={tr('ما فيه اشتراكات هنا', 'No subscriptions')} />}
     </section>
   );
 }
@@ -197,6 +323,7 @@ function Payments() {
   const { data, isLoading, error } = useQuery({ queryKey: ['admin-payments', status, page], queryFn: () => get(`/admin/payments?status=${status}&page=${page}`) });
   return (
     <section className="space-y-3">
+      <div className="flex justify-end"><ExportButton kind="payments" /></div>
       <ErrorAlert error={error} />
       {data && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -205,7 +332,7 @@ function Payments() {
           <StatCard label={tr('اشتراكات فعّالة', 'Active subscriptions')} value={formatNumber(data.revenue.activePro, locale)} icon={CalendarClock} tone="violet" />
         </div>
       )}
-      <p className="text-sm text-slate-500">{tr('الإيرادات تحسب المدفوعات المؤكدة فقط، وتستبعد عمليات وضع الاختبار.', 'Revenue counts confirmed payments only and excludes test-mode transactions.')}</p>
+      <p className="text-sm text-slate-500">{tr('الإيرادات تحسب المدفوعات المؤكدة بس، وما تحسب عمليات وضع الاختبار.', 'Revenue counts confirmed payments only and excludes test-mode transactions.')}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><Receipt className="size-5" /> {tr('المدفوعات', 'Payments')}</h2>
         <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[
@@ -241,6 +368,7 @@ function Payments() {
                     <td className="px-4 py-3">
                       <Badge tone={tone}>{tr(ar, en)}</Badge>
                       {p.provider === 'manual' && <Badge className="ms-1">{tr('يدوي', 'Manual')}</Badge>}
+                      {p.provider === 'bank_transfer' && <Badge className="ms-1">{tr('تحويل بنكي', 'Bank transfer')}</Badge>}
                       {p.testMode && <Badge className="ms-1">{tr('اختبار', 'Test')}</Badge>}
                       {p.failureReason === 'mismatch' && <Badge tone="red" className="ms-1">{tr('عدم تطابق', 'Mismatch')}</Badge>}
                     </td>
@@ -252,7 +380,125 @@ function Payments() {
           </table>
           <div className="px-4 pb-4"><Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} /></div>
         </div>
-      ) : <EmptyState title={tr('لا توجد مدفوعات', 'No payments')} />}
+      ) : <EmptyState title={tr('ما فيه مدفوعات', 'No payments')} />}
+    </section>
+  );
+}
+
+/** التجربة المجانية ومكافأة الدعوة (أيام Pro) */
+function GrowthSettings() {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const { data, isLoading } = useQuery({ queryKey: ['admin-billing-growth'], queryFn: () => get('/admin/billing/growth') });
+  if (isLoading) return <PageLoader />;
+  return <GrowthForm growth={data.growth} onSaved={() => toast.success(tr('انحفظت الإعدادات', 'Saved'))} />;
+}
+
+function GrowthForm({ growth, onSaved }) {
+  const { tr } = useI18n();
+  const f = useForm({ trialDays: String(growth.trialDays), referralDays: String(growth.referralDays), referralMaxPerYear: String(growth.referralMaxPerYear) });
+  async function submit(e) {
+    e.preventDefault();
+    const res = await f.submit((v) => put('/admin/billing/growth', { trialDays: Number(v.trialDays) || 0, referralDays: Number(v.referralDays) || 0, referralMaxPerYear: Number(v.referralMaxPerYear) || 0 }));
+    if (res?.growth) onSaved();
+  }
+  return (
+    <section className="panel space-y-4 p-5 sm:p-6">
+      <div>
+        <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><Gift className="size-5 text-brand-600" /> {tr('التجربة المجانية والدعوات', 'Free trial & referrals')}</h2>
+        <p className="mt-1 text-sm text-slate-500">{tr('كله تلقائي: كل شركة جديدة تتوثّق تاخذ Pro مجانًا لمدة التجربة، والشركة اللي تسجل بدعوة تاخذ هي واللي دعاها أيام المكافأة. اكتب 0 عشان توقفها.', 'Automatic: every newly verified company gets a free Pro trial, and referrals reward both companies. Use 0 to switch off.')}</p>
+      </div>
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4 sm:items-end" noValidate>
+        <ErrorAlert error={f.error} className="sm:col-span-4" />
+        <TextField type="number" min="0" max="90" label={tr('أيام التجربة', 'Trial days')} value={f.values.trialDays} onChange={f.set('trialDays')} />
+        <TextField type="number" min="0" max="90" label={tr('أيام مكافأة الدعوة', 'Referral reward days')} value={f.values.referralDays} onChange={f.set('referralDays')} />
+        <TextField type="number" min="0" max="50" label={tr('أقصى مكافآت للشركة بالسنة', 'Max rewards per company / year')} value={f.values.referralMaxPerYear} onChange={f.set('referralMaxPerYear')} />
+        <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
+      </form>
+    </section>
+  );
+}
+
+/** أكواد الخصم على اشتراك Pro */
+function Coupons() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data, isLoading } = useQuery({ queryKey: ['admin-coupons'], queryFn: () => get('/admin/coupons') });
+  const [adding, setAdding] = useState(false);
+  const f = useForm({ code: '', kind: 'percent', value: '', maxUses: '', expiresAt: '', note: '' });
+  async function create(e) {
+    e.preventDefault();
+    const res = await f.submit((v) =>
+      post('/admin/coupons', {
+        code: v.code.trim(),
+        ...(v.kind === 'percent' ? { percentOff: Number(v.value) } : { amountOff: Number(v.value) }),
+        maxUses: v.maxUses ? Number(v.maxUses) : undefined,
+        expiresAt: v.expiresAt || undefined,
+        note: v.note.trim() || null,
+      })
+    );
+    if (res?.coupons) {
+      qc.setQueryData(['admin-coupons'], res);
+      setAdding(false);
+      f.setValues({ code: '', kind: 'percent', value: '', maxUses: '', expiresAt: '', note: '' });
+      toast.success(tr('انضاف الكود', 'Code added'));
+    }
+  }
+  async function toggle(c) {
+    try {
+      qc.setQueryData(['admin-coupons'], await patch(`/admin/coupons/${c.id}`, { isActive: !c.isActive }));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  if (isLoading) return <PageLoader />;
+  const list = data?.coupons || [];
+  return (
+    <section className="panel space-y-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><TicketPercent className="size-5 text-brand-600" /> {tr('أكواد الخصم', 'Discount codes')}</h2>
+          <p className="mt-1 text-sm text-slate-500">{tr('الشركة تكتب الكود وقت الاشتراك. خصم 100% يفعّل Pro على طول بدون دفع.', 'Companies enter the code at checkout. A 100% code activates Pro instantly.')}</p>
+        </div>
+        <Button variant="secondary" onClick={() => setAdding((x) => !x)}><Plus className="size-4" /> {tr('كود جديد', 'New code')}</Button>
+      </div>
+      {adding && (
+        <form onSubmit={create} className="grid gap-3 rounded-2xl bg-[var(--mist)] p-4 sm:grid-cols-3" noValidate>
+          <ErrorAlert error={f.error} className="sm:col-span-3" />
+          <TextField label={tr('الكود', 'Code')} dir="ltr" maxLength={30} required value={f.values.code} onChange={(e) => f.setValues((s) => ({ ...s, code: e.target.value.toUpperCase() }))} error={f.errors.code && tr('حروف إنجليزية وأرقام (3–30)، أو الكود مستخدم', 'Letters & digits (3–30), or already used')} placeholder="RAMADAN50" />
+          <div>
+            <p className="label">{tr('نوع الخصم', 'Discount type')}</p>
+            <Segmented value={f.values.kind} onChange={(kind) => f.setValues((s) => ({ ...s, kind }))} options={[{ value: 'percent', label: tr('نسبة %', 'Percent') }, { value: 'amount', label: tr('مبلغ (ريال)', 'Amount (SAR)') }]} />
+          </div>
+          <TextField type="number" min="1" label={f.values.kind === 'percent' ? tr('النسبة', 'Percent') : tr('المبلغ', 'Amount')} required value={f.values.value} onChange={f.set('value')} error={f.errors.percentOff || f.errors.amountOff} />
+          <TextField type="number" min="1" label={tr('أقصى عدد استخدام (اختياري)', 'Max uses (optional)')} value={f.values.maxUses} onChange={f.set('maxUses')} />
+          <TextField type="date" label={tr('ينتهي يوم (اختياري)', 'Expires (optional)')} value={f.values.expiresAt} onChange={f.set('expiresAt')} />
+          <TextField label={tr('ملاحظة (اختياري)', 'Note (optional)')} maxLength={200} value={f.values.note} onChange={f.set('note')} />
+          <Button type="submit" loading={f.submitting} disabled={!f.values.code.trim() || !Number(f.values.value)} className="sm:col-span-3 sm:justify-self-start">{tr('أضف الكود', 'Add code')}</Button>
+        </form>
+      )}
+      {list.length ? (
+        <ul className="divide-y divide-[var(--line)] rounded-2xl ring-1 ring-[var(--line)]">
+          {list.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <bdi className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-sm font-bold tracking-wider">{c.code}</bdi>
+              <span className="font-bold text-brand-800">{c.percentOff ? `${formatNumber(c.percentOff, locale)}%` : formatPrice(c.amountOff, locale)}</span>
+              <span className="text-sm text-slate-500">
+                {tr(`استُخدم ${formatNumber(c.usedCount, locale)}${c.maxUses ? ` من ${formatNumber(c.maxUses, locale)}` : ''}`, `Used ${c.usedCount}${c.maxUses ? ` of ${c.maxUses}` : ''}`)}
+                {c.expiresAt && tr(` · ينتهي ${formatDate(c.expiresAt, locale)}`, ` · expires ${formatDate(c.expiresAt, locale)}`)}
+                {c.note && ` · ${c.note}`}
+              </span>
+              <span className="ms-auto flex items-center gap-2">
+                <Badge tone={c.isActive ? 'green' : 'slate'}>{c.isActive ? tr('شغّال', 'Active') : tr('موقّف', 'Off')}</Badge>
+                <Button size="sm" variant="ghost" onClick={() => toggle(c)}>{c.isActive ? tr('أوقفه', 'Turn off') : tr('شغّله', 'Turn on')}</Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title={tr('ما فيه أكواد للحين', 'No codes yet')} />
+      )}
     </section>
   );
 }
@@ -262,8 +508,12 @@ export default function AdminBilling() {
   usePageTitle(tr('الباقات والمدفوعات', 'Plans & payments'));
   return (
     <div className="space-y-8">
+      <PendingTransfers />
       <Payments />
       <Plans />
+      <BankSettings />
+      <Coupons />
+      <GrowthSettings />
       <Subscriptions />
     </div>
   );

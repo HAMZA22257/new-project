@@ -14,6 +14,10 @@ export const COOKIE = {
   session: `${prefix}sallah_sid`,
   csrf: `${prefix}sallah_csrf`,
   mfa: `${prefix}sallah_mfa`,
+  // حالة الدخول بجوجل (state + nonce + PKCE) مشفرة، لمدة 10 دقائق
+  oauth: `${prefix}sallah_oauth`,
+  // رقم المتصفح (سنتين) — لتنبيه "دخول من جهاز جديد" فقط
+  device: `${prefix}sallah_device`,
 };
 
 const ROTATION_GRACE_MS = 2 * MINUTE;
@@ -33,16 +37,20 @@ function setSessionCookie(res, token, { remember, role, expiresAt }) {
   res.cookie(COOKIE.session, token, cookie);
 }
 
-/** إنشاء جلسة جديدة (رمز جديد في كل دخول لمنع تثبيت الجلسة) */
-export async function createSession(req, res, user, { remember = false } = {}) {
+/**
+ * إنشاء جلسة جديدة (رمز جديد في كل دخول لمنع تثبيت الجلسة).
+ * mfa = الدخول اكتمل بالتحقق بخطوتين الآن ← يُحسب كتأكيد هوية حديث للعمليات الحساسة (انظر requireRecentMfa).
+ */
+export async function createSession(req, res, user, { remember = false, mfa = false } = {}) {
   const existing = req.cookies?.[COOKIE.session];
   if (existing) await sql`DELETE FROM sessions WHERE id = ${sha256(existing)}`;
 
   const token = randomToken(32);
   const expiresAt = new Date(Date.now() + sessionTtl(user.role, remember));
   await sql`
-    INSERT INTO sessions (id, user_id, remember, expires_at, ip, user_agent)
-    VALUES (${sha256(token)}, ${user.id}, ${remember}, ${expiresAt}, ${req.ip ?? null}, ${String(req.get('user-agent') || '').slice(0, 300)})`;
+    INSERT INTO sessions (id, user_id, remember, expires_at, ip, user_agent, mfa_at)
+    VALUES (${sha256(token)}, ${user.id}, ${remember}, ${expiresAt}, ${req.ip ?? null}, ${String(req.get('user-agent') || '').slice(0, 300)},
+            ${mfa ? new Date() : null})`;
   setSessionCookie(res, token, { remember, role: user.role, expiresAt });
 }
 
@@ -64,7 +72,7 @@ export async function loadSession(req, res, next) {
 
   const hash = sha256(token);
   const row = await one(sql`
-    SELECT s.id AS sid, s.prev_id, s.remember, s.rotated_at, s.last_seen_at, s.expires_at,
+    SELECT s.id AS sid, s.prev_id, s.remember, s.rotated_at, s.last_seen_at, s.expires_at, s.mfa_at,
            u.id, u.name, u.email, u.phone, u.role, u.status, u.email_verified_at, u.totp_enabled, u.locale
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ${hash} OR (s.prev_id = ${hash} AND s.rotated_at > now() - make_interval(secs => ${ROTATION_GRACE_MS / 1000}))`);
@@ -105,6 +113,7 @@ export async function loadSession(req, res, next) {
   }
 
   req.sessionId = sessionId;
+  req.sessionMfaAt = row.mfa_at;
   req.user = {
     id: row.id,
     name: row.name,

@@ -1,3 +1,4 @@
+import { effectivePlan } from './billing.js';
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
@@ -12,12 +13,12 @@ import { marketSettings, revealStatuses } from './marketSettings.js';
 import { marketLog, raiseFlag, sellerBadges, assertCanBuy, assertCanSell } from './market.js';
 import { maskName } from './companies.js';
 
-// طلبات صلّح Market — آلة الحالات كاملة في الخادم:
+// طلبات فزعة ماركت — آلة الحالات كاملة في الخادم:
 //   inquiry → order_created → payment_pending → paid → processing → ready → delivered → completed → paid_out
 //   + cancelled | refunded | disputed
 // لا يُقبل من الواجهة أي سعر أو عمولة أو حالة دفع أو حالة طلب — كلها تُحسب وتُتحقق هنا.
 //
-// الدفع: المشتري يدفع لصلّح عبر بوابة ميسّر (أو تحويل بنكي تؤكده الإدارة). المبلغ يبقى في حساب صلّح لدى البوابة
+// الدفع: المشتري يدفع لفزعة عبر بوابة ميسّر (أو تحويل بنكي تؤكده الإدارة). المبلغ يبقى في حساب فزعة لدى البوابة
 // حتى يكتمل الطلب، ثم يُحوَّل مبلغ البائع (بعد خصم العمولة) بتحويل بنكي تسجله الإدارة برقم مرجعي.
 // هذا ليس "ضمان أموال" (Escrow) مرخصًا — هو تحصيل وتسوية عبر المنصة، ويُعرض للمستخدمين بهذا الوصف بدقة.
 
@@ -345,7 +346,9 @@ export async function performAction({ user, ref, action, body = {}, ip }) {
         if (total < min) throw new HttpError(422, 'validation_failed', { fields: { unitPrice: `below_min_order:${settings.minOrderAmount}` } });
         if (total > HARD_MAX_TOTAL) throw new HttpError(422, 'validation_failed', { fields: { unitPrice: 'order_too_large' } });
 
-        const bp = percentToBp(settings.commissionPercent);
+        // Pro: خصم على عمولة الماركت (افتراضيًا النص) — من مزايا الباقة
+        const discount = Math.min(100, Math.max(0, Number((await effectivePlan(company, tx)).features.marketCommissionDiscount) || 0));
+        const bp = Math.round(percentToBp(settings.commissionPercent) * (1 - discount / 100));
         const s = settlement({ subtotal, deliveryFee, refunded: 0, bp });
 
         // حجز الكمية (ذريًا): يفشل إن لم تعد الكمية متاحة
@@ -367,8 +370,18 @@ export async function performAction({ user, ref, action, body = {}, ip }) {
                   confirmed_at = now(), seller_note = ${body.note}`,
         });
         await tx`UPDATE market_order_items SET unit_price_halalas = ${unitPrice}, line_total_halalas = ${subtotal}, updated_at = now() WHERE order_id = ${order.id}`;
-        await systemMessage(tx, order, 'confirmed');
-        await notify(order.buyer_id, 'market_order_confirmed', { ref: order.ref, total: toSar(total) }, `/market/orders/${order.ref}`, { email: true }, tx);
+        // عرض سعر من المشتري: البائع قبله كما هو، أو رد بسعر ثاني
+        const offer = order.proposed_unit_price_halalas;
+        const reply = offer ? (unitPrice === offer ? 'offer_accepted' : 'offer_countered') : null;
+        await systemMessage(tx, order, reply || 'confirmed');
+        await notify(
+          order.buyer_id,
+          reply ? `market_${reply}` : 'market_order_confirmed',
+          { ref: order.ref, total: toSar(total), unitPrice: toSar(unitPrice), offer: offer ? toSar(offer) : undefined },
+          `/market/orders/${order.ref}`,
+          { email: true },
+          tx
+        );
         break;
       }
       case 'decline': {
@@ -537,7 +550,7 @@ export async function createOrderCheckout({ user, ref, ip }) {
     const invoice = await gateway.createInvoice({
       amount: payment.amount_halalas,
       currency: 'SAR',
-      description: `Sallah Market ${order.ref}`,
+      description: `Fazaa Market ${order.ref}`,
       callbackUrl: `${config.apiPublicUrl}/api/payments/moyasar/callback`,
       successUrl: `${config.appUrl}/market/orders/${order.ref}?payment=${payment.ref}`,
       backUrl: `${config.appUrl}/market/orders/${order.ref}`,
@@ -661,7 +674,7 @@ export async function handleMarketGatewayNotification(invoiceIds) {
   return { status: 'ignored' };
 }
 
-/** تحويل بنكي استلمته صلّح فعليًا — تسجله الإدارة برقم مرجعي (المبلغ يجب أن يطابق الطلب تمامًا) */
+/** تحويل بنكي استلمته فزعة فعليًا — تسجله الإدارة برقم مرجعي (المبلغ يجب أن يطابق الطلب تمامًا) */
 export async function recordBankTransfer({ admin, ref, amount, reference, note, ip }) {
   const order = await one(sql`SELECT * FROM market_orders WHERE ref = ${ref}`);
   if (!order) throw notFound();

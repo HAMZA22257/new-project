@@ -13,7 +13,7 @@ export function invalidateCatalog() {
 async function load() {
   const [categories, services, types, cities, areas] = await Promise.all([
     sql`SELECT id, slug, name_ar, name_en, description_ar, description_en, icon FROM categories WHERE is_active ORDER BY sort_order, id`,
-    sql`SELECT id, category_id, slug, name_ar, name_en, icon FROM services WHERE is_active ORDER BY sort_order, id`,
+    sql`SELECT id, category_id, slug, name_ar, name_en, icon, is_urgent, questions, reminder_months FROM services WHERE is_active ORDER BY sort_order, id`,
     sql`SELECT id, service_id, name_ar, name_en FROM service_types WHERE is_active ORDER BY sort_order, id`,
     sql`SELECT id, slug, name_ar, name_en, region_ar, region_en, lat, lng FROM cities WHERE is_active ORDER BY sort_order, id`,
     sql`SELECT id, city_id, slug, name_ar, name_en, lat, lng FROM areas WHERE is_active ORDER BY sort_order, id`,
@@ -27,7 +27,12 @@ async function load() {
   const svcByCat = new Map();
   for (const s of services) {
     if (!svcByCat.has(s.category_id)) svcByCat.set(s.category_id, []);
-    svcByCat.get(s.category_id).push({ id: s.id, slug: s.slug, nameAr: s.name_ar, nameEn: s.name_en, icon: s.icon, types: typesBySvc.get(s.id) || [] });
+    svcByCat.get(s.category_id).push({
+      id: s.id, slug: s.slug, nameAr: s.name_ar, nameEn: s.name_en, icon: s.icon, urgent: s.is_urgent, types: typesBySvc.get(s.id) || [],
+      // أسئلة الطلب الجاهزة (نوع المكيف، عدد الوحدات...) وتذكير الصيانة الدورية
+      questions: Array.isArray(s.questions) ? s.questions : [],
+      reminderMonths: s.reminder_months ?? null,
+    });
   }
   const areasByCity = new Map();
   for (const a of areas) {

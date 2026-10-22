@@ -3,18 +3,19 @@ import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden, badRequest, conflict } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, optional, zId, zPage, zBool } from '../lib/validation.js';
 import { roundQty } from '../lib/money.js';
+import { escapeLike } from '../lib/text.js';
 import { audit } from '../lib/audit.js';
 import { requireAuth, requireVerifiedEmail } from '../middleware/auth.js';
-import { documentUpload } from '../middleware/upload.js';
+import { documentUpload, imageUpload } from '../middleware/upload.js';
 import { limits } from '../middleware/security.js';
-import { publicUrl, storage } from '../integrations/storage.js';
+import { publicUrl, storage, thumbUrl, thumbKey } from '../integrations/storage.js';
 import { moyasarConfigured } from '../integrations/moyasar.js';
-import { saveCompanyDocument, sendPrivateFile } from '../services/media.js';
+import { saveCompanyDocument, sendPrivateFile, saveImage } from '../services/media.js';
 import { findCity, findArea } from '../services/catalog.js';
 import { notifyAdmins } from '../services/notifications.js';
 import { marketSettings } from '../services/marketSettings.js';
 import {
-  UNITS, CONDITIONS, MARKET_SORTS, categoryTree, searchListings, listingCard, listingSelect, publicListingWhere, assertNoContactInfo, assertCanBuy,
+  UNITS, CONDITIONS, MARKET_SORTS, categoryTree, findMarketCategory, searchListings, listingCard, listingSelect, publicListingWhere, assertNoContactInfo, assertCanBuy,
 } from '../services/market.js';
 import {
   loadOrderFor, orderView, orderListItem, orderListSelect, createInquiry, performAction, createOrderCheckout, verifyMarketPayment, OPEN_STATUSES,
@@ -22,7 +23,7 @@ import {
 import { DISPUTE_REASONS, openDispute, loadDisputeFor, disputeView, addDisputeEntry, withdrawDispute } from '../services/marketDisputes.js';
 import { loadThreadFor, threadView, markRead, listThreads, postMessage, startThread, unreadThreadsCount } from '../services/marketMessages.js';
 
-// صلّح Market — التصفح متاح بدون تسجيل. الشراء والمراسلة والحفظ والبلاغات تتطلب حسابًا مؤكدًا.
+// فزعة ماركت — التصفح متاح بدون تسجيل. الشراء والمراسلة والحفظ والبلاغات تتطلب حسابًا مؤكدًا.
 // المشتري والبائع يُحددان دائمًا من الجلسة وملكية السجل في قاعدة البيانات — لا يُقبل أي معرّف مستخدم أو شركة من الواجهة.
 const r = Router();
 
@@ -118,7 +119,7 @@ r.get('/listings/:id', validate({ params: z.object({ id: zId }) }), async (req, 
       specs: row.specs || [],
       deliveryNotes: row.delivery_notes,
       statusReason: isOwner || req.user?.role === 'admin' ? row.status_reason : undefined,
-      images: images.map((i) => ({ id: i.id, url: publicUrl(i.storage_key), width: i.width, height: i.height })),
+      images: images.map((i) => ({ id: i.id, url: publicUrl(i.storage_key), thumb: thumbUrl(i.storage_key), width: i.width, height: i.height })),
       documents: documents.map((d) => ({ id: d.id, title: d.title, mime: d.mime, size: d.size_bytes })),
       seller: {
         ...card.seller,
@@ -144,6 +145,32 @@ r.get('/listings/:id/documents/:docId', requireAuth, validate({ params: z.object
 });
 
 // ——— المحفوظات ———
+// البحث المحفوظ: يوصلك إشعار (وإيميل) أول ما ينزل إعلان مطابق — services/engagement.js
+const alertSchema = z.object({ q: zOptText(100), category: zOptText(80), city: zOptText(80), priceMax: z.coerce.number().positive().max(1e9).nullish() });
+async function alertView(row) {
+  return { id: row.id, q: row.q, categoryId: row.category_id, cityId: row.city_id, priceMax: row.max_price == null ? null : Number(row.max_price), createdAt: row.created_at };
+}
+r.get('/alerts', requireAuth, async (req, res) => {
+  const rows = await sql`SELECT * FROM market_saved_searches WHERE user_id = ${req.user.id} ORDER BY created_at DESC`;
+  res.json({ alerts: await Promise.all(rows.map(alertView)) });
+});
+r.post('/alerts', requireAuth, requireVerifiedEmail, limits.write, validate({ body: alertSchema }), async (req, res) => {
+  const b = req.v.body;
+  const category = b.category ? await findMarketCategory(b.category) : null;
+  const city = b.city ? await findCity(b.city) : null;
+  if (!b.q && !category && !city) throw new HttpError(422, 'validation_failed', { fields: { q: 'alert_needs_filter' } });
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM market_saved_searches WHERE user_id = ${req.user.id}`;
+  if (n >= 20) throw conflict('alerts_limit');
+  const [row] = await sql`
+    INSERT INTO market_saved_searches (user_id, q, category_id, city_id, max_price)
+    VALUES (${req.user.id}, ${b.q || null}, ${category?.id ?? null}, ${city?.id ?? null}, ${b.priceMax ?? null}) RETURNING *`;
+  res.status(201).json({ alert: await alertView(row) });
+});
+r.delete('/alerts/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  await sql`DELETE FROM market_saved_searches WHERE id = ${req.v.params.id} AND user_id = ${req.user.id}`;
+  res.json({ ok: true });
+});
+
 r.get('/favorites', requireAuth, async (req, res) => {
   const rows = await sql`
     SELECT ${listingSelect(sql)} FROM market_favorites f
@@ -162,7 +189,10 @@ r.post('/listings/:id/favorite', requireAuth, requireVerifiedEmail, limits.write
   await loadVisibleListing(req, req.v.params.id);
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM market_favorites WHERE user_id = ${req.user.id}`;
   if (n >= 500) throw conflict('favorites_limit');
-  await sql`INSERT INTO market_favorites (user_id, listing_id) VALUES (${req.user.id}, ${req.v.params.id}) ON CONFLICT DO NOTHING`;
+  await sql`
+    INSERT INTO market_favorites (user_id, listing_id, saved_price_halalas)
+    SELECT ${req.user.id}, l.id, l.unit_price_halalas FROM market_listings l WHERE l.id = ${req.v.params.id}
+    ON CONFLICT DO NOTHING`;
   res.json({ isFavorite: true });
 });
 
@@ -210,11 +240,14 @@ r.post(
 const listSchema = z.object({
   role: z.enum(['buyer', 'seller']).default('buyer'),
   status: z.enum(['open', 'action', 'completed', 'closed', 'all']).default('all'),
+  // بحث برقم الطلب أو المادة أو اسم الطرف الثاني، وترتيب: آخر تحديث، الأحدث، الأعلى قيمة
+  q: zOptText(60),
+  sort: z.enum(['updated', 'newest', 'total_desc', 'total_asc']).default('updated'),
   page: zPage,
 });
 
 r.get('/orders', requireAuth, validate({ query: listSchema }), async (req, res) => {
-  const { role, status, page } = req.v.query;
+  const { role, status, q, sort, page } = req.v.query;
   let scope;
   if (role === 'seller') {
     const company = await one(sql`SELECT id FROM companies WHERE owner_id = ${req.user.id}`);
@@ -234,14 +267,22 @@ r.get('/orders', requireAuth, validate({ query: listSchema }), async (req, res) 
     closed: sql`AND o.status IN ('cancelled', 'refunded')`,
     all: sql``,
   }[status];
+  const term = q ? `%${escapeLike(q.toLowerCase())}%` : null;
+  const search = term
+    ? sql`AND (lower(o.ref) LIKE ${term}
+        OR EXISTS (SELECT 1 FROM market_order_items it WHERE it.order_id = o.id AND lower(it.title) LIKE ${term})
+        OR EXISTS (SELECT 1 FROM users bu WHERE bu.id = o.buyer_id AND lower(bu.name) LIKE ${term})
+        OR EXISTS (SELECT 1 FROM companies sc WHERE sc.id = o.company_id AND lower(sc.name) LIKE ${term}))`
+    : sql``;
+  const order = { updated: sql`o.updated_at DESC`, newest: sql`o.created_at DESC`, total_desc: sql`o.total_halalas DESC`, total_asc: sql`o.total_halalas ASC` }[sort];
   const size = 20;
-  const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM market_orders o WHERE ${scope} ${filter}`;
+  const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM market_orders o WHERE ${scope} ${filter} ${search}`;
   const rows = await sql`
     SELECT ${orderListSelect(sql)}
     FROM market_orders o JOIN companies co ON co.id = o.company_id JOIN users u ON u.id = o.buyer_id
     LEFT JOIN companies bc ON bc.id = o.buyer_company_id AND bc.status = 'verified'
-    WHERE ${scope} ${filter}
-    ORDER BY o.updated_at DESC LIMIT ${size} OFFSET ${(page - 1) * size}`;
+    WHERE ${scope} ${filter} ${search}
+    ORDER BY ${order}, o.id DESC LIMIT ${size} OFFSET ${(page - 1) * size}`;
   res.json({ total, page, pageSize: size, orders: rows.map((row) => orderListItem(row, role)) });
 });
 
@@ -395,16 +436,47 @@ r.get('/threads/:id', requireAuth, validate({ params: z.object({ id: zId }) }), 
 
 const messageSchema = z.object({ body: zText(1, 2000) });
 
+// رسالة نص أو صورة (صورة المادة، فاتورة، مكان الاستلام...) — الصور ملفات خاصة لطرفي المحادثة
 r.post(
   '/threads/:id/messages',
   requireAuth,
   requireVerifiedEmail,
   limits.marketMessage,
-  validate({ params: z.object({ id: zId }), body: messageSchema }),
+  validate({ params: z.object({ id: zId }) }),
+  imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }),
   async (req, res) => {
+    const body = parseOrThrow(z.object({ body: zOptText(2000) }), req.body || {}).body || '';
+    if (!body && !req.file) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
     const { thread, side } = await loadThreadFor(req.user, req.v.params.id);
-    const message = await postMessage({ user: req.user, thread, side, body: req.v.body.body });
-    res.status(201).json({ message });
+    const image = req.file ? await saveImage(req.file.buffer, 'market-messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
+    try {
+      const message = await postMessage({ user: req.user, thread, side, body, imageKey: image?.key ?? null });
+      res.status(201).json({ message });
+    } catch (err) {
+      if (image) {
+        await storage.delete(image.key);
+        await storage.delete(thumbKey(image.key));
+      }
+      throw err;
+    }
+  }
+);
+
+r.get(
+  '/threads/:id/messages/:mid/photo',
+  requireAuth,
+  validate({ params: z.object({ id: zId, mid: zId }), query: z.object({ size: z.enum(['full', 'thumb']).default('full') }) }),
+  async (req, res) => {
+    const { thread } = await loadThreadFor(req.user, req.v.params.id);
+    const m = await one(sql`SELECT image_key, hidden_at FROM market_messages WHERE id = ${req.v.params.mid} AND thread_id = ${thread.id}`);
+    if (!m?.image_key || m.hidden_at) throw notFound();
+    const key = req.v.query.size === 'thumb' ? thumbKey(m.image_key) : m.image_key;
+    try {
+      await sendPrivateFile(res, key, { mime: 'image/webp' });
+    } catch (err) {
+      if (key !== m.image_key && err.status === 404) return sendPrivateFile(res, m.image_key, { mime: 'image/webp' });
+      throw err;
+    }
   }
 );
 

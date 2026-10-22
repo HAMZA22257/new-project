@@ -20,10 +20,11 @@ export function wathqConfigured() {
   return !!config.wathq.apiKey;
 }
 
-/** نسمح فقط بعناوين واثق الرسمية (حماية من توجيه الخادم لعناوين أخرى) */
+/** نسمح فقط بعناوين واثق الرسمية (حماية من توجيه الخادم لعناوين أخرى) — وخادم وهمي محلي في الاختبارات فقط */
 export function isAllowedWathqUrl(url) {
   try {
     const u = new URL(url);
+    if (config.env === 'test' && u.protocol === 'http:' && u.hostname === '127.0.0.1') return true;
     return u.protocol === 'https:' && (u.hostname === 'api.wathq.sa' || u.hostname.endsWith('.wathq.sa'));
   } catch {
     return false;
@@ -38,6 +39,42 @@ export function isValidCrNumber(value) {
 /** واثق يقبل الرقم الوطني الموحد (يبدأ بـ 7) للسجلات النشطة */
 export function isUnifiedNumber(value) {
   return /^7\d{9}$/.test(String(value ?? ''));
+}
+
+// كلمات الشكل القانوني لا تميّز المنشأة (شركة، مؤسسة، ذات مسؤولية محدودة...) فلا تدخل في المقارنة
+const LEGAL_WORDS = new Set(
+  ['شركه', 'موسسه', 'مصنع', 'مكتب', 'ذات', 'مسووليه', 'مسيوليه', 'محدوده', 'شخص', 'واحد', 'مساهمه', 'مقفله', 'فرع', 'و', 'company', 'co', 'est', 'establishment', 'ltd', 'llc', 'limited', 'the', 'and', 'for', 'of']
+);
+
+/** كلمات الاسم بعد توحيد الكتابة: بدون تشكيل وتطويل، الألف والتاء المربوطة والياء موحّدة، وبدون "ال" و"لل" في أول الكلمة */
+export function nameTokens(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => (w.length > 4 ? w.replace(/^(وال|بال|لل|ال)/, '') : w))
+    .filter((w) => !LEGAL_WORDS.has(w));
+}
+
+/**
+ * هل الاسم اللي كتبته المنشأة هو اسمها في السجل التجاري؟
+ * يتجاهل الشكل القانوني والهمزات والتشكيل وترتيب الكلمات؛ ويقبل الاسم الكامل أو أغلب كلماته (70% فأكثر).
+ */
+export function crNameMatches(entered, legal) {
+  const a = new Set(nameTokens(entered));
+  const b = new Set(nameTokens(legal));
+  if (!a.size || !b.size) return false;
+  const shared = [...a].filter((w) => b.has(w)).length;
+  if (shared === b.size) return true; // كتب الاسم الرسمي كاملًا (ولو زاد عليه)
+  if (shared === a.size && a.size >= 2) return true; // كل كلماته من الاسم الرسمي
+  return shared / Math.max(a.size, b.size) >= 0.7;
 }
 
 export async function lookupCommercialRegistration(crNumber) {
@@ -96,7 +133,7 @@ export async function lookupCommercialRegistration(crNumber) {
     mode: 'wathq',
     found: true,
     active,
-    legalName: String(data?.name || data?.crName || '').slice(0, 200) || null,
+    legalName: String(data?.name || data?.crName || data?.crNameAr || '').slice(0, 200) || null,
     status: statusText.slice(0, 100) || null,
     expiryDate: data?.expiryDate || data?.expiryDateGregorian || null,
     activities,

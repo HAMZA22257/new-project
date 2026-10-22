@@ -1,4 +1,4 @@
-// صلّح Market: الإعلانات والمراجعة، البحث، الطلبات وآلة الحالات، الدفع عبر البوابة، العمولة، الاسترداد،
+// فزعة ماركت: الإعلانات والمراجعة، البحث، الطلبات وآلة الحالات، الدفع عبر البوابة، العمولة، الاسترداد،
 // النزاعات، المحادثات وحماية التواصل، المستحقات، والإدارة.
 // بوابة ميسّر تُحاكى بخادم HTTP محلي يطبق نفس شكل واجهة ميسّر (الفواتير + الاسترداد) — للاختبار فقط.
 import http from 'node:http';
@@ -236,7 +236,7 @@ test('only verified businesses can sell; customers cannot reach the seller dashb
 });
 
 test('listing validation: contact info, prohibited items, subcategory, image required; review before publishing', async () => {
-  const withPhone = await seller.owner.post('/api/market/seller/listings', listingBody({ description: 'للتواصل اتصل على 0551234567 مباشرة بدون صلّح' }));
+  const withPhone = await seller.owner.post('/api/market/seller/listings', listingBody({ description: 'للتواصل اتصل على 0551234567 مباشرة بدون فزعة' }));
   assert.equal(withPhone.status, 422);
   assert.equal(withPhone.body.error.fields.description, 'contact_info_not_allowed');
   const inSpecs = await seller.owner.post('/api/market/seller/listings', listingBody({ specs: [{ label: 'البريد', value: 'sales@steel.com' }] }));

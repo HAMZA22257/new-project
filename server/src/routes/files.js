@@ -1,15 +1,27 @@
 import { Router } from 'express';
 import { storage, isValidKey } from '../integrations/storage.js';
+import { makeThumb } from '../services/media.js';
 
-// الملفات العامة فقط (الشعارات وصور الأعمال وصور إعلانات السوق) — الملفات الخاصة لا تُخدم من هنا أبدًا
+// الملفات العامة فقط (الشعارات وصور الأعمال وإعلانات السوق وصور التقييمات وأغلفة المقالات) — الملفات الخاصة لا تُخدم من هنا أبدًا
 const r = Router();
+const PUBLIC_FOLDERS = ['logos', 'portfolio', 'market', 'branding', 'reviews', 'articles'];
 
 r.get('/:folder/:file', async (req, res) => {
   const { folder, file } = req.params;
-  if (!['logos', 'portfolio', 'market', 'branding'].includes(folder)) return res.status(404).end();
+  if (!PUBLIC_FOLDERS.includes(folder)) return res.status(404).end();
   const key = `public/${folder}/${file}`;
   if (!isValidKey(key) || !file.endsWith('.webp')) return res.status(404).end();
-  const obj = await storage.get(key);
+  let obj = await storage.get(key);
+  // نسخة صغيرة لصورة قديمة (قبل ميزة الصور الخفيفة): نولّدها مرة وحدة من الأصلية ونحفظها
+  if (!obj && file.endsWith('-t.webp')) {
+    const original = await storage.get(key.replace(/-t\.webp$/, '.webp'));
+    if (original) {
+      const chunks = [];
+      for await (const chunk of original.stream) chunks.push(chunk);
+      await storage.put(key, await makeThumb(Buffer.concat(chunks)), { contentType: 'image/webp' });
+      obj = await storage.get(key);
+    }
+  }
   if (!obj) return res.status(404).end();
   res.setHeader('Content-Type', 'image/webp');
   res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');

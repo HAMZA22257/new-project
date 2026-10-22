@@ -62,6 +62,17 @@ const child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...file
 });
 
 const code = await new Promise((resolve) => child.on('exit', resolve));
-if (pg) await pg.stop();
-for (const d of [tmp, dataDir]) if (d) fs.rmSync(d, { recursive: true, force: true });
+if (pg) {
+  // الإيقاف نفسه يمسح المجلد المؤقت — على ويندوز ممكن يفشل بسبب قفل لحظي، وهذا ما يعني إن الاختبارات فشلت
+  await pg.stop().catch((err) => console.warn(`(database stop: ${err.code || err.message})`));
+}
+// ويندوز أحيانًا يمسك مجلد قاعدة البيانات المؤقتة ثواني بعد الإيقاف — نعيد المحاولة، وفشل التنظيف ما يعتبر فشل اختبارات
+for (const d of [tmp, dataDir]) {
+  if (!d) continue;
+  try {
+    fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch (err) {
+    console.warn(`(temp folder left behind: ${d} — ${err.code})`);
+  }
+}
 process.exit(code ?? 1);

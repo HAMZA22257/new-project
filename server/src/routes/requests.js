@@ -1,19 +1,21 @@
 import { Router } from 'express';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden, badRequest } from '../lib/errors.js';
-import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zRef, zPage } from '../lib/validation.js';
+import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zRef, zPage, zBool, cleanText } from '../lib/validation.js';
 import { randomRef } from '../lib/crypto.js';
-import { DAY } from '../lib/time.js';
+import { DAY, isOpenAt, nextOpenAt, riyadhNow } from '../lib/time.js';
 import { saveImage, sendPrivateFile } from '../services/media.js';
-import { storage, publicUrl } from '../integrations/storage.js';
+import { storage, publicUrl, thumbKey } from '../integrations/storage.js';
 import { notify } from '../services/notifications.js';
-import { refreshCompanyRating } from '../services/companies.js';
-import { findCity, findArea } from '../services/catalog.js';
+import { refreshCompanyRating, reviewPhotos, isPro } from '../services/companies.js';
+import { findCity, findArea, findService } from '../services/catalog.js';
 import { features } from '../services/settings.js';
 import { audit } from '../lib/audit.js';
 import { requireAuth, requireRole, requireVerifiedEmail, requireFeature } from '../middleware/auth.js';
 import { imageUpload } from '../middleware/upload.js';
 import { limits } from '../middleware/security.js';
+import { maskAbuse, findAbuse, reviewSignals } from '../services/moderation.js';
+import { config } from '../config.js';
 
 const r = Router();
 
@@ -29,6 +31,11 @@ const TRANSITIONS = {
     accepted: ['cancelled'],
   },
 };
+// الفني (حساب موظف): يبدأ الشغل ويخلصه بس — القبول والرفض والأسعار لصاحب الشركة
+const STAFF_TRANSITIONS = {
+  accepted: ['in_progress'],
+  in_progress: ['completed'],
+};
 
 const NOTIFY_CUSTOMER = {
   accepted: 'request_accepted',
@@ -39,38 +46,54 @@ const NOTIFY_CUSTOMER = {
 };
 
 const REVIEW_WINDOW_DAYS = 60;
+const REVIEW_EDIT_DAYS = 7;
 
 /** تحميل الطلب مع التحقق أن المستخدم طرف فيه (العميل أو الشركة) — لا نكشف وجود الطلب لغيرهم */
 async function loadRequestFor(req, ref, q = sql, { lock = false } = {}) {
   const row = await one(q`
     SELECT sr.*, c.name AS company_name, c.slug AS company_slug, c.owner_id AS company_owner, c.phone AS company_phone,
-           c.whatsapp AS company_whatsapp, c.logo AS company_logo,
-           u.name AS customer_name,
-           s.slug AS service_slug, s.name_ar AS service_ar, s.name_en AS service_en,
+           c.whatsapp AS company_whatsapp, c.logo AS company_logo, c.cr_number AS company_cr, c.vat_number AS company_vat, c.city_id AS company_city,
+           u.name AS customer_name, tech.name AS assignee_name,
+           s.slug AS service_slug, s.name_ar AS service_ar, s.name_en AS service_en, s.icon AS service_icon,
            t.name_ar AS type_ar, t.name_en AS type_en
     FROM service_requests sr
     JOIN companies c ON c.id = sr.company_id
     JOIN users u ON u.id = sr.customer_id
     JOIN services s ON s.id = sr.service_id
     LEFT JOIN service_types t ON t.id = sr.service_type_id
+    LEFT JOIN users tech ON tech.id = sr.assigned_to
     WHERE sr.ref = ${ref}
     ${lock ? q`FOR UPDATE OF sr` : q``}`);
   if (!row) throw notFound();
-  const side =
+  let side =
     row.customer_id === req.user.id ? 'customer' : row.company_owner === req.user.id ? 'company' : req.user.role === 'admin' ? 'admin' : null;
+  let staff = false;
+  if (!side && req.user.role === 'staff' && row.assigned_to === req.user.id) {
+    if (await one(q`SELECT 1 FROM company_members WHERE company_id = ${row.company_id} AND user_id = ${req.user.id}`)) {
+      side = 'company';
+      staff = true;
+    }
+  }
   if (!side) throw notFound();
-  return { row, side };
+  return { row, side, staff };
 }
 
-async function requestView(row, side) {
+const MESSAGE_OPEN = ['new', 'accepted', 'in_progress', 'completed'];
+
+async function requestView(row, side, staff = false) {
   // بيانات العميل الحساسة (العنوان والجوال) تظهر للشركة فقط بعد قبول الطلب
   const revealContact = side !== 'company' || ['accepted', 'in_progress', 'completed'].includes(row.status);
+  const [{ unread }] =
+    side === 'admin'
+      ? [{ unread: 0 }]
+      : await sql`SELECT COUNT(*)::int AS unread FROM request_messages WHERE request_id = ${row.id} AND sender_side <> ${side} AND read_at IS NULL`;
   const [events, attachments, review] = await Promise.all([
     sql`SELECT status, note, created_at FROM request_events WHERE request_id = ${row.id} ORDER BY id`,
     sql`SELECT id FROM request_attachments WHERE request_id = ${row.id} ORDER BY id`,
     one(sql`SELECT * FROM reviews WHERE request_id = ${row.id}`),
   ]);
   const f = await features();
+  const photos = review ? await reviewPhotos([review.id]) : new Map();
   const completedAt = row.completed_at || row.updated_at;
   return {
     ref: row.ref,
@@ -80,7 +103,7 @@ async function requestView(row, side) {
     updatedAt: row.updated_at,
     acceptedAt: row.accepted_at,
     completedAt: row.completed_at,
-    service: { slug: row.service_slug, nameAr: row.service_ar, nameEn: row.service_en },
+    service: { id: row.service_id, slug: row.service_slug, nameAr: row.service_ar, nameEn: row.service_en, icon: row.service_icon },
     serviceType: row.service_type_id ? { id: row.service_type_id, nameAr: row.type_ar, nameEn: row.type_en } : null,
     details: row.details,
     cityId: row.city_id,
@@ -96,8 +119,12 @@ async function requestView(row, side) {
       name: row.company_name,
       slug: row.company_slug,
       logo: publicUrl(row.company_logo),
-      phone: side === 'customer' ? row.company_phone : undefined,
+      phone: side === 'admin' ? undefined : row.company_phone,
       whatsapp: side === 'customer' ? row.company_whatsapp : undefined,
+      // لعرض السعر المطبوع
+      crNumber: row.company_cr,
+      vatNumber: row.company_vat,
+      cityId: row.company_city,
     },
     customer: side !== 'customer' ? { name: row.customer_name } : undefined,
     attachments: attachments.map((a) => `/api/requests/${row.ref}/attachments/${a.id}`),
@@ -114,11 +141,46 @@ async function requestView(row, side) {
           reply: review.reply,
           status: review.status,
           createdAt: review.created_at,
+          photos: photos.get(review.id) || [],
+          // العميل يقدر يعدّل تقييمه أول 7 أيام (لو الشركة صلّحت المشكلة)
+          canEdit: side === 'customer' && Date.now() - review.created_at.getTime() < REVIEW_EDIT_DAYS * DAY,
         }
       : null,
     canReview:
       f.reviews && side === 'customer' && row.status === 'completed' && !review && Date.now() - completedAt.getTime() < REVIEW_WINDOW_DAYS * DAY,
-    allowedActions: side === 'admin' ? [] : TRANSITIONS[side]?.[row.status] || [],
+    allowedActions: side === 'admin' ? [] : (staff ? STAFF_TRANSITIONS : TRANSITIONS[side])?.[row.status] || [],
+    staff,
+    // الفني المسؤول: صاحب الشركة يوزّع، والعميل يشوف اسم الفني
+    assignee: row.assigned_to && side !== 'customer' ? { id: row.assigned_to, name: row.assignee_name } : null,
+    technician: row.assigned_to && side === 'customer' && ['accepted', 'in_progress', 'completed'].includes(row.status) ? { name: row.assignee_name } : null,
+    canAssign: side === 'company' && !staff && ['new', 'accepted', 'in_progress'].includes(row.status),
+    // باقة من قائمة أسعار الشركة طلبها العميل على طول
+    package: row.package_label ? { label: row.package_label, amount: row.package_amount } : null,
+    // عرض السعر من الشركة، ومجموعة عروض الأسعار (رابط المقارنة للعميل فقط)
+    quote: row.quoted_at ? { amount: row.quote_amount, note: row.quote_note, quotedAt: row.quoted_at, ...(row.quote_items || {}) } : null,
+    quoteGroup: side === 'customer' ? row.quote_group : undefined,
+    isQuoteRequest: !!row.quote_group,
+    canQuote: side === 'company' && !staff && ['new', 'accepted'].includes(row.status),
+    urgent: row.urgent,
+    appointment: row.appointment_date ? { date: row.appointment_date, time: row.appointment_time || 'any' } : null,
+    canSetAppointment: side === 'company' && ['accepted', 'in_progress'].includes(row.status),
+    canMessage: side !== 'admin' && MESSAGE_OPEN.includes(row.status),
+    unreadMessages: unread,
+    answers: Array.isArray(row.answers) ? row.answers : [],
+    cancelReason: row.cancel_reason,
+    // العميل يطلب موعد ثاني (الشركة توافق أو تعتذر)
+    reschedule: row.reschedule_requested_at
+      ? { date: row.reschedule_date, time: row.reschedule_time || 'any', note: row.reschedule_note, requestedAt: row.reschedule_requested_at }
+      : null,
+    canReschedule: side === 'customer' && ['new', 'accepted', 'in_progress'].includes(row.status),
+    // "في الطريق": يظهر للعميل لين يبدأ الشغل أو يخلص (وآخر 12 ساعة بس)
+    onTheWay:
+      row.on_the_way_at && ['accepted', 'in_progress'].includes(row.status) && Date.now() - row.on_the_way_at.getTime() < 12 * 60 * 60_000
+        ? { at: row.on_the_way_at, eta: row.eta_minutes }
+        : null,
+    canMarkOnTheWay: side === 'company' && ['accepted', 'in_progress'].includes(row.status),
+    // طلب عاجل وصل الشركة وهي مسكّرة: تشوفه أول ما تفتح
+    opensAt: row.opens_at && row.status === 'new' && row.opens_at.getTime() > Date.now() ? row.opens_at : null,
   };
 }
 
@@ -130,12 +192,18 @@ function listItem(row) {
     updatedAt: row.updated_at,
     serviceAr: row.service_ar,
     serviceEn: row.service_en,
+    serviceIcon: row.service_icon ?? null,
     companyName: row.company_name,
+    companyLogo: row.company_logo ? publicUrl(row.company_logo) : null,
     companySlug: row.company_slug,
     customerName: row.customer_name,
     cityId: row.city_id,
     preferredDate: row.preferred_date,
     hasReview: !!row.review_id,
+    quoteGroup: row.quote_group,
+    quoteAmount: row.quote_amount,
+    urgent: row.urgent,
+    appointmentDate: row.appointment_date,
   };
 }
 
@@ -153,64 +221,313 @@ const createSchema = z.object({
   preferredDate: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
   preferredTime: z.enum(['morning', 'afternoon', 'evening', 'any']).default('any'),
   contactPhone: zMobile,
+  // إجابات أسئلة الخدمة الجاهزة كـ JSON: { questionId: قيمة } (رقم الخيار، أو رقم، أو نص قصير)
+  answers: optional(z.string().max(4000)),
+  // باقة من قائمة أسعار الشركة (سعر ثابت أو "من")
+  priceId: optional(zId),
 });
 
-r.post(
-  '/',
-  requireRole('customer'),
-  requireVerifiedEmail,
-  requireFeature('serviceRequests'),
-  limits.write,
-  imageUpload({ field: 'photos', maxFiles: 4, maxSizeMb: 6 }),
-  async (req, res) => {
-    const b = parseOrThrow(createSchema, req.body);
+const MAX_QUOTE_COMPANIES = 3;
+const zGroup = z.string().regex(/^QG-[23456789A-HJKMNP-Z]{8}$/);
+const quoteSchema = createSchema.omit({ companyId: true }).extend({
+  // من FormData: قيمة واحدة أو عدة قيم بنفس الاسم
+  companyIds: z.preprocess((v) => (v == null ? [] : [v].flat()), z.array(zId).min(1).max(MAX_QUOTE_COMPANIES)),
+});
 
-    const company = await one(sql`SELECT * FROM companies WHERE id = ${b.companyId} AND status = 'verified'`);
-    if (!company) throw notFound();
-    if (!company.accepts_requests) throw badRequest('company_not_accepting');
+/** الشركة في إجازة الحين؟ (لين تاريخ الرجوع، شامل) */
+export function onVacation(c) {
+  if (!c.vacation_until) return false;
+  const until = String(c.vacation_until instanceof Date ? c.vacation_until.toISOString() : c.vacation_until).slice(0, 10);
+  return until >= riyadhNow().date;
+}
 
-    const offers = await one(sql`SELECT 1 FROM company_services WHERE company_id = ${company.id} AND service_id = ${b.serviceId}`);
-    if (!offers) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'service_not_offered' } });
-    if (b.serviceTypeId && !(await one(sql`SELECT 1 FROM service_types WHERE id = ${b.serviceTypeId} AND service_id = ${b.serviceId}`))) {
-      throw new HttpError(422, 'validation_failed', { fields: { serviceTypeId: 'invalid' } });
+/** الشركات المستهدفة: موثّقة، تستقبل الطلبات، وتقدم الخدمة المطلوبة */
+async function targetCompanies(ids, serviceId) {
+  const companies = await sql`SELECT * FROM companies WHERE id IN ${sql(ids)} AND status = 'verified'`;
+  if (companies.length !== ids.length) throw notFound();
+  if (companies.some((c) => !c.accepts_requests)) throw badRequest('company_not_accepting');
+  const onLeave = companies.find((c) => onVacation(c));
+  if (onLeave) throw new HttpError(409, 'company_on_vacation', { until: String(onLeave.vacation_until instanceof Date ? onLeave.vacation_until.toISOString() : onLeave.vacation_until).slice(0, 10) });
+  const offering = await sql`SELECT DISTINCT company_id FROM company_services WHERE company_id IN ${sql(ids)} AND service_id = ${serviceId}`;
+  if (offering.length !== ids.length) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'service_not_offered' } });
+  return companies;
+}
+
+/**
+ * إجابات أسئلة الخدمة الجاهزة: تُفحص وتنحفظ نسخة ثابتة مع الطلب (السؤال والإجابة بالعربي والإنجليزي)،
+ * فلو عدّلت الإدارة الأسئلة بعدين يبقى الطلب كما هو. الإلزامي يُفرض بس لما يرسل العميل الإجابات.
+ */
+export async function buildAnswers(serviceId, raw, { strict = true } = {}) {
+  const service = await findService(serviceId);
+  const questions = (service?.questions || []).slice(0, 10);
+  if (!questions.length || raw == null) return [];
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new HttpError(422, 'validation_failed', { fields: { answers: 'invalid' } });
+  }
+  if (!input || typeof input !== 'object' || Array.isArray(input)) input = {};
+  const out = [];
+  const bad = {};
+  for (const q of questions) {
+    const v = input[q.id];
+    if (v == null || v === '') {
+      if (q.required && strict) bad[`answers.${q.id}`] = 'required';
+      continue;
     }
-    if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
-    if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
-    if (b.preferredDate) {
-      const today = new Date().toISOString().slice(0, 10);
-      const max = new Date(Date.now() + 120 * DAY).toISOString().slice(0, 10);
-      if (b.preferredDate < today || b.preferredDate > max) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
+    if (q.kind === 'choice') {
+      const opt = Number.isInteger(Number(v)) ? (q.options || [])[Number(v)] : null;
+      if (!opt) bad[`answers.${q.id}`] = 'invalid';
+      else out.push({ id: q.id, q: q.ar, qEn: q.en, a: opt.ar, aEn: opt.en });
+    } else if (q.kind === 'number') {
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < (q.min ?? 0) || n > (q.max ?? 1000)) bad[`answers.${q.id}`] = 'invalid';
+      else out.push({ id: q.id, q: q.ar, qEn: q.en, a: String(Math.round(n)), aEn: String(Math.round(n)) });
+    } else {
+      const t = cleanText(String(v)).slice(0, q.max || 100);
+      if (t) out.push({ id: q.id, q: q.ar, qEn: q.en, a: t, aEn: t });
     }
+  }
+  if (Object.keys(bad).length) throw new HttpError(422, 'validation_failed', { fields: bad });
+  return out;
+}
 
-    // منع الإغراق: حد أقصى للطلبات المفتوحة
-    const [{ same, fresh }] = await sql`
-      SELECT COUNT(*) FILTER (WHERE company_id = ${company.id} AND status IN ('new', 'accepted', 'in_progress'))::int AS same,
-             COUNT(*) FILTER (WHERE status = 'new')::int AS fresh
-      FROM service_requests WHERE customer_id = ${req.user.id}`;
-    if (same >= 3 || fresh >= 10) throw new HttpError(409, 'too_many_open_requests');
+/** فحوص الطلب المشتركة: نوع الخدمة، المدينة والحي، والموعد (خلال 120 يومًا) */
+async function validateRequestDetails(b) {
+  if (b.serviceTypeId && !(await one(sql`SELECT 1 FROM service_types WHERE id = ${b.serviceTypeId} AND service_id = ${b.serviceId}`))) {
+    throw new HttpError(422, 'validation_failed', { fields: { serviceTypeId: 'invalid' } });
+  }
+  if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
+  if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
+  if (b.preferredDate) {
+    const today = new Date().toISOString().slice(0, 10);
+    const max = new Date(Date.now() + 120 * DAY).toISOString().slice(0, 10);
+    if (b.preferredDate < today || b.preferredDate > max) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
+  }
+}
 
-    const keys = [];
-    try {
-      for (const f of req.files || []) keys.push((await saveImage(f.buffer, 'requests', { visibility: 'private', maxSize: 1600 })).key);
-      const ref = `SL-${randomRef(8)}`;
-      const id = await sql.begin(async (tx) => {
+/** منع الإغراق: حتى 3 طلبات مفتوحة مع نفس الشركة، وحتى 10 طلبات جديدة بانتظار الرد */
+async function assertRequestLimits(customerId, companyIds) {
+  const [{ fresh }] = await sql`SELECT COUNT(*)::int AS fresh FROM service_requests WHERE customer_id = ${customerId} AND status = 'new'`;
+  const busy = await sql`
+    SELECT 1 FROM service_requests
+    WHERE customer_id = ${customerId} AND company_id IN ${sql(companyIds)} AND status IN ('new', 'accepted', 'in_progress')
+    GROUP BY company_id HAVING COUNT(*) >= 3 LIMIT 1`;
+  if (busy.length || fresh + companyIds.length > 10) throw new HttpError(409, 'too_many_open_requests');
+}
+
+/**
+ * ينشئ نفس الطلب لكل شركة (طلب عادي = شركة واحدة، عروض أسعار = حتى 3 بنفس quote_group).
+ * الصور تُحفظ نسخة خاصة لكل طلب (لا يرى طرف مرفقات طلب طرف آخر).
+ */
+async function createRequests(req, b, companies, quoteGroup = null, { urgent = false, opensAt = null } = {}) {
+  const keys = [];
+  try {
+    const perCompany = [];
+    for (const company of companies) {
+      const own = [];
+      for (const f of req.files || []) own.push((await saveImage(f.buffer, 'requests', { visibility: 'private', maxSize: 1600 })).key);
+      keys.push(...own);
+      perCompany.push({ company, keys: own, ref: `SL-${randomRef(8)}` });
+    }
+    const created = await sql.begin(async (tx) => {
+      const out = [];
+      for (const { company, keys: photos, ref } of perCompany) {
         const [row] = await tx`
           INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district,
-            address, budget, preferred_date, preferred_time, contact_phone)
+            address, budget, preferred_date, preferred_time, contact_phone, quote_group, urgent, answers, opens_at, package_label, package_amount)
           VALUES (${ref}, ${req.user.id}, ${company.id}, ${b.serviceId}, ${b.serviceTypeId}, ${b.details}, ${b.cityId}, ${b.areaId},
-            ${b.district}, ${b.address}, ${b.budget}, ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone})
+            ${b.district}, ${b.address}, ${b.budget}, ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone}, ${quoteGroup}, ${urgent},
+            ${tx.json(b.answerList || [])}, ${opensAt?.get(company.id) ?? null}, ${b.pkg?.label ?? null}, ${b.pkg?.amount ?? null})
           RETURNING id`;
         await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${row.id}, ${req.user.id}, 'new')`;
-        for (const key of keys) await tx`INSERT INTO request_attachments (request_id, storage_key) VALUES (${row.id}, ${key})`;
-        await notify(company.owner_id, 'request_new', { ref, company: company.name }, `/company/requests/${ref}`, { email: true }, tx);
-        await audit(req, 'request.created', { targetType: 'request', targetId: row.id }, tx);
-        return row.id;
+        for (const key of photos) await tx`INSERT INTO request_attachments (request_id, storage_key) VALUES (${row.id}, ${key})`;
+        const type = urgent ? 'urgent_request_new' : quoteGroup ? 'quote_request_new' : 'request_new';
+        const queued = opensAt?.get(company.id);
+        await notify(company.owner_id, type, { ref, company: company.name, ...(queued ? { queued: true } : {}) }, `/company/requests/${ref}`, { email: true }, tx);
+        // رد تلقائي فوري (من الردود الجاهزة اللي اختارتها الشركة) — يوصل العميل كرسالة داخل الطلب
+        if (company.auto_reply_id && isPro(company)) {
+          const tpl = await one(tx`SELECT body FROM company_reply_templates WHERE id = ${company.auto_reply_id} AND company_id = ${company.id}`);
+          if (tpl) {
+            await tx`
+              INSERT INTO request_messages (request_id, sender_id, sender_side, body, is_auto)
+              VALUES (${row.id}, ${company.owner_id}, 'company', ${tpl.body}, true)`;
+            await notify(req.user.id, 'request_message', { ref, company: company.name, auto: true }, `/account/requests/${ref}`, {}, tx);
+          }
+        }
+        await audit(req, 'request.created', { targetType: 'request', targetId: row.id, meta: quoteGroup ? { quoteGroup } : undefined }, tx);
+        out.push({ ref, id: row.id });
+      }
+      return out;
+    });
+    return created;
+  } catch (err) {
+    for (const key of keys) await storage.delete(key);
+    throw err;
+  }
+}
+
+const requestGuards = [requireRole('customer'), requireVerifiedEmail, requireFeature('serviceRequests'), limits.write, imageUpload({ field: 'photos', maxFiles: 4, maxSizeMb: 6 })];
+
+r.post('/', ...requestGuards, async (req, res) => {
+  const b = parseOrThrow(createSchema, req.body);
+  const companies = await targetCompanies([b.companyId], b.serviceId);
+  await validateRequestDetails(b);
+  b.answerList = await buildAnswers(b.serviceId, b.answers);
+  if (b.priceId) {
+    const p = await one(sql`
+      SELECT p.label, p.price_type, p.amount_min, cs.title FROM prices p JOIN company_services cs ON cs.id = p.company_service_id
+      WHERE p.id = ${b.priceId} AND cs.company_id = ${b.companyId} AND cs.service_id = ${b.serviceId} AND p.price_type IN ('fixed', 'from')`);
+    if (!p) throw new HttpError(422, 'validation_failed', { fields: { priceId: 'invalid' } });
+    b.pkg = { label: [p.title, p.label].filter(Boolean).join(' — ').slice(0, 200), amount: p.amount_min };
+  }
+  await assertRequestLimits(req.user.id, [b.companyId]);
+  const [created] = await createRequests(req, b, companies);
+  res.status(201).json(created);
+});
+
+// ——— طلب عروض أسعار: نفس الطلب لحتى 3 شركات، وكل شركة ترد بسعرها، ثم يختار العميل ———
+r.post('/quotes', ...requestGuards, async (req, res) => {
+  const b = parseOrThrow(quoteSchema, req.body);
+  const ids = [...new Set(b.companyIds)];
+  const companies = await targetCompanies(ids, b.serviceId);
+  await validateRequestDetails(b);
+  b.answerList = await buildAnswers(b.serviceId, b.answers);
+  await assertRequestLimits(req.user.id, ids);
+  const group = `QG-${randomRef(8)}`;
+  const created = await createRequests(req, b, companies, group);
+  res.status(201).json({ group, refs: created.map((c) => c.ref) });
+});
+
+// ——— طلب عاجل (فزعة الآن): طلب واحد يوصل لأقرب الشركات الفاتحة الحين (لين 5) — والعميل يقارن ويختار ———
+const MAX_URGENT_COMPANIES = 5;
+const urgentSchema = createSchema.omit({ companyId: true }).extend({
+  lat: optional(z.coerce.number().min(15).max(33)),
+  lng: optional(z.coerce.number().min(34).max(57)),
+  // ما فيه شركات فاتحة: أرسل لأقرب الشركات اللي بتفتح، ويشوفونه أول ما يفتحون
+  whenOpen: optional(zBool),
+});
+r.post('/urgent', ...requestGuards, async (req, res) => {
+  const b = parseOrThrow(urgentSchema, req.body);
+  await validateRequestDetails(b);
+  const candidates = await sql`
+    SELECT c.* FROM companies c
+    WHERE c.status = 'verified' AND c.accepts_requests
+      AND (c.vacation_until IS NULL OR c.vacation_until < ${riyadhNow().date}::date)
+      AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id AND cs.service_id = ${b.serviceId})
+      AND (c.city_id = ${b.cityId} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ${b.cityId}))`;
+  const hours = candidates.length ? await sql`SELECT * FROM company_hours WHERE company_id IN ${sql(candidates.map((c) => c.id))}` : [];
+  const now = riyadhNow();
+  const far = (c) => (b.lat != null && c.lat != null ? (Number(c.lat) - b.lat) ** 2 + (Number(c.lng) - b.lng) ** 2 : Infinity);
+  const hoursOf = (c) => hours.filter((h) => h.company_id === c.id);
+  b.answerList = await buildAnswers(b.serviceId, b.answers, { strict: false });
+  const open = candidates
+    .filter((c) => isOpenAt(hoursOf(c), now))
+    .sort((a, z2) => far(a) - far(z2) || (z2.rating_avg || 0) - (a.rating_avg || 0))
+    .slice(0, MAX_URGENT_COMPANIES);
+  if (!open.length) {
+    // أقرب الشركات اللي بتفتح (الأقرب وقتًا ثم مسافة)
+    const upcoming = candidates
+      .map((c) => ({ c, at: nextOpenAt(hoursOf(c)) }))
+      .filter((x) => x.at)
+      .sort((a, z2) => a.at - z2.at || far(a.c) - far(z2.c))
+      .slice(0, MAX_URGENT_COMPANIES);
+    if (!b.whenOpen || !upcoming.length) {
+      throw new HttpError(404, 'no_open_companies', {
+        upcoming: upcoming.map(({ c, at }) => ({
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          logo: publicUrl(c.logo),
+          rating: Math.round((c.rating_avg || 0) * 10) / 10,
+          ratingCount: c.rating_count,
+          opensAt: at,
+        })),
       });
-      res.status(201).json({ ref, id });
-    } catch (err) {
-      for (const key of keys) await storage.delete(key);
-      throw err;
     }
+    await assertRequestLimits(req.user.id, upcoming.map((x) => x.c.id));
+    const queuedGroup = `QG-${randomRef(8)}`;
+    const opensAt = new Map(upcoming.map((x) => [x.c.id, x.at]));
+    const queued = await createRequests(req, b, upcoming.map((x) => x.c), queuedGroup, { urgent: true, opensAt });
+    return res.status(201).json({ group: queuedGroup, refs: queued.map((c) => c.ref), companies: upcoming.length, queued: true, opensAt: upcoming[0].at });
+  }
+  await assertRequestLimits(req.user.id, open.map((c) => c.id));
+  const group = `QG-${randomRef(8)}`;
+  const created = await createRequests(req, b, open, group, { urgent: true });
+  res.status(201).json({ group, refs: created.map((c) => c.ref), companies: open.length });
+});
+
+/** عروض الأسعار في مجموعة واحدة (للعميل صاحبها فقط) — للمقارنة جنبًا إلى جنب */
+r.get('/quotes/:group', requireAuth, validate({ params: z.object({ group: zGroup }) }), async (req, res) => {
+  const rows = await sql`
+    SELECT sr.ref, sr.status, sr.quote_amount, sr.quote_note, sr.quoted_at, sr.created_at, sr.service_id, sr.city_id, sr.opens_at,
+           s.name_ar AS service_ar, s.name_en AS service_en,
+           c.name, c.slug, c.logo, c.rating_avg, c.rating_count, c.cr_verified_at, c.phone_verified_at, c.phone, c.whatsapp
+    FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
+    WHERE sr.quote_group = ${req.v.params.group} AND sr.customer_id = ${req.user.id}
+    ORDER BY sr.quote_amount ASC NULLS LAST, sr.id`;
+  if (!rows.length) throw notFound();
+  res.json({
+    group: req.v.params.group,
+    service: { nameAr: rows[0].service_ar, nameEn: rows[0].service_en },
+    cityId: rows[0].city_id,
+    createdAt: rows[0].created_at,
+    // اختار العميل عرضًا = طلب مقبول/قيد التنفيذ/مكتمل في المجموعة
+    chosen: rows.find((x) => ['accepted', 'in_progress', 'completed'].includes(x.status))?.ref || null,
+    quotes: rows.map((x) => ({
+      ref: x.ref,
+      status: x.status,
+      amount: x.quote_amount,
+      note: x.quote_note,
+      quotedAt: x.quoted_at,
+      opensAt: x.opens_at && x.status === 'new' && x.opens_at.getTime() > Date.now() ? x.opens_at : null,
+      company: {
+        name: x.name,
+        slug: x.slug,
+        logo: publicUrl(x.logo),
+        rating: Math.round((x.rating_avg || 0) * 10) / 10,
+        ratingCount: x.rating_count,
+        crVerified: !!x.cr_verified_at,
+        contactVerified: !!x.phone_verified_at,
+        phone: x.phone,
+        whatsapp: x.whatsapp,
+      },
+    })),
+  });
+});
+
+/** يختار العميل عرضًا: يُقبل الطلب مع تلك الشركة، وتُلغى باقي الطلبات في المجموعة ويُبلَّغ أصحابها */
+r.post(
+  '/quotes/:group/choose',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ group: zGroup }), body: z.object({ ref: zRef }) }),
+  async (req, res) => {
+    const { group } = req.v.params;
+    await sql.begin(async (tx) => {
+      const rows = await tx`
+        SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
+        WHERE sr.quote_group = ${group} AND sr.customer_id = ${req.user.id} FOR UPDATE OF sr`;
+      if (!rows.length) throw notFound();
+      const chosen = rows.find((x) => x.ref === req.v.body.ref);
+      if (!chosen) throw notFound();
+      if (rows.some((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && x.id !== chosen.id)) throw new HttpError(409, 'quote_already_chosen');
+      if (!chosen.quoted_at || !['new', 'accepted'].includes(chosen.status)) throw new HttpError(409, 'invalid_transition');
+
+      if (chosen.status === 'new') {
+        await tx`UPDATE service_requests SET status = 'accepted', accepted_at = now(), updated_at = now() WHERE id = ${chosen.id}`;
+        await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${chosen.id}, ${req.user.id}, 'accepted', 'quote_chosen')`;
+      }
+      await notify(chosen.company_owner, 'quote_chosen', { ref: chosen.ref }, `/company/requests/${chosen.ref}`, { email: true }, tx);
+      for (const other of rows.filter((x) => x.id !== chosen.id && ['new', 'accepted'].includes(x.status))) {
+        await tx`UPDATE service_requests SET status = 'cancelled', updated_at = now() WHERE id = ${other.id}`;
+        await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${other.id}, ${req.user.id}, 'cancelled', 'quote_not_chosen')`;
+        await notify(other.company_owner, 'quote_not_chosen', { ref: other.ref }, `/company/requests/${other.ref}`, {}, tx);
+      }
+      await audit(req, 'request.quote_chosen', { targetType: 'request', targetId: chosen.id, meta: { group } }, tx);
+    });
+    res.json({ ok: true });
   }
 );
 
@@ -230,7 +547,7 @@ r.get(
     const size = 20;
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM service_requests sr WHERE sr.customer_id = ${req.user.id} ${filter[status]}`;
     const rows = await sql`
-      SELECT sr.*, c.name AS company_name, c.slug AS company_slug, s.name_ar AS service_ar, s.name_en AS service_en, rv.id AS review_id
+      SELECT sr.*, c.name AS company_name, c.slug AS company_slug, c.logo AS company_logo, s.name_ar AS service_ar, s.name_en AS service_en, s.icon AS service_icon, rv.id AS review_id
       FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
       LEFT JOIN reviews rv ON rv.request_id = sr.id
       WHERE sr.customer_id = ${req.user.id} ${filter[status]}
@@ -240,8 +557,8 @@ r.get(
 );
 
 r.get('/:ref', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
-  const { row, side } = await loadRequestFor(req, req.v.params.ref);
-  res.json({ request: await requestView(row, side) });
+  const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
+  res.json({ request: await requestView(row, side, staff) });
 });
 
 // تحديث حالة الطلب (كل طرف له انتقالات محددة فقط)
@@ -251,24 +568,38 @@ r.post(
   limits.write,
   validate({
     params: z.object({ ref: zRef }),
-    body: z.object({ status: z.enum(['accepted', 'rejected', 'in_progress', 'completed', 'cancelled']), note: zOptText(500) }),
+    body: z.object({
+      status: z.enum(['accepted', 'rejected', 'in_progress', 'completed', 'cancelled']),
+      note: zOptText(500),
+      // سبب إلغاء العميل
+      reason: optional(z.enum(['found_other', 'not_needed', 'time', 'price', 'slow', 'other'])),
+      // موعد الزيارة (اختياري) — تحدده الشركة وهي تقبل الطلب
+      appointmentDate: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+      appointmentTime: optional(z.enum(['morning', 'afternoon', 'evening', 'any'])),
+    }),
   }),
   async (req, res) => {
     const next = req.v.body.status;
+    const { appointmentDate, appointmentTime } = req.v.body;
+    if (appointmentDate) assertAppointmentDate(appointmentDate);
     const result = await sql.begin(async (tx) => {
-      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      const { row, side, staff } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
       if (side === 'admin') throw forbidden();
       if (side === 'company') {
         const c = await one(tx`SELECT status FROM companies WHERE id = ${row.company_id}`);
         if (c.status === 'suspended') throw new HttpError(403, 'company_suspended');
       }
-      const allowed = TRANSITIONS[side]?.[row.status] || [];
+      const allowed = (staff ? STAFF_TRANSITIONS : TRANSITIONS[side])?.[row.status] || [];
       if (!allowed.includes(next)) throw new HttpError(409, 'invalid_transition');
 
       await tx`
         UPDATE service_requests SET status = ${next}, updated_at = now(),
           accepted_at = CASE WHEN ${next} = 'accepted' THEN now() ELSE accepted_at END,
-          completed_at = CASE WHEN ${next} = 'completed' THEN now() ELSE completed_at END
+          completed_at = CASE WHEN ${next} = 'completed' THEN now() ELSE completed_at END,
+          appointment_date = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentDate ?? null}::date ELSE appointment_date END,
+          appointment_time = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentTime ?? 'any'} ELSE appointment_time END,
+          cancel_reason = CASE WHEN ${next} = 'cancelled' AND ${side === 'customer'} THEN ${req.v.body.reason ?? 'other'} ELSE cancel_reason END,
+          reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${next}, ${req.v.body.note})`;
       if (side === 'company') {
@@ -276,15 +607,325 @@ r.post(
           UPDATE companies SET last_active_at = now(),
             completed_count = completed_count + ${next === 'completed' ? 1 : 0}
           WHERE id = ${row.company_id}`;
-        await notify(row.customer_id, NOTIFY_CUSTOMER[next], { ref: row.ref, company: row.company_name }, `/account/requests/${row.ref}`, { email: true }, tx);
+        const appointment = next === 'accepted' && appointmentDate ? { date: appointmentDate, time: appointmentTime || 'any' } : undefined;
+        await notify(row.customer_id, NOTIFY_CUSTOMER[next], { ref: row.ref, company: row.company_name, appointment }, `/account/requests/${row.ref}`, { email: true }, tx);
+        if (staff) await notify(row.company_owner, 'staff_update', { ref: row.ref, staff: req.user.name, status: next }, `/company/requests/${row.ref}`, {}, tx);
       } else {
-        await notify(row.company_owner, 'request_cancelled', { ref: row.ref }, `/company/requests/${row.ref}`, { email: true }, tx);
+        await notify(row.company_owner, 'request_cancelled', { ref: row.ref, reason: req.v.body.reason ?? 'other' }, `/company/requests/${row.ref}`, { email: true }, tx);
       }
       await audit(req, 'request.status', { targetType: 'request', targetId: row.id, meta: { from: row.status, to: next } }, tx);
       return row.ref;
     });
     const fresh = await loadRequestFor(req, result);
-    res.json({ request: await requestView(fresh.row, fresh.side) });
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+/** الموعد: من اليوم لين 120 يوم */
+function assertAppointmentDate(date) {
+  const today = riyadhNow().date;
+  const max = new Date(Date.now() + 120 * DAY).toISOString().slice(0, 10);
+  if (date < today || date > max) throw new HttpError(422, 'validation_failed', { fields: { appointmentDate: 'invalid_date' } });
+}
+
+// موعد الزيارة (تحديده أو تغييره) — الشركة فقط بعد قبول الطلب، ويوصل العميل إشعار وإيميل
+r.post(
+  '/:ref/appointment',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.enum(['morning', 'afternoon', 'evening', 'any']).default('any') }) }),
+  async (req, res) => {
+    const { date, time } = req.v.body;
+    assertAppointmentDate(date);
+    await sql.begin(async (tx) => {
+      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'company') throw forbidden();
+      if (!['accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+      await tx`
+        UPDATE service_requests SET appointment_date = ${date}, appointment_time = ${time}, appt_day_reminded_at = NULL, appt_soon_reminded_at = NULL,
+          reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL, updated_at = now()
+        WHERE id = ${row.id}`;
+      await notify(row.customer_id, 'request_appointment', { ref: row.ref, company: row.company_name, date, time }, `/account/requests/${row.ref}`, { email: true }, tx);
+      await audit(req, 'request.appointment', { targetType: 'request', targetId: row.id, meta: { date, time } }, tx);
+    });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+// ——— تغيير الموعد من العميل ———
+// الطلب الجديد (قبل ما ترد الشركة): يتغير الموعد المناسب على طول وتتبلغ الشركة.
+// بعد القبول: العميل يطلب موعد ثاني، والشركة توافق (يتحدث موعد الزيارة) أو تعتذر — بضغطة.
+const zDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const zSlot = z.enum(['morning', 'afternoon', 'evening', 'any']);
+export const SLOT_AR = { morning: 'الصبح', afternoon: 'العصر', evening: 'المسا', any: '' };
+
+r.post(
+  '/:ref/reschedule',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ date: zDay, time: zSlot.default('any'), note: zOptText(300) }) }),
+  async (req, res) => {
+    const { date, time, note } = req.v.body;
+    assertAppointmentDate(date);
+    await sql.begin(async (tx) => {
+      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'customer') throw forbidden();
+      const link = `/company/requests/${row.ref}`;
+      if (row.status === 'new') {
+        await tx`UPDATE service_requests SET preferred_date = ${date}, preferred_time = ${time}, updated_at = now() WHERE id = ${row.id}`;
+        await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'time_changed', ${date})`;
+        await notify(row.company_owner, 'request_time_changed', { ref: row.ref, date, slot: SLOT_AR[time] }, link, { email: true }, tx);
+      } else if (['accepted', 'in_progress'].includes(row.status)) {
+        await tx`
+          UPDATE service_requests SET reschedule_date = ${date}, reschedule_time = ${time}, reschedule_note = ${note},
+            reschedule_requested_at = now(), updated_at = now()
+          WHERE id = ${row.id}`;
+        await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'reschedule_requested', ${date})`;
+        await notify(row.company_owner, 'request_reschedule', { ref: row.ref, date, slot: SLOT_AR[time] }, link, { email: true }, tx);
+        if (row.assigned_to) await notify(row.assigned_to, 'request_reschedule', { ref: row.ref, date, slot: SLOT_AR[time] }, `/team/jobs/${row.ref}`, {}, tx);
+      } else {
+        throw new HttpError(409, 'invalid_transition');
+      }
+      await audit(req, 'request.reschedule_requested', { targetType: 'request', targetId: row.id, meta: { date, time } }, tx);
+    });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+r.post(
+  '/:ref/reschedule/answer',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ approve: z.boolean() }) }),
+  async (req, res) => {
+    const { approve } = req.v.body;
+    await sql.begin(async (tx) => {
+      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'company') throw forbidden();
+      if (!row.reschedule_requested_at) throw new HttpError(409, 'no_reschedule_request');
+      if (approve) {
+        await tx`
+          UPDATE service_requests SET appointment_date = reschedule_date, appointment_time = COALESCE(reschedule_time, 'any'),
+            appt_day_reminded_at = NULL, appt_soon_reminded_at = NULL,
+            reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL, updated_at = now()
+          WHERE id = ${row.id}`;
+      } else {
+        await tx`
+          UPDATE service_requests SET reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL, updated_at = now()
+          WHERE id = ${row.id}`;
+      }
+      const date = row.reschedule_date ? String(row.reschedule_date instanceof Date ? row.reschedule_date.toISOString() : row.reschedule_date).slice(0, 10) : '';
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${approve ? 'reschedule_approved' : 'reschedule_declined'}, ${date})`;
+      await notify(row.customer_id, approve ? 'reschedule_approved' : 'reschedule_declined', { ref: row.ref, company: row.company_name, date }, `/account/requests/${row.ref}`, { email: true }, tx);
+      await audit(req, 'request.reschedule_answered', { targetType: 'request', targetId: row.id, meta: { approve } }, tx);
+    });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+// ——— توزيع الطلب على فني من الفريق (صاحب الشركة فقط) — userId = null يرجّعه له ———
+r.post(
+  '/:ref/assign',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ userId: zId.nullable() }) }),
+  async (req, res) => {
+    const { userId } = req.v.body;
+    await sql.begin(async (tx) => {
+      const { row, side, staff } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'company' || staff) throw forbidden();
+      if (!['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+      let tech = null;
+      if (userId) {
+        tech = await one(tx`
+          SELECT u.id, u.name FROM company_members m JOIN users u ON u.id = m.user_id
+          WHERE m.company_id = ${row.company_id} AND m.user_id = ${userId} AND u.status = 'active'`);
+        if (!tech) throw notFound();
+      }
+      await tx`UPDATE service_requests SET assigned_to = ${tech?.id ?? null}, updated_at = now() WHERE id = ${row.id}`;
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'assigned', ${tech?.name ?? null})`;
+      if (tech && tech.id !== row.assigned_to) {
+        await notify(tech.id, 'request_assigned', { ref: row.ref, service: row.service_ar }, `/team/jobs/${row.ref}`, { email: true }, tx);
+      }
+      await audit(req, 'request.assigned', { targetType: 'request', targetId: row.id, meta: { userId: tech?.id ?? null } }, tx);
+    });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+// ——— "في الطريق": الشركة (أو الفني) تبلّغ العميل إن الفني طالع له، مع وقت وصول تقريبي ———
+r.post(
+  '/:ref/on-the-way',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ eta: optional(z.coerce.number().int().min(5).max(600)) }) }),
+  async (req, res) => {
+    await sql.begin(async (tx) => {
+      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'company') throw forbidden();
+      if (!['accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+      // مرة كل 5 دقايق بالكثير (تحديث الوقت المتوقع مسموح بعدها)
+      if (row.on_the_way_at && Date.now() - row.on_the_way_at.getTime() < 5 * 60_000) throw new HttpError(429, 'too_soon');
+      const eta = req.v.body.eta ?? null;
+      await tx`UPDATE service_requests SET on_the_way_at = now(), eta_minutes = ${eta}, updated_at = now() WHERE id = ${row.id}`;
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'on_the_way', ${eta ? String(eta) : null})`;
+      await tx`UPDATE companies SET last_active_at = now() WHERE id = ${row.company_id}`;
+      await notify(row.customer_id, 'request_on_the_way', { ref: row.ref, company: row.company_name, eta }, `/account/requests/${row.ref}`, {}, tx);
+      await audit(req, 'request.on_the_way', { targetType: 'request', targetId: row.id, meta: { eta } }, tx);
+    });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+// ——— الرسايل داخل الطلب (بين العميل والشركة، بدل التواصل برا المنصة) — نص أو صورة ———
+const messageView = (m, side, ref) => ({
+  id: m.id,
+  mine: m.sender_side === side,
+  side: m.sender_side,
+  body: m.body,
+  auto: m.is_auto,
+  photo: m.image_key ? `/api/requests/${ref}/messages/${m.id}/photo` : null,
+  location: m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null,
+  createdAt: m.created_at,
+  read: !!m.read_at,
+});
+
+r.get('/:ref/messages', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  const rows = await sql`SELECT * FROM request_messages WHERE request_id = ${row.id} ORDER BY created_at, id LIMIT 300`;
+  if (side !== 'admin') {
+    await sql`UPDATE request_messages SET read_at = now() WHERE request_id = ${row.id} AND sender_side <> ${side} AND read_at IS NULL`;
+  }
+  res.json({ canSend: side !== 'admin' && MESSAGE_OPEN.includes(row.status), messages: rows.map((m) => messageView(m, side, row.ref)) });
+});
+
+// صورة الرسالة: ملف خاص لطرفي الطلب فقط (size=thumb للنسخة الصغيرة داخل المحادثة)
+r.get(
+  '/:ref/messages/:id/photo',
+  requireAuth,
+  validate({ params: z.object({ ref: zRef, id: zId }), query: z.object({ size: z.enum(['full', 'thumb']).default('full') }) }),
+  async (req, res) => {
+    const { row } = await loadRequestFor(req, req.v.params.ref);
+    const m = await one(sql`SELECT image_key FROM request_messages WHERE id = ${req.v.params.id} AND request_id = ${row.id}`);
+    if (!m?.image_key) throw notFound();
+    const key = req.v.query.size === 'thumb' ? thumbKey(m.image_key) : m.image_key;
+    try {
+      await sendPrivateFile(res, key, { mime: 'image/webp' });
+    } catch (err) {
+      if (key !== m.image_key && err.status === 404) return sendPrivateFile(res, m.image_key, { mime: 'image/webp' });
+      throw err;
+    }
+  }
+);
+
+r.post(
+  '/:ref/messages',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }) }),
+  imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }),
+  async (req, res) => {
+  const input = parseOrThrow(
+    z.object({
+      body: zOptText(1000),
+      // "ابعت موقعي": إحداثيات داخل المملكة (نفس حدود مواقع الشركات)
+      lat: optional(z.coerce.number().min(15).max(33)),
+      lng: optional(z.coerce.number().min(34).max(57)),
+    }),
+    req.body || {}
+  );
+  const text = maskAbuse(input.body || '').text;
+  const location = input.lat != null && input.lng != null ? { lat: Math.round(input.lat * 1e6) / 1e6, lng: Math.round(input.lng * 1e6) / 1e6 } : null;
+  if (!text && !req.file && !location) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side === 'admin') throw forbidden();
+  if (!MESSAGE_OPEN.includes(row.status)) throw new HttpError(409, 'messages_closed');
+  const [{ n }] = await sql`
+    SELECT COUNT(*)::int AS n FROM request_messages WHERE request_id = ${row.id} AND sender_id = ${req.user.id} AND created_at > now() - interval '1 hour'`;
+  if (n >= 30) throw new HttpError(429, 'too_many_messages');
+  const image = req.file ? await saveImage(req.file.buffer, 'messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
+  let m;
+  try {
+    [m] = await sql`
+      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng)
+      VALUES (${row.id}, ${req.user.id}, ${side}, ${text}, ${image?.key ?? null}, ${location?.lat ?? null}, ${location?.lng ?? null}) RETURNING *`;
+  } catch (err) {
+    if (image) {
+      await storage.delete(image.key);
+      await storage.delete(thumbKey(image.key));
+    }
+    throw err;
+  }
+  const to = side === 'customer' ? row.company_owner : row.customer_id;
+  const link = side === 'customer' ? `/company/requests/${row.ref}` : `/account/requests/${row.ref}`;
+  // إشعار واحد لكل دفعة رسايل: ما نكرر إذا فيه إشعار رسالة ما انقرى لنفس الطلب
+  const pending = await one(sql`
+    SELECT 1 FROM notifications WHERE user_id = ${to} AND type = 'request_message' AND read_at IS NULL AND data->>'ref' = ${row.ref} LIMIT 1`);
+  if (!pending) await notify(to, 'request_message', { ref: row.ref, company: row.company_name, from: side }, link, { email: true });
+  if (side === 'customer' && row.assigned_to && row.assigned_to !== row.company_owner) {
+    const techPending = await one(sql`
+      SELECT 1 FROM notifications WHERE user_id = ${row.assigned_to} AND type = 'request_message' AND read_at IS NULL AND data->>'ref' = ${row.ref} LIMIT 1`);
+    if (!techPending) await notify(row.assigned_to, 'request_message', { ref: row.ref, company: row.company_name, from: side }, `/team/jobs/${row.ref}`, {});
+  }
+  if (side === 'company') await sql`UPDATE companies SET last_active_at = now() WHERE id = ${row.company_id}`;
+  res.status(201).json({ message: messageView(m, side, row.ref) });
+});
+
+// عرض سعر من الشركة (أو تعديله) — يصل للعميل ويظهر في صفحة مقارنة العروض
+r.post(
+  '/:ref/quote',
+  requireAuth,
+  limits.write,
+  validate({
+    params: z.object({ ref: zRef }),
+    body: z.object({
+      amount: optional(z.coerce.number().min(1).max(1_000_000)),
+      note: zOptText(500),
+      // البنود (اختياري): وصف، كمية، سعر الوحدة — والضريبة: بدون، شامل، أو تنضاف 15%
+      items: z.array(z.object({ label: zText(1, 120), qty: z.coerce.number().min(0.01).max(10_000), price: z.coerce.number().min(0).max(1_000_000) })).max(20).optional(),
+      vat: z.enum(['none', 'included', 'added']).default('none'),
+      validDays: optional(z.coerce.number().int().min(1).max(90)),
+    }),
+  }),
+  async (req, res) => {
+    const { note, items, vat, validDays } = req.v.body;
+    let amount = req.v.body.amount;
+    let details = null;
+    if (items?.length) {
+      const round2 = (n) => Math.round(n * 100) / 100;
+      const subtotal = round2(items.reduce((sum, it) => sum + it.qty * it.price, 0));
+      const vatAmount = vat === 'added' ? round2(subtotal * 0.15) : vat === 'included' ? round2(subtotal - subtotal / 1.15) : 0;
+      const total = vat === 'added' ? round2(subtotal + vatAmount) : subtotal;
+      if (total < 1) throw new HttpError(422, 'validation_failed', { fields: { amount: 'required' } });
+      amount = total;
+      details = { items: items.map((it) => ({ label: it.label, qty: it.qty, price: it.price, total: round2(it.qty * it.price) })), subtotal, vat, vatAmount, total, validDays: validDays ?? null };
+    } else if (amount == null) {
+      throw new HttpError(422, 'validation_failed', { fields: { amount: 'required' } });
+    } else if (validDays) {
+      details = { validDays };
+    }
+    await sql.begin(async (tx) => {
+      const { row, side, staff } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'company' || staff) throw forbidden();
+      const c = await one(tx`SELECT status FROM companies WHERE id = ${row.company_id}`);
+      if (c.status === 'suspended') throw new HttpError(403, 'company_suspended');
+      if (!['new', 'accepted'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+      await tx`
+        UPDATE service_requests SET quote_amount = ${amount}, quote_note = ${note}, quote_items = ${details ? tx.json(details) : null}, quoted_at = now(), updated_at = now()
+        WHERE id = ${row.id}`;
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quoted', ${String(amount)})`;
+      await tx`UPDATE companies SET last_active_at = now() WHERE id = ${row.company_id}`;
+      const link = row.quote_group ? `/account/quotes/${row.quote_group}` : `/account/requests/${row.ref}`;
+      await notify(row.customer_id, 'quote_received', { ref: row.ref, company: row.company_name, amount }, link, { email: true }, tx);
+      await audit(req, 'request.quoted', { targetType: 'request', targetId: row.id, meta: { amount } }, tx);
+    });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
 
@@ -296,39 +937,139 @@ r.get('/:ref/attachments/:id', requireAuth, validate({ params: z.object({ ref: z
   await sendPrivateFile(res, att.storage_key, { mime: 'image/webp' });
 });
 
-// ——— التقييم الموثّق (بعد إكمال الطلب فقط، مرة واحدة) ———
+// ——— التقييم الموثّق (بعد إكمال الطلب فقط، مرة واحدة) — مع صور اختيارية للعمل المنجز (عامة مثل التقييم) ———
 const star = z.coerce.number().int().min(1).max(5);
+const reviewSchema = z.object({ quality: star, punctuality: star, conduct: star, value: star, comment: zOptText(1500) });
 r.post(
   '/:ref/review',
   requireAuth,
   requireVerifiedEmail,
   requireFeature('reviews'),
   limits.write,
-  validate({
-    params: z.object({ ref: zRef }),
-    body: z.object({ quality: star, punctuality: star, conduct: star, value: star, comment: zOptText(1500) }),
-  }),
+  validate({ params: z.object({ ref: zRef }) }),
+  imageUpload({ field: 'photos', maxFiles: 4, maxSizeMb: 6 }),
+  async (req, res) => {
+    const b = parseOrThrow(reviewSchema, req.body);
+    const rating = Math.round(((b.quality + b.punctuality + b.conduct + b.value) / 4) * 100) / 100;
+    const photos = [];
+    let held = null;
+    try {
+      for (const f of req.files || []) photos.push(await saveImage(f.buffer, 'reviews', { maxSize: 1600, thumb: true }));
+      await sql.begin(async (tx) => {
+        const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+        if (side !== 'customer') throw forbidden();
+        const completedAt = row.completed_at || row.updated_at;
+        if (row.status !== 'completed' || Date.now() - completedAt.getTime() >= REVIEW_WINDOW_DAYS * DAY) throw new HttpError(409, 'cannot_review');
+        // إشراف تلقائي: كلام مسيء، أو إشارات تقييم وهمي ← ينحفظ مخفي لين تراجعه الإدارة
+        const abusive = b.comment && findAbuse(b.comment).length > 0;
+        const check = abusive || !config.fakeReviewChecks ? { suspicious: false, signals: {} } : await reviewSignals({ companyId: row.company_id, customerId: req.user.id, request: row, ip: req.ip }, tx);
+        const flag = abusive ? 'abuse' : check.suspicious ? 'suspected_fake' : null;
+        held = flag;
+        let review;
+        try {
+          [review] = await tx`
+            INSERT INTO reviews (request_id, company_id, customer_id, quality, punctuality, conduct, value, rating, comment, status, auto_flag, auto_signals, moderation_note)
+            VALUES (${row.id}, ${row.company_id}, ${req.user.id}, ${b.quality}, ${b.punctuality}, ${b.conduct}, ${b.value}, ${rating}, ${b.comment},
+                    ${flag ? 'hidden' : 'published'}, ${flag}, ${flag === 'suspected_fake' ? tx.json(check.signals) : null},
+                    ${flag === 'abuse' ? 'auto: ألفاظ مسيئة' : flag ? 'auto: إشارات تقييم مشبوه' : null})
+            RETURNING id`;
+        } catch (err) {
+          if (err.code === '23505') throw new HttpError(409, 'cannot_review'); // تقييم موجود مسبقًا لنفس الطلب
+          throw err;
+        }
+        for (const [i, p] of photos.entries()) {
+          await tx`INSERT INTO review_photos (review_id, storage_key, width, height, sort_order) VALUES (${review.id}, ${p.key}, ${p.width}, ${p.height}, ${i})`;
+        }
+        await refreshCompanyRating(row.company_id, tx);
+        if (!flag) await notify(row.company_owner, 'review_new', { ref: row.ref, rating }, '/company/reviews', {}, tx);
+        await audit(req, 'review.created', { targetType: 'request', targetId: row.id, meta: { rating, photos: photos.length } }, tx);
+      });
+    } catch (err) {
+      for (const p of photos) await storage.delete(p.key);
+      throw err;
+    }
+    res.status(201).json({ ok: true, held });
+  }
+);
+
+
+// "أضف الموعد لتقويمك": ملف .ics يفتح في تقويم الجوال (آيفون وأندرويد) مع تذكير قبل ساعة
+const SLOT_HOURS = { morning: [9, 12], afternoon: [13, 17], evening: [17, 21], any: [9, 18] };
+r.get('/:ref/calendar.ics', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (!row.appointment_date || !['customer', 'company'].includes(side)) throw notFound();
+  const [from, to] = SLOT_HOURS[row.appointment_time] || SLOT_HOURS.any;
+  const day = String(row.appointment_date).replaceAll('-', '');
+  const pad = (n) => String(n).padStart(2, '0');
+  // نص التقويم: الفواصل والأسطر لازم تتهرّب حسب المعيار
+  const esc = (s) => String(s || '').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
+  const title = side === 'customer' ? `${row.service_ar} — ${row.company_name}` : `${row.service_ar} — ${row.customer_name}`;
+  const link = `${config.appUrl}${side === 'customer' ? '/account/requests/' : '/company/requests/'}${row.ref}`;
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Fazaa//Appointments//AR',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VTIMEZONE',
+    'TZID:Asia/Riyadh',
+    'BEGIN:STANDARD',
+    'DTSTART:19700101T000000',
+    'TZOFFSETFROM:+0300',
+    'TZOFFSETTO:+0300',
+    'END:STANDARD',
+    'END:VTIMEZONE',
+    'BEGIN:VEVENT',
+    `UID:${row.ref}@fazaa`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    `DTSTART;TZID=Asia/Riyadh:${day}T${pad(from)}0000`,
+    `DTEND;TZID=Asia/Riyadh:${day}T${pad(to)}0000`,
+    `SUMMARY:${esc(`فزعة: ${title}`)}`,
+    `DESCRIPTION:${esc(`طلب ${row.ref}\n${link}`)}`,
+    `URL:${link}`,
+    'BEGIN:VALARM',
+    'TRIGGER:-PT1H',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${esc(`موعد ${row.service_ar} بعد ساعة`)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="fazaa-${row.ref}.ics"`);
+  res.send(ics);
+});
+
+// تعديل التقييم خلال 7 أيام من كتابته — نفس الفحص التلقائي للكلام المسيء، والصور ما تتغير
+r.put(
+  '/:ref/review',
+  requireAuth,
+  requireFeature('reviews'),
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: reviewSchema }),
   async (req, res) => {
     const b = req.v.body;
     const rating = Math.round(((b.quality + b.punctuality + b.conduct + b.value) / 4) * 100) / 100;
+    let held = null;
     await sql.begin(async (tx) => {
       const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
       if (side !== 'customer') throw forbidden();
-      const completedAt = row.completed_at || row.updated_at;
-      if (row.status !== 'completed' || Date.now() - completedAt.getTime() >= REVIEW_WINDOW_DAYS * DAY) throw new HttpError(409, 'cannot_review');
-      try {
-        await tx`
-          INSERT INTO reviews (request_id, company_id, customer_id, quality, punctuality, conduct, value, rating, comment)
-          VALUES (${row.id}, ${row.company_id}, ${req.user.id}, ${b.quality}, ${b.punctuality}, ${b.conduct}, ${b.value}, ${rating}, ${b.comment})`;
-      } catch (err) {
-        if (err.code === '23505') throw new HttpError(409, 'cannot_review'); // تقييم موجود مسبقًا لنفس الطلب
-        throw err;
-      }
+      const review = await one(tx`SELECT id, created_at, status, auto_flag, moderated_by FROM reviews WHERE request_id = ${row.id} AND customer_id = ${req.user.id}`);
+      if (!review) throw notFound();
+      if (Date.now() - review.created_at.getTime() >= REVIEW_EDIT_DAYS * DAY) throw new HttpError(409, 'review_edit_closed');
+      const abusive = b.comment && findAbuse(b.comment).length > 0;
+      // اللي أخفته الإدارة (أو اشتبهنا إنه وهمي) يبقى مخفي — والمخفي بسبب ألفاظ بس ينشر لو انصلح الكلام
+      const keepHidden = review.status === 'hidden' && (review.auto_flag !== 'abuse' || review.moderated_by);
+      const status = abusive || keepHidden ? 'hidden' : 'published';
+      held = abusive ? 'abuse' : keepHidden ? review.auto_flag || 'hidden' : null;
+      await tx`
+        UPDATE reviews SET quality = ${b.quality}, punctuality = ${b.punctuality}, conduct = ${b.conduct}, value = ${b.value}, rating = ${rating},
+          comment = ${b.comment}, status = ${status}, auto_flag = ${abusive ? 'abuse' : status === 'published' ? null : review.auto_flag}, updated_at = now()
+        WHERE id = ${review.id}`;
       await refreshCompanyRating(row.company_id, tx);
-      await notify(row.company_owner, 'review_new', { ref: row.ref, rating }, '/company/reviews', {}, tx);
-      await audit(req, 'review.created', { targetType: 'request', targetId: row.id, meta: { rating } }, tx);
+      if (status === 'published') await notify(row.company_owner, 'review_updated', { ref: row.ref, rating }, '/company/reviews', {}, tx);
+      await audit(req, 'review.updated', { targetType: 'request', targetId: row.id, meta: { rating } }, tx);
     });
-    res.status(201).json({ ok: true });
+    res.json({ ok: true, held });
   }
 );
 

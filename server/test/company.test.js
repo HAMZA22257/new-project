@@ -189,6 +189,8 @@ test('contact verification via SMS OTP sets the Contact Verified badge', async (
   const { owner } = await draftCompany();
   const sent = await owner.post('/api/company/phone/send-code');
   assert.equal(sent.status, 200);
+  // بدون واتساب تُستخدم الرسائل النصية؛ والواجهة تعرف بصدق أين ذهب الرمز
+  assert.equal(sent.body.delivery, 'sms');
   const wrong = await owner.post('/api/company/phone/verify', { code: sent.body.devCode === '000000' ? '111111' : '000000' });
   assert.equal(wrong.status, 422);
   assert.equal((await owner.post('/api/company/phone/verify', { code: sent.body.devCode })).status, 200);
@@ -196,6 +198,56 @@ test('contact verification via SMS OTP sets the Contact Verified badge', async (
   // تغيير الرقم يلغي الشارة
   await owner.patch('/api/company', { phone: '0553334444' });
   assert.equal((await owner.get('/api/company')).body.company.contactVerified, false);
+});
+
+test('WhatsApp verification without any provider: the company messages the Fazaa number, the admin confirms the code', async () => {
+  const { owner, id } = await draftCompany();
+  // قبل أن يضبط المالك رقم واتساب الموقع: غير متاح
+  assert.equal((await owner.get('/api/company')).body.integrations.whatsappInbound, false);
+  assert.equal((await owner.post('/api/company/phone/whatsapp-request')).status, 503);
+
+  const contact = (await admin.get('/api/admin/site')).body.contact;
+  assert.equal((await admin.put('/api/admin/site/contact', { ...contact, whatsapp: '01012345678' })).status, 200);
+  assert.equal((await owner.get('/api/company')).body.integrations.whatsappInbound, true);
+
+  const req = await owner.post('/api/company/phone/whatsapp-request');
+  assert.equal(req.status, 200, JSON.stringify(req.body));
+  assert.match(req.body.code, /^\d{6}$/);
+  assert.ok(req.body.whatsappUrl.startsWith('https://wa.me/201012345678?text='), 'local Egyptian number converted to international');
+  const text = decodeURIComponent(req.body.whatsappUrl.split('?text=')[1]);
+  assert.ok(text.includes(req.body.code) && text.includes('مؤسسة الإتقان'));
+  assert.equal((await owner.get('/api/company')).body.company.contactRequest.pending, true);
+  // الشركة لا تستطيع توثيق نفسها بالرمز الذي أُعطي لها — الإثبات هو وصول رسالتها لواتساب فزعة
+  assert.equal((await owner.post('/api/company/phone/verify', { code: req.body.code })).status, 400);
+  // الإدارة تُبلَّغ بالطلب
+  const [note] = await ctx.sql`SELECT n.* FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.role = 'admin' AND n.type = 'contact_whatsapp_request' ORDER BY n.id DESC LIMIT 1`;
+  assert.equal(note.link, `/admin/companies/${id}`);
+  // الإدارة: رمز خاطئ ← رفض، رمز صحيح ← توثيق
+  assert.ok((await admin.get(`/api/admin/companies/${id}`)).body.company.contactRequest);
+  const wrong = await admin.post(`/api/admin/companies/${id}/contact-whatsapp`, { code: req.body.code === '000000' ? '111111' : '000000' });
+  assert.equal(wrong.status, 422);
+  const [{ attempts }] = await ctx.sql`SELECT attempts FROM phone_otps WHERE company_id = ${id} AND channel = 'whatsapp_inbound'`;
+  assert.equal(attempts, 1, 'wrong codes are counted (brute-force limit)');
+  assert.equal((await owner.post(`/api/admin/companies/${id}/contact-whatsapp`, { code: req.body.code })).status, 403, 'companies cannot confirm');
+  assert.equal((await admin.post(`/api/admin/companies/${id}/contact-whatsapp`, { code: req.body.code })).status, 200);
+  const me = (await owner.get('/api/company')).body.company;
+  assert.equal(me.contactVerified, true);
+  assert.equal(me.contactRequest, null);
+  assert.equal((await admin.post(`/api/admin/companies/${id}/contact-whatsapp`, { code: req.body.code })).status, 400, 'single use');
+  const [ownerNote] = await ctx.sql`SELECT n.type FROM notifications n JOIN companies c ON c.owner_id = n.user_id WHERE c.id = ${id} AND n.type = 'contact_verified'`;
+  assert.ok(ownerNote);
+  // إعادة الإعداد كما كان حتى لا يتأثر باقي الاختبارات
+  await admin.put('/api/admin/site/contact', contact);
+});
+
+test('a business account is only for the business: it cannot save companies like a customer', async () => {
+  const { companyId } = await verifiedCompany(ctx, admin, { name: 'شركة للحفظ' });
+  const { owner } = await draftCompany();
+  const res = await owner.put(`/api/me/favorites/${companyId}`);
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error.code, 'customers_only');
+  const customer = await registerVerified(ctx);
+  assert.equal((await customer.put(`/api/me/favorites/${companyId}`)).status, 204);
 });
 
 test('service areas accept only districts belonging to the chosen city', async () => {

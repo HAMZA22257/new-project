@@ -26,8 +26,8 @@ export function ToastProvider({ children }) {
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ${
-              t.type === 'error' ? 'bg-red-600' : 'bg-slate-900'
+            className={`animate-rise pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ring-1 ring-white/10 ${
+              t.type === 'error' ? 'bg-red-600' : 'bg-ink-900'
             }`}
           >
             {t.type === 'error' ? <AlertCircle className="mt-0.5 size-5 shrink-0" /> : <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-400" />}

@@ -53,6 +53,7 @@ function EntityModal({ kind, initial, categories, onClose, onSaved }) {
     lng: '',
     sortOrder: 0,
     isActive: true,
+    isUrgent: false,
     ...initial?.values,
   });
   const v = f.values;
@@ -73,7 +74,7 @@ function EntityModal({ kind, initial, categories, onClose, onSaved }) {
       body = { ...base, slug: v.slug, icon: v.icon };
       url = initial?.id ? `/admin/categories/${initial.id}` : '/admin/categories';
     } else if (kind === 'service') {
-      body = { ...base, slug: v.slug, icon: v.icon, keywords: v.keywords, categoryId: Number(v.categoryId) };
+      body = { ...base, slug: v.slug, icon: v.icon, keywords: v.keywords, categoryId: Number(v.categoryId), isUrgent: !!v.isUrgent };
       url = initial?.id ? `/admin/services/${initial.id}` : '/admin/services';
     } else if (kind === 'type') {
       body = base;
@@ -93,11 +94,11 @@ function EntityModal({ kind, initial, categories, onClose, onSaved }) {
     <Modal
       open
       onClose={onClose}
-      title={`${initial?.id ? tr('تعديل', 'Edit') : tr('إضافة', 'Add')} ${titles[kind]}`}
+      title={`${initial?.id ? tr('عدّل', 'Edit') : tr('إضافة', 'Add')} ${titles[kind]}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
-          <Button type="submit" form="entity-form" loading={f.submitting}>{tr('حفظ', 'Save')}</Button>
+          <Button type="submit" form="entity-form" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
         </>
       }
     >
@@ -114,7 +115,16 @@ function EntityModal({ kind, initial, categories, onClose, onSaved }) {
           </SelectField>
         )}
         {kind === 'service' && (
-          <TextField className="sm:col-span-2" label={tr('كلمات مفتاحية للبحث', 'Search keywords')} value={v.keywords} onChange={f.set('keywords')} error={f.errors.keywords} maxLength={500} hint={tr('كلمات يكتبها الناس للبحث عن هذه الخدمة، مفصولة بمسافات (مثال: مكيف سبليت فريون)', 'Words people type to find this service')} />
+          <Checkbox
+            className="sm:col-span-2"
+            label={tr('خدمة طوارئ', 'Emergency service')}
+            description={tr('تطلع في صفحة "فزعة الآن" مع الشركات الفاتحة حاليًا (مثل السطحة وفتح الأقفال)', 'Shown on the "Fazaa Now" page with companies open right now (e.g. towing, locksmith)')}
+            checked={!!v.isUrgent}
+            onChange={f.set('isUrgent')}
+          />
+        )}
+        {kind === 'service' && (
+          <TextField className="sm:col-span-2" label={tr('كلمات مفتاحية للبحث', 'Search keywords')} value={v.keywords} onChange={f.set('keywords')} error={f.errors.keywords} maxLength={500} hint={tr('كلمات يكتبها الناس لما يدوّرون على هذي الخدمة، بينها مسافات (مثلًا: مكيف سبليت فريون)', 'Words people type to find this service')} />
         )}
         {kind === 'city' && (
           <>
@@ -153,8 +163,8 @@ function useDelete() {
       open={!!target}
       onClose={() => setTarget(null)}
       title={tr('تأكيد الحذف', 'Confirm delete')}
-      message={tr(`حذف "${target?.label}"؟ إذا كان مستخدمًا فالأفضل إيقافه بدل حذفه.`, `Delete "${target?.label}"? If in use, deactivate instead.`)}
-      confirmLabel={tr('حذف', 'Delete')}
+      message={tr(`تحذف "${target?.label}"؟ إذا كان مستخدم فالأفضل توقّفه بدل ما تحذفه.`, `Delete "${target?.label}"? If in use, deactivate instead.`)}
+      confirmLabel={tr('احذف', 'Delete')}
       loading={busy}
       onConfirm={async () => {
         setBusy(true);
@@ -162,7 +172,7 @@ function useDelete() {
           await del(target.url);
           refresh();
           setTarget(null);
-          toast.success(tr('تم الحذف', 'Deleted'));
+          toast.success(tr('انحذف', 'Deleted'));
         } catch (err) {
           toast.error(errorMessage(err, locale));
         } finally {
@@ -188,12 +198,12 @@ export function AdminCatalog() {
   if (error) return <ErrorAlert error={error} />;
 
   const toggle = (id) => setOpen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const vals = (o) => ({ slug: o.slug, nameAr: o.nameAr, nameEn: o.nameEn, icon: o.icon || 'wrench', keywords: o.keywords || '', sortOrder: o.sortOrder, isActive: o.isActive });
+  const vals = (o) => ({ slug: o.slug, nameAr: o.nameAr, nameEn: o.nameEn, icon: o.icon || 'wrench', keywords: o.keywords || '', sortOrder: o.sortOrder, isActive: o.isActive, isUrgent: !!o.isUrgent });
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">{tr('التعديلات تظهر فورًا في الموقع. الخدمة المستخدمة لا تُحذف — أوقفها بدلًا من ذلك.', 'Changes go live immediately. Services in use cannot be deleted — deactivate them.')}</p>
+        <p className="text-sm text-slate-600">{tr('التعديلات تطلع على طول في الموقع. الخدمة المستخدمة ما تنحذف — وقّفها بدالها.', 'Changes go live immediately. Services in use cannot be deleted — deactivate them.')}</p>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => setModal({ kind: 'service' })}><Plus className="size-4.5" /> {tr('خدمة', 'Service')}</Button>
           <Button onClick={() => setModal({ kind: 'category' })}><Plus className="size-4.5" /> {tr('تصنيف', 'Category')}</Button>
@@ -208,8 +218,8 @@ export function AdminCatalog() {
               <p className="font-bold">{L(cat)} {!cat.isActive && <Badge tone="slate">{tr('موقوف', 'Inactive')}</Badge>}</p>
               <p className="text-sm text-slate-500" dir="ltr">{cat.slug} · {cat.services.length}</p>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => setModal({ kind: 'category', initial: { id: cat.id, values: vals(cat) } })} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-4.5" /></Button>
-            <Button variant="ghost" size="icon" onClick={() => askDelete({ url: `/admin/categories/${cat.id}`, label: L(cat) })} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-4.5 text-red-600" /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setModal({ kind: 'category', initial: { id: cat.id, values: vals(cat) } })} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4.5" /></Button>
+            <Button variant="ghost" size="icon" onClick={() => askDelete({ url: `/admin/categories/${cat.id}`, label: L(cat) })} aria-label={tr('احذف', 'Delete')}><Trash2 className="size-4.5 text-red-600" /></Button>
           </div>
           <ul className="divide-y divide-slate-100 border-t border-slate-100">
             {cat.services.map((s) => (
@@ -220,6 +230,7 @@ export function AdminCatalog() {
                     <Icon name={s.icon} className="size-4.5 shrink-0 text-brand-600" />
                     <span className="min-w-0">
                       <span className="font-medium">{L(s)}</span> {!s.isActive && <Badge tone="slate">{tr('موقوفة', 'Inactive')}</Badge>}
+                      {s.isUrgent && <Badge tone="red">{tr('طوارئ', 'Emergency')}</Badge>}
                       <span className="block text-xs text-slate-500">{tr(`${s.companies} شركة · ${s.requests} طلب · ${s.types.length} نوع`, `${s.companies} companies · ${s.requests} requests · ${s.types.length} types`)}</span>
                     </span>
                   </button>
@@ -228,9 +239,9 @@ export function AdminCatalog() {
                       await patch(`/admin/services/${s.id}`, { ...vals(s), categoryId: cat.id, isActive: !s.isActive });
                       refresh();
                     } catch (err) { toast.error(errorMessage(err)); }
-                  }}>{s.isActive ? tr('إيقاف', 'Deactivate') : tr('تفعيل', 'Activate')}</Button>
-                  <Button variant="ghost" size="icon" onClick={() => setModal({ kind: 'service', initial: { id: s.id, values: { ...vals(s), categoryId: String(cat.id) } } })} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-4" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => askDelete({ url: `/admin/services/${s.id}`, label: L(s) })} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-4 text-red-600" /></Button>
+                  }}>{s.isActive ? tr('وقّف', 'Deactivate') : tr('فعّل', 'Activate')}</Button>
+                  <Button variant="ghost" size="icon" onClick={() => setModal({ kind: 'service', initial: { id: s.id, values: { ...vals(s), categoryId: String(cat.id) } } })} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => askDelete({ url: `/admin/services/${s.id}`, label: L(s) })} aria-label={tr('احذف', 'Delete')}><Trash2 className="size-4 text-red-600" /></Button>
                 </div>
                 {open.has(s.id) && (
                   <div className="bg-slate-50 px-4 py-3 sm:px-12">
@@ -238,8 +249,8 @@ export function AdminCatalog() {
                       {s.types.map((t) => (
                         <span key={t.id} className={cx('chip gap-1 pe-1', !t.isActive && 'opacity-50')}>
                           {L(t)}
-                          <button type="button" className="rounded p-0.5 hover:bg-slate-200" onClick={() => setModal({ kind: 'type', initial: { id: t.id, values: { nameAr: t.nameAr, nameEn: t.nameEn, sortOrder: t.sortOrder, isActive: t.isActive } } })} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-3.5" /></button>
-                          <button type="button" className="rounded p-0.5 text-red-600 hover:bg-red-50" onClick={() => askDelete({ url: `/admin/types/${t.id}`, label: L(t) })} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-3.5" /></button>
+                          <button type="button" className="rounded p-0.5 hover:bg-slate-200" onClick={() => setModal({ kind: 'type', initial: { id: t.id, values: { nameAr: t.nameAr, nameEn: t.nameEn, sortOrder: t.sortOrder, isActive: t.isActive } } })} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-3.5" /></button>
+                          <button type="button" className="rounded p-0.5 text-red-600 hover:bg-red-50" onClick={() => askDelete({ url: `/admin/types/${t.id}`, label: L(t) })} aria-label={tr('احذف', 'Delete')}><Trash2 className="size-3.5" /></button>
                         </span>
                       ))}
                       <Button variant="soft" size="sm" onClick={() => setModal({ kind: 'type', initial: { serviceId: s.id } })}><Plus className="size-4" /> {tr('نوع جديد', 'New type')}</Button>
@@ -258,7 +269,7 @@ export function AdminCatalog() {
           initial={modal.initial}
           categories={data.categories}
           onClose={() => setModal(null)}
-          onSaved={() => { setModal(null); refresh(); toast.success(tr('تم الحفظ', 'Saved')); }}
+          onSaved={() => { setModal(null); refresh(); toast.success(tr('انحفظ', 'Saved')); }}
         />
       )}
       {deleteModal}
@@ -283,26 +294,26 @@ export function AdminCities() {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setModal({})}><Plus className="size-4.5" /> {tr('إضافة مدينة', 'Add city')}</Button>
+        <Button onClick={() => setModal({})}><Plus className="size-4.5" /> {tr('أضف مدينة', 'Add city')}</Button>
       </div>
       {city && (
         <section className="card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-bold">{tr(`أحياء ${L(city)}`, `${L(city)} districts`)}</h3>
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => setAreaModal({ cityId: city.id })}><Plus className="size-4" /> {tr('إضافة حي', 'Add district')}</Button>
+              <Button size="sm" onClick={() => setAreaModal({ cityId: city.id })}><Plus className="size-4" /> {tr('أضف حي', 'Add district')}</Button>
               <Button size="sm" variant="ghost" onClick={() => setOpenCity(null)}>{tr('إغلاق', 'Close')}</Button>
             </div>
           </div>
           {city.areas.length === 0 ? (
-            <p className="mt-3 text-slate-500">{tr('لا توجد أحياء لهذه المدينة بعد.', 'No districts for this city yet.')}</p>
+            <p className="mt-3 text-slate-500">{tr('ما فيه أحياء لهذي المدينة للحين.', 'No districts for this city yet.')}</p>
           ) : (
             <ul className="mt-4 flex flex-wrap gap-2">
               {city.areas.map((a) => (
                 <li key={a.id} className={cx('chip gap-1 pe-1', !a.isActive && 'opacity-50')}>
                   {L(a)}
-                  <button type="button" className="rounded p-0.5 hover:bg-slate-200" onClick={() => setAreaModal({ id: a.id, cityId: city.id, values: { slug: a.slug, nameAr: a.nameAr, nameEn: a.nameEn, lat: a.lat ?? '', lng: a.lng ?? '', sortOrder: a.sortOrder, isActive: a.isActive } })} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-3.5" /></button>
-                  <button type="button" className="rounded p-0.5 text-red-600 hover:bg-red-50" onClick={() => askDelete({ url: `/admin/areas/${a.id}`, label: L(a) })} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-3.5" /></button>
+                  <button type="button" className="rounded p-0.5 hover:bg-slate-200" onClick={() => setAreaModal({ id: a.id, cityId: city.id, values: { slug: a.slug, nameAr: a.nameAr, nameEn: a.nameEn, lat: a.lat ?? '', lng: a.lng ?? '', sortOrder: a.sortOrder, isActive: a.isActive } })} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-3.5" /></button>
+                  <button type="button" className="rounded p-0.5 text-red-600 hover:bg-red-50" onClick={() => askDelete({ url: `/admin/areas/${a.id}`, label: L(a) })} aria-label={tr('احذف', 'Delete')}><Trash2 className="size-3.5" /></button>
                 </li>
               ))}
             </ul>
@@ -324,7 +335,7 @@ export function AdminCities() {
           <tbody className="divide-y divide-slate-100">
             {data.cities.map((c) => (
               <tr key={c.id}>
-                <td className="px-4 py-2.5 font-medium">{L(c)} <span className="text-sm text-slate-400" dir="ltr">({c.slug})</span></td>
+                <td className="px-4 py-2.5 font-medium">{L(c)} <span className="text-sm text-slate-500" dir="ltr">({c.slug})</span></td>
                 <td className="px-4 py-2.5 text-slate-600">{L(c, 'region')}</td>
                 <td className="px-4 py-2.5 tabular-nums">{c.companies}</td>
                 <td className="px-4 py-2.5">
@@ -332,16 +343,16 @@ export function AdminCities() {
                 </td>
                 <td className="px-4 py-2.5">{c.isActive ? <Badge tone="green">{tr('مفعّلة', 'Active')}</Badge> : <Badge>{tr('موقوفة', 'Inactive')}</Badge>}</td>
                 <td className="px-4 py-2.5 text-end">
-                  <Button variant="ghost" size="icon" onClick={() => setModal({ id: c.id, values: { slug: c.slug, nameAr: c.nameAr, nameEn: c.nameEn, regionAr: c.regionAr || '', regionEn: c.regionEn || '', lat: c.lat ?? '', lng: c.lng ?? '', sortOrder: c.sortOrder, isActive: c.isActive } })} aria-label={tr('تعديل', 'Edit')}><Pencil className="size-4" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => askDelete({ url: `/admin/cities/${c.id}`, label: L(c) })} aria-label={tr('حذف', 'Delete')}><Trash2 className="size-4 text-red-600" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => setModal({ id: c.id, values: { slug: c.slug, nameAr: c.nameAr, nameEn: c.nameEn, regionAr: c.regionAr || '', regionEn: c.regionEn || '', lat: c.lat ?? '', lng: c.lng ?? '', sortOrder: c.sortOrder, isActive: c.isActive } })} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => askDelete({ url: `/admin/cities/${c.id}`, label: L(c) })} aria-label={tr('احذف', 'Delete')}><Trash2 className="size-4 text-red-600" /></Button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {modal && <EntityModal kind="city" initial={modal.id ? modal : null} onClose={() => setModal(null)} onSaved={() => { setModal(null); refresh(); toast.success(tr('تم الحفظ', 'Saved')); }} />}
-      {areaModal && <EntityModal kind="area" initial={areaModal} onClose={() => setAreaModal(null)} onSaved={() => { setAreaModal(null); refresh(); toast.success(tr('تم الحفظ', 'Saved')); }} />}
+      {modal && <EntityModal kind="city" initial={modal.id ? modal : null} onClose={() => setModal(null)} onSaved={() => { setModal(null); refresh(); toast.success(tr('انحفظ', 'Saved')); }} />}
+      {areaModal && <EntityModal kind="area" initial={areaModal} onClose={() => setAreaModal(null)} onSaved={() => { setAreaModal(null); refresh(); toast.success(tr('انحفظ', 'Saved')); }} />}
       {deleteModal}
     </div>
   );

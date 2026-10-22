@@ -2,15 +2,23 @@ import { Router } from 'express';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
 import { validate, z, zText, zMobile, optional, zId, zPage } from '../lib/validation.js';
-import { verifyPassword, hashPassword } from '../lib/password.js';
-import { randomToken, hmac } from '../lib/crypto.js';
+import { verifyPassword } from '../lib/password.js';
+import { hmac } from '../lib/crypto.js';
 import { riyadhNow } from '../lib/time.js';
-import { destroyAllSessions, COOKIE, baseCookie } from '../services/sessions.js';
-import { companyCard } from '../services/companies.js';
+import { COOKIE, baseCookie } from '../services/sessions.js';
+import { companyCard, reviewPhotos } from '../services/companies.js';
 import { userPayload } from '../services/users.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, STEP_UP_MINUTES } from '../middleware/auth.js';
+import { deleteAccount, deletionBlocker } from '../services/accounts.js';
+import { exportUserData } from '../services/dataExport.js';
+import { imageUpload } from '../middleware/upload.js';
+import { saveImage } from '../services/media.js';
+import { storage } from '../integrations/storage.js';
+import { getPushPrefs, setPushPrefs, PUSH_GROUPS } from '../services/notifications.js';
 import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
+import { saveSubscription, removeSubscription, pushCount, isAllowedEndpoint, sendPush } from '../services/push.js';
+import { findCity, findArea } from '../services/catalog.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -22,6 +30,8 @@ r.patch(
   async (req, res) => {
     const b = req.v.body;
     const current = await one(sql`SELECT name, phone, locale FROM users WHERE id = ${req.user.id}`);
+    // رقم الجوال من البيانات الحساسة: ينضاف مرة وحدة لو فاضي، وتغييره بعدين عن طريق الدعم
+    if ('phone' in req.body && current.phone && b.phone !== current.phone) throw new HttpError(403, 'phone_locked');
     await sql`
       UPDATE users SET name = ${b.name ?? current.name}, phone = ${'phone' in req.body ? b.phone : current.phone},
         locale = ${b.locale ?? current.locale}, updated_at = now()
@@ -31,35 +41,166 @@ r.patch(
   }
 );
 
-// حذف الحساب (حق المستخدم وفق نظام حماية البيانات الشخصية). للعملاء فقط؛ الشركات عبر الدعم.
-r.delete('/', limits.passwordReset, validate({ body: z.object({ password: z.string().min(1).max(200) }) }), async (req, res) => {
-  if (req.user.role !== 'customer') throw forbidden('contact_support_to_delete');
-  const user = await one(sql`SELECT * FROM users WHERE id = ${req.user.id}`);
-  if (!(await verifyPassword(req.v.body.password, user.password_hash))) {
-    throw new HttpError(422, 'validation_failed', { fields: { password: 'wrong_password' } });
-  }
-  const [{ n: open }] = await sql`
-    SELECT (SELECT COUNT(*) FROM service_requests WHERE customer_id = ${user.id} AND status IN ('new', 'accepted', 'in_progress')) +
-           (SELECT COUNT(*) FROM market_orders WHERE buyer_id = ${user.id}
-              AND status IN ('inquiry', 'order_created', 'payment_pending', 'paid', 'processing', 'ready', 'delivered', 'disputed')) AS n`;
-  if (open > 0) throw new HttpError(409, 'has_open_requests');
+// صورة الحساب (بدل أول حرف من الاسم)
+r.post('/avatar', limits.upload, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 6 }), async (req, res) => {
+  if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
+  const img = await saveImage(req.file.buffer, 'avatars', { maxSize: 512 });
+  const [old] = await sql`SELECT avatar FROM users WHERE id = ${req.user.id}`;
+  await sql`UPDATE users SET avatar = ${img.key}, updated_at = now() WHERE id = ${req.user.id}`;
+  if (old?.avatar) await storage.delete(old.avatar).catch(() => {});
+  await audit(req, 'user.avatar_updated');
+  res.json({ user: await userPayload(req.user.id) });
+});
+r.delete('/avatar', async (req, res) => {
+  const [old] = await sql`SELECT avatar FROM users WHERE id = ${req.user.id}`;
+  await sql`UPDATE users SET avatar = NULL, updated_at = now() WHERE id = ${req.user.id}`;
+  if (old?.avatar) await storage.delete(old.avatar).catch(() => {});
+  res.json({ user: await userPayload(req.user.id) });
+});
 
-  const placeholder = await hashPassword(randomToken(32));
-  await sql.begin(async (tx) => {
-    await tx`
-      UPDATE users SET name = 'مستخدم محذوف', email = ${`deleted-${user.id}-${hmac(user.email).slice(0, 8)}@deleted.invalid`}, phone = NULL,
-        password_hash = ${placeholder}, status = 'deleted', totp_enabled = false, totp_secret_enc = NULL, recovery_codes = NULL, updated_at = now()
-      WHERE id = ${user.id}`;
-    await tx`DELETE FROM favorites WHERE user_id = ${user.id}`;
-    await tx`DELETE FROM market_favorites WHERE user_id = ${user.id}`;
-    await tx`DELETE FROM notifications WHERE user_id = ${user.id}`;
-    await tx`UPDATE service_requests SET contact_phone = NULL, address = NULL WHERE customer_id = ${user.id}`;
-    await tx`UPDATE market_orders SET delivery_address = NULL WHERE buyer_id = ${user.id}`;
-    await destroyAllSessions(user.id, {}, tx);
-    await audit(req, 'user.deleted', { targetType: 'user', targetId: user.id }, tx);
+// "حمّل نسخة من بياناتك" — ملف JSON بكل بيانات الحساب (بدون أسرار)
+r.get('/export', limits.checkout, async (req, res) => {
+  const data = await exportUserData(req.user.id);
+  await audit(req, 'user.data_exported');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="fazaa-data-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.send(JSON.stringify(data, null, 2));
+});
+
+// حذف الحساب نهائيًا (حق المستخدم وفق نظام حماية البيانات الشخصية) — العميل وصاحب الشركة والفني (services/accounts.js).
+// التأكيد: كلمة المرور، أو رمز تأكيد الهوية بالبريد/التطبيق (للي سجّل بجوجل وما عنده كلمة مرور يعرفها).
+r.delete('/', limits.passwordReset, validate({ body: z.object({ password: optional(z.string().min(1).max(200)) }) }), async (req, res) => {
+  const user = await one(sql`SELECT * FROM users WHERE id = ${req.user.id}`);
+  const blocker = await deletionBlocker(user);
+  if (blocker === 'admin_cannot_self_delete') throw forbidden(blocker);
+  if (blocker) throw new HttpError(409, blocker);
+  if (req.v.body.password) {
+    if (!(await verifyPassword(req.v.body.password, user.password_hash))) {
+      throw new HttpError(422, 'validation_failed', { fields: { password: 'wrong_password' } });
+    }
+  } else {
+    const at = req.sessionMfaAt ? new Date(req.sessionMfaAt).getTime() : 0;
+    if (Date.now() - at > STEP_UP_MINUTES * 60_000) throw new HttpError(403, 'reauth_required');
+  }
+  await deleteAccount(user, {
+    audit: (tx, meta) => audit(req, 'user.deleted', { actorId: user.id, targetType: 'user', targetId: user.id, meta }, tx),
   });
   res.clearCookie(COOKIE.session, baseCookie());
+  res.clearCookie(COOKIE.device, baseCookie());
   res.status(204).end();
+});
+
+// ——— "نبّهني": العميل يتبلغ لما تنضم شركة جديدة لخدمة (في مدينته أو بكل المدن) — services/engagement.js ———
+async function serviceAlertsOf(userId) {
+  const rows = await sql`
+    SELECT a.id, a.service_id, a.city_id, a.created_at, s.slug AS service_slug, s.name_ar, s.name_en, s.icon, ci.slug AS city_slug
+    FROM service_alerts a JOIN services s ON s.id = a.service_id LEFT JOIN cities ci ON ci.id = a.city_id
+    WHERE a.user_id = ${userId} ORDER BY a.created_at DESC`;
+  return rows.map((a) => ({
+    id: a.id,
+    serviceId: a.service_id,
+    cityId: a.city_id,
+    service: { slug: a.service_slug, nameAr: a.name_ar, nameEn: a.name_en, icon: a.icon },
+    citySlug: a.city_slug,
+    createdAt: a.created_at,
+  }));
+}
+r.get('/service-alerts', async (req, res) => {
+  res.json({ alerts: await serviceAlertsOf(req.user.id) });
+});
+r.post('/service-alerts', limits.write, validate({ body: z.object({ serviceId: zId, cityId: optional(zId) }) }), async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden('customers_only');
+  const { serviceId, cityId } = req.v.body;
+  if (!(await one(sql`SELECT 1 FROM services WHERE id = ${serviceId} AND is_active`))) throw notFound();
+  if (cityId && !(await one(sql`SELECT 1 FROM cities WHERE id = ${cityId}`))) throw notFound();
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM service_alerts WHERE user_id = ${req.user.id}`;
+  if (n >= 30) throw new HttpError(409, 'alerts_limit');
+  await sql`
+    INSERT INTO service_alerts (user_id, service_id, city_id) VALUES (${req.user.id}, ${serviceId}, ${cityId ?? null})
+    ON CONFLICT DO NOTHING`;
+  res.status(201).json({ alerts: await serviceAlertsOf(req.user.id) });
+});
+r.delete('/service-alerts/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  await sql`DELETE FROM service_alerts WHERE id = ${req.v.params.id} AND user_id = ${req.user.id}`;
+  res.json({ alerts: await serviceAlertsOf(req.user.id) });
+});
+
+// ——— إشعارات الجوال (Web Push): اشتراك لكل جهاز ———
+const pushSchema = z.object({
+  endpoint: z.string().url().max(1000),
+  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(10).max(100) }),
+});
+r.get('/push', async (req, res) => {
+  res.json({ devices: await pushCount(req.user.id), prefs: await getPushPrefs(req.user.id) });
+});
+// وش يوصل على الجوال (الأمان والدفع يوصلون دايمًا)
+r.put(
+  '/push/prefs',
+  limits.write,
+  validate({ body: z.object(Object.fromEntries(PUSH_GROUPS.map((g) => [g, z.boolean().optional()]))) }),
+  async (req, res) => {
+    res.json({ prefs: await setPushPrefs(req.user.id, req.v.body) });
+  }
+);
+r.post('/push', limits.write, validate({ body: pushSchema }), async (req, res) => {
+  if (!isAllowedEndpoint(req.v.body.endpoint)) throw new HttpError(422, 'validation_failed', { fields: { endpoint: 'invalid' } });
+  await saveSubscription(req.user.id, req.v.body, req.get('user-agent'));
+  res.status(201).json({ devices: await pushCount(req.user.id) });
+});
+r.delete('/push', validate({ body: z.object({ endpoint: z.string().max(1000) }) }), async (req, res) => {
+  await removeSubscription(req.user.id, req.v.body.endpoint);
+  res.json({ devices: await pushCount(req.user.id) });
+});
+// إشعار تجربة: يتأكد المستخدم إن الإشعارات توصل جواله
+r.post('/push/test', limits.write, async (req, res) => {
+  const sent = await sendPush(req.user.id, { body: 'تمام! إشعارات فزعة توصل جوالك الحين 🎉', url: '/account/notifications', tag: 'push-test' });
+  res.json({ sent });
+});
+
+// ——— عناويني المحفوظة (البيت، الشغل...) للطلبات السريعة ———
+const addressSchema = z.object({
+  label: zText(1, 40),
+  kind: z.enum(['home', 'work', 'other']).default('other'),
+  cityId: zId,
+  areaId: optional(zId),
+  district: optional(zText(1, 80)),
+  address: optional(zText(1, 300)),
+});
+const addressView = (a) => ({ id: a.id, label: a.label, kind: a.kind, cityId: a.city_id, areaId: a.area_id, district: a.district, address: a.address });
+async function addressesOf(userId) {
+  return (await sql`SELECT * FROM user_addresses WHERE user_id = ${userId} ORDER BY created_at`).map(addressView);
+}
+async function checkAddress(b) {
+  if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
+  if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
+}
+r.get('/addresses', async (req, res) => {
+  res.json({ addresses: await addressesOf(req.user.id) });
+});
+r.post('/addresses', limits.write, validate({ body: addressSchema }), async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden('customers_only');
+  const b = req.v.body;
+  await checkAddress(b);
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM user_addresses WHERE user_id = ${req.user.id}`;
+  if (n >= 10) throw new HttpError(409, 'addresses_limit');
+  await sql`
+    INSERT INTO user_addresses (user_id, label, kind, city_id, area_id, district, address)
+    VALUES (${req.user.id}, ${b.label}, ${b.kind}, ${b.cityId}, ${b.areaId ?? null}, ${b.district ?? null}, ${b.address ?? null})`;
+  res.status(201).json({ addresses: await addressesOf(req.user.id) });
+});
+r.put('/addresses/:id', limits.write, validate({ params: z.object({ id: zId }), body: addressSchema }), async (req, res) => {
+  const b = req.v.body;
+  await checkAddress(b);
+  const rows = await sql`
+    UPDATE user_addresses SET label = ${b.label}, kind = ${b.kind}, city_id = ${b.cityId}, area_id = ${b.areaId ?? null},
+      district = ${b.district ?? null}, address = ${b.address ?? null}, updated_at = now()
+    WHERE id = ${req.v.params.id} AND user_id = ${req.user.id} RETURNING id`;
+  if (!rows.count) throw notFound();
+  res.json({ addresses: await addressesOf(req.user.id) });
+});
+r.delete('/addresses/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  await sql`DELETE FROM user_addresses WHERE id = ${req.v.params.id} AND user_id = ${req.user.id}`;
+  res.json({ addresses: await addressesOf(req.user.id) });
 });
 
 // ——— المفضلة ———
@@ -70,7 +211,9 @@ r.get('/favorites', async (req, res) => {
   res.json({ results: rows.map((row) => companyCard(row, { isFavorite: true })) });
 });
 
+// حفظ الشركات ميزة للعملاء فقط: حساب الشركة للشركة، ومن يريد استخدام فزعة كعميل يعمل حساب عميل منفصل
 r.put('/favorites/:companyId', limits.write, validate({ params: z.object({ companyId: zId }) }), async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden('customers_only');
   const company = await one(sql`SELECT id FROM companies WHERE id = ${req.v.params.companyId} AND status = 'verified'`);
   if (!company) throw notFound();
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM favorites WHERE user_id = ${req.user.id}`;
@@ -126,6 +269,7 @@ r.get('/reviews', async (req, res) => {
     SELECT rv.*, c.name AS company_name, c.slug AS company_slug, sr.ref
     FROM reviews rv JOIN companies c ON c.id = rv.company_id JOIN service_requests sr ON sr.id = rv.request_id
     WHERE rv.customer_id = ${req.user.id} ORDER BY rv.created_at DESC LIMIT 200`;
+  const photos = await reviewPhotos(rows.map((x) => x.id));
   res.json({
     reviews: rows.map((x) => ({
       id: x.id,
@@ -137,6 +281,7 @@ r.get('/reviews', async (req, res) => {
       reply: x.reply,
       status: x.status,
       createdAt: x.created_at,
+      photos: photos.get(x.id) || [],
     })),
   });
 });

@@ -4,20 +4,31 @@ import { HttpError, notFound, badRequest, conflict, forbidden } from '../lib/err
 import { validate, parseOrThrow, z, zText, zOptText, zId, zPage, zMobile, zEmail, zPhone, zUrl, optional } from '../lib/validation.js';
 import { escapeLike } from '../lib/text.js';
 import { hashPassword } from '../lib/password.js';
-import { randomRef } from '../lib/crypto.js';
+import { randomRef, randomDigits, randomSlug, safeEqual } from '../lib/crypto.js';
+import { listArticles, findArticle, articleFull } from '../services/articles.js';
+import { pendingWhatsappRequest, whatsappRequestHash, completeWhatsappRequest } from '../services/phoneCode.js';
+import { whatsappLinkStatus, startWhatsappLinking, unlinkWhatsapp, sendWhatsappLinkTest } from '../integrations/whatsappLink.js';
 import { audit } from '../lib/audit.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { growthSettings, saveGrowthSettings, couponView } from '../services/growth.js';
+import { listErrors } from '../services/errorLog.js';
+import { weeklyInsights, exportWorkbook, EXPORT_KINDS } from '../services/adminReports.js';
+import { sendWorkbook } from '../lib/xlsx.js';
+import { createBackup, listBackups, restoreBackup, verifyBackup, mirrorSettings, saveMirrorDir } from '../services/backup.js';
+import { retentionSettings, saveRetention, RETENTION_CHOICES } from '../services/retention.js';
+import { requireAdmin, requireRecentMfa } from '../middleware/auth.js';
 import { limits } from '../middleware/security.js';
 import { destroyAllSessions } from '../services/sessions.js';
 import { notify, NOTIFICATION_TYPES } from '../services/notifications.js';
 import { invalidateCatalog, findCity, findArea } from '../services/catalog.js';
 import {
   refreshCompanySearch, refreshCompanyRating, companyCompleteness, transitionCompany, logVerification, COMPANY_TRANSITIONS, isPro,
+  reviewPhotos, reviewPhotoKeys,
 } from '../services/companies.js';
 import {
   effectivePlan, paymentView, companyPayments, listPlans, planView, invalidatePlans, grantManually, revokeNow,
+  bankSettings, saveBankSettings, reviewBankTransfer,
 } from '../services/billing.js';
-import { SITE_SCHEMAS, THEME_PRESETS, HOME_SECTIONS, siteSetting, setSetting, allSiteSettings } from '../services/settings.js';
+import { SITE_SCHEMAS, THEME_PRESETS, FONTS, LATIN_FONTS, HOME_SECTIONS, siteSetting, setSetting, allSiteSettings } from '../services/settings.js';
 import { serviceSearchText } from '../db/seed.js';
 import { sendPrivateFile, saveImage } from '../services/media.js';
 import { imageUpload } from '../middleware/upload.js';
@@ -25,8 +36,10 @@ import { storage, publicUrl } from '../integrations/storage.js';
 import { lookupCommercialRegistration, isValidCrNumber, wathqStatus } from '../integrations/wathq.js';
 import { emailStatus, sendMail, emails, verifySmtp } from '../integrations/email.js';
 import { smsStatus, sendSms } from '../integrations/sms.js';
+import { whatsappStatus, sendWhatsappCode } from '../integrations/whatsapp.js';
 import { moyasarStatus, pingGateway } from '../integrations/moyasar.js';
 import { antivirusStatus } from '../integrations/antivirus.js';
+import { googleStatus, googleRedirectUri } from '../integrations/google.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -65,11 +78,15 @@ async function integrationsStatus() {
   return {
     email: emailStatus(),
     sms: smsStatus(),
+    whatsapp: whatsappStatus(),
+    whatsappLink: whatsappLinkStatus(),
+    // الرابط الذي يُضاف في Google Cloud (ليس سرًا) — المفاتيح نفسها لا تُعرض
+    google: { ...googleStatus(), redirectUri: googleRedirectUri() },
     wathq: wathqStatus(),
     payments: moyasarStatus(),
     antivirus: antivirusStatus(),
     storage: { ...storage.status(), ...storageCheck },
-    // صلّح Market: تحويل مستحقات البائعين يتم يدويًا بتحويل بنكي تسجله الإدارة. التحويل الآلي غير مفعّل (يحتاج اتفاقية مع البوابة/البنك)
+    // فزعة ماركت: تحويل مستحقات البائعين يتم يدويًا بتحويل بنكي تسجله الإدارة. التحويل الآلي غير مفعّل (يحتاج اتفاقية مع البوابة/البنك)
     marketPayouts: { mode: 'manual_bank_transfer', automatic: false },
   };
 }
@@ -118,10 +135,58 @@ r.post('/integrations/email/test', validate({ body: z.object({ to: optional(zEma
 });
 
 r.post('/integrations/sms/test', validate({ body: z.object({ phone: zMobile }) }), async (req, res) => {
-  const result = await sendSms(req.v.body.phone, 'رسالة تجريبية من صلّح ✓');
+  const result = await sendSms(req.v.body.phone, 'رسالة تجريبية من فزعة');
   await audit(req, 'admin.integration_sms_test', { meta: { delivered: result.delivered } });
   if (!result.delivered) throw new HttpError(result.error === 'sms_not_configured' ? 503 : 502, result.error || 'sms_send_failed');
   res.json({ ok: true, mode: smsStatus().mode });
+});
+
+// تجربة رموز واتساب: يرسل رمزًا تجريبيًا (ليس رمز دخول حقيقيًا) إلى رقم يحدده المالك (أي دولة، بصيغة دولية)
+r.post(
+  '/integrations/whatsapp/test',
+  validate({ body: z.object({ phone: z.string().trim().regex(/^\+?\d{8,15}$/, { message: 'invalid_phone' }) }) }),
+  async (req, res) => {
+    const to = `+${req.v.body.phone.replace(/^\+/, '')}`;
+    const result = await sendWhatsappCode(to, randomDigits(6));
+    await audit(req, 'admin.integration_whatsapp_test', { meta: { delivered: result.delivered } });
+    if (!result.delivered) throw new HttpError(result.error === 'whatsapp_not_configured' ? 503 : 502, result.error, { detail: result.detail });
+    res.json({ ok: true });
+  }
+);
+
+// ——— ربط رقم واتساب المالك بالموقع (QR أو رمز ربط) لتوثيق أرقام الشركات تلقائيًا ———
+const linkError = (err) => {
+  if (!err?.code) throw err;
+  const status = { whatsapp_link_disabled: 503, already_linked: 409, invalid_phone: 422, whatsapp_not_linked: 409 }[err.code] || 400;
+  throw new HttpError(status, err.code);
+};
+
+// حالة خفيفة للمتابعة كل ثانيتين أثناء الربط (صورة QR تتجدد تلقائيًا)
+r.get('/integrations/whatsapp-link', (_req, res) => {
+  res.json({ link: whatsappLinkStatus() });
+});
+
+r.post(
+  '/integrations/whatsapp-link',
+  requireRecentMfa,
+  validate({ body: z.object({ phone: optional(z.string().trim().regex(/^\+?[\d\s-]{9,18}$/, { message: 'invalid_phone' })) }) }),
+  async (req, res) => {
+    const link = await startWhatsappLinking({ phone: req.v.body.phone || null }).catch(linkError);
+    await audit(req, 'admin.whatsapp_link_started', { meta: { method: req.v.body.phone ? 'pairing_code' : 'qr' } });
+    res.json({ link });
+  }
+);
+
+r.delete('/integrations/whatsapp-link', requireRecentMfa, async (req, res) => {
+  const link = await unlinkWhatsapp();
+  await audit(req, 'admin.whatsapp_link_removed');
+  res.json({ link });
+});
+
+r.post('/integrations/whatsapp-link/test', async (req, res) => {
+  await sendWhatsappLinkTest().catch(linkError);
+  await audit(req, 'admin.whatsapp_link_test');
+  res.json({ ok: true });
 });
 
 r.post(
@@ -207,6 +272,36 @@ async function approvalChecks(c) {
   return { ...checks, ready: checks.crVerified && checks.profileComplete, missingProfile: completeness.missing };
 }
 
+// تأكيد رسالة التوثيق عبر واتساب: المالك رأى الرسالة في واتساب فزعة من رقم الشركة نفسه، ويُدخل الرمز الذي فيها
+r.post(
+  '/companies/:id/contact-whatsapp',
+  validate({ params: z.object({ id: zId }), body: z.object({ code: z.string().trim().regex(/^\d{6}$/, { message: 'invalid_code' }) }) }),
+  async (req, res) => {
+    let wrongCodeFor = null;
+    await sql.begin(async (tx) => {
+      const c = await one(tx`SELECT * FROM companies WHERE id = ${req.v.params.id} FOR UPDATE`);
+      if (!c) throw notFound();
+      if (c.phone_verified_at) throw badRequest('phone_already_verified');
+      const request = await pendingWhatsappRequest(c.id, tx);
+      if (!request || request.phone !== c.phone || request.attempts >= 5) throw badRequest('otp_expired');
+      if (!safeEqual(request.code_hash, whatsappRequestHash(c.id, c.phone, req.v.body.code))) {
+        wrongCodeFor = request.id; // تُحسب المحاولة خارج المعاملة (رمي الخطأ هنا كان يلغي العدّ)
+        return;
+      }
+      const done = await completeWhatsappRequest(tx, {
+        company: c, requestId: request.id, method: 'manual', note: 'whatsapp_message', req, actorId: req.user.id,
+        auditAction: 'admin.company_contact_whatsapp_verified',
+      });
+      if (!done) throw badRequest('otp_expired');
+    });
+    if (wrongCodeFor) {
+      await sql`UPDATE phone_otps SET attempts = attempts + 1 WHERE id = ${wrongCodeFor}`;
+      throw new HttpError(422, 'validation_failed', { fields: { code: 'invalid_code' } });
+    }
+    res.json({ ok: true });
+  }
+);
+
 r.get('/companies/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const c = await loadCompany(req.v.params.id);
   const [owner, offerings, prices, documents, gallery, reports, verifications, history, areas, subscription] = await Promise.all([
@@ -232,6 +327,7 @@ r.get('/companies/:id', validate({ params: z.object({ id: zId }) }), async (req,
     one(sql`SELECT s.*, p.code FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.company_id = ${c.id} AND s.status = 'active'`),
   ]);
   const plan = await effectivePlan(c);
+  const waRequest = c.phone_verified_at ? null : await pendingWhatsappRequest(c.id);
 
   res.json({
     company: {
@@ -251,6 +347,8 @@ r.get('/companies/:id', validate({ params: z.object({ id: zId }) }), async (req,
       crVerifyMethod: c.cr_verify_method,
       phone: c.phone,
       contactVerified: !!c.phone_verified_at,
+      // طلب توثيق عبر واتساب: الشركة أرسلت (أو ستُرسل) رسالة برمز لرقم واتساب فزعة
+      contactRequest: waRequest && waRequest.phone === c.phone ? { requestedAt: waRequest.created_at, expiresAt: waRequest.expires_at } : null,
       whatsapp: c.whatsapp,
       email: c.email,
       website: c.website,
@@ -340,13 +438,37 @@ r.post(
   }),
   async (req, res) => {
     const { action, reason } = req.v.body;
-    const result = await sql.begin(async (tx) => {
-      const { company, rule } = await transitionCompany(tx, req.v.params.id, action, { actorId: req.user.id, reason });
-      await notify(company.owner_id, rule.notice, { company: company.name, reason }, '/company', { email: true }, tx);
-      await audit(req, `admin.company_${action}`, { targetType: 'company', targetId: company.id, meta: { from: company.status, reason } }, tx);
-      return rule.to;
-    });
+    const result = await sql.begin((tx) => changeCompanyStatus(tx, req, req.v.params.id, action, reason));
     res.json({ ok: true, status: result });
+  }
+);
+
+async function changeCompanyStatus(tx, req, id, action, reason) {
+  const { company, rule } = await transitionCompany(tx, id, action, { actorId: req.user.id, reason });
+  await notify(company.owner_id, rule.notice, { company: company.name, reason }, '/company', { email: true }, tx);
+  await audit(req, `admin.company_${action}`, { targetType: 'company', targetId: company.id, meta: { from: company.status, reason } }, tx);
+  return rule.to;
+}
+
+// إجراء جماعي على الشركات: كل شركة لحالها (اللي ما تنفع ترجع بسببها والباقي يكمل)
+r.post(
+  '/companies/bulk',
+  validate({
+    body: z.object({ ids: z.array(zId).min(1).max(100), action: z.enum(['start_review', 'approve', 'reject', 'suspend', 'reinstate']), reason: zOptText(500) }),
+  }),
+  async (req, res) => {
+    const { ids, action, reason } = req.v.body;
+    const done = [];
+    const failed = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        await sql.begin((tx) => changeCompanyStatus(tx, req, id, action, reason));
+        done.push(id);
+      } catch (err) {
+        failed.push({ id, code: err.code || 'failed' });
+      }
+    }
+    res.json({ done: done.length, failed });
   }
 );
 
@@ -374,6 +496,8 @@ r.post(
         if (verified) await notify(c.owner_id, 'cr_verified', {}, '/company/verification', { email: true }, tx);
       } else {
         await tx`UPDATE companies SET phone_verified_at = ${verified ? new Date() : null}, updated_at = now() WHERE id = ${c.id}`;
+        // الفني المستقل: توثيق الجوال هو توثيقه
+        if (verified && c.kind === 'individual') await (await import('../services/crAuto.js')).autoPublish(tx, c.id);
       }
       await logVerification(tx, c.id, {
         action: `${field}_${verified ? 'verified' : 'unverified'}`,
@@ -470,7 +594,7 @@ r.patch('/companies/:id', validate({ params: z.object({ id: zId }), body: adminC
 });
 
 // حذف نهائي للشركة (يتطلب كتابة اسم الشركة للتأكيد)
-r.delete('/companies/:id', validate({ params: z.object({ id: zId }), body: z.object({ confirm: z.string().max(120) }) }), async (req, res) => {
+r.delete('/companies/:id', requireRecentMfa, validate({ params: z.object({ id: zId }), body: z.object({ confirm: z.string().max(120) }) }), async (req, res) => {
   const c = await loadCompany(req.v.params.id);
   if (req.v.body.confirm.trim() !== c.name.trim()) throw new HttpError(422, 'validation_failed', { fields: { confirm: 'confirm_mismatch' } });
   const keys = [
@@ -479,6 +603,7 @@ r.delete('/companies/:id', validate({ params: z.object({ id: zId }), body: z.obj
     ...(await sql`SELECT storage_key FROM commercial_documents WHERE company_id = ${c.id}`).map((x) => x.storage_key),
     ...(await sql`
       SELECT a.storage_key FROM request_attachments a JOIN service_requests sr ON sr.id = a.request_id WHERE sr.company_id = ${c.id}`).map((x) => x.storage_key),
+    ...(await reviewPhotoKeys(sql`rv.company_id = ${c.id}`)),
   ].filter(Boolean);
   await sql.begin(async (tx) => {
     await tx`DELETE FROM reviews WHERE company_id = ${c.id}`;
@@ -536,6 +661,7 @@ r.post(
 // منح أو إلغاء اشتراك Pro يدويًا (مثل الدفع بالتحويل البنكي)
 r.post(
   '/companies/:id/plan',
+  requireRecentMfa,
   validate({
     params: z.object({ id: zId }),
     body: z.object({
@@ -597,7 +723,7 @@ const planSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(999).default(0),
 });
 
-r.patch('/plans/:id', validate({ params: z.object({ id: zId }), body: planSchema }), async (req, res) => {
+r.patch('/plans/:id', requireRecentMfa, validate({ params: z.object({ id: zId }), body: planSchema }), async (req, res) => {
   const p = await one(sql`SELECT * FROM plans WHERE id = ${req.v.params.id}`);
   if (!p) throw notFound();
   const b = req.v.body;
@@ -617,6 +743,7 @@ r.patch('/plans/:id', validate({ params: z.object({ id: zId }), body: planSchema
 
 r.post(
   '/plans',
+  requireRecentMfa,
   validate({ body: planSchema.extend({ code: z.string().trim().regex(/^[a-z0-9_]{2,40}$/), billingPeriod: z.enum(['monthly', 'yearly']) }) }),
   async (req, res) => {
     const b = req.v.body;
@@ -669,10 +796,16 @@ r.get(
 
 r.get(
   '/payments',
-  validate({ query: z.object({ status: z.enum(['pending', 'paid', 'failed', 'expired', 'cancelled', 'refunded', 'all']).default('all'), page: zPage }) }),
+  validate({
+    query: z.object({
+      status: z.enum(['pending', 'paid', 'failed', 'expired', 'cancelled', 'refunded', 'all']).default('all'),
+      provider: z.enum(['all', 'moyasar', 'manual', 'bank_transfer']).default('all'),
+      page: zPage,
+    }),
+  }),
   async (req, res) => {
-    const { status, page } = req.v.query;
-    const w = () => (status === 'all' ? sql`TRUE` : sql`p.status = ${status}`);
+    const { status, provider, page } = req.v.query;
+    const w = () => sql`${status === 'all' ? sql`TRUE` : sql`p.status = ${status}`} AND ${provider === 'all' ? sql`TRUE` : sql`p.provider = ${provider}`}`;
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM payments p WHERE ${w()}`;
     const rows = await sql`
       SELECT p.*, c.name AS company_name, c.id AS cid, pl.code AS plan_code, pl.name_ar AS plan_name_ar, pl.name_en AS plan_name_en
@@ -690,13 +823,193 @@ r.get(
       pageSize: SIZE,
       revenue: { month: revenue.month / 100, total: revenue.total / 100, activePro },
       payments: rows.map((p) => ({ ...paymentView(p), companyId: p.cid, companyName: p.company_name, note: p.note })),
+      pendingTransfers: (await sql`SELECT COUNT(*)::int AS n FROM payments WHERE provider = 'bank_transfer' AND status = 'pending'`)[0].n,
     });
+  }
+);
+
+// ——— حساب فزعة البنكي لاستقبال اشتراكات الشركات بالتحويل ———
+r.get('/billing/bank', async (_req, res) => {
+  res.json({ bank: await bankSettings() });
+});
+
+r.put(
+  '/billing/bank',
+  requireRecentMfa,
+  validate({
+    body: z.object({
+      enabled: z.boolean(),
+      bankName: zOptText(80),
+      beneficiary: zOptText(150),
+      iban: z.string().trim().max(40).optional().default(''),
+    }),
+  }),
+  async (req, res) => {
+    const bank = await saveBankSettings(req.v.body, req.user.id);
+    await audit(req, 'admin.billing_bank_updated', { meta: { enabled: bank.enabled, ibanLast4: bank.iban.slice(-4) || null } });
+    res.json({ ok: true, bank });
+  }
+);
+
+// ——— النمو الأسبوعي (رسوم لوحة الإدارة) ———
+r.get('/insights', validate({ query: z.object({ weeks: z.coerce.number().int().min(4).max(52).default(12) }) }), async (req, res) => {
+  res.json({ weeks: await weeklyInsights(req.v.query.weeks) });
+});
+
+// ——— تصدير Excel (بهوية فزعة) ———
+// بيانات كثيرة فيها جوالات وإيميلات ← تأكيد الهوية (نفس العمليات الحساسة)
+r.get('/export/:kind', requireRecentMfa, validate({ params: z.object({ kind: z.enum(EXPORT_KINDS) }) }), async (req, res) => {
+  const { buffer, filename, count } = await exportWorkbook(req.v.params.kind);
+  await audit(req, 'admin.exported', { meta: { kind: req.v.params.kind, count } });
+  sendWorkbook(res, filename, buffer);
+});
+
+// ——— سجل الأخطاء ———
+r.get('/errors', validate({ query: z.object({ status: z.enum(['open', 'resolved', 'all']).default('open') }) }), async (req, res) => {
+  const [{ open }] = await sql`SELECT COUNT(*)::int AS open FROM error_logs WHERE resolved_at IS NULL`;
+  res.json({ errors: await listErrors({ status: req.v.query.status }), open });
+});
+r.post('/errors/:id/resolve', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  await sql`UPDATE error_logs SET resolved_at = now() WHERE id = ${req.v.params.id}`;
+  res.json({ ok: true });
+});
+r.post('/errors/resolve-all', async (req, res) => {
+  const rows = await sql`UPDATE error_logs SET resolved_at = now() WHERE resolved_at IS NULL RETURNING id`;
+  await audit(req, 'admin.errors_resolved', { meta: { count: rows.length } });
+  res.json({ resolved: rows.length });
+});
+
+// ——— النسخ الاحتياطي: نسخة تلقائية كل يوم، ونسخة الحين، واسترجاع (مع نسخة أمان قبله) ———
+r.get('/backups', async (_req, res) => {
+  const [job] = await sql`SELECT last_run_at, last_result FROM job_runs WHERE name = 'backup'`;
+  const [check] = await sql`SELECT last_run_at, last_result FROM job_runs WHERE name = 'backup-check'`;
+  res.json({
+    backups: listBackups(),
+    lastRun: job?.last_run_at ?? null,
+    lastResult: job?.last_result ?? null,
+    check: check ? { at: check.last_run_at, ok: !String(check.last_result || '').startsWith('error'), result: check.last_result } : null,
+    mirror: await mirrorSettings(),
+  });
+});
+// فحص نسخة يدويًا (نفس الفحص الأسبوعي التلقائي)
+r.post(
+  '/backups/:name/verify',
+  validate({ params: z.object({ name: z.string().regex(/^sallah-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/) }) }),
+  async (req, res) => {
+    if (!listBackups().some((b) => b.name === req.v.params.name)) throw notFound();
+    res.json({ check: await verifyBackup(req.v.params.name) });
+  }
+);
+// تنظيف صور المحادثات القديمة (بعد كم شهر من انتهاء الطلب) — 0 = لا تحذف أبدًا
+r.get('/storage/retention', async (_req, res) => {
+  res.json({ retention: await retentionSettings(), choices: RETENTION_CHOICES });
+});
+r.put('/storage/retention', validate({ body: z.object({ chatPhotoMonths: z.coerce.number().int() }) }), async (req, res) => {
+  if (!RETENTION_CHOICES.includes(req.v.body.chatPhotoMonths)) throw new HttpError(422, 'validation_failed', { fields: { chatPhotoMonths: 'invalid' } });
+  const retention = await saveRetention(req.v.body, req.user.id);
+  await audit(req, 'admin.retention_set', { meta: retention });
+  res.json({ retention, choices: RETENTION_CHOICES });
+});
+
+// المجلد الثاني للنسخ (هارد خارجي / مجلد مزامنة) — فاضي = إيقاف
+r.put('/backups/mirror', requireRecentMfa, validate({ body: z.object({ dir: z.string().trim().max(400) }) }), async (req, res) => {
+  try {
+    const mirror = await saveMirrorDir(req.v.body.dir, req.user.id);
+    await audit(req, 'admin.backup_mirror_set', { meta: { dir: mirror.dir || null } });
+    res.json({ mirror });
+  } catch (err) {
+    if (err.code && ['not_absolute', 'same_as_main', 'not_writable'].includes(err.code)) throw new HttpError(422, 'validation_failed', { fields: { dir: err.code } });
+    throw err;
+  }
+});
+r.post('/backups', async (req, res) => {
+  const b = await createBackup();
+  await audit(req, 'admin.backup_created', { meta: { name: b.name, rows: b.rows } });
+  res.status(201).json({ backup: b, backups: listBackups() });
+});
+r.post(
+  '/backups/:name/restore',
+  requireRecentMfa,
+  validate({ params: z.object({ name: z.string().regex(/^sallah-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/) }), body: z.object({ confirm: z.literal('استرجاع') }) }),
+  async (req, res) => {
+    // نسجل العملية قبل (الاسترجاع يستبدل سجل العمليات بنسخة النسخة الاحتياطية)
+    await audit(req, 'admin.backup_restore_started', { meta: { name: req.v.params.name } });
+    const result = await restoreBackup(req.v.params.name);
+    res.json({ ...result, relogin: true });
+  }
+);
+
+// ——— النمو: مدة التجربة المجانية ومكافأة الدعوة ———
+r.get('/billing/growth', async (_req, res) => {
+  res.json({ growth: await growthSettings() });
+});
+r.put(
+  '/billing/growth',
+  validate({ body: z.object({ trialDays: z.coerce.number().int().min(0).max(90), referralDays: z.coerce.number().int().min(0).max(90), referralMaxPerYear: z.coerce.number().int().min(0).max(50) }) }),
+  async (req, res) => {
+    const growth = await saveGrowthSettings(req.v.body, req.user.id);
+    await audit(req, 'admin.billing_growth_updated', { meta: growth });
+    res.json({ growth });
+  }
+);
+
+// ——— أكواد الخصم على اشتراك Pro ———
+const couponSchema = z
+  .object({
+    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/),
+    percentOff: optional(z.coerce.number().int().min(1).max(100)),
+    amountOff: optional(z.coerce.number().min(1).max(100_000)),
+    planCodes: z.array(z.string().regex(/^[a-z0-9_]{2,40}$/)).max(10).default([]),
+    maxUses: optional(z.coerce.number().int().min(1).max(100_000)),
+    expiresAt: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+    note: zOptText(200),
+  })
+  .refine((b) => (b.percentOff == null) !== (b.amountOff == null), { message: 'one_discount', path: ['percentOff'] });
+r.get('/coupons', async (_req, res) => {
+  const rows = await sql`SELECT * FROM coupons ORDER BY created_at DESC LIMIT 200`;
+  res.json({ coupons: rows.map(couponView) });
+});
+r.post('/coupons', validate({ body: couponSchema }), async (req, res) => {
+  const b = req.v.body;
+  try {
+    await sql`
+      INSERT INTO coupons (code, percent_off, amount_off, plan_codes, max_uses, expires_at, note, created_by)
+      VALUES (${b.code}, ${b.percentOff ?? null}, ${b.amountOff == null ? null : Math.round(b.amountOff * 100)}, ${b.planCodes.length ? b.planCodes : null},
+              ${b.maxUses ?? null}, ${b.expiresAt ? `${b.expiresAt}T23:59:59+03:00` : null}, ${b.note}, ${req.user.id})`;
+  } catch (err) {
+    if (err.code === '23505') throw new HttpError(422, 'validation_failed', { fields: { code: 'coupon_exists' } });
+    throw err;
+  }
+  await audit(req, 'admin.coupon_created', { meta: { code: b.code } });
+  res.status(201).json({ coupons: (await sql`SELECT * FROM coupons ORDER BY created_at DESC LIMIT 200`).map(couponView) });
+});
+r.patch('/coupons/:id', validate({ params: z.object({ id: zId }), body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
+  const rows = await sql`UPDATE coupons SET is_active = ${req.v.body.isActive} WHERE id = ${req.v.params.id} RETURNING code`;
+  if (!rows.count) throw notFound();
+  await audit(req, 'admin.coupon_toggled', { meta: { code: rows[0].code, active: req.v.body.isActive } });
+  res.json({ coupons: (await sql`SELECT * FROM coupons ORDER BY created_at DESC LIMIT 200`).map(couponView) });
+});
+
+// تأكيد وصول تحويل بنكي (يفعّل الاشتراك) أو رفضه مع ذكر السبب لصاحب الشركة
+r.post(
+  '/payments/:ref/review',
+  requireRecentMfa,
+  validate({
+    params: z.object({ ref: z.string().regex(/^PAY-[23456789A-HJKMNP-Z]{10}$/) }),
+    body: z.object({ action: z.enum(['approve', 'reject']), reason: zOptText(200) }),
+  }),
+  async (req, res) => {
+    const { ref } = req.v.params;
+    const { action, reason } = req.v.body;
+    const result = await reviewBankTransfer({ ref, adminId: req.user.id, approve: action === 'approve', reason });
+    await audit(req, `admin.bank_transfer_${action}d`, { targetType: 'payment', meta: { ref, reason } });
+    res.json({ ok: true, activated: !!result.activated });
   }
 );
 
 // ——— إعدادات الموقع (CMS): المظهر، الهوية، المحتوى، الرئيسية، التواصل، الإعلان، المزايا، SEO ———
 r.get('/site', async (_req, res) => {
-  res.json({ ...(await allSiteSettings()), presets: THEME_PRESETS, homeSections: HOME_SECTIONS });
+  res.json({ ...(await allSiteSettings()), presets: THEME_PRESETS, fonts: FONTS, latinFonts: LATIN_FONTS, homeSections: HOME_SECTIONS });
 });
 
 r.put('/site/:section', validate({ params: z.object({ section: z.enum(Object.keys(SITE_SCHEMAS)) }) }), async (req, res) => {
@@ -813,6 +1126,7 @@ r.get('/users/:id', validate({ params: z.object({ id: zId }) }), async (req, res
 
 r.post(
   '/users/:id/status',
+  requireRecentMfa,
   validate({
     params: z.object({ id: zId }),
     body: z.object({ action: z.enum(['suspend', 'activate', 'unlock', 'verify_email', 'logout_all']), reason: zOptText(500) }),
@@ -858,7 +1172,7 @@ r.patch(
 );
 
 // حذف حساب (إخفاء البيانات الشخصية نهائيًا مع إبقاء السجلات اللازمة بدون هوية)
-r.delete('/users/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+r.delete('/users/:id', requireRecentMfa, validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const u = await one(sql`SELECT * FROM users WHERE id = ${req.v.params.id} AND status <> 'deleted'`);
   if (!u) throw notFound();
   if (u.id === req.user.id || u.role === 'admin') throw forbidden('cannot_modify_self');
@@ -884,10 +1198,11 @@ r.delete('/users/:id', validate({ params: z.object({ id: zId }) }), async (req, 
 // ——— التقييمات (إشراف) ———
 r.get(
   '/reviews',
-  validate({ query: z.object({ status: z.enum(['published', 'hidden', 'all']).default('all'), page: zPage }) }),
+  validate({ query: z.object({ status: z.enum(['published', 'hidden', 'flagged', 'all']).default('all'), page: zPage }) }),
   async (req, res) => {
     const { status, page } = req.v.query;
-    const w = () => (status === 'all' ? sql`TRUE` : sql`rv.status = ${status}`);
+    // flagged = أوقفها الإشراف التلقائي (كلام مسيء أو تقييم مشبوه) وتنتظر قرارك
+    const w = () => (status === 'all' ? sql`TRUE` : status === 'flagged' ? sql`rv.auto_flag IS NOT NULL AND rv.status = 'hidden' AND rv.moderated_by IS NULL` : sql`rv.status = ${status}`);
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM reviews rv WHERE ${w()}`;
     const rows = await sql`
       SELECT rv.*, c.name AS company_name, c.slug AS company_slug, u.name AS customer_name, sr.ref,
@@ -895,6 +1210,7 @@ r.get(
       FROM reviews rv JOIN companies c ON c.id = rv.company_id JOIN users u ON u.id = rv.customer_id
       JOIN service_requests sr ON sr.id = rv.request_id
       WHERE ${w()} ORDER BY rv.created_at DESC LIMIT ${SIZE} OFFSET ${offset(page)}`;
+    const photos = await reviewPhotos(rows.map((x) => x.id));
     res.json({
       total,
       page,
@@ -902,6 +1218,7 @@ r.get(
       reviews: rows.map((x) => ({
         id: x.id,
         ref: x.ref,
+        photos: photos.get(x.id) || [],
         companyName: x.company_name,
         companySlug: x.company_slug,
         customerName: x.customer_name,
@@ -910,6 +1227,8 @@ r.get(
         reply: x.reply,
         status: x.status,
         moderationNote: x.moderation_note,
+        autoFlag: x.auto_flag,
+        autoSignals: x.auto_signals,
         openReports: x.open_reports,
         createdAt: x.created_at,
       })),
@@ -934,13 +1253,140 @@ r.post(
   }
 );
 
+// إجراء جماعي على التقييمات (نشر أو إخفاء كذا تقييم مرة وحدة)
+r.post(
+  '/reviews/bulk',
+  validate({ body: z.object({ ids: z.array(zId).min(1).max(200), status: z.enum(['published', 'hidden']) }) }),
+  async (req, res) => {
+    const { ids, status } = req.v.body;
+    const done = await sql.begin(async (tx) => {
+      const rows = await tx`
+        UPDATE reviews SET status = ${status}, moderated_by = ${req.user.id}, moderated_at = now(), updated_at = now()
+        WHERE id IN ${tx([...new Set(ids)])} RETURNING company_id`;
+      for (const companyId of new Set(rows.map((r) => r.company_id))) await refreshCompanyRating(companyId, tx);
+      await audit(req, 'admin.reviews_bulk', { meta: { status, count: rows.length } }, tx);
+      return rows.length;
+    });
+    res.json({ updated: done });
+  }
+);
+
 r.delete('/reviews/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const keys = await reviewPhotoKeys(sql`rv.id = ${req.v.params.id}`);
   await sql.begin(async (tx) => {
     const [review] = await tx`DELETE FROM reviews WHERE id = ${req.v.params.id} RETURNING company_id`;
     if (!review) throw notFound();
     await refreshCompanyRating(review.company_id, tx);
     await audit(req, 'admin.review_deleted', { targetType: 'review', targetId: req.v.params.id }, tx);
   });
+  for (const key of keys) await storage.delete(key);
+  res.json({ ok: true });
+});
+
+// ——— نصائح فزعة (المقالات) ———
+const ARTICLE_SLUG = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
+const articleSchema = z.object({
+  slug: z.union([z.literal(''), z.string().trim().toLowerCase().regex(ARTICLE_SLUG, { message: 'invalid_slug' })]).optional(),
+  titleAr: zText(3, 160),
+  titleEn: zOptText(160),
+  excerptAr: zOptText(300),
+  excerptEn: zOptText(300),
+  bodyAr: zText(20, 20000),
+  bodyEn: zOptText(20000),
+  serviceId: optional(zId),
+  status: z.enum(['draft', 'published']),
+});
+
+/** رابط المقال من العنوان الإنجليزي، أو رابط عشوائي قصير */
+function articleSlug(b) {
+  const fromTitle = String(b.titleEn || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '');
+  return fromTitle.length >= 3 ? fromTitle : `tip-${randomSlug(6)}`;
+}
+
+async function saveArticle(req, existing) {
+  const b = req.v.body;
+  let slug = b.slug || existing?.slug || articleSlug(b);
+  const taken = async (s) => !!(await one(sql`SELECT 1 FROM articles WHERE slug = ${s} AND id <> ${existing?.id ?? 0}`));
+  if (b.slug && (await taken(slug))) throw new HttpError(422, 'validation_failed', { fields: { slug: 'slug_taken' } });
+  if (!b.slug && !existing) while (await taken(slug)) slug = `${slug.slice(0, 70)}-${randomSlug(4)}`;
+  if (b.serviceId && !(await one(sql`SELECT 1 FROM services WHERE id = ${b.serviceId}`))) throw badRequest('invalid_service');
+  const values = {
+    slug,
+    title_ar: b.titleAr,
+    title_en: b.titleEn ?? '',
+    excerpt_ar: b.excerptAr ?? '',
+    excerpt_en: b.excerptEn ?? '',
+    body_ar: b.bodyAr,
+    body_en: b.bodyEn ?? '',
+    service_id: b.serviceId,
+    status: b.status,
+  };
+  return sql.begin(async (tx) => {
+    const [row] = existing
+      ? await tx`
+          UPDATE articles SET ${tx(values)}, updated_at = now(),
+            published_at = CASE WHEN ${b.status} = 'published' THEN COALESCE(published_at, now()) ELSE published_at END
+          WHERE id = ${existing.id} RETURNING id`
+      : await tx`
+          INSERT INTO articles ${tx({ ...values, published_at: b.status === 'published' ? new Date() : null })} RETURNING id`;
+    await audit(req, existing ? 'admin.article_updated' : 'admin.article_created', { targetType: 'article', targetId: row.id, meta: { slug, status: b.status } }, tx);
+    return row.id;
+  });
+}
+
+r.get('/articles', validate({ query: z.object({ page: zPage }) }), async (req, res) => {
+  res.json(await listArticles({ page: req.v.query.page, size: SIZE, publishedOnly: false }));
+});
+
+r.get('/articles/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const a = await findArticle({ id: req.v.params.id }, { publishedOnly: false });
+  if (!a) throw notFound();
+  res.json({ article: articleFull(a) });
+});
+
+r.post('/articles', limits.write, validate({ body: articleSchema }), async (req, res) => {
+  const id = await saveArticle(req, null);
+  res.status(201).json({ article: articleFull(await findArticle({ id }, { publishedOnly: false })) });
+});
+
+r.patch('/articles/:id', limits.write, validate({ params: z.object({ id: zId }), body: articleSchema }), async (req, res) => {
+  const existing = await one(sql`SELECT id, slug FROM articles WHERE id = ${req.v.params.id}`);
+  if (!existing) throw notFound();
+  await saveArticle(req, existing);
+  res.json({ article: articleFull(await findArticle({ id: existing.id }, { publishedOnly: false })) });
+});
+
+// صورة الغلاف (اختيارية)
+r.post('/articles/:id/cover', limits.upload, validate({ params: z.object({ id: zId }) }), imageUpload({ field: 'cover', maxFiles: 1, maxSizeMb: 6 }), async (req, res) => {
+  if (!req.file) throw badRequest('file_required');
+  const existing = await one(sql`SELECT id, cover FROM articles WHERE id = ${req.v.params.id}`);
+  if (!existing) throw notFound();
+  const img = await saveImage(req.file.buffer, 'articles', { maxSize: 1600 });
+  try {
+    await sql`UPDATE articles SET cover = ${img.key}, updated_at = now() WHERE id = ${existing.id}`;
+  } catch (err) {
+    await storage.delete(img.key);
+    throw err;
+  }
+  if (existing.cover) await storage.delete(existing.cover);
+  await audit(req, 'admin.article_cover', { targetType: 'article', targetId: existing.id });
+  res.json({ cover: publicUrl(img.key) });
+});
+
+r.delete('/articles/:id/cover', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const [old] = await sql`
+    UPDATE articles a SET cover = NULL, updated_at = now() FROM (SELECT id, cover FROM articles WHERE id = ${req.v.params.id}) o
+    WHERE a.id = o.id RETURNING o.cover`;
+  if (!old) throw notFound();
+  if (old.cover) await storage.delete(old.cover);
+  res.status(204).end();
+});
+
+r.delete('/articles/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const [a] = await sql`DELETE FROM articles WHERE id = ${req.v.params.id} RETURNING id, slug, cover`;
+  if (!a) throw notFound();
+  if (a.cover) await storage.delete(a.cover);
+  await audit(req, 'admin.article_deleted', { targetType: 'article', targetId: a.id, meta: { slug: a.slug } });
   res.json({ ok: true });
 });
 
@@ -1161,6 +1607,7 @@ r.get('/catalog', async (_req, res) => {
           keywords: s.keywords,
           sortOrder: s.sort_order,
           isActive: s.is_active,
+          isUrgent: s.is_urgent,
           companies: s.companies,
           requests: s.requests,
           types: types
@@ -1235,6 +1682,8 @@ const serviceSchema = z.object({
   keywords: zText(0, 500).default(''),
   sortOrder: sortSchema,
   isActive: z.boolean().default(true),
+  // خدمة طوارئ: تظهر في صفحة "فزعة الآن"
+  isUrgent: z.boolean().default(false),
 });
 
 async function refreshCompaniesForService(serviceId) {
@@ -1248,8 +1697,8 @@ r.post('/services', validate({ body: serviceSchema }), async (req, res) => {
   if (await one(sql`SELECT 1 FROM services WHERE slug = ${b.slug}`)) throw slugTaken();
   const st = serviceSearchText({ name_ar: b.nameAr, name_en: b.nameEn, keywords: b.keywords });
   const [row] = await sql`
-    INSERT INTO services (category_id, slug, name_ar, name_en, icon, keywords, search_text, sort_order, is_active)
-    VALUES (${b.categoryId}, ${b.slug}, ${b.nameAr}, ${b.nameEn}, ${b.icon}, ${b.keywords}, ${st}, ${b.sortOrder}, ${b.isActive}) RETURNING id`;
+    INSERT INTO services (category_id, slug, name_ar, name_en, icon, keywords, search_text, sort_order, is_active, is_urgent)
+    VALUES (${b.categoryId}, ${b.slug}, ${b.nameAr}, ${b.nameEn}, ${b.icon}, ${b.keywords}, ${st}, ${b.sortOrder}, ${b.isActive}, ${b.isUrgent}) RETURNING id`;
   await changed(req, res, 'admin.service_created', { targetType: 'service', targetId: row.id }, { id: row.id });
 });
 
@@ -1260,7 +1709,8 @@ r.patch('/services/:id', validate({ params: z.object({ id: zId }), body: service
   const st = serviceSearchText({ name_ar: b.nameAr, name_en: b.nameEn, keywords: b.keywords });
   const updated = await sql`
     UPDATE services SET category_id = ${b.categoryId}, slug = ${b.slug}, name_ar = ${b.nameAr}, name_en = ${b.nameEn}, icon = ${b.icon},
-      keywords = ${b.keywords}, search_text = ${st}, sort_order = ${b.sortOrder}, is_active = ${b.isActive}, updated_at = now()
+      keywords = ${b.keywords}, search_text = ${st}, sort_order = ${b.sortOrder}, is_active = ${b.isActive}, is_urgent = ${b.isUrgent},
+      updated_at = now()
     WHERE id = ${req.v.params.id} RETURNING id`;
   if (!updated.count) throw notFound();
   await refreshCompaniesForService(req.v.params.id);

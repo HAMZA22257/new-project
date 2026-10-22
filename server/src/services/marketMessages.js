@@ -6,6 +6,7 @@ import { notify } from './notifications.js';
 import { marketSettings, revealStatuses } from './marketSettings.js';
 import { raiseFlag, assertCanBuy } from './market.js';
 import { maskName } from './companies.js';
+import { maskAbuse } from './moderation.js';
 
 // المحادثات الداخلية بين المشتري والبائع. كل رسالة تُفحص في الخادم:
 //  - منع تبادل الأرقام والبريد والروابط وحسابات التواصل قبل اكتمال الصفقة (حسب قاعدة الكشف في الإعدادات)
@@ -42,6 +43,7 @@ function messageView(m, viewerSide) {
     side: m.sender_side,
     mine: m.sender_side === viewerSide,
     body: m.hidden_at ? null : m.body,
+    photo: m.image_key && !m.hidden_at ? `/api/market/threads/${m.thread_id}/messages/${m.id}/photo` : null,
     hidden: !!m.hidden_at,
     orderRef: m.order_ref ?? null,
     createdAt: m.created_at,
@@ -78,7 +80,7 @@ export async function listThreads(user) {
   const rows = await sql`
     SELECT t.*, l.title AS listing_title, co.name AS company_name, co.owner_id AS seller_owner_id, u.name AS buyer_name, bc.name AS buyer_company_name,
       (SELECT storage_key FROM market_listing_images i WHERE i.listing_id = t.listing_id ORDER BY i.sort_order, i.id LIMIT 1) AS cover_key,
-      (SELECT body FROM market_messages m WHERE m.thread_id = t.id AND m.hidden_at IS NULL ORDER BY m.id DESC LIMIT 1) AS last_body,
+      (SELECT CASE WHEN m.body = '' AND m.image_key IS NOT NULL THEN '📷' ELSE m.body END FROM market_messages m WHERE m.thread_id = t.id AND m.hidden_at IS NULL ORDER BY m.id DESC LIMIT 1) AS last_body,
       (SELECT sender_side FROM market_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_side,
       (SELECT COUNT(*) FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'buyer'
          AND m.created_at > COALESCE(t.buyer_last_read_at, '-infinity'))::int AS unread_buyer,
@@ -120,6 +122,7 @@ export async function unreadThreadsCount(userId) {
 
 /** فحص الرسالة قبل حفظها (يرمي 422 مع أنواع المخالفة، ويسجل المحاولة) */
 async function guardMessage({ user, thread, side, body }) {
+  if (!body) return; // صورة بدون نص
   if (!(await threadUnlocked(thread.id))) {
     const result = detectContactInfo(body);
     if (result.found) {
@@ -145,7 +148,7 @@ async function guardMessage({ user, thread, side, body }) {
   }
 }
 
-export async function postMessage({ user, thread, side, body }) {
+export async function postMessage({ user, thread, side, body, imageKey = null }) {
   if (side === 'admin') throw new HttpError(403, 'forbidden');
   if (thread.status !== 'open') throw new HttpError(409, 'thread_closed');
   if (side === 'buyer') await assertCanBuy(user);
@@ -153,6 +156,7 @@ export async function postMessage({ user, thread, side, body }) {
     const co = await one(sql`SELECT status, market_suspended_at FROM companies WHERE id = ${thread.company_id}`);
     if (co.status === 'suspended' || co.market_suspended_at) throw new HttpError(403, 'market_seller_suspended');
   }
+  body = maskAbuse(body).text;
   await guardMessage({ user, thread, side, body });
 
   const recipient = side === 'buyer' ? thread.seller_owner_id : thread.buyer_id;
@@ -163,7 +167,7 @@ export async function postMessage({ user, thread, side, body }) {
       SELECT COUNT(*)::int AS n FROM market_messages
       WHERE thread_id = ${thread.id} AND sender_side = ${side} AND created_at > COALESCE(${lastRead}, '-infinity'::timestamptz)`;
     const [m] = await tx`
-      INSERT INTO market_messages (thread_id, sender_id, sender_side, body) VALUES (${thread.id}, ${user.id}, ${side}, ${body}) RETURNING *`;
+      INSERT INTO market_messages (thread_id, sender_id, sender_side, body, image_key) VALUES (${thread.id}, ${user.id}, ${side}, ${body}, ${imageKey}) RETURNING *`;
     await tx`
       UPDATE market_threads SET last_message_at = now(),
         buyer_last_read_at = CASE WHEN ${side} = 'buyer' THEN now() ELSE buyer_last_read_at END,

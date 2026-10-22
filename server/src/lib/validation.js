@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { HttpError } from './errors.js';
-import { normalizeSaudiPhone } from './phone.js';
+import { normalizePhone } from './phone.js';
 
 // رسائل التحقق تُعاد كرموز ثابتة (مثل too_short:8) وتترجمها الواجهة للغة المستخدم
 z.setErrorMap((issue, ctx) => {
@@ -49,12 +49,13 @@ export const zEmail = z.string().trim().toLowerCase().max(254).email();
 
 export const zPassword = z.string().min(8).max(128);
 
+// رقم سعودي بأي صيغة (الافتراضي) أو دولي بكود دولته؛ يُحفظ دائمًا بصيغة +كود الدولة
 function phoneSchema({ mobileOnly }) {
   return z
     .string()
     .max(25)
     .transform((v, ctx) => {
-      const p = normalizeSaudiPhone(v);
+      const p = normalizePhone(v);
       if (!p || (mobileOnly && p.type !== 'mobile')) {
         ctx.addIssue({ code: 'custom', message: mobileOnly ? 'invalid_mobile' : 'invalid_phone' });
         return z.NEVER;

@@ -6,7 +6,7 @@ import { escapeLike, normalizeArabic } from '../lib/text.js';
 import { decrypt } from '../lib/crypto.js';
 import { toSar } from '../lib/money.js';
 import { audit } from '../lib/audit.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireRecentMfa } from '../middleware/auth.js';
 import { limits } from '../middleware/security.js';
 import { publicUrl } from '../integrations/storage.js';
 import { notify } from '../services/notifications.js';
@@ -21,7 +21,8 @@ import {
 import { adminDisputeAction, disputeView } from '../services/marketDisputes.js';
 import { loadThreadFor, threadView } from '../services/marketMessages.js';
 
-// إدارة صلّح Market — كل إجراء هنا يُسجل في audit_logs العام وفي market_audit_logs.
+// إدارة فزعة ماركت — كل إجراء هنا يُسجل في audit_logs العام وفي market_audit_logs.
+// العمليات المالية (استرداد، تسجيل تحويل، صرف مستحقات، اعتماد حساب بنكي، حسم نزاع، العمولة) تتطلب تأكيد هوية حديث (requireRecentMfa).
 const r = Router();
 r.use(requireAdmin);
 r.use(limits.admin);
@@ -148,10 +149,37 @@ r.post(
   validate({ params: z.object({ id: zId }), body: z.object({ action: z.enum(Object.keys(MODERATION)), reason: zOptText(500) }) }),
   async (req, res) => {
     const { action, reason } = req.v.body;
+    const result = await moderateListing(req, req.v.params.id, action, reason);
+    res.json({ ok: true, status: result.to });
+  }
+);
+
+// إجراء جماعي على الإعلانات (موافقة، رفض، إزالة، إرجاع)
+r.post(
+  '/listings/bulk',
+  validate({ body: z.object({ ids: z.array(zId).min(1).max(100), action: z.enum(Object.keys(MODERATION)), reason: zOptText(500) }) }),
+  async (req, res) => {
+    const { ids, action, reason } = req.v.body;
+    if (MODERATION[action].needsReason && !reason) throw new HttpError(422, 'validation_failed', { fields: { reason: 'required' } });
+    const failed = [];
+    let done = 0;
+    for (const id of [...new Set(ids)]) {
+      try {
+        await moderateListing(req, id, action, reason);
+        done++;
+      } catch (err) {
+        failed.push({ id, code: err.code || 'failed' });
+      }
+    }
+    res.json({ done, failed });
+  }
+);
+
+async function moderateListing(req, id, action, reason) {
     const rule = MODERATION[action];
     if (rule.needsReason && !reason) throw new HttpError(422, 'validation_failed', { fields: { reason: 'required' } });
     const result = await sql.begin(async (tx) => {
-      const l = await one(tx`SELECT l.*, co.owner_id FROM market_listings l JOIN companies co ON co.id = l.company_id WHERE l.id = ${req.v.params.id} FOR UPDATE OF l`);
+      const l = await one(tx`SELECT l.*, co.owner_id FROM market_listings l JOIN companies co ON co.id = l.company_id WHERE l.id = ${id} FOR UPDATE OF l`);
       if (!l) throw notFound();
       if (!rule.from.includes(l.status)) throw new HttpError(409, 'invalid_status', { status: l.status });
       if (action === 'approve' || action === 'restore') {
@@ -168,10 +196,9 @@ r.post(
       await notify(l.owner_id, rule.notice, { title: l.title, reason }, `/market/seller/listings/${l.id}`, { email: true }, tx);
       return { from: l.status, to };
     });
-    await audit(req, `admin.market_listing_${action}`, { targetType: 'market_listing', targetId: req.v.params.id, meta: { ...result, reason } });
-    res.json({ ok: true, status: result.to });
-  }
-);
+    await audit(req, `admin.market_listing_${action}`, { targetType: 'market_listing', targetId: id, meta: { ...result, reason } });
+    return result;
+}
 
 // تعديل محتوى إعلان (تصحيح عنوان أو وصف أو تصنيف) — السعر والكمية يبقيان للبائع
 r.patch(
@@ -252,6 +279,7 @@ r.get('/orders/:ref', validate({ params: z.object({ ref: zOrderRef }) }), async 
 
 r.post(
   '/orders/:ref/actions',
+  requireRecentMfa,
   validate({
     params: z.object({ ref: zOrderRef }),
     body: z.object({
@@ -417,6 +445,7 @@ r.get('/payouts/:id', validate({ params: z.object({ id: zId }) }), async (req, r
 
 r.post(
   '/payouts/:id',
+  requireRecentMfa,
   validate({ params: z.object({ id: zId }), body: z.object({ action: z.enum(['mark_paid', 'hold', 'release']), reference: zOptText(120), note: zOptText(300) }) }),
   async (req, res) => {
     const b = req.v.body;
@@ -463,6 +492,7 @@ r.get('/payout-accounts', validate({ query: z.object({ status: optional(z.enum([
 
 r.post(
   '/payout-accounts/:companyId',
+  requireRecentMfa,
   validate({ params: z.object({ companyId: zId }), body: z.object({ action: z.enum(['verify', 'reject']), note: zOptText(300) }) }),
   async (req, res) => {
     const b = req.v.body;
@@ -517,6 +547,7 @@ r.get('/disputes/:ref', validate({ params: z.object({ ref: zDisputeRef }) }), as
 
 r.post(
   '/disputes/:ref/actions',
+  requireRecentMfa,
   validate({
     params: z.object({ ref: zDisputeRef }),
     body: z.object({
@@ -839,7 +870,7 @@ r.get('/settings', async (_req, res) => {
   res.json({ settings: await marketSettings() });
 });
 
-r.put('/settings', validate({ body: MARKET_SETTINGS_SCHEMA }), async (req, res) => {
+r.put('/settings', requireRecentMfa, validate({ body: MARKET_SETTINGS_SCHEMA }), async (req, res) => {
   const before = await marketSettings();
   const next = req.v.body;
   await sql.begin(async (tx) => {

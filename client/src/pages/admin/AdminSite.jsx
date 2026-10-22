@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload } from 'lucide-react';
-import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
-import { SaduBand, LogoMark } from '../../components/Logo.jsx';
+import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2 } from 'lucide-react';
+import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
+import { LogoImage } from '../../components/Logo.jsx';
+import { FONT_FAMILIES, LATIN_FONT_FAMILIES } from '../../lib/site.jsx';
+import { loadAllFonts } from '../../lib/fonts.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
@@ -37,7 +39,7 @@ function useSectionForm(section, initial) {
     if (res?.ok) {
       qc.invalidateQueries({ queryKey: ['site-settings'] });
       qc.invalidateQueries({ queryKey: ['admin-site'] });
-      toast.success(tr('تم الحفظ وظهر التغيير في الموقع', 'Saved — the site is updated'));
+      toast.success(tr('انحفظ وطلع التغيير في الموقع', 'Saved — the site is updated'));
     }
   }
   return { ...f, save };
@@ -47,7 +49,7 @@ function SaveBar({ f }) {
   const { tr } = useI18n();
   return (
     <div className="mt-5 flex items-center gap-3">
-      <Button type="submit" loading={f.submitting}>{tr('حفظ', 'Save')}</Button>
+      <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
       <ErrorAlert error={f.error} className="flex-1" />
     </div>
   );
@@ -58,51 +60,105 @@ function ColorField({ label, value, onChange, error }) {
     <label className="block">
       <span className="label">{label}</span>
       <span className="flex items-center gap-2">
-        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-14 cursor-pointer rounded-lg border border-slate-300 bg-white p-1" aria-label={label} />
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-14 cursor-pointer rounded-2xl border border-slate-300 bg-white p-1" aria-label={label} />
         <input dir="ltr" className={cx('input font-mono', error && 'input-error')} value={value} onChange={(e) => onChange(e.target.value)} maxLength={7} />
       </span>
     </label>
   );
 }
 
-function ThemeEditor({ data, presets }) {
-  const { tr } = useI18n();
+const PRESET_NAMES = {
+  fazaa: ['نعناعي فزعة (افتراضي)', 'Fazaa mint (default)'],
+  palm: ['أخضر النخل', 'Palm green'],
+  teal: ['أزرق مخضر (القديم)', 'Teal (old)'],
+  calm: ['هادئ', 'Calm'],
+  navy: ['كحلي', 'Navy'],
+  slate: ['رمادي رسمي', 'Slate'],
+  sage: ['أخضر هادئ', 'Sage'],
+  sand: ['بني رملي', 'Sand'],
+  plum: ['بنفسجي داكن', 'Plum'],
+};
+
+function FontChoices({ name, legend, fonts, families, value, onChange, sample }) {
+  return (
+    <fieldset className="mt-5">
+      <legend className="label">{legend}</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {Object.keys(fonts).map((key) => (
+          <label key={key} className={cx('flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5', value === key ? 'border-brand-600 ring-2 ring-brand-100' : 'border-[var(--line)]')}>
+            <input type="radio" name={name} className="accent-brand-600" checked={value === key} onChange={() => onChange(key)} />
+            <span className="flex-1">
+              <span className="block text-lg" style={{ fontFamily: families[key] }}>{sample}</span>
+              <span className="text-xs text-slate-500">{fonts[key]}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function ThemeEditor({ data, presets, fonts, latinFonts }) {
+  const { tr, isAr } = useI18n();
   const f = useSectionForm('theme', data);
   const v = f.values;
   const setColor = (key) => (val) => f.setValues((s) => ({ ...s, [key]: val, preset: 'custom' }));
-  const applyPreset = (name) => f.setValues({ preset: name, ...presets[name] });
+  const applyPreset = (name) => f.setValues((s) => ({ ...s, preset: name, ...presets[name] }));
+  // معاينة الخطوط: نحمّلها كلها هنا فقط (الموقع نفسه يحمّل الخط المختار بس)
+  useEffect(() => loadAllFonts(), []);
 
-  // معاينة حية بدون حفظ
-  const preview = { '--brand': v.brand, '--pop': v.pop, '--sun': v.sun, '--canvas': v.canvas };
+  // معاينة حية بدون حفظ (الألوان والخطين) — theme-scope يعيد اشتقاق درجات الألوان من القيم المؤقتة
+  const arabic = FONT_FAMILIES[v.font] || FONT_FAMILIES.almarai;
+  const latin = LATIN_FONT_FAMILIES[v.latinFont] || LATIN_FONT_FAMILIES.figtree;
+  const preview = { '--brand': v.brand, '--pop': v.pop, '--sun': v.sun, '--canvas': v.canvas, fontFamily: isAr ? `${arabic}, ${latin}` : `${latin}, ${arabic}` };
 
   return (
-    <Section icon={Palette} title={tr('الألوان والمظهر', 'Colors & theme')} description={tr('كل ألوان الموقع تُشتق من هذه الأربعة. تأكد أن اللون الأساسي داكن بما يكفي ليُقرأ النص الأبيض عليه.', 'All site colors derive from these four. Keep the brand color dark enough for white text.')}>
+    <Section icon={Palette} title={tr('الألوان والخط', 'Colors & font')} description={tr('كل ألوان الموقع تطلع من هذي الأربعة. تأكد إن اللون الأساسي غامق كفاية عشان ينقرأ النص الأبيض عليه.', 'All site colors derive from these four. Keep the brand color dark enough for white text.')}>
       <form onSubmit={(e) => f.save(e)}>
         <div className="flex flex-wrap gap-2">
           {Object.entries(presets).map(([name, p]) => (
-            <button key={name} type="button" onClick={() => applyPreset(name)} className={cx('flex items-center gap-2 rounded-xl border px-3 py-2 text-sm', v.preset === name ? 'border-brand-600 ring-2 ring-brand-100' : 'border-slate-200')}>
+            <button key={name} type="button" onClick={() => applyPreset(name)} className={cx('flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm', v.preset === name ? 'border-brand-600 ring-2 ring-brand-100' : 'border-[var(--line)]')}>
               <span className="flex">
                 {['brand', 'pop', 'sun', 'canvas'].map((k) => <span key={k} className="size-4 rounded-full ring-2 ring-white" style={{ background: p[k] }} />)}
               </span>
-              {name}
+              {PRESET_NAMES[name] ? tr(...PRESET_NAMES[name]) : name}
             </button>
           ))}
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <ColorField label={tr('اللون الأساسي (الأزرار والروابط)', 'Brand (buttons & links)')} value={v.brand} onChange={setColor('brand')} error={f.errors.brand} />
-          <ColorField label={tr('لون التمييز (السدو)', 'Accent (Sadu red)')} value={v.pop} onChange={setColor('pop')} error={f.errors.pop} />
-          <ColorField label={tr('لون النجوم والتنبيهات', 'Stars & highlights')} value={v.sun} onChange={setColor('sun')} error={f.errors.sun} />
+          <ColorField label={tr('اللون الثانوي', 'Secondary color')} value={v.pop} onChange={setColor('pop')} error={f.errors.pop} />
+          <ColorField label={tr('لون النجوم', 'Stars color')} value={v.sun} onChange={setColor('sun')} error={f.errors.sun} />
           <ColorField label={tr('خلفية الصفحات', 'Page background')} value={v.canvas} onChange={setColor('canvas')} error={f.errors.canvas} />
         </div>
-        <div className="mt-5 overflow-hidden rounded-xl border border-slate-200" style={preview}>
-          <SaduBand />
+        <FontChoices
+          name="font"
+          legend={tr('الخط العربي', 'Arabic font')}
+          fonts={fonts}
+          families={FONT_FAMILIES}
+          value={v.font}
+          onChange={(key) => f.setValues((s) => ({ ...s, font: key }))}
+          sample="فزعة — خدمات موثوقة في مدينتك"
+        />
+        <FontChoices
+          name="latinFont"
+          legend={tr('الخط الإنجليزي', 'English font')}
+          fonts={latinFonts}
+          families={LATIN_FONT_FAMILIES}
+          value={v.latinFont}
+          onChange={(key) => f.setValues((s) => ({ ...s, latinFont: key }))}
+          sample="Fazaa — trusted services near you"
+        />
+        <div className="theme-scope mt-5 overflow-hidden rounded-xl border border-[var(--line)]" style={preview}>
+          <div className="h-1 bg-brand-600" />
           <div className="space-y-3 p-4" style={{ background: v.canvas }}>
-            <p className="font-display text-xl font-bold text-ink-700">{tr('معاينة: محتاج خدمة؟', 'Preview: Need a service?')}</p>
-            <div className="flex flex-wrap gap-2">
-              <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">{tr('زر أساسي', 'Primary button')}</span>
-              <span className="rounded-xl bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800">{tr('زر ثانوي', 'Soft button')}</span>
+            <p className="text-xl font-bold text-ink-700">{tr('معاينة: محتاج خدمة؟', 'Preview: Need something done?')}</p>
+            <p className="text-slate-600">{tr('دوّر على الشركات ومقدمي الخدمات في مدينتك وقارن الأسعار والتقييمات.', 'Find companies in your city and compare prices and reviews.')}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">{tr('زر أساسي', 'Primary button')}</span>
+              <span className="rounded-lg bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800">{tr('زر ثانوي', 'Soft button')}</span>
               <span className="rounded-full bg-coral-50 px-3 py-1 text-sm font-semibold text-coral-700">{tr('شارة', 'Badge')}</span>
-              <span className="text-accent-500">★★★★★</span>
+              <Stars value={4.5} />
             </div>
           </div>
         </div>
@@ -129,7 +185,7 @@ function LogoUploader({ data }) {
       form.append('logo', file);
       await upload('/admin/site/logo', form);
       refresh();
-      toast.success(tr('تم رفع الشعار وظهر في الموقع', 'Logo uploaded — the site is updated'));
+      toast.success(tr('انرفع الشعار وطلع في الموقع', 'Logo uploaded — the site is updated'));
     } catch (err) {
       toast.error(errorMessage(err, locale));
     } finally {
@@ -137,21 +193,21 @@ function LogoUploader({ data }) {
     }
   }
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 p-4">
-      <div className="flex size-20 items-center justify-center overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-200">
-        {data.logo ? <img src={data.logo} alt="" className="max-h-full max-w-full object-contain" /> : <LogoMark className="size-12" />}
+    <div className="mb-5 flex flex-wrap items-center gap-4 rounded-xl border border-[var(--line)] p-4">
+      <div className="flex h-20 w-36 items-center justify-center overflow-hidden rounded-xl bg-slate-50 p-2 ring-1 ring-slate-200">
+        {data.logo ? <img src={data.logo} alt="" className="max-h-full max-w-full object-contain" /> : <LogoImage className="max-h-full max-w-full" />}
       </div>
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{tr('شعار المنصة', 'Platform logo')}</p>
-        <p className="text-sm text-slate-500">{tr('PNG بخلفية شفافة أفضل (أو JPG / WebP) — حتى 4MB. يظهر في أعلى وأسفل الموقع وفي تبويب المتصفح.', 'Transparent PNG works best (or JPG / WebP), up to 4MB. Shown in the header, footer and browser tab.')}</p>
+        <p className="text-sm text-slate-500">{tr('PNG بخلفية شفافة أفضل (أو JPG / WebP) — لين 4MB. يطلع فوق وتحت في الموقع وفي تبويب المتصفح.', 'Transparent PNG works best (or JPG / WebP), up to 4MB. Shown in the header, footer and browser tab.')}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <label className={cx('inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700', busy && 'pointer-events-none opacity-60')}>
-            <Upload className="size-4" /> {busy ? tr('جارِ الرفع...', 'Uploading...') : data.logo ? tr('تغيير الشعار', 'Change logo') : tr('رفع الشعار', 'Upload logo')}
+            <Upload className="size-4" /> {busy ? tr('قاعد نرفع...', 'Uploading...') : data.logo ? tr('غيّر الشعار', 'Change logo') : tr('ارفع الشعار', 'Upload logo')}
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={busy} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
           {data.logo && (
             <Button size="sm" variant="ghost" onClick={async () => { try { await del('/admin/site/logo'); refresh(); } catch (err) { toast.error(errorMessage(err, locale)); } }}>
-              {tr('الرجوع للشعار الافتراضي', 'Use default logo')}
+              {tr('ارجع للشعار الافتراضي', 'Use default logo')}
             </Button>
           )}
         </div>
@@ -170,7 +226,7 @@ function BrandingEditor({ data }) {
         {data.logo && (
           <Checkbox
             className="sm:col-span-2"
-            label={tr('الشعار يحتوي اسم المنصة (لا تكرر الاسم بجانبه)', 'The logo already includes the name (hide the text next to it)')}
+            label={tr('الشعار فيه اسم المنصة (لا تكرر الاسم جنبه)', 'The logo already includes the name (hide the text next to it)')}
             checked={!!f.values.logoHasName}
             onChange={f.set('logoHasName')}
           />
@@ -198,7 +254,7 @@ function ContentEditor({ data }) {
     );
   };
   return (
-    <Section icon={Type} title={tr('المحتوى والصفحات', 'Content & pages')} description={tr('نصوص الصفحة الرئيسية، وصفحات "عن المنصة" والشروط والخصوصية. اترك الحقل فارغًا لاستخدام النص الافتراضي.', 'Homepage text and the About, Terms and Privacy pages. Leave empty to use the default text.')}>
+    <Section icon={Type} title={tr('المحتوى والصفحات', 'Content & pages')} description={tr('نصوص الصفحة الرئيسية، وصفحات "عن المنصة" والشروط والخصوصية. خلّ الحقل فاضي عشان يستخدم النص الافتراضي.', 'Homepage text and the About, Terms and Privacy pages. Leave empty to use the default text.')}>
       <form onSubmit={(e) => f.save(e)} className="grid gap-4 sm:grid-cols-2">
         {pair('heroBadge', 'شارة أعلى الصفحة', 'Hero badge', 80)}
         {pair('heroTitle', 'العنوان الرئيسي', 'Hero title', 80)}
@@ -219,8 +275,11 @@ function ContentEditor({ data }) {
 const SECTION_NAMES = {
   trust: ['شريط الثقة (التحقق، التقييمات، الترتيب العادل)', 'Trust strip'],
   categories: ['التصنيفات والخدمات', 'Categories & services'],
+  urgent: ['خدمات الطوارئ (فزعة الآن)', 'Emergency services (Fazaa Now)'],
   featured: ['الشركات المميزة (Pro)', 'Featured companies (Pro)'],
-  how: ['كيف يعمل', 'How it works'],
+  how: ['كيف تشتغل', 'How it works'],
+  cities: ['المدن اللي نغطيها', 'Cities we cover'],
+  tips: ['أحدث نصائح فزعة', 'Latest Fazaa tips'],
   companiesCta: ['دعوة الشركات للتسجيل', 'Business sign-up call'],
 };
 
@@ -241,9 +300,9 @@ function HomeEditor({ data }) {
     f.setValues((s) => ({ ...s, quickServices: s.quickServices.includes(slug) ? s.quickServices.filter((x) => x !== slug) : [...s.quickServices, slug].slice(0, 10) }));
 
   return (
-    <Section icon={Home} title={tr('أقسام الصفحة الرئيسية', 'Homepage sections')} description={tr('رتّب الأقسام وأظهرها أو أخفها. البحث يظهر دائمًا في الأعلى.', 'Order, show or hide sections. Search always stays at the top.')}>
+    <Section icon={Home} title={tr('أقسام الصفحة الرئيسية', 'Homepage sections')} description={tr('رتّب الأقسام وطلّعها أو خبّها. البحث يطلع دايم فوق.', 'Order, show or hide sections. Search always stays at the top.')}>
       <form onSubmit={(e) => f.save(e)}>
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+        <ul className="divide-y divide-slate-100 rounded-xl border border-[var(--line)]">
           {list.map((s, i) => (
             <li key={s.key} className="flex items-center gap-3 px-3 py-2.5">
               <Checkbox
@@ -252,12 +311,12 @@ function HomeEditor({ data }) {
                 onChange={(e) => f.setValues((st) => ({ ...st, sections: st.sections.map((x) => (x.key === s.key ? { ...x, enabled: e.target.checked } : x)) }))}
                 className="flex-1"
               />
-              <Button variant="ghost" size="icon" onClick={() => move(i, -1)} disabled={i === 0} aria-label={tr('تحريك لأعلى', 'Move up')}><ArrowUp className="size-4" /></Button>
-              <Button variant="ghost" size="icon" onClick={() => move(i, 1)} disabled={i === list.length - 1} aria-label={tr('تحريك لأسفل', 'Move down')}><ArrowDown className="size-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => move(i, -1)} disabled={i === 0} aria-label={tr('حرّك لفوق', 'Move up')}><ArrowUp className="size-4" /></Button>
+              <Button variant="ghost" size="icon" onClick={() => move(i, 1)} disabled={i === list.length - 1} aria-label={tr('حرّك لتحت', 'Move down')}><ArrowDown className="size-4" /></Button>
             </li>
           ))}
         </ul>
-        <p className="label mt-5">{tr('الخدمات السريعة تحت مربع البحث (حتى 10)', 'Quick services under the search box (up to 10)')}</p>
+        <p className="label mt-5">{tr('الخدمات السريعة تحت مربع البحث (لين 10)', 'Quick services under the search box (up to 10)')}</p>
         <div className="flex flex-wrap gap-2">
           {services.map((s) => (
             <button key={s.slug} type="button" onClick={() => toggleQuick(s.slug)} className={cx('chip', f.values.quickServices?.includes(s.slug) && 'chip-active')} aria-pressed={f.values.quickServices?.includes(s.slug)}>
@@ -298,7 +357,7 @@ function AnnouncementEditor({ data }) {
   return (
     <Section icon={Megaphone} title={tr('شريط الإعلان أعلى الموقع', 'Top announcement bar')}>
       <form onSubmit={(e) => f.save(e)} className="grid gap-4 sm:grid-cols-2">
-        <Checkbox className="sm:col-span-2" label={tr('إظهار الإعلان', 'Show announcement')} checked={f.values.enabled} onChange={f.set('enabled')} />
+        <Checkbox className="sm:col-span-2" label={tr('طلّع الإعلان', 'Show announcement')} checked={f.values.enabled} onChange={f.set('enabled')} />
         <TextField label={tr('النص (عربي)', 'Text (Arabic)')} maxLength={200} value={f.values.textAr} onChange={f.set('textAr')} error={f.errors.textAr} />
         <TextField label={tr('النص (إنجليزي)', 'Text (English)')} dir="ltr" maxLength={200} value={f.values.textEn} onChange={f.set('textEn')} error={f.errors.textEn} />
         <SelectField label={tr('اللون', 'Color')} value={f.values.tone} onChange={f.set('tone')}>
@@ -315,7 +374,7 @@ function AnnouncementEditor({ data }) {
 }
 
 const FEATURE_NAMES = {
-  serviceRequests: ['طلبات الخدمة عبر المنصة', 'Service requests through the platform'],
+  serviceRequests: ['طلبات الخدمة من المنصة', 'Service requests through the platform'],
   reviews: ['التقييمات', 'Reviews'],
   reports: ['البلاغات', 'Reports'],
   featuredListings: ['قسم الشركات المميزة (Pro)', 'Featured (Pro) listings'],
@@ -328,7 +387,7 @@ function FeaturesEditor({ data }) {
   const { tr } = useI18n();
   const f = useSectionForm('features', data);
   return (
-    <Section icon={ToggleRight} title={tr('تشغيل وإيقاف المزايا', 'Enable / disable features')} description={tr('الإيقاف يُطبق في الخادم أيضًا: الطلبات المقابلة تُرفض وليس فقط تختفي الأزرار.', 'Disabling is enforced by the server too — the related requests are rejected, not just hidden.')}>
+    <Section icon={ToggleRight} title={tr('تشغيل وإيقاف المزايا', 'Enable / disable features')} description={tr('الإيقاف ينطبق في الخادم بعد: الطلبات المقابلة تنرفض، مو بس تختفي الأزرار.', 'Disabling is enforced by the server too — the related requests are rejected, not just hidden.')}>
       <form onSubmit={(e) => f.save(e)}>
         <div className="grid gap-3 sm:grid-cols-2">
           {Object.entries(FEATURE_NAMES).map(([key, [ar, en]]) => (
@@ -357,6 +416,57 @@ function SeoEditor({ data }) {
   );
 }
 
+const EMPTY_FAQ = { audience: 'customers', qAr: '', aAr: '', qEn: '', aEn: '' };
+
+function FaqEditor({ data }) {
+  const { tr } = useI18n();
+  const f = useSectionForm('faq', data);
+  const items = f.values.items || [];
+  const update = (i, patch) => f.setValues((s) => ({ ...s, items: s.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
+  const remove = (i) => f.setValues((s) => ({ ...s, items: s.items.filter((_, j) => j !== i) }));
+  const move = (i, d) =>
+    f.setValues((s) => {
+      const next = [...s.items];
+      const j = i + d;
+      if (j < 0 || j >= next.length) return s;
+      [next[i], next[j]] = [next[j], next[i]];
+      return { ...s, items: next };
+    });
+  const fieldError = (i, key) => f.errors[`items.${i}.${key}`];
+  return (
+    <Section icon={HelpCircle} title={tr('الأسئلة الشائعة', 'FAQ')} description={tr('تطلع في صفحة /faq. السؤال والإجابة بالعربي مطلوبة، والإنجليزي اختياري (يطلع العربي إذا خلّيته فاضي).', 'Shown on the /faq page. Arabic question and answer are required; English is optional (Arabic is shown if left empty).')}>
+      <form onSubmit={(e) => f.save(e)} className="space-y-4">
+        {items.map((it, i) => (
+          <div key={i} className="rounded-xl border border-[var(--line)] p-4">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="flex size-7 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">{i + 1}</span>
+              <select className="input h-9 w-auto py-1 text-sm" value={it.audience} onChange={(e) => update(i, { audience: e.target.value })} aria-label={tr('الفئة', 'Audience')}>
+                <option value="customers">{tr('للعملاء', 'Customers')}</option>
+                <option value="companies">{tr('للشركات', 'Businesses')}</option>
+              </select>
+              <span className="ms-auto flex gap-1">
+                <Button variant="ghost" size="icon" onClick={() => move(i, -1)} disabled={i === 0} aria-label={tr('حرّك لفوق', 'Move up')}><ArrowUp className="size-4" /></Button>
+                <Button variant="ghost" size="icon" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label={tr('حرّك لتحت', 'Move down')}><ArrowDown className="size-4" /></Button>
+                <Button variant="ghost" size="icon" onClick={() => remove(i)} aria-label={tr('احذف السؤال', 'Delete question')}><Trash2 className="size-4 text-red-600" /></Button>
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <TextField label={tr('السؤال (عربي)', 'Question (Arabic)')} maxLength={200} value={it.qAr} onChange={(e) => update(i, { qAr: e.target.value })} error={fieldError(i, 'qAr')} />
+              <TextField label={tr('السؤال (إنجليزي)', 'Question (English)')} dir="ltr" maxLength={200} value={it.qEn} onChange={(e) => update(i, { qEn: e.target.value })} error={fieldError(i, 'qEn')} />
+              <TextArea label={tr('الإجابة (عربي)', 'Answer (Arabic)')} rows={3} maxLength={2000} value={it.aAr} onChange={(e) => update(i, { aAr: e.target.value })} error={fieldError(i, 'aAr')} />
+              <TextArea label={tr('الإجابة (إنجليزي)', 'Answer (English)')} dir="ltr" rows={3} maxLength={2000} value={it.aEn} onChange={(e) => update(i, { aEn: e.target.value })} error={fieldError(i, 'aEn')} />
+            </div>
+          </div>
+        ))}
+        <Button variant="secondary" onClick={() => f.setValues((s) => ({ ...s, items: [...(s.items || []), { ...EMPTY_FAQ }] }))} disabled={items.length >= 40}>
+          <Plus className="size-4" /> {tr('أضف سؤال', 'Add question')}
+        </Button>
+        <SaveBar f={f} />
+      </form>
+    </Section>
+  );
+}
+
 export default function AdminSite() {
   const { tr } = useI18n();
   usePageTitle(tr('محتوى الموقع والمظهر', 'Site content & theme'));
@@ -365,14 +475,15 @@ export default function AdminSite() {
   if (error) return <ErrorAlert error={error} />;
   return (
     <div className="space-y-6">
-      <Alert tone="info">{tr('كل التغييرات هنا تُحفظ في قاعدة البيانات وتظهر للزوار مباشرة، وتُسجل في سجل العمليات.', 'Changes are saved to the database, go live immediately, and are recorded in the audit log.')}</Alert>
-      <ThemeEditor data={data.theme} presets={data.presets} />
+      <Alert tone="info">{tr('كل التغييرات هنا تنحفظ في قاعدة البيانات وتطلع للزوار على طول، وتنسجّل في سجل العمليات.', 'Changes are saved to the database, go live immediately, and are recorded in the audit log.')}</Alert>
+      <ThemeEditor data={data.theme} presets={data.presets} fonts={data.fonts || {}} latinFonts={data.latinFonts || {}} />
       <BrandingEditor data={data.branding} />
       <HomeEditor data={data.home} />
       <ContentEditor data={data.content} />
       <FeaturesEditor data={data.features} />
       <AnnouncementEditor data={data.announcement} />
       <ContactEditor data={data.contact} />
+      <FaqEditor data={data.faq} />
       <SeoEditor data={data.seo} />
     </div>
   );

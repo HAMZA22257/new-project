@@ -1,37 +1,41 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, Star, X, ChevronLeft, ChevronRight, AlertTriangle, Info, CheckCircle2, XCircle } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { errorMessage, fieldMessage } from '../lib/messages.js';
-import { toneFor } from '../lib/palette.js';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 export { cx };
 
 // ——— الأزرار ———
 const VARIANTS = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm shadow-brand-600/25',
-  accent: 'bg-coral-500 text-white hover:bg-coral-600 shadow-sm shadow-coral-500/30',
-  secondary: 'bg-white text-slate-800 border border-stone-300 hover:bg-stone-50',
+  primary: 'btn-depth bg-brand-600 text-white hover:bg-brand-700 shadow-[0_10px_22px_-12px] shadow-brand-600/70 hover:shadow-[0_14px_28px_-12px]',
+  accent: 'btn-depth bg-coral-500 text-white hover:bg-coral-600 shadow-[0_10px_22px_-12px] shadow-coral-500/70',
+  secondary: 'bg-white text-slate-800 border border-[var(--line)] hover:border-brand-300 hover:bg-brand-50/40',
+  ink: 'bg-[var(--ink)] text-white hover:brightness-125 dark:text-[#0d1310]',
   soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
   'accent-soft': 'bg-coral-50 text-coral-700 hover:bg-coral-100',
   ghost: 'text-slate-700 hover:bg-stone-100',
   danger: 'bg-rose-600 text-white hover:bg-rose-700',
   'danger-soft': 'bg-rose-50 text-rose-700 hover:bg-rose-100',
   whatsapp: 'bg-whatsapp text-white hover:brightness-95',
-  dark: 'bg-slate-900 text-white hover:bg-slate-800',
-  white: 'bg-white text-brand-700 hover:bg-brand-50',
+  dark: 'bg-ink-900 text-white ring-1 ring-white/10 hover:bg-ink-700',
+  white: 'bg-white text-brand-800 hover:bg-brand-50',
+  // على الخلفيات الداكنة
+  'outline-light': 'text-white ring-1 ring-white/30 hover:bg-white/10',
 };
+// أزرار دائرية الأطراف (شكل شبابي ودود)، ترتفع قليلًا عند المرور وتنضغط عند الضغط
 const SIZES = {
-  sm: 'h-9 px-3 text-sm gap-1.5 rounded-lg',
-  md: 'h-11 px-4 text-[15px] gap-2 rounded-xl',
-  lg: 'h-13 px-6 text-base gap-2 rounded-xl',
-  icon: 'size-10 rounded-xl',
+  sm: 'h-9 px-3.5 text-sm gap-1.5 rounded-full',
+  md: 'h-11 px-5 text-[15px] gap-2 rounded-full',
+  lg: 'h-13 px-7 text-base gap-2 rounded-full',
+  icon: 'size-10 rounded-full',
 };
 
 export function Button({ variant = 'primary', size = 'md', loading, to, href, className, children, disabled, type = 'button', ...rest }) {
   const cls = cx(
-    'inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition select-none disabled:cursor-not-allowed disabled:opacity-60',
+    'inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition duration-200 select-none hover:-translate-y-px active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:active:scale-100',
     VARIANTS[variant],
     SIZES[size],
     className
@@ -74,11 +78,35 @@ export function Field({ label, error, hint, required, children, htmlFor, classNa
   );
 }
 
-export function TextField({ label, error, hint, required, className, inputClassName, ...props }) {
+/**
+ * مسافة داخلية بجهة الصفحة الفعلية (يمين في العربي، يسار في الإنجليزي) — لازم تكون فعلية وليست منطقية
+ * لأن حقول البريد وكلمة المرور اتجاهها LTR دائمًا حتى في الصفحات العربية.
+ */
+function sidePad(isAr, start, end, style) {
+  return { ...(start && { [isAr ? 'paddingRight' : 'paddingLeft']: start }), ...(end && { [isAr ? 'paddingLeft' : 'paddingRight']: end }), ...style };
+}
+
+function FieldIcon({ icon: IconC, isAr }) {
+  return <IconC className={cx('pointer-events-none absolute top-1/2 size-[18px] -translate-y-1/2 text-slate-400', isAr ? 'right-3.5' : 'left-3.5')} aria-hidden="true" />;
+}
+
+/** icon = أيقونة اختيارية داخل الحقل في بدايته */
+export function TextField({ label, error, hint, required, className, inputClassName, icon, style, ...props }) {
   const id = useId();
+  const { isAr } = useI18n();
+  const input = (
+    <input id={id} required={required} aria-invalid={!!error || undefined} className={cx('input', error && 'input-error', inputClassName)} style={icon ? sidePad(isAr, '2.75rem', null, style) : style} {...props} />
+  );
   return (
     <Field label={label} error={error} hint={hint} required={required} htmlFor={id} className={className}>
-      <input id={id} required={required} aria-invalid={!!error || undefined} className={cx('input', error && 'input-error', inputClassName)} {...props} />
+      {icon ? (
+        <div className="relative">
+          <FieldIcon icon={icon} isAr={isAr} />
+          {input}
+        </div>
+      ) : (
+        input
+      )}
     </Field>
   );
 }
@@ -115,25 +143,28 @@ export function Checkbox({ label, description, className, ...props }) {
   );
 }
 
-export function PasswordField({ label, error, hint, className, ...props }) {
+export function PasswordField({ label, error, hint, className, icon, ...props }) {
   const id = useId();
   const [show, setShow] = useState(false);
-  const { tr } = useI18n();
+  const { tr, isAr } = useI18n();
   return (
     <Field label={label} error={error} hint={hint} htmlFor={id} className={className}>
       <div className="relative">
+        {icon && <FieldIcon icon={icon} isAr={isAr} />}
         <input
           id={id}
           type={show ? 'text' : 'password'}
           dir="ltr"
-          className={cx('input pe-12 text-start', error && 'input-error')}
+          className={cx('input', error && 'input-error')}
+          style={sidePad(isAr, icon ? '2.75rem' : null, '3rem')}
           aria-invalid={!!error || undefined}
           {...props}
         />
+        {/* زر الإظهار في نهاية الحقل بجهة الصفحة (الحقل نفسه LTR دائمًا) */}
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
-          className="absolute inset-y-0 end-0 flex w-12 items-center justify-center text-slate-500 hover:text-slate-800"
+          className={cx('absolute inset-y-0 flex w-12 items-center justify-center text-slate-500 hover:text-slate-800', isAr ? 'left-0' : 'right-0')}
           aria-label={show ? tr('إخفاء كلمة المرور', 'Hide password') : tr('إظهار كلمة المرور', 'Show password')}
         >
           {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
@@ -160,7 +191,7 @@ export function PasswordStrength({ value }) {
     tr('قوية', 'Strong'),
   ];
   const colors = ['bg-red-500', 'bg-red-500', 'bg-amber-500', 'bg-emerald-500', 'bg-emerald-600'];
-  if (!v) return <p className="mt-1.5 text-sm text-slate-500">{tr('8 أحرف على الأقل. الأفضل جملة يسهل تذكرها مع أرقام.', 'At least 8 characters. A memorable phrase with numbers works best.')}</p>;
+  if (!v) return <p className="mt-1.5 text-sm text-slate-500">{tr('8 أحرف على الأقل. الأفضل جملة سهل تتذكرها مع أرقام.', 'At least 8 characters. A memorable phrase with numbers works best.')}</p>;
   return (
     <div className="mt-2">
       <div className="flex gap-1" aria-hidden="true">
@@ -202,22 +233,25 @@ export function PageLoader() {
   return (
     <div className="flex min-h-[40vh] items-center justify-center" role="status">
       <Spinner className="size-8" />
-      <span className="sr-only">{tr('جارِ التحميل...', 'Loading...')}</span>
+      <span className="sr-only">{tr('لحظات...', 'Loading...')}</span>
     </div>
   );
 }
 
+/** حالة فاضية: أيقونة داخل دوائر هادئة، وجملة توضح وش يصير هنا، وزر للخطوة الجاية */
 export function EmptyState({ icon: IconC, title, description, action, className }) {
   return (
-    <div className={cx('flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center', className)}>
+    <div className={cx('empty-state relative flex flex-col items-center overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] px-6 py-14 text-center', className)}>
+      <div className="street-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden="true" />
       {IconC && (
-        <span className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
-          <IconC className="size-7" aria-hidden="true" />
+        <span className="relative mb-5 flex size-20 items-center justify-center rounded-full bg-brand-50 text-brand-700 ring-8 ring-brand-50/50">
+          <span className="absolute inset-0 rounded-full border-2 border-dashed border-brand-200 empty-orbit" aria-hidden="true" />
+          <IconC className="size-8" aria-hidden="true" />
         </span>
       )}
-      <h3 className="text-lg font-bold">{title}</h3>
-      {description && <p className="mt-1 max-w-md text-slate-600">{description}</p>}
-      {action && <div className="mt-5">{action}</div>}
+      <h3 className="relative text-lg font-bold">{title}</h3>
+      {description && <p className="relative mt-1.5 max-w-md leading-relaxed text-slate-600">{description}</p>}
+      {action && <div className="relative mt-6">{action}</div>}
     </div>
   );
 }
@@ -253,9 +287,9 @@ export function ErrorAlert({ error, className }) {
 }
 
 export function Avatar({ src, name, size = 'size-14', className }) {
-  if (src) return <img src={src} alt="" className={cx(size, 'shrink-0 rounded-2xl border border-stone-200 bg-white object-cover', className)} loading="lazy" />;
+  if (src) return <img src={src} alt="" className={cx(size, 'shrink-0 rounded-lg border border-slate-200 bg-white object-cover', className)} loading="lazy" />;
   return (
-    <span className={cx(size, 'flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-xl font-bold text-white', toneFor(name).grad, className)} aria-hidden="true">
+    <span className={cx(size, 'flex shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-brand-700 text-xl font-bold text-white', className)} aria-hidden="true">
       {String(name || '?').trim().slice(0, 1)}
     </span>
   );
@@ -301,7 +335,7 @@ export function StarInput({ value, onChange, label }) {
 
 export function Segmented({ options, value, onChange, className }) {
   return (
-    <div className={cx('inline-flex flex-wrap gap-1 rounded-xl bg-stone-100 p-1', className)} role="tablist">
+    <div className={cx('no-scrollbar inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-[color-mix(in_oklab,var(--brand)_7%,var(--color-canvas))] p-1 ring-1 ring-[var(--line)]', className)} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -310,8 +344,8 @@ export function Segmented({ options, value, onChange, className }) {
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'rounded-lg px-3 py-1.5 text-sm font-semibold transition',
-            value === o.value ? 'bg-white text-brand-800 shadow-sm ring-1 ring-brand-100' : 'text-slate-600 hover:text-slate-900'
+            'shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition duration-300',
+            value === o.value ? 'bg-[var(--surface)] text-brand-800 shadow-[0_4px_12px_-6px_rgb(12_40_46/0.35)]' : 'text-slate-600 hover:text-slate-900'
           )}
         >
           {o.label}
@@ -329,7 +363,7 @@ export function Pagination({ page, pageSize, total, onChange }) {
   const Prev = isAr ? ChevronRight : ChevronLeft;
   const Next = isAr ? ChevronLeft : ChevronRight;
   return (
-    <nav className="mt-8 flex items-center justify-center gap-2" aria-label={tr('التنقل بين الصفحات', 'Pagination')}>
+    <nav className="mt-8 flex items-center justify-center gap-2" aria-label={tr('الصفحات', 'Pagination')}>
       <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
         <Prev className="size-4" /> {tr('السابق', 'Previous')}
       </Button>
@@ -346,10 +380,14 @@ export function Pagination({ page, pageSize, total, onChange }) {
 export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg' }) {
   const ref = useRef(null);
   const { tr } = useI18n();
+  const inMarket = useLocation().pathname.startsWith('/market');
+  // آخر onClose في ref: لو الصفحة تعيد الرسم مع كل حرف (onClose جديد كل مرة)، ما نرجّع المؤشر لأول خانة
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement;
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current?.();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     setTimeout(() => ref.current?.querySelector('input, select, textarea, button:not([data-close])')?.focus(), 30);
@@ -358,12 +396,13 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
       document.body.style.overflow = '';
       prev?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]" onClick={onClose} />
-      <div ref={ref} className={cx('relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', size)}>
+  // تُرسم في body: لا تتأثر بحركات الصفحة ولا تختفي تحت الهيدر. داخل الماركت تحتفظ بألوانه
+  return createPortal(
+    <div className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4', inMarket && 'market-scope')} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="page-enter absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
+      <div ref={ref} className={cx('animate-rise relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', size)}>
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
           <h2 className="text-lg font-bold">{title}</h2>
           <button type="button" data-close onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label={tr('إغلاق', 'Close')}>
@@ -373,7 +412,8 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
         <div className="overflow-y-auto px-5 py-5">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-4 safe-bottom">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -409,15 +449,17 @@ export function SectionTitle({ title, subtitle, action }) {
 }
 
 export function StatCard({ label, value, icon: IconC, hint, tone = 'brand' }) {
+  // لون واحد رسمي لكل الأيقونات، والأحمر فقط لما يحتاج انتباهًا (بلاغات، نزاعات)
+  const formal = 'bg-slate-100 text-brand-700';
   const tones = {
-    brand: 'bg-brand-50 text-brand-600',
-    green: 'bg-emerald-50 text-emerald-600',
-    amber: 'bg-amber-50 text-amber-600',
-    red: 'bg-rose-50 text-rose-600',
-    slate: 'bg-stone-100 text-slate-600',
-    sky: 'bg-sky-50 text-sky-600',
-    violet: 'bg-violet-50 text-violet-600',
-    coral: 'bg-coral-50 text-coral-600',
+    brand: formal,
+    green: formal,
+    amber: formal,
+    red: 'bg-rose-50 text-rose-700',
+    slate: formal,
+    sky: formal,
+    violet: formal,
+    coral: formal,
   };
   return (
     <div className="card p-4 sm:p-5">

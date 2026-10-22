@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, ArrowRight, ArrowLeft, ShieldCheck, Lock, Mail } from 'lucide-react';
 import { RequestStatus, CompanyStatus } from '../../components/Dashboard.jsx';
-import { Badge, Button, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, Stars, TextArea } from '../../components/ui.jsx';
+import ReviewPhotos from '../../components/ReviewPhotos.jsx';
+import { Badge, Button, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, Stars, TextArea, cx } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
@@ -11,6 +12,7 @@ import { get, post, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { displayPhone, formatDate, formatDateTime } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { BulkBar, ExportButton, SelectBox, useSelection } from './AdminOps.jsx';
 
 function usePaged(key, url, deps) {
   const [page, setPage] = useState(1);
@@ -38,6 +40,7 @@ export function AdminUsers() {
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end"><ExportButton kind="customers" label={tr('تصدير العملاء Excel', 'Export customers')} /></div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
           value={role}
@@ -79,10 +82,10 @@ export function AdminUsers() {
                     <td className="px-4 py-3"><Tag map={USTATUS} value={u.status} /></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
-                        {u.emailVerified ? <Badge tone="green">{tr('بريد ✓', 'Email ✓')}</Badge> : <Badge tone="amber">{tr('بريد غير مؤكد', 'Unverified')}</Badge>}
+                        {u.emailVerified ? <Badge tone="green">{tr('الإيميل مؤكد', 'Email verified')}</Badge> :<Badge tone="amber">{tr('إيميل مو مؤكد', 'Unverified')}</Badge>}
                         {u.totpEnabled && <Badge tone="brand" icon={ShieldCheck}>2FA</Badge>}
                         {u.locked && <Badge tone="red" icon={Lock}>{tr('مقفل', 'Locked')}</Badge>}
-                        {u.failedLogins >= 3 && !u.locked && <Badge tone="amber">{tr(`${u.failedLogins} محاولات خاطئة`, `${u.failedLogins} failed`)}</Badge>}
+                        {u.failedLogins >= 3 && !u.locked && <Badge tone="amber">{tr(`${u.failedLogins} محاولات غلط`, `${u.failedLogins} failed`)}</Badge>}
                       </div>
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-500">{formatDate(u.createdAt, locale)}<br />{u.lastLoginAt ? formatDateTime(u.lastLoginAt, locale) : '—'}</td>
@@ -116,7 +119,7 @@ export function AdminUser() {
       qc.invalidateQueries({ queryKey: ['admin-user', id] });
       qc.invalidateQueries({ queryKey: ['admin-users'] });
       setSuspendOpen(false);
-      toast.success(tr('تم تنفيذ الإجراء', 'Done'));
+      toast.success(tr('تم الإجراء', 'Done'));
     } catch (err) {
       toast.error(errorMessage(err, locale));
     } finally {
@@ -140,17 +143,17 @@ export function AdminUser() {
             <div className="mt-2 flex flex-wrap gap-1.5">
               <Tag map={ROLE} value={u.role} />
               <Tag map={USTATUS} value={u.status} />
-              {u.emailVerified && <Badge tone="green">{tr('بريد مؤكد', 'Email verified')}</Badge>}
+              {u.emailVerified && <Badge tone="green">{tr('إيميل مؤكد', 'Email verified')}</Badge>}
               {u.totpEnabled && <Badge tone="brand" icon={ShieldCheck}>2FA</Badge>}
             </div>
             {u.statusReason && <p className="mt-2 text-sm text-red-700">{tr('سبب الإيقاف: ', 'Suspension reason: ')}{u.statusReason}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            {u.status === 'active' && <Button variant="danger-soft" onClick={() => { setReason(''); setSuspendOpen(true); }}>{tr('إيقاف الحساب', 'Suspend')}</Button>}
-            {u.status === 'suspended' && <Button onClick={() => act('activate')} loading={busy}>{tr('إعادة التفعيل', 'Reactivate')}</Button>}
+            {u.status === 'active' && <Button variant="danger-soft" onClick={() => { setReason(''); setSuspendOpen(true); }}>{tr('وقّف الحساب', 'Suspend')}</Button>}
+            {u.status === 'suspended' && <Button onClick={() => act('activate')} loading={busy}>{tr('رجّع التفعيل', 'Reactivate')}</Button>}
             {(u.failedLogins > 0 || u.lockedUntil) && <Button variant="secondary" onClick={() => act('unlock')} loading={busy}><Lock className="size-4" /> {tr('فك القفل', 'Unlock')}</Button>}
-            {!u.emailVerified && u.status === 'active' && <Button variant="secondary" onClick={() => act('verify_email')} loading={busy}>{tr('تأكيد البريد يدويًا', 'Mark email verified')}</Button>}
-            {counts.activeSessions > 0 && <Button variant="secondary" onClick={() => act('logout_all')} loading={busy}>{tr('تسجيل خروجه من كل الأجهزة', 'Sign out everywhere')}</Button>}
+            {!u.emailVerified && u.status === 'active' && <Button variant="secondary" onClick={() => act('verify_email')} loading={busy}>{tr('أكّد الإيميل يدوي', 'Mark email verified')}</Button>}
+            {counts.activeSessions > 0 && <Button variant="secondary" onClick={() => act('logout_all')} loading={busy}>{tr('طلّعه من كل الأجهزة', 'Sign out everywhere')}</Button>}
             <Button variant="ghost" href={`mailto:${u.email}`}><Mail className="size-4" /> {tr('مراسلة', 'Email')}</Button>
           </div>
         </div>
@@ -182,15 +185,15 @@ export function AdminUser() {
       <Modal
         open={suspendOpen}
         onClose={() => setSuspendOpen(false)}
-        title={tr('إيقاف الحساب', 'Suspend account')}
+        title={tr('وقّف الحساب', 'Suspend account')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setSuspendOpen(false)}>{tr('إلغاء', 'Cancel')}</Button>
-            <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={() => act('suspend')}>{tr('إيقاف وتسجيل الخروج', 'Suspend & sign out')}</Button>
+            <Button variant="danger" loading={busy} disabled={reason.trim().length < 3} onClick={() => act('suspend')}>{tr('وقّف وطلّعه', 'Suspend & sign out')}</Button>
           </>
         }
       >
-        <p className="mb-3 text-slate-600">{tr('سيتم تسجيل خروج المستخدم من كل الأجهزة فورًا ولن يتمكن من الدخول.', 'The user is signed out everywhere immediately.')}</p>
+        <p className="mb-3 text-slate-600">{tr('المستخدم بيطلع من كل الأجهزة على طول وما بيقدر يدخل.', 'The user is signed out everywhere immediately.')}</p>
         <TextArea label={tr('السبب', 'Reason')} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Modal>
     </div>
@@ -225,7 +228,7 @@ export function AdminReports() {
       qc.invalidateQueries({ queryKey: ['admin-reports'] });
       qc.invalidateQueries({ queryKey: ['admin-stats'] });
       setHandling(null);
-      toast.success(tr('تم تحديث البلاغ', 'Report updated'));
+      toast.success(tr('تحدّث البلاغ', 'Report updated'));
     } catch (err) {
       toast.error(errorMessage(err, locale));
     }
@@ -263,26 +266,26 @@ export function AdminReports() {
                 {r.details && <p className="mt-2 whitespace-pre-line text-slate-700">{r.details}</p>}
                 <p className="mt-2 text-sm text-slate-500">{tr('المُبلِّغ: ', 'Reporter: ')}{r.reporterName} · <bdi>{r.reporterEmail}</bdi></p>
                 {r.adminNote && <p className="mt-2 rounded-xl bg-slate-50 p-3 text-sm">{tr('ملاحظة الإدارة: ', 'Admin note: ')}{r.adminNote} {r.handlerName && `— ${r.handlerName}`}</p>}
-                {(r.status === 'open' || r.status === 'in_review') && <Button size="sm" className="mt-3" onClick={() => { setHandling(r); setNote(r.adminNote || ''); }}>{tr('معالجة البلاغ', 'Handle')}</Button>}
+                {(r.status === 'open' || r.status === 'in_review') && <Button size="sm" className="mt-3" onClick={() => { setHandling(r); setNote(r.adminNote || ''); }}>{tr('عالج البلاغ', 'Handle')}</Button>}
               </li>
             ))}
           </ul>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
-      ) : <EmptyState title={tr('لا توجد بلاغات هنا', 'No reports')} />}
+      ) : <EmptyState title={tr('ما فيه بلاغات هنا', 'No reports')} />}
       <Modal
         open={!!handling}
         onClose={() => setHandling(null)}
-        title={tr('معالجة البلاغ', 'Handle report')}
+        title={tr('عالج البلاغ', 'Handle report')}
         footer={
           <>
-            <Button variant="secondary" onClick={() => handle('dismissed')}>{tr('رفض البلاغ', 'Dismiss')}</Button>
+            <Button variant="secondary" onClick={() => handle('dismissed')}>{tr('ارفض البلاغ', 'Dismiss')}</Button>
             {handling?.status === 'open' && <Button variant="secondary" onClick={() => handle('in_review')}>{tr('قيد المراجعة', 'Mark in review')}</Button>}
             <Button onClick={() => handle('resolved')}>{tr('تم الحل', 'Resolved')}</Button>
           </>
         }
       >
-        <p className="mb-3 text-slate-600">{tr('إذا كانت المخالفة جسيمة، علّق الشركة من صفحتها أولًا.', 'For serious violations, suspend the company from its page first.')}</p>
+        <p className="mb-3 text-slate-600">{tr('إذا المخالفة كبيرة، علّق الشركة من صفحتها أول.', 'For serious violations, suspend the company from its page first.')}</p>
         <TextArea label={tr('ملاحظة داخلية', 'Internal note')} rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
       </Modal>
     </div>
@@ -299,62 +302,87 @@ export function AdminReviews() {
   const { data, isLoading, page, setPage } = usePaged('admin-reviews', `/admin/reviews?status=${status}`, [status]);
   const [hiding, setHiding] = useState(null);
   const [note, setNote] = useState('');
+  const selection = useSelection();
+  async function bulkStatus(next) {
+    try {
+      const res = await post('/admin/reviews/bulk', { ids: selection.ids, status: next });
+      toast.success(tr(`تحدّث ${res.updated} تقييم`, `${res.updated} reviews updated`));
+      selection.clear();
+      qc.invalidateQueries({ queryKey: ['admin-reviews'] });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
   async function setReviewStatus(r, next, reason = null) {
     try {
       await post(`/admin/reviews/${r.id}/status`, { status: next, note: reason });
       qc.invalidateQueries({ queryKey: ['admin-reviews'] });
       setHiding(null);
-      toast.success(next === 'hidden' ? tr('أُخفي التقييم وأُعيد حساب متوسط الشركة', 'Review hidden; rating recalculated') : tr('أُعيد نشر التقييم', 'Review published'));
+      toast.success(next === 'hidden' ? tr('انخفى التقييم وانحسب متوسط الشركة من جديد', 'Review hidden; rating recalculated') : tr('رجع التقييم منشور', 'Review published'));
     } catch (err) {
       toast.error(errorMessage(err, locale));
     }
   }
   return (
     <div className="space-y-4">
-      <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[
-        { value: 'all', label: tr('الكل', 'All') },
-        { value: 'published', label: tr('منشورة', 'Published') },
-        { value: 'hidden', label: tr('مخفية', 'Hidden') },
-      ]} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); selection.clear(); }} options={[
+          { value: 'all', label: tr('الكل', 'All') },
+          { value: 'flagged', label: tr('أوقفها الإشراف التلقائي', 'Held automatically') },
+          { value: 'published', label: tr('منشورة', 'Published') },
+          { value: 'hidden', label: tr('مخفية', 'Hidden') },
+        ]} />
+        <ExportButton kind="reviews" />
+      </div>
+      {status === 'flagged' && <p className="text-sm text-slate-500">{tr('هذي التقييمات انوقفت تلقائيًا (كلام مسيء أو إشارات تقييم وهمي) وما تنحسب في تقييم الشركة لين تنشرها.', 'These were held automatically (abusive words or fake-review signals) and do not count until you publish them.')}</p>}
       {isLoading ? <PageLoader /> : data.reviews.length ? (
         <>
           <ul className="space-y-3">
             {data.reviews.map((r) => (
-              <li key={r.id} className="card p-5">
+              <li key={r.id} className={cx('card p-5', selection.has(r.id) && 'ring-2 ring-brand-300')}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p><span className="font-semibold">{r.customerName}</span> {tr('← ', '→ ')}<Link to={`/companies/${r.companySlug}`} className="link">{r.companyName}</Link></p>
+                  <p className="flex items-center gap-2"><SelectBox selection={selection} id={r.id} label={tr('اختر التقييم', 'Select review')} /><span className="font-semibold">{r.customerName}</span> {tr('← ', '→ ')}<Link to={`/companies/${r.companySlug}`} className="link">{r.companyName}</Link></p>
                   <span className="text-sm text-slate-500"><bdi className="font-mono">{r.ref}</bdi> · {formatDate(r.createdAt, locale)}</span>
                 </div>
                 <Stars value={r.rating} className="mt-1" />
                 {r.comment && <p className="mt-2 text-slate-700">{r.comment}</p>}
+                <ReviewPhotos photos={r.photos} />
                 {r.moderationNote && <p className="mt-2 rounded-xl bg-slate-50 p-2.5 text-sm">{tr('ملاحظة الإشراف: ', 'Moderation note: ')}{r.moderationNote}</p>}
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   {r.status === 'hidden' && <Badge tone="red">{tr('مخفي', 'Hidden')}</Badge>}
+                  {r.autoFlag && <Badge tone="amber">{r.autoFlag === 'abuse' ? tr('كلام مسيء', 'Abusive words') : tr('تقييم مشبوه', 'Suspected fake')}</Badge>}
+                  {r.autoSignals?.sameNetworkAsOwner && <Badge tone="slate">{tr('من نفس شبكة صاحب الشركة', 'Same network as the owner')}</Badge>}
+                  {r.autoSignals?.instantJobNewAccount && <Badge tone="slate">{tr(`حساب جديد وطلب خلص بعد ${r.autoSignals.instantJobNewAccount.jobMinutes} دقيقة`, `New account, job done in ${r.autoSignals.instantJobNewAccount.jobMinutes} min`)}</Badge>}
+                  {r.autoSignals?.burstFromNewAccounts && <Badge tone="slate">{tr(`${r.autoSignals.burstFromNewAccounts} تقييمات من حسابات جديدة في يوم`, `${r.autoSignals.burstFromNewAccounts} reviews from new accounts in a day`)}</Badge>}
                   {r.openReports > 0 && <Badge tone="amber">{tr(`${r.openReports} بلاغ`, `${r.openReports} reports`)}</Badge>}
                   {r.status === 'published' ? (
-                    <Button size="sm" variant="danger-soft" onClick={() => { setHiding(r); setNote(''); }}>{tr('إخفاء التقييم', 'Hide')}</Button>
+                    <Button size="sm" variant="danger-soft" onClick={() => { setHiding(r); setNote(''); }}>{tr('خبّ التقييم', 'Hide')}</Button>
                   ) : (
-                    <Button size="sm" variant="secondary" onClick={() => setReviewStatus(r, 'published')}>{tr('إعادة النشر', 'Publish')}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setReviewStatus(r, 'published')}>{tr('رجّعه منشور', 'Publish')}</Button>
                   )}
                 </div>
               </li>
             ))}
           </ul>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
+          <BulkBar selection={selection} allIds={data.reviews.map((r) => r.id)}>
+            <Button size="sm" variant="secondary" disabled={!selection.count} onClick={() => bulkStatus('published')}>{tr('انشرها', 'Publish')}</Button>
+            <Button size="sm" variant="danger-soft" disabled={!selection.count} onClick={() => bulkStatus('hidden')}>{tr('خبّها', 'Hide')}</Button>
+          </BulkBar>
         </>
-      ) : <EmptyState title={tr('لا توجد تقييمات', 'No reviews')} />}
+      ) : <EmptyState title={tr('ما فيه تقييمات', 'No reviews')} />}
       <Modal
         open={!!hiding}
         onClose={() => setHiding(null)}
-        title={tr('إخفاء التقييم', 'Hide review')}
+        title={tr('خبّ التقييم', 'Hide review')}
         footer={
           <>
             <Button variant="secondary" onClick={() => setHiding(null)}>{tr('إلغاء', 'Cancel')}</Button>
-            <Button variant="danger" disabled={note.trim().length < 3} onClick={() => setReviewStatus(hiding, 'hidden', note.trim())}>{tr('إخفاء', 'Hide')}</Button>
+            <Button variant="danger" disabled={note.trim().length < 3} onClick={() => setReviewStatus(hiding, 'hidden', note.trim())}>{tr('خبّه', 'Hide')}</Button>
           </>
         }
       >
-        <p className="mb-3 text-slate-600">{tr('يُستبعد التقييم المخفي من متوسط تقييم الشركة. سجّل سبب الإخفاء (مثل: إساءة، محتوى مخالف).', 'Hidden reviews are excluded from the company rating. Record the reason.')}</p>
+        <p className="mb-3 text-slate-600">{tr('التقييم المخفي ما ينحسب في متوسط تقييم الشركة. سجّل سبب الإخفاء (مثل: إساءة، محتوى مخالف).', 'Hidden reviews are excluded from the company rating. Record the reason.')}</p>
         <TextArea label={tr('سبب الإخفاء', 'Reason')} rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </Modal>
     </div>
@@ -370,6 +398,7 @@ export function AdminRequests() {
   const { data, isLoading, page, setPage } = usePaged('admin-requests', `/admin/requests?status=${status}`, [status]);
   return (
     <div className="space-y-4">
+      <div className="flex justify-end"><ExportButton kind="requests" /></div>
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[
         { value: 'all', label: tr('الكل', 'All') },
         { value: 'new', label: tr('جديدة', 'New') },
@@ -403,7 +432,7 @@ export function AdminRequests() {
                 ))}
               </tbody>
             </table>
-            {!data.requests.length && <p className="p-6 text-center text-slate-500">{tr('لا توجد طلبات', 'No requests')}</p>}
+            {!data.requests.length && <p className="p-6 text-center text-slate-500">{tr('ما فيه طلبات', 'No requests')}</p>}
           </div>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
@@ -444,16 +473,16 @@ export function AdminMessages() {
                 <p className="text-sm text-slate-600">{m.name} · <bdi>{m.email}</bdi>{m.phone && <> · <bdi dir="ltr">{displayPhone(m.phone)}</bdi></>}</p>
                 <p className="mt-2 whitespace-pre-line text-slate-700">{m.message}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`} onClick={() => m.status === 'new' && setMsg(m.id, 'read')}><Mail className="size-4" /> {tr('الرد بالبريد', 'Reply')}</Button>
-                  {m.status !== 'read' && <Button size="sm" variant="secondary" onClick={() => setMsg(m.id, 'read')}>{tr('تحديد كمقروءة', 'Mark read')}</Button>}
-                  {m.status !== 'archived' && <Button size="sm" variant="ghost" onClick={() => setMsg(m.id, 'archived')}>{tr('أرشفة', 'Archive')}</Button>}
+                  <Button size="sm" href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`} onClick={() => m.status === 'new' && setMsg(m.id, 'read')}><Mail className="size-4" /> {tr('رد بالإيميل', 'Reply')}</Button>
+                  {m.status !== 'read' && <Button size="sm" variant="secondary" onClick={() => setMsg(m.id, 'read')}>{tr('خلّها مقروءة', 'Mark read')}</Button>}
+                  {m.status !== 'archived' && <Button size="sm" variant="ghost" onClick={() => setMsg(m.id, 'archived')}>{tr('أرشفها', 'Archive')}</Button>}
                 </div>
               </li>
             ))}
           </ul>
           <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
         </>
-      ) : <EmptyState title={tr('لا توجد رسائل', 'No messages')} />}
+      ) : <EmptyState title={tr('ما فيه رسائل', 'No messages')} />}
     </div>
   );
 }
