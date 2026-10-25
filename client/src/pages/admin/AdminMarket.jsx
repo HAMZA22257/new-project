@@ -648,20 +648,56 @@ function Payouts() {
           </>
         ) : <EmptyState icon={Wallet} title={tr('ما فيه مستحقات', 'No payouts')} />}
       </section>
+      <ServicePayouts />
       {openId && <PayoutModal id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
 
-function PayoutModal({ id, onClose }) {
+// ——— مستحقات "ادفع عن طريق فزعة" (طلبات الخدمات) ———
+function ServicePayouts() {
   const { tr, locale } = useI18n();
-  const { data, isLoading, error } = useQuery({ queryKey: ['admin-market-payout', id], queryFn: () => get(`/admin/market/payouts/${id}`) });
+  const [status, setStatus] = useState('pending');
+  const { data, isLoading, error, page, setPage } = usePaged('admin-service-payouts', `/admin/market/service-payouts${toQuery({ status: status === 'all' ? '' : status })}`, [status]);
+  const [openId, setOpenId] = useState(null);
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-sans text-lg font-bold">{tr('مستحقات الخدمات (ادفع عن طريق فزعة)', 'Service payouts (Pay via Fazaa)')}</h3>
+        <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'pending', label: tr('جاهزة', 'Ready') }, { value: 'on_hold', label: tr('معلّقة', 'On hold') }, { value: 'paid', label: tr('محوّلة', 'Paid') }, { value: 'all', label: tr('الكل', 'All') }]} />
+      </div>
+      <ErrorAlert error={error} />
+      {isLoading ? <PageLoader /> : data.payouts.length ? (
+        <>
+          <Table head={[tr('الطلب', 'Request'), tr('المنشأة', 'Business'), tr('المبلغ', 'Amount'), tr('الحالة', 'Status'), tr('المرجع', 'Reference'), '']} min={820}>
+            {data.payouts.map((p) => (
+              <tr key={p.id}>
+                <td className="ltr px-4 py-3 font-mono">{p.orderRef}</td>
+                <td className="px-4 py-3">{p.company}<p className="text-xs text-slate-500"><Tag map={ACCOUNT_STATUS} value={p.accountStatus || 'pending'} /></p></td>
+                <td className="px-4 py-3 font-semibold tabular-nums">{money(p.amount, locale)}</td>
+                <td className="px-4 py-3"><Tag map={PAYOUT_STATUS} value={p.status} />{p.holdReason && <p className="text-xs text-slate-500">{p.holdReason}</p>}</td>
+                <td className="ltr px-4 py-3 font-mono text-xs">{p.reference || '—'}</td>
+                <td className="px-4 py-3"><Button size="sm" variant="secondary" onClick={() => setOpenId(p.id)}>{tr('فتح', 'Open')}</Button></td>
+              </tr>
+            ))}
+          </Table>
+          <Pagination page={page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
+        </>
+      ) : <EmptyState icon={Wallet} title={tr('ما فيه مستحقات خدمات', 'No service payouts')} />}
+      {openId && <PayoutModal id={openId} base="/admin/market/service-payouts" onClose={() => setOpenId(null)} />}
+    </section>
+  );
+}
+
+function PayoutModal({ id, onClose, base = '/admin/market/payouts' }) {
+  const { tr, locale } = useI18n();
+  const { data, isLoading, error } = useQuery({ queryKey: ['admin-market-payout', base, id], queryFn: () => get(`${base}/${id}`) });
   const { run, busy } = useAction();
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const p = data?.payout;
   const done = (ok) => ok && onClose();
-  const inval = ['admin-market-payouts', 'admin-market-overview', 'admin-market-payout'];
+  const inval = ['admin-market-payouts', 'admin-service-payouts', 'admin-market-overview', 'admin-market-payout'];
   return (
     <Modal open onClose={onClose} title={tr('تحويل مستحق', 'Payout transfer')} size="max-w-xl">
       {isLoading ? <PageLoader /> : error ? <ErrorAlert error={error} /> : (
@@ -685,13 +721,13 @@ function PayoutModal({ id, onClose }) {
             <div className="space-y-2">
               <TextField label={tr('مرجع التحويل البنكي (بعد ما تسويه)', 'Bank transfer reference (after sending)')} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
               <div className="flex flex-wrap gap-2">
-                <Button loading={busy} disabled={!reference.trim()} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'mark_paid', reference }), inval).then(done)}>{tr('أكّد التحويل', 'Mark as paid')}</Button>
-                <Button variant="ghost" loading={busy} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'hold', note: note || null }), inval).then(done)}>{tr('تعليق', 'Hold')}</Button>
+                <Button loading={busy} disabled={!reference.trim()} onClick={() => run(() => post(`${base}/${id}`, { action: 'mark_paid', reference }), inval).then(done)}>{tr('أكّد التحويل', 'Mark as paid')}</Button>
+                <Button variant="ghost" loading={busy} onClick={() => run(() => post(`${base}/${id}`, { action: 'hold', note: note || null }), inval).then(done)}>{tr('تعليق', 'Hold')}</Button>
               </div>
               <TextField label={tr('سبب التعليق (اختياري)', 'Hold reason (optional)')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
             </div>
           )}
-          {p.status === 'on_hold' && <Button loading={busy} onClick={() => run(() => post(`/admin/market/payouts/${id}`, { action: 'release' }), inval).then(done)}>{tr('ألغِ التعليق', 'Release hold')}</Button>}
+          {p.status === 'on_hold' && <Button loading={busy} onClick={() => run(() => post(`${base}/${id}`, { action: 'release' }), inval).then(done)}>{tr('ألغِ التعليق', 'Release hold')}</Button>}
           {p.status === 'paid' && <p className="text-sm">{tr('تم التحويل', 'Paid')} {formatDateTime(p.paidAt, locale)} · <span className="ltr font-mono">{p.reference}</span></p>}
         </div>
       )}

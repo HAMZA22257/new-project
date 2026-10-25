@@ -11,7 +11,7 @@ export { cx };
 // ——— الأزرار ———
 const VARIANTS = {
   primary: 'btn-depth bg-brand-600 text-white hover:bg-brand-700 shadow-[0_10px_22px_-12px] shadow-brand-600/70 hover:shadow-[0_14px_28px_-12px]',
-  accent: 'btn-depth bg-coral-500 text-white hover:bg-coral-600 shadow-[0_10px_22px_-12px] shadow-coral-500/70',
+  accent: 'btn-depth bg-coral-600 text-white hover:bg-coral-700 shadow-[0_10px_22px_-12px] shadow-coral-500/70',
   secondary: 'bg-white text-slate-800 border border-[var(--line)] hover:border-brand-300 hover:bg-brand-50/40',
   ink: 'bg-[var(--ink)] text-white hover:brightness-125 dark:text-[#0d1310]',
   soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
@@ -82,26 +82,26 @@ export function Field({ label, error, hint, required, children, htmlFor, classNa
  * مسافة داخلية بجهة الصفحة الفعلية (يمين في العربي، يسار في الإنجليزي) — لازم تكون فعلية وليست منطقية
  * لأن حقول البريد وكلمة المرور اتجاهها LTR دائمًا حتى في الصفحات العربية.
  */
-function sidePad(isAr, start, end, style) {
-  return { ...(start && { [isAr ? 'paddingRight' : 'paddingLeft']: start }), ...(end && { [isAr ? 'paddingLeft' : 'paddingRight']: end }), ...style };
+function sidePad(isRtl, start, end, style) {
+  return { ...(start && { [isRtl ? 'paddingRight' : 'paddingLeft']: start }), ...(end && { [isRtl ? 'paddingLeft' : 'paddingRight']: end }), ...style };
 }
 
-function FieldIcon({ icon: IconC, isAr }) {
-  return <IconC className={cx('pointer-events-none absolute top-1/2 size-[18px] -translate-y-1/2 text-slate-400', isAr ? 'right-3.5' : 'left-3.5')} aria-hidden="true" />;
+function FieldIcon({ icon: IconC, isRtl }) {
+  return <IconC className={cx('pointer-events-none absolute top-1/2 size-[18px] -translate-y-1/2 text-slate-400', isRtl ? 'right-3.5' : 'left-3.5')} aria-hidden="true" />;
 }
 
 /** icon = أيقونة اختيارية داخل الحقل في بدايته */
 export function TextField({ label, error, hint, required, className, inputClassName, icon, style, ...props }) {
   const id = useId();
-  const { isAr } = useI18n();
+  const { isRtl } = useI18n();
   const input = (
-    <input id={id} required={required} aria-invalid={!!error || undefined} className={cx('input', error && 'input-error', inputClassName)} style={icon ? sidePad(isAr, '2.75rem', null, style) : style} {...props} />
+    <input id={id} required={required} aria-invalid={!!error || undefined} className={cx('input', error && 'input-error', inputClassName)} style={icon ? sidePad(isRtl, '2.75rem', null, style) : style} {...props} />
   );
   return (
     <Field label={label} error={error} hint={hint} required={required} htmlFor={id} className={className}>
       {icon ? (
         <div className="relative">
-          <FieldIcon icon={icon} isAr={isAr} />
+          <FieldIcon icon={icon} isRtl={isRtl} />
           {input}
         </div>
       ) : (
@@ -146,17 +146,17 @@ export function Checkbox({ label, description, className, ...props }) {
 export function PasswordField({ label, error, hint, className, icon, ...props }) {
   const id = useId();
   const [show, setShow] = useState(false);
-  const { tr, isAr } = useI18n();
+  const { tr, isRtl } = useI18n();
   return (
     <Field label={label} error={error} hint={hint} htmlFor={id} className={className}>
       <div className="relative">
-        {icon && <FieldIcon icon={icon} isAr={isAr} />}
+        {icon && <FieldIcon icon={icon} isRtl={isRtl} />}
         <input
           id={id}
           type={show ? 'text' : 'password'}
           dir="ltr"
           className={cx('input', error && 'input-error')}
-          style={sidePad(isAr, icon ? '2.75rem' : null, '3rem')}
+          style={sidePad(isRtl, icon ? '2.75rem' : null, '3rem')}
           aria-invalid={!!error || undefined}
           {...props}
         />
@@ -164,7 +164,7 @@ export function PasswordField({ label, error, hint, className, icon, ...props })
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
-          className={cx('absolute inset-y-0 flex w-12 items-center justify-center text-slate-500 hover:text-slate-800', isAr ? 'left-0' : 'right-0')}
+          className={cx('absolute inset-y-0 flex w-12 items-center justify-center text-slate-500 hover:text-slate-800', isRtl ? 'left-0' : 'right-0')}
           aria-label={show ? tr('إخفاء كلمة المرور', 'Hide password') : tr('إظهار كلمة المرور', 'Show password')}
         >
           {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
@@ -357,11 +357,11 @@ export function Segmented({ options, value, onChange, className }) {
 }
 
 export function Pagination({ page, pageSize, total, onChange }) {
-  const { tr, isAr } = useI18n();
+  const { tr, isRtl } = useI18n();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (pages <= 1) return null;
-  const Prev = isAr ? ChevronRight : ChevronLeft;
-  const Next = isAr ? ChevronLeft : ChevronRight;
+  const Prev = isRtl ? ChevronRight : ChevronLeft;
+  const Next = isRtl ? ChevronLeft : ChevronRight;
   return (
     <nav className="mt-8 flex items-center justify-center gap-2" aria-label={tr('الصفحات', 'Pagination')}>
       <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
@@ -401,7 +401,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
   // تُرسم في body: لا تتأثر بحركات الصفحة ولا تختفي تحت الهيدر. داخل الماركت تحتفظ بألوانه
   return createPortal(
     <div className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4', inMarket && 'market-scope')} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="page-enter absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="page-enter absolute inset-0 bg-black/55 lg:backdrop-blur-[2px]" onClick={onClose} />
       <div ref={ref} className={cx('animate-rise relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', size)}>
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
           <h2 className="text-lg font-bold">{title}</h2>

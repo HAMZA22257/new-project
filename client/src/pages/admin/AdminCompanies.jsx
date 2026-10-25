@@ -18,12 +18,14 @@ export function AdminCompanies() {
   const { cityById } = useCatalog();
   const [params, setParams] = useSearchParams();
   const status = params.get('status') || 'all';
+  const kind = params.get('kind') || '';
+  const view = params.get('view') || '';
   const page = Number(params.get('page') || 1);
   const [q, setQ] = useState(params.get('q') || '');
   usePageTitle(tr('الشركات', 'Companies'));
   const { data, isLoading, error } = useQuery({
-    queryKey: ['admin-companies', status, params.get('q'), page],
-    queryFn: () => get(`/admin/companies${toQuery({ status, q: params.get('q'), page })}`),
+    queryKey: ['admin-companies', status, kind, view, params.get('q'), page],
+    queryFn: () => get(`/admin/companies${toQuery({ status, kind, view, q: params.get('q'), page })}`),
   });
   const set = (patchObj) => {
     const n = new URLSearchParams(params);
@@ -64,6 +66,24 @@ export function AdminCompanies() {
             { value: 'suspended', label: tr('معلّقة', 'Suspended') },
           ]}
         />
+        <Segmented
+          value={kind}
+          onChange={(v) => set({ kind: v, page: '' })}
+          options={[
+            { value: '', label: tr('كل الأنواع', 'All types') },
+            { value: 'business', label: tr('شركات', 'Companies') },
+            { value: 'individual', label: tr('فنيين مستقلين', 'Technicians') },
+          ]}
+        />
+        <Segmented
+          value={view}
+          onChange={(v) => set({ view: v, page: '' })}
+          options={[
+            { value: '', label: tr('كل الدرجات', 'All scores') },
+            { value: 'low_score', label: tr('الأقل درجة', 'Lowest score') },
+            { value: 'dropping', label: tr('درجتها نازلة', 'Dropping') },
+          ]}
+        />
         <form onSubmit={(e) => { e.preventDefault(); set({ q, page: '' }); }} className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4.5 -translate-y-1/2 text-slate-400" />
           <input className="input ps-10" placeholder={tr('اسم، سجل تجاري، بريد...', 'Name, CR, email...')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('بحث', 'Search')} />
@@ -80,9 +100,10 @@ export function AdminCompanies() {
                 <tr>
                   <th className="w-10 px-4 py-3"><span className="sr-only">{tr('اختيار', 'Select')}</span></th>
                   <th className="px-4 py-3 text-start font-semibold">{tr('الشركة', 'Company')}</th>
-                  <th className="px-4 py-3 text-start font-semibold">{tr('السجل', 'CR')}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{tr('النوع / السجل', 'Type / CR')}</th>
                   <th className="px-4 py-3 text-start font-semibold">{tr('المدينة', 'City')}</th>
                   <th className="px-4 py-3 text-start font-semibold">{tr('التحقق', 'Verification')}</th>
+                  <th className="px-4 py-3 text-start font-semibold">{tr('الدرجة', 'Score')}</th>
                   <th className="px-4 py-3 text-start font-semibold">{tr('الحالة', 'Status')}</th>
                   <th className="px-4 py-3 text-start font-semibold">{tr('التاريخ', 'Date')}</th>
                 </tr>
@@ -96,7 +117,7 @@ export function AdminCompanies() {
                       {c.plan === 'pro' && <Badge tone="amber" className="ms-2">Pro</Badge>}
                       <p className="ltr text-sm text-slate-500">{c.ownerEmail}</p>
                     </td>
-                    <td className="px-4 py-3 tabular-nums"><bdi>{c.crNumber}</bdi></td>
+                    <td className="px-4 py-3 tabular-nums">{c.kind === 'individual' ? <Badge tone="amber">{tr('فني مستقل', 'Technician')}</Badge> : <bdi>{c.crNumber}</bdi>}</td>
                     <td className="px-4 py-3">{L(cityById(c.cityId))}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
@@ -105,6 +126,10 @@ export function AdminCompanies() {
                         {c.docsPending > 0 && <Badge tone="purple">{tr(`${c.docsPending} وثيقة للمراجعة`, `${c.docsPending} docs to review`)}</Badge>}
                         {c.openReports > 0 && <Badge tone="red">{tr(`${c.openReports} بلاغ`, `${c.openReports} reports`)}</Badge>}
                       </div>
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">
+                      {c.fazaaScore ?? '—'}
+                      {c.scoreDrop >= 5 && <span className="ms-1.5 text-sm font-semibold text-red-700">↓{c.scoreDrop}</span>}
                     </td>
                     <td className="px-4 py-3"><CompanyStatus status={c.status} /></td>
                     <td className="px-4 py-3 text-sm text-slate-500">{formatDate(c.submittedAt || c.createdAt, locale)}</td>
@@ -259,7 +284,7 @@ function WhatsappConfirm({ company: c, onDone }) {
 
 export function AdminCompany() {
   const { id } = useParams();
-  const { tr, L, locale, isAr } = useI18n();
+  const { tr, L, locale, isRtl } = useI18n();
   const { cityById } = useCatalog();
   const qc = useQueryClient();
   const toast = useToast();
@@ -272,7 +297,7 @@ export function AdminCompany() {
   const [newName, setNewName] = useState('');
   const [grantOpen, setGrantOpen] = useState(false);
   const [grant, setGrant] = useState({ planCode: 'pro_monthly', amount: '', note: '' });
-  const Back = isAr ? ArrowRight : ArrowLeft;
+  const Back = isRtl ? ArrowRight : ArrowLeft;
   usePageTitle(data?.company.name);
 
   const reload = () => {

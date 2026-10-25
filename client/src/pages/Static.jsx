@@ -69,8 +69,8 @@ export function HowItWorks() {
           <h2 className="flex items-center gap-2 text-xl font-bold"><Scale className="size-5 text-brand-600" /> {tr('كيف نرتّب النتائج؟', 'How we rank results')}</h2>
           <p className="mt-2 text-slate-700">
             {tr(
-              'الترتيب الافتراضي يعتمد على قد إيش الشركة تطابق بحثك، وتقييمات العملاء الموثّقة (مع مراعاة عدد التقييمات)، وحالة التوثيق. ما فيه أي نتائج مدفوعة حاليًا، ولو أضفنا ظهور مدفوع بعدين بيكون عليه علامة واضحة.',
-              'By default, results are ranked by relevance, verified customer ratings (weighted by how many there are) and verification status. Placement is never sold, and any sponsored listing is always clearly labeled.'
+              'الترتيب الافتراضي يعتمد على قد إيش الشركة تطابق بحثك، وبعدها درجة فزعة: التقييمات الموثّقة، الالتزام بالطلبات، سرعة الرد، التوثيق، الخبرة، واكتمال الملف. مشتركين Pro ياخذون دفعة صغيرة في الترتيب (4 نقاط من 100) وعليهم علامة واضحة، والشركات المميزة تطلع في قسم لحاله.',
+              'By default, results are ranked by how well they match your search, then by the Fazaa score: verified ratings, reliability, reply speed, verification, experience and profile completeness. Pro members get a small ranking boost (4 points out of 100) and are clearly labeled; featured companies appear in their own section.'
             )}
           </p>
         </section>

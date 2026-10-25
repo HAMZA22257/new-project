@@ -83,7 +83,28 @@ if (!usesExternalDb()) {
   });
 }
 // الواجهة لا تطبع رابطها مبكرًا (قبل جاهزية الخادم كان فتح الرابط يعطي صفحة لا تعمل) — الرابط الصحيح يظهر في رسالة READY بالأسفل
-const viteArgs = [path.join(CLIENT, 'node_modules', 'vite', 'bin', 'vite.js'), '--logLevel', 'warn'];
+// الافتراضي: نسخة الموقع الحقيقية المبنية (سريعة وسلسة مثل اللي يشوفها الزوار). وضع المطور (أبطأ بكثير): FAZAA_DEV=1
+const VITE = path.join(CLIENT, 'node_modules', 'vite', 'bin', 'vite.js');
+const DEV_MODE = process.env.FAZAA_DEV === '1';
+
+/** آخر تعديل في ملفات الواجهة — نعيد البناء بس لو تغيّر شي بعد آخر بناء */
+function newest(p) {
+  if (!fs.existsSync(p)) return 0;
+  const st = fs.statSync(p);
+  if (!st.isDirectory()) return st.mtimeMs;
+  return fs.readdirSync(p).reduce((m, f) => Math.max(m, newest(path.join(p, f))), st.mtimeMs);
+}
+if (!DEV_MODE) {
+  const built = path.join(CLIENT, 'dist', 'index.html');
+  const sources = ['src', 'public', 'index.html', 'vite.config.js', 'package.json'].map((f) => newest(path.join(CLIENT, f)));
+  if (!fs.existsSync(built) || Math.max(...sources) > fs.statSync(built).mtimeMs) {
+    console.log('Preparing the fast version of the site (only after updates, about 20-40 seconds)...');
+    const b = spawnSync(process.execPath, [VITE, 'build', '--logLevel', 'warn'], { cwd: CLIENT, stdio: 'inherit' });
+    if (b.status !== 0) console.log('Build failed — opening the slower developer version instead.');
+  }
+}
+const useBuilt = !DEV_MODE && fs.existsSync(path.join(CLIENT, 'dist', 'index.html'));
+const viteArgs = useBuilt ? [VITE, 'preview', '--logLevel', 'warn'] : [VITE, '--logLevel', 'warn'];
 // الخادم دائمًا على 4000 (الواجهة تمرر طلبات /api إليه) — لا نرث PORT من البيئة
 const startApi = () => start('API', ['--watch', 'src/index.js'], SERVER, { PORT: API_PORT });
 let api = startApi();

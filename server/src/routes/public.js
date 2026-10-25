@@ -4,8 +4,8 @@ import { notFound } from '../lib/errors.js';
 import { validate, z, zText, zEmail, zPhone, optional, zPage, zBool, zOptText } from '../lib/validation.js';
 import { hmac } from '../lib/crypto.js';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
-import { getCatalog, findService, findCity } from '../services/catalog.js';
-import { priceGuide, cityOverview, bestList } from '../services/discovery.js';
+import { getCatalog, findService, findCity, findArea } from '../services/catalog.js';
+import { priceGuide, cityOverview, bestList, areasWithPrices } from '../services/discovery.js';
 import { serviceFaq } from '../services/serviceFaq.js';
 import { searchCompanies, SORTS } from '../services/search.js';
 import { maskName, reviewPhotos, fastReply, vacationUntil, isPro } from '../services/companies.js';
@@ -21,6 +21,9 @@ import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
 import { vapidKeys } from '../services/push.js';
 import { recordError } from '../services/errorLog.js';
+import { instantSlots } from '../services/instant.js';
+import { assistantReply } from '../services/assistant.js';
+import { recordVitals, VITALS } from '../services/performance.js';
 
 const r = Router();
 
@@ -69,6 +72,9 @@ const searchQuery = z.object({
   priceMax: z.coerce.number().min(0).max(1_000_000).optional(),
   rating: z.coerce.number().min(1).max(5).optional(),
   verified: zBool.optional(),
+  kind: optional(z.enum(['business', 'individual'])),
+  instant: zBool.optional(),
+  warranty: zBool.optional(),
   contactVerified: zBool.optional(),
   accepting: zBool.optional(),
   openNow: zBool.optional(),
@@ -77,6 +83,72 @@ const searchQuery = z.object({
   distance: z.coerce.number().min(1).max(500).optional(),
   sort: z.enum(SORTS).default('best'),
   page: zPage,
+});
+
+// رابط متابعة الطلب (يشاركه العميل): الحالة والموعد واسم الفني الأول بس — بدون أي بيانات شخصية
+r.get('/track/:token', limits.search, validate({ params: z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{20,40}$/) }) }), async (req, res) => {
+  const row = await one(sql`
+    SELECT sr.id, sr.ref, sr.status, sr.appointment_date, sr.appointment_time, sr.created_at, sr.on_the_way_at, sr.eta_minutes,
+           c.name AS company_name, c.slug AS company_slug, c.logo AS company_logo,
+           s.name_ar AS service_ar, s.name_en AS service_en, split_part(tech.name, ' ', 1) AS tech_first
+    FROM service_requests sr
+    JOIN companies c ON c.id = sr.company_id
+    JOIN services s ON s.id = sr.service_id
+    LEFT JOIN users tech ON tech.id = sr.assigned_to
+    WHERE sr.share_token = ${req.v.params.token}`);
+  if (!row) throw notFound();
+  const events = await sql`SELECT status, created_at FROM request_events WHERE request_id = ${row.id} ORDER BY id`;
+  res.setHeader('X-Robots-Tag', 'noindex');
+  res.json({
+    track: {
+      ref: row.ref,
+      status: row.status,
+      service: { nameAr: row.service_ar, nameEn: row.service_en },
+      company: { name: row.company_name, slug: row.company_slug, logo: publicUrl(row.company_logo) },
+      appointment: row.appointment_date ? { date: row.appointment_date, time: row.appointment_time || 'any' } : null,
+      technician: row.tech_first || null,
+      onTheWay: row.on_the_way_at && ['accepted', 'in_progress'].includes(row.status) && Date.now() - row.on_the_way_at.getTime() < 12 * 3600_000 ? { at: row.on_the_way_at, eta: row.eta_minutes } : null,
+      events: events.map((e) => ({ status: e.status, createdAt: e.created_at })),
+    },
+  });
+});
+
+// سرعة الموقع عند الزوار الحقيقيين (lib/vitals.js في الواجهة) — بدون أي بيانات شخصية
+const vitalsBody = z.object({
+  metrics: z.array(z.object({ name: z.enum(VITALS), value: z.number().min(0).max(120000) })).min(1).max(10),
+  page: z.string().trim().regex(/^[a-z0-9/:_-]{1,60}$/),
+  mobile: z.boolean(),
+  net: optional(z.enum(['slow-2g', '2g', '3g', '4g'])),
+});
+r.post('/vitals', limits.vitals, validate({ body: vitalsBody }), async (req, res) => {
+  await recordVitals(req.v.body);
+  res.status(204).end();
+});
+
+// "مساعد فزعة" — services/assistant.js (يشتغل للزوار بدون حساب)
+const assistantBody = z.object({
+  message: z.string().trim().max(500),
+  context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish() }).optional(),
+  history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(1000) })).max(10).optional(),
+});
+r.post('/assistant', limits.assistant, validate({ body: assistantBody }), async (req, res) => {
+  const { message, context, history } = req.v.body;
+  const input = { message, context: context || {}, history: history || [], user: req.user || null };
+  if (!req.get('accept')?.includes('text/event-stream')) return res.json({ reply: await assistantReply(input) });
+  // الرد يطلع حرف حرف (Server-Sent Events): delta = النص لين الحين، done = الرد الكامل مع الشركات
+  res.status(200).set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  const event = (name, data) => {
+    res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+    res.flush?.();
+  };
+  try {
+    event('done', { reply: await assistantReply({ ...input, onText: (text) => event('delta', { text }) }) });
+  } catch (err) {
+    recordError({ source: 'server', message: `assistant stream: ${err.message}`, stack: err.stack, path: req.originalUrl, method: req.method }).catch(() => {});
+    event('error', { code: 'server_error' });
+  }
+  res.end();
 });
 
 r.get('/search', limits.search, validate({ query: searchQuery }), async (req, res) => {
@@ -93,12 +165,18 @@ r.get('/service-faq', validate({ query: z.object({ service: z.string().max(60), 
   res.json({ items: await serviceFaq(service, city) });
 });
 
-r.get('/price-guide', validate({ query: z.object({ service: z.string().max(60), city: z.string().max(60).optional() }) }), async (req, res) => {
+r.get('/price-guide', validate({ query: z.object({ service: z.string().max(60), city: z.string().max(60).optional(), area: z.string().max(60).optional() }) }), async (req, res) => {
   const service = await findService(req.v.query.service);
   if (!service) throw notFound();
   const city = req.v.query.city ? await findCity(req.v.query.city) : null;
-  let guide = await priceGuide(service.id, city?.id ?? null);
-  let scope = city ? 'city' : 'national';
+  const area = city && req.v.query.area ? await findArea(city.id, req.v.query.area) : null;
+  // الحي ← المدينة ← السعودية (كل مستوى لو بياناته ما تكفي ننزل للي بعده)
+  let guide = area ? await priceGuide(service.id, city.id, area.id) : null;
+  let scope = 'area';
+  if (!guide) {
+    guide = await priceGuide(service.id, city?.id ?? null);
+    scope = city ? 'city' : 'national';
+  }
   // المدينة ما فيها بيانات كفاية: نعرض متوسط السعودية ونوضح ذلك
   if (!guide && city) {
     guide = await priceGuide(service.id, null);
@@ -106,6 +184,16 @@ r.get('/price-guide', validate({ query: z.object({ service: z.string().max(60), 
   }
   res.setHeader('Cache-Control', 'public, max-age=600');
   res.json({ guide: guide ? { ...guide, scope } : null });
+});
+
+// الأحياء اللي لها أسعار خاصة (روابط "الأسعار حسب الحي")
+r.get('/price-guide/areas', validate({ query: z.object({ service: z.string().max(60), city: z.string().max(60) }) }), async (req, res) => {
+  const service = await findService(req.v.query.service);
+  const city = await findCity(req.v.query.city);
+  if (!service || !city) throw notFound();
+  const withData = await areasWithPrices(service.id, city.id);
+  res.setHeader('Cache-Control', 'public, max-age=600');
+  res.json({ areas: city.areas.filter((a) => withData.has(a.id)).map((a) => ({ slug: a.slug, nameAr: a.nameAr, nameEn: a.nameEn, quotes: withData.get(a.id) })) });
 });
 
 r.get('/cities/:slug', validate({ params: z.object({ slug: z.string().max(60) }) }), async (req, res) => {
@@ -147,6 +235,14 @@ async function loadPublicCompany(req, slug) {
 
 const slugParams = z.object({ slug: z.string().max(60) });
 
+// الحجز الفوري: الأيام والفترات الفاضية (الأيام العشرة الجاية)
+r.get('/companies/:slug/instant-slots', validate({ params: slugParams }), async (req, res) => {
+  const c = await one(sql`SELECT * FROM companies WHERE slug = ${req.v.params.slug} AND status = 'verified'`);
+  if (!c) throw notFound();
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ days: await instantSlots(c) });
+});
+
 r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => {
   const { company: c, isOwner, isAdmin } = await loadPublicCompany(req, req.v.params.slug);
 
@@ -176,6 +272,10 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
   const plan = await effectivePlan(c);
   const shownGallery = plan.limits.photos == null ? gallery : gallery.slice(0, plan.limits.photos);
   const shownOfferings = plan.limits.services == null ? offerings : offerings.slice(0, plan.limits.services);
+  const maintenancePlans = await sql`
+    SELECT p.id, p.service_id, p.title, p.visits, p.price, p.notes FROM maintenance_plans p
+    WHERE p.company_id = ${c.id} AND p.is_active AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = p.company_id AND cs.service_id = p.service_id)
+    ORDER BY p.price`;
   const showLinks = !!plan.features.websiteLink;
 
   const pricesBy = new Map();
@@ -190,6 +290,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       unit: p.unit,
       currency: p.currency,
       includes: p.includes,
+      instant: p.instant,
     });
   }
 
@@ -224,6 +325,9 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       vacationNote: vacationUntil(c) ? c.vacation_note : null,
       fastReply: fastReply(c),
       pro: isPro(c),
+      fazaaScore: c.fazaa_score_at ? c.fazaa_score : null,
+      warrantyDays: c.warranty_days || 0,
+      fazaaScoreParts: c.fazaa_score_at ? c.fazaa_score_parts : null,
       responseMinutes: c.response_sample >= 3 ? c.response_minutes : null,
       rating: round1(c.rating_avg),
       ratingCount: c.rating_count,
@@ -260,6 +364,8 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
     })),
     // تنبيه دائم: الأسعار المعروضة تقديرية وقد يختلف السعر النهائي حسب العمل
     pricesNote: 'final_price_may_vary',
+    // باقات الصيانة السنوية
+    plans: maintenancePlans.map((p) => ({ id: p.id, serviceId: p.service_id, title: p.title, visits: p.visits, price: Number(p.price), notes: p.notes })),
     gallery: shownGallery.map((g) => ({ id: g.id, url: publicUrl(g.storage_key), thumb: thumbUrl(g.storage_key), caption: g.caption, kind: g.kind, width: g.width, height: g.height, pairOf: g.pair_of })),
     hours: hours.map((h) => ({ day: h.day, opens: h.opens, closes: h.closes, isClosed: h.is_closed })),
     openNow: isOpenAt(hours, riyadhNow()),
@@ -277,7 +383,8 @@ r.get('/companies/:slug/reviews', validate({ params: slugParams, query: z.object
   const size = 10;
   const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM reviews WHERE company_id = ${company.id} AND status = 'published'`;
   const rows = await sql`
-    SELECT rv.*, u.name AS customer_name, s.name_ar AS service_ar, s.name_en AS service_en
+    SELECT rv.*, u.name AS customer_name, s.name_ar AS service_ar, s.name_en AS service_en,
+      (SELECT w.status FROM warranty_claims w WHERE w.request_id = rv.request_id) AS warranty_status
     FROM reviews rv JOIN users u ON u.id = rv.customer_id
     JOIN service_requests sr ON sr.id = rv.request_id JOIN services s ON s.id = sr.service_id
     WHERE rv.company_id = ${company.id} AND rv.status = 'published'
@@ -304,6 +411,8 @@ r.get('/companies/:slug/reviews', validate({ params: slugParams, query: z.object
       serviceEn: x.service_en,
       // كل تقييم مرتبط بطلب مكتمل عبر المنصة
       verified: true,
+      // الشغل رجع فيه عطل والشركة صلحته مجانًا ضمن الضمان
+      warrantyHonored: x.warranty_status === 'resolved',
     })),
   });
 });

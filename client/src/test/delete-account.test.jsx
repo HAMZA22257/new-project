@@ -12,6 +12,12 @@ const auth = { user: { role: 'customer' }, logout: vi.fn(() => Promise.resolve()
 vi.mock('../lib/auth.jsx', () => ({ useAuth: () => auth }));
 vi.mock('../lib/api.js', async (orig) => ({ ...(await orig()), del: vi.fn() }));
 
+// النافذة تحط المؤشر في أول خانة بعد لحظة — ننتظرها قبل الكتابة (وإلا على جهاز بطيء الحروف تروح للخانة الغلط)
+async function openDialog() {
+  await userEvent.click(screen.getByRole('button', { name: /احذف حسابي/ }));
+  await waitFor(() => expect(screen.getByLabelText('كلمة المرور')).toHaveFocus());
+}
+
 const renderIt = () =>
   render(
     <MemoryRouter>
@@ -32,7 +38,7 @@ describe('delete account', () => {
 
   it('stays locked until the word is typed, then deletes with the password', async () => {
     renderIt();
-    await userEvent.click(screen.getByRole('button', { name: /احذف حسابي/ }));
+    await openDialog();
     const go = screen.getByRole('button', { name: 'احذف نهائيًا' });
     expect(go).toBeDisabled();
     await userEvent.type(screen.getByLabelText('كلمة المرور'), 'Strong#Pass2026');
@@ -45,7 +51,7 @@ describe('delete account', () => {
 
   it('works without a password (Google sign-up gets a code instead)', async () => {
     renderIt();
-    await userEvent.click(screen.getByRole('button', { name: /احذف حسابي/ }));
+    await openDialog();
     await userEvent.type(screen.getByLabelText(/للتأكيد/), 'احذف');
     await userEvent.click(screen.getByRole('button', { name: 'احذف نهائيًا' }));
     await waitFor(() => expect(del).toHaveBeenCalledWith('/me', {}));
@@ -55,10 +61,10 @@ describe('delete account', () => {
     const err = new ApiError(409, 'has_open_requests');
     vi.mocked(del).mockRejectedValue(err);
     renderIt();
-    await userEvent.click(screen.getByRole('button', { name: /احذف حسابي/ }));
+    await openDialog();
     await userEvent.type(screen.getByLabelText(/للتأكيد/), 'احذف');
     await userEvent.click(screen.getByRole('button', { name: 'احذف نهائيًا' }));
-    expect(await screen.findByText(/طلبات أو طلبيات شغالة/)).toBeInTheDocument();
+    expect(await screen.findByText(/طلبات أو طلبيات شغالة/, {}, { timeout: 4000 })).toBeInTheDocument();
     expect(auth.logout).not.toHaveBeenCalled();
   });
 

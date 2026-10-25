@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Store, Search, ClipboardList, MessagesSquare, Heart, Factory, BadgeCheck, ShieldCheck, PhoneCall, MapPin, Package, Check, Truck,
-  Warehouse, X, AlertTriangle, ImageOff, Boxes, BadgePercent,
+  Warehouse, X, AlertTriangle, ImageOff, Boxes, BadgePercent, Megaphone,
 } from 'lucide-react';
 import { Badge, cx } from '../ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -32,6 +32,7 @@ export function MarketShell() {
   const items = [
     { to: '/market', end: true, label: tr('السوق', 'Market'), icon: Store },
     { to: '/market/search', label: tr('تصفّح المواد', 'Browse'), icon: Search },
+    { to: '/market/wanted', label: tr('مطلوب', 'Wanted'), icon: Megaphone },
     user && { to: '/market/orders', label: tr('الطلبات', 'Orders'), icon: ClipboardList },
     user && { to: '/market/messages', label: tr('الرسائل', 'Messages'), icon: MessagesSquare, badge: unread?.messages },
     user && { to: '/market/saved', label: tr('المحفوظة', 'Saved'), icon: Heart },
@@ -173,7 +174,7 @@ export function ListingCard({ listing, to, showStatus = false }) {
           </span>
         )}
         <span className="absolute start-2 top-2 flex flex-wrap gap-1">
-          {cat && <span className="rounded-full bg-[#221a11]/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur-sm">{L(cat)}</span>}
+          {cat && <span className="rounded-full bg-[#221a11]/85 px-2.5 py-0.5 text-xs font-semibold text-white">{L(cat)}</span>}
           {listing.status === 'sold_out' && <span className="rounded-full bg-coral-600 px-2.5 py-0.5 text-xs font-semibold text-white">{tr('نفدت الكمية', 'Sold out')}</span>}
         </span>
         <span className="absolute end-2 top-2">

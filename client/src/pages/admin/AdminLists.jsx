@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, ArrowRight, ArrowLeft, ShieldCheck, Lock, Mail } from 'lucide-react';
+import { Search, ArrowRight, ArrowLeft, ShieldCheck, Lock, Mail, Pencil } from 'lucide-react';
 import { RequestStatus, CompanyStatus } from '../../components/Dashboard.jsx';
 import ReviewPhotos from '../../components/ReviewPhotos.jsx';
-import { Badge, Button, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, Stars, TextArea, cx } from '../../components/ui.jsx';
+import { Alert, Badge, Button, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
-import { get, post, toQuery } from '../../lib/api.js';
+import { api, get, post, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { displayPhone, formatDate, formatDateTime } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { BulkBar, ExportButton, SelectBox, useSelection } from './AdminOps.jsx';
+import PhoneField from '../../components/PhoneField.jsx';
 
 function usePaged(key, url, deps) {
   const [page, setPage] = useState(1);
@@ -101,16 +102,52 @@ export function AdminUsers() {
   );
 }
 
+/** تغيير جوال أو إيميل المستخدم (طلب دعم) — بعد تأكيد هوية صاحب الحساب */
+function ContactModal({ user, onClose, onDone }) {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const f = useForm({ email: user.email, phone: user.phone || '', note: '' });
+  async function save() {
+    const res = await f.submit((v) => api(`/admin/users/${user.id}/contact`, { method: 'PATCH', body: { email: v.email.trim(), phone: v.phone.trim() || null, note: v.note.trim() || null } }));
+    if (res?.ok) {
+      toast.success(res.changed.length ? tr('تم التغيير — وصله إشعار في حسابه', 'Changed — the user was notified') : tr('ما فيه تغيير', 'Nothing changed'));
+      onDone();
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={tr('تغيير بيانات التواصل', 'Change contact details')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
+          <Button onClick={save} loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Alert tone="warning">{tr('تأكد من هوية صاحب الحساب أول (مثلًا يكلمك من نفس الإيميل أو يرسل صورة الهوية). الإيميل الجديد لازم يتأكد من صاحبه برمز.', 'Confirm the owner’s identity first. A new email must be confirmed with a code.')}</Alert>
+        <ErrorAlert error={f.error} />
+        <TextField label={tr('الإيميل', 'Email')} type="email" dir="ltr" value={f.values.email} onChange={f.set('email')} error={f.errors.email} />
+        <PhoneField label={tr('رقم الجوال', 'Mobile')} value={f.values.phone} onChange={f.set('phone')} error={f.errors.phone} />
+        <TextField label={tr('ملاحظة (ليش تغيّر)', 'Note (why)')} value={f.values.note} onChange={f.set('note')} maxLength={300} />
+      </div>
+    </Modal>
+  );
+}
+
 export function AdminUser() {
   const { id } = useParams();
-  const { tr, locale, isAr } = useI18n();
+  const { tr, locale, isRtl } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const { data, isLoading, error } = useQuery({ queryKey: ['admin-user', id], queryFn: () => get(`/admin/users/${id}`) });
   const [suspendOpen, setSuspendOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const Back = isAr ? ArrowRight : ArrowLeft;
+  const Back = isRtl ? ArrowRight : ArrowLeft;
 
   async function act(action) {
     setBusy(true);
@@ -154,6 +191,9 @@ export function AdminUser() {
             {(u.failedLogins > 0 || u.lockedUntil) && <Button variant="secondary" onClick={() => act('unlock')} loading={busy}><Lock className="size-4" /> {tr('فك القفل', 'Unlock')}</Button>}
             {!u.emailVerified && u.status === 'active' && <Button variant="secondary" onClick={() => act('verify_email')} loading={busy}>{tr('أكّد الإيميل يدوي', 'Mark email verified')}</Button>}
             {counts.activeSessions > 0 && <Button variant="secondary" onClick={() => act('logout_all')} loading={busy}>{tr('طلّعه من كل الأجهزة', 'Sign out everywhere')}</Button>}
+            {u.role !== 'admin' && u.status !== 'deleted' && (
+              <Button variant="secondary" onClick={() => setContactOpen(true)}><Pencil className="size-4" /> {tr('غيّر الجوال أو الإيميل', 'Change mobile or email')}</Button>
+            )}
             <Button variant="ghost" href={`mailto:${u.email}`}><Mail className="size-4" /> {tr('مراسلة', 'Email')}</Button>
           </div>
         </div>
@@ -171,6 +211,17 @@ export function AdminUser() {
           <p className="mt-4 flex items-center gap-2 text-[15px]">{tr('الشركة:', 'Company:')} <Link to={`/admin/companies/${company.id}`} className="link">{company.name}</Link> <CompanyStatus status={company.status} /></p>
         )}
       </section>
+      {contactOpen && (
+        <ContactModal
+          user={u}
+          onClose={() => setContactOpen(false)}
+          onDone={() => {
+            setContactOpen(false);
+            qc.invalidateQueries({ queryKey: ['admin-user', id] });
+            qc.invalidateQueries({ queryKey: ['admin-users'] });
+          }}
+        />
+      )}
       <section className="card p-5">
         <h3 className="mb-3 font-bold">{tr('آخر النشاط', 'Recent activity')}</h3>
         <ul className="divide-y divide-slate-100 text-sm">

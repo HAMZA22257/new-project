@@ -40,14 +40,17 @@ const servesCity = (cityId) =>
  * دليل الأسعار لخدمة (في مدينة أو كل السعودية): من عروض الأسعار الحقيقية آخر سنة،
  * وإذا ما كفت نستخدم الأسعار اللي معلنتها الشركات. يرجع null لو البيانات قليلة.
  */
-export async function priceGuide(serviceId, cityId = null) {
+export async function priceGuide(serviceId, cityId = null, areaId = null) {
   const quotes = await sql`
     SELECT sr.quote_amount::float8 AS amount, sr.service_type_id AS type_id
     FROM service_requests sr
     WHERE sr.service_id = ${serviceId} AND sr.quote_amount IS NOT NULL AND sr.quoted_at > now() - interval '12 months'
-      ${cityId ? sql`AND sr.city_id = ${cityId}` : sql``}`;
+      ${cityId ? sql`AND sr.city_id = ${cityId}` : sql``}
+      ${cityId && areaId ? sql`AND sr.area_id = ${areaId}` : sql``}`;
   let source = 'quotes';
   let overall = range(quotes.map((q) => q.amount));
+  // الحي: عروض حقيقية فيه بس (الأسعار المعلنة ما تختلف بالحي)
+  if (!overall && areaId) return null;
   if (!overall) {
     const listed = await sql`
       SELECT p.amount_min::float8 AS lo, COALESCE(p.amount_max, p.amount_min)::float8 AS hi, cs.service_type_id AS type_id
@@ -69,6 +72,28 @@ export async function priceGuide(serviceId, cityId = null) {
     })
     .filter(Boolean);
   return { ...overall, source, types };
+}
+
+/** الأحياء اللي فيها عروض أسعار كفاية لخدمة في مدينة (لصفحات "الأسعار حسب الحي") */
+export async function areasWithPrices(serviceId, cityId) {
+  const rows = await sql`
+    SELECT sr.area_id AS id, COUNT(*)::int AS n FROM service_requests sr
+    WHERE sr.service_id = ${serviceId} AND sr.city_id = ${cityId} AND sr.area_id IS NOT NULL
+      AND sr.quote_amount > 0 AND sr.quoted_at > now() - interval '12 months'
+    GROUP BY sr.area_id HAVING COUNT(*) >= ${MIN_SAMPLES}`;
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+
+/** كل صفحات "خدمة + مدينة + حي" اللي لها بيانات (لخريطة الموقع) */
+export async function areaPriceCombos() {
+  return sql`
+    SELECT s.slug AS service, ci.slug AS city, a.slug AS area FROM service_requests sr
+    JOIN services s ON s.id = sr.service_id AND s.is_active
+    JOIN cities ci ON ci.id = sr.city_id AND ci.is_active
+    JOIN areas a ON a.id = sr.area_id
+    WHERE sr.quote_amount > 0 AND sr.quoted_at > now() - interval '12 months'
+    GROUP BY s.slug, ci.slug, a.slug HAVING COUNT(*) >= ${MIN_SAMPLES}
+    LIMIT 5000`;
 }
 
 /** صفحة المدينة: التصنيفات والخدمات اللي فيها شركات + أعلى الشركات تقييمًا */

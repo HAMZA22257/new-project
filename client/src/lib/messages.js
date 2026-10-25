@@ -33,6 +33,21 @@ const ERRORS = {
   cannot_review: ['التقييم متاح بس بعد ما يخلص الطلب، ومرة وحدة.', 'Reviews are available once, after the request is completed.'],
   report_exists: ['عندك بلاغ مفتوح على هذي الشركة من قبل.', 'You already have an open report for this company.'],
   cannot_report_own: ['ما تقدر تبلّغ عن شركتك.', "You can't report your own company."],
+  invoice_unavailable: ['الفاتورة الضريبية تطلع بس للطلبات المكتملة من شركة مسجلة في الضريبة.', 'Tax invoices are available for completed requests from VAT-registered companies.'],
+  quote_locked_paid: ['العميل دفع المبلغ عن طريق فزعة — ما ينفع تغيّر العرض الحين.', 'The customer already paid via Fazaa — the quote is locked.'],
+  nothing_to_pay: ['ما فيه مبلغ للدفع — الشركة لازم ترسل عرض سعر أول.', 'Nothing to pay yet — the company needs to send a quote first.'],
+  too_many_wanted: ['عندك 5 طلبات مفتوحة — اقفل وحدة أول.', 'You have 5 open posts — close one first.'],
+  too_many_offers: ['عرضت 3 إعلانات على هذا الطلب.', 'You already offered 3 listings here.'],
+  already_in_org: ['أنت عضو في منشأة من قبل.', 'You already belong to an organization.'],
+  invite_invalid: ['رابط الدعوة انتهى أو مو صحيح — اطلب رابط جديد من مدير المنشأة.', 'The invite link expired or is invalid — ask for a new one.'],
+  org_full: ['المنشأة وصلت الحد (50 عضو).', 'The organization is full (50 members).'],
+  owner_cannot_leave: ['أنت صاحب المنشأة — ما تقدر تطلع منها.', 'You own this organization and cannot leave it.'],
+  schedule_exists: ['الطلب هذا يتكرر من قبل.', 'This request already repeats.'],
+  schedule_ended: ['التكرار هذا موقف.', 'This schedule has ended.'],
+  too_many_plans: ['وصلت الحد (10 باقات).', 'You reached the limit (10 plans).'],
+  invalid_audio: ['البصمة ما وصلت سليمة — جرّب تسجّلها مرة ثانية.', "The voice note didn't upload correctly — try recording again."],
+  voice_too_long: ['البصمة طويلة — الحد دقيقتين.', 'Voice note too long — max 2 minutes.'],
+  not_on_the_way: ['اضغط "في الطريق" أول عشان تشارك موقعك.', 'Tap "On my way" first to share your location.'],
   invalid_image: ['الملف مو صورة صالحة. استخدم JPG أو PNG أو WebP.', 'Not a valid image. Use JPG, PNG or WebP.'],
   file_too_large: ['حجم الصورة كبير مرة (الحد 5–6 ميجابايت).', 'Image is too large (max 5–6 MB).'],
   too_many_files: ['عدد الصور أكثر من المسموح.', 'Too many files.'],
@@ -173,6 +188,12 @@ const VALIDATION = {
   no_reschedule_request: ['ما فيه طلب تغيير موعد ينتظر ردك.', 'There is no pending time change.'],
   company_on_vacation: ['الشركة في إجازة الحين وطلباتها موقفة لين ترجع.', 'This company is on vacation; requests are paused.'],
   team_limit: ['وصلت الحد الأقصى للفريق في باقتك. مع فزعة Pro تضيف لين 15 فني.', 'You reached your plan’s team limit. Fazaa Pro allows up to 15 technicians.'],
+  slot_taken: ['هالموعد انحجز قبل شوي — اختر وقت ثاني.', 'That slot was just booked — pick another time.'],
+  duplicate_submission: ['طلبك السابق لسه ينرسل — استنى ثواني وبيطلع لك', 'Your previous submission is still being sent — give it a few seconds'],
+  warranty_not_available: ['الضمان مو متاح على هذا الطلب (انتهت مدته أو الشركة ما تقدم ضمان)', 'No guarantee is available on this request'],
+  warranty_already_claimed: ['طلبت الضمان على هذا الطلب قبل', 'You already claimed the guarantee on this request'],
+  warranty_closed: ['طلب الضمان هذا مقفول', 'This guarantee claim is closed'],
+  instant_blocked_late_cancels: ['الحجز الفوري موقوف عن حسابك مؤقتًا بسبب كثرة الإلغاء المتأخر — تقدر ترسل طلب عادي.', 'Instant booking is paused on your account because of late cancellations — you can still send a normal request.'],
   phone_locked: ['رقم الجوال ما يتغير من هنا عشان أمان حسابك — كلّم فريق فزعة لو تبي تغيّره.', 'Your mobile number can’t be changed here for your account’s safety — contact Fazaa support.'],
   pro_required: ['هذي الميزة من مزايا فزعة Pro — رقّي باقتك من صفحة الاشتراك.', 'This is a Fazaa Pro feature — upgrade from the billing page.'],
   two_photos_required: ['اختر صورة قبل وصورة بعد.', 'Choose a before and an after photo.'],
@@ -214,14 +235,14 @@ const VALIDATION = {
 };
 
 function pick(pair, locale) {
-  return locale === 'en' ? pair[1] : pair[0];
+  return locale === 'ar' ? pair[0] : pair[1];
 }
 
 export function errorMessage(err, locale = 'ar') {
   const code = err?.code || 'server_error';
   if (code === 'account_locked' && err?.data?.retryAfter) {
     const mins = Math.max(1, Math.ceil(err.data.retryAfter / 60));
-    return locale === 'en'
+    return locale !== 'ar'
       ? `Sign-in is locked for ${mins} minute(s) after repeated failed attempts.`
       : `وقّفنا الدخول مؤقتًا ${mins} دقيقة بسبب محاولات غلط كثيرة.`;
   }

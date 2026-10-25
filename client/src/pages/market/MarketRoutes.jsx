@@ -6,6 +6,7 @@ import ListingPage from './ListingPage.jsx';
 import { MarketOrders, OrderPage, DisputePage } from './MarketOrders.jsx';
 import { MarketMessages, MarketSaved } from './MarketMessages.jsx';
 import SellerRoutes from './SellerRoutes.jsx';
+import { WantedList, WantedPage } from './MarketWanted.jsx';
 import NotFound from '../NotFound.jsx';
 
 // فزعة ماركت — التصفح للجميع، والطلبات والرسائل والمحفوظات تتطلب تسجيل الدخول (والحماية الحقيقية في الخادم)
@@ -16,6 +17,8 @@ export default function MarketRoutes() {
         <Route index element={<MarketHome />} />
         <Route path="search" element={<MarketSearch />} />
         <Route path="categories" element={<MarketCategories />} />
+        <Route path="wanted" element={<WantedList />} />
+        <Route path="wanted/:id" element={<WantedPage />} />
         <Route path="l/:id" element={<ListingPage />} />
         <Route path="orders" element={<RequireAuth><MarketOrders /></RequireAuth>} />
         <Route path="orders/:ref" element={<RequireAuth><OrderPage /></RequireAuth>} />

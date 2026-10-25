@@ -13,6 +13,7 @@ const steps = [
   { name: 'فحص الكود (أسماء ناقصة وأخطاء ما تبان إلا وقت فتح الصفحة)', en: 'Lint', cwd: path.join(ROOT, 'client'), args: ['node_modules/eslint/bin/eslint.js', 'src'] },
   { name: 'بناء الموقع (التأكد إن كل الصفحات تشتغل)', en: 'Build', cwd: path.join(ROOT, 'client'), args: ['node_modules/vite/bin/vite.js', 'build'] },
   { name: 'حجم الموقع (أول فتح على الجوال يبقى سريع)', en: 'Size budget', cwd: ROOT, args: ['scripts/size-budget.mjs'] },
+  { name: 'اختبارات بمتصفح حقيقي كأنها عميل وشركة + سهولة الاستخدام', en: 'Browser tests', cwd: path.join(ROOT, 'client'), args: ['node_modules/@playwright/test/cli.js', 'test'] },
 ];
 
 function run(step) {
@@ -28,7 +29,7 @@ function run(step) {
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
     child.on('close', (code) => {
-      const pass = out.match(/ℹ pass (\d+)/)?.[1] || out.match(/Tests\s+(\d+) passed/)?.[1];
+      const pass = out.match(/ℹ pass (\d+)/)?.[1] || out.match(/Tests\s+(\d+) passed/)?.[1] || out.match(/(\d+) passed \(/)?.[1];
       const fail = out.match(/ℹ fail (\d+)/)?.[1] || out.match(/(\d+) failed/)?.[1];
       resolve({ ...step, ok: code === 0, seconds: Math.round((Date.now() - started) / 1000), pass, fail, tail: out.split('\n').slice(-40).join('\n') });
     });

@@ -143,9 +143,54 @@ export async function runServiceAlerts({ limit = 300 } = {}) {
   return { serviceAlerts: notified };
 }
 
+/*
+  أسبوع الترحيب للشركة الجديدة: 3 رسايل بس، كل وحدة حسب حالتها
+    يوم 1: وش ناقص في ملفها (أو تهنئة + شارك رابط صفحتك)
+    يوم 3: فعّل ضمان فزعة / الحجز الفوري
+    يوم 7: ملخص أول أسبوع (زيارات وطلبات) + نصيحة
+*/
+const WELCOME_DAYS = [1, 3, 7];
+async function welcomeText(company, step) {
+  if (step === 1) {
+    const done = await companyCompleteness(company);
+    if (!done.ready) {
+      const missing = done.missing.length;
+      return [`أهلًا فيك في فزعة 👋 باقي ${missing} خطوات بس ويكتمل ملف شركتك — الملف الكامل يطلع أعلى في البحث.`, `Welcome to Fazaa 👋 ${missing} steps left to complete your profile — complete profiles rank higher.`];
+    }
+    return ['ملفك مكتمل 👏 شارك رابط صفحتك مع عملائك في الواتساب والسناب عشان يقيّمونك.', 'Your profile is complete 👏 Share your page link with your customers so they can review you.'];
+  }
+  if (step === 2) {
+    if (!company.warranty_days) return ['🛡️ نصيحة: فعّل "ضمان فزعة" من صفحة الخدمات — العملاء يختارون اللي يضمن شغله أكثر.', '🛡️ Tip: turn on the Fazaa guarantee — customers prefer companies that guarantee their work.'];
+    return ['⚡ نصيحة: فعّل الحجز الفوري على أسعارك الثابتة — العميل يحجز موعد متأكد بدون انتظار.', '⚡ Tip: turn on instant booking for your fixed prices — customers book confirmed visits instantly.'];
+  }
+  const [{ views }] = await sql`SELECT COUNT(*)::int AS views FROM company_events WHERE company_id = ${company.id} AND type = 'view' AND day > current_date - 7`;
+  const [{ requests }] = await sql`SELECT COUNT(*)::int AS requests FROM service_requests WHERE company_id = ${company.id} AND created_at > now() - interval '7 days'`;
+  const tip = await tipFor(company, { newRequests: requests, pending: 0 });
+  return [`أول أسبوع لك في فزعة: ${views} زيارة لصفحتك و${requests} طلب. ${tip}`, `Your first week on Fazaa: ${views} page views and ${requests} requests.`];
+}
+
+export async function runWelcomeWeek({ limit = 100 } = {}) {
+  const rows = await sql`
+    SELECT * FROM companies
+    WHERE welcome_step < 3 AND status NOT IN ('deleted', 'suspended', 'rejected')
+      AND created_at <= now() - make_interval(days => (ARRAY[1, 3, 7])[welcome_step + 1])
+    ORDER BY created_at LIMIT ${limit}`;
+  let sent = 0;
+  for (const c of rows) {
+    const step = c.welcome_step + 1;
+    // نحجز الخطوة أول (ما توصل مرتين لو اشتغلت المهمة من نسختين)
+    const [mine] = await sql`UPDATE companies SET welcome_step = ${step} WHERE id = ${c.id} AND welcome_step = ${c.welcome_step} RETURNING id`;
+    if (!mine) continue;
+    const [ar, en] = await welcomeText(c, step);
+    await notify(c.owner_id, 'welcome_tip', { step, text: ar, textEn: en }, step === 1 ? '/company/onboarding' : '/company', { email: step === 3 }).catch(() => {});
+    sent++;
+  }
+  return { welcomeTips: sent, welcomeDays: WELCOME_DAYS.length };
+}
+
 export async function runEngagementJobs() {
-  const [reviews, alerts, services] = [await runReviewReminders(), await runMarketAlerts(), await runServiceAlerts()];
-  return { ...reviews, ...alerts, ...services };
+  const [reviews, alerts, services, welcome] = [await runReviewReminders(), await runMarketAlerts(), await runServiceAlerts(), await runWelcomeWeek()];
+  return { ...reviews, ...alerts, ...services, ...welcome };
 }
 
 export { DAY };

@@ -11,10 +11,12 @@ import { defaultOgImage, companyOgImage } from './services/og.js';
 import { securityHeaders, permissionsPolicy, csrfProtection, noStore, limits, requestId, requestLog } from './middleware/security.js';
 import { loadSession } from './services/sessions.js';
 import { errorHandler, notFoundApi } from './middleware/errors.js';
+import { requireAdmin } from './middleware/auth.js';
 import { HttpError } from './lib/errors.js';
 import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
 import requestRoutes from './routes/requests.js';
+import orgRoutes from './routes/orgs.js';
 import companyRoutes from './routes/company.js';
 import reportRoutes from './routes/reports.js';
 import adminRoutes from './routes/admin.js';
@@ -121,17 +123,19 @@ export function createApp() {
   // الحساب غير المؤكد لا يستطيع تنفيذ أي إجراء حتى يؤكد بريده (يُسمح فقط بالتأكيد والملف الشخصي والتواصل)
   api.use((req, _res, next) => {
     if (!req.user || req.user.emailVerified || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-    if (req.path.startsWith('/auth/') || req.path === '/me' || req.path === '/contact') return next();
+    if (req.path.startsWith('/auth/') || ['/me', '/contact', '/assistant', '/vitals', '/client-errors'].includes(req.path)) return next();
     next(new HttpError(403, 'email_not_verified'));
   });
 
-  api.get('/docs/openapi.json', (_req, res) => {
+  // وصف كل نقاط الـ API (ومنها الإدارة): للإدارة بس — ما نعطي أي أحد خريطة جاهزة للموقع
+  api.get('/docs/openapi.json', requireAdmin, (_req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.json(openApiDocument());
   });
   api.use('/auth', authRoutes);
   api.use('/me', meRoutes);
   api.use('/requests', requestRoutes);
+  api.use('/orgs', orgRoutes);
   api.use('/company', companyRoutes);
   api.use('/staff', staffRoutes);
   api.use('/reports', reportRoutes);

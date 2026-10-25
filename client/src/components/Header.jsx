@@ -39,6 +39,19 @@ function useNav() {
 
 const isActivePath = (pathname, item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`));
 
+const WIDE = '(min-width: 1280px)';
+/** الشاشة عريضة (xl)؟ — يتحدث لو تغيّر عرض النافذة */
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
 /** موضع العنصر داخل صف الهيدر بدون تأثير الحركات (transform) — حتى لا يقفز المؤشر أثناء حركة الدخول */
 function offsetWithin(el, container) {
   let x = 0;
@@ -81,18 +94,38 @@ export function ThemeToggle({ className }) {
   );
 }
 
+const LANGS = [
+  ['ar', 'عربي'],
+  ['en', 'English'],
+  ['ur', 'اردو'],
+];
 export function LangButton() {
   const { tr, locale, setLocale } = useI18n();
+  const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
-      onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
-      className="header-tool text-sm font-semibold"
-      aria-label={tr('غيّر اللغة للإنجليزي', 'Switch language to Arabic')}
-    >
-      <Languages className="size-[18px]" />
-      {locale === 'ar' ? 'EN' : 'ع'}
-    </button>
+    <div className="relative" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="header-tool text-sm font-semibold" aria-haspopup="menu" aria-expanded={open} aria-label={tr('غيّر اللغة', 'Change language')}>
+        <Languages className="size-[18px]" />
+        {{ ar: 'ع', en: 'EN', ur: 'اردو' }[locale]}
+      </button>
+      {open && (
+        <div role="menu" className="absolute end-0 top-full z-50 mt-2 min-w-36 rounded-2xl bg-[var(--surface)] p-1.5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+          {LANGS.map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              role="menuitemradio"
+              aria-checked={locale === code}
+              lang={code}
+              onClick={() => { setLocale(code); setOpen(false); }}
+              className={cx('block w-full rounded-xl px-3 py-2 text-start text-[15px] font-semibold hover:bg-[var(--mist)]', locale === code && 'text-brand-700')}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -220,17 +253,28 @@ export default function Header() {
     [activePill, inMore]
   );
 
+  const wide = useWide();
+
   // عند تغيير اللغة ينقلب الهيدر كله (يمين ↔ يسار): المؤشر يقفز لمكان الصفحة الحالية مباشرة بدل أن يبقى في مكانه القديم
   const lastLocale = useRef(locale);
   useLayoutEffect(() => {
     const switched = lastLocale.current !== locale;
     lastLocale.current = locale;
-    measure(switched);
-  }, [measure, locale]);
+    if (wide) measure(switched);
+  }, [measure, locale, wide]);
 
   // أي تغيير في مقاسات الهيدر وعناصره (خط اللغة الأخرى يكتمل تحميله، تغيير حجم النافذة، تسجيل الدخول) يعيد القياس
   useEffect(() => {
-    const snap = () => measure(true);
+    if (!wide) return undefined;
+    // كذا تغيير في نفس اللحظة = قياس واحد في الإطار الجاي
+    let frame = 0;
+    const snap = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure(true);
+      });
+    };
     window.addEventListener('resize', snap);
     document.fonts?.ready.then(snap);
     let ro;
@@ -242,16 +286,26 @@ export default function Header() {
       for (const el of Object.values(refs.current)) if (el) ro.observe(el);
     }
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener('resize', snap);
       ro?.disconnect();
     };
-  }, [measure, locale, user]);
+  }, [measure, locale, user, wide]);
 
+  // "نزل شوي؟": علامة صغيرة مخفية أعلى الصفحة — لما تطلع من الشاشة يعني المستخدم نزل.
+  // بدون مستمع تمرير (كان يجبر المتصفح يعيد حساب الصفحة كلها مع كل حركة إصبع)
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const mark = document.createElement('div');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:9px;pointer-events:none;visibility:hidden';
+    document.body.prepend(mark);
+    const io = new IntersectionObserver(([e]) => setScrolled(!e.isIntersecting));
+    io.observe(mark);
+    return () => {
+      io.disconnect();
+      mark.remove();
+    };
   }, []);
 
   useEffect(() => setMobileOpen(false), [pathname]);

@@ -49,6 +49,44 @@ export async function saveImage(buffer, folder, { visibility = 'public', thumb =
   return { key, width: img.width, height: img.height, size: img.buffer.length };
 }
 
+/** شعار مضبوط: نشيل الحواف الفاضية حوله، ونوسّطه داخل مربع 400×400 بهامش ثابت وخلفية شفافة */
+export async function processLogo(buffer) {
+  let meta;
+  try {
+    meta = await sharp(buffer, { limitInputPixels: MAX_PIXELS }).metadata();
+  } catch {
+    throw badRequest('invalid_image');
+  }
+  if (!ALLOWED_IMAGE_FORMATS.has(meta.format)) throw badRequest('invalid_image');
+  const base = () => sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false }).rotate();
+  let trimmed;
+  try {
+    trimmed = await base().trim({ threshold: 18 }).png().toBuffer();
+  } catch {
+    trimmed = await base().png().toBuffer(); // صورة لون واحد (ما فيه شي يتقص)
+  }
+  try {
+    return await sharp(trimmed)
+      .resize(344, 344, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .extend({ top: 28, bottom: 28, left: 28, right: 28, background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .webp({ quality: 88 })
+      .toBuffer();
+  } catch {
+    throw badRequest('invalid_image');
+  }
+}
+
+export async function saveLogo(buffer, folder = 'logos') {
+  const key = `public/${folder}/${randomName()}.webp`;
+  await storage.put(key, await processLogo(buffer), { contentType: 'image/webp' });
+  return { key };
+}
+
+/** نسخة AVIF من صورة WebP (أخف بحوالي 30%) — تنعمل أول مرة تنطلب (files.js) */
+export async function makeAvif(webpBuffer) {
+  return sharp(webpBuffer).avif({ quality: 50, effort: 4 }).toBuffer();
+}
+
 /** النسخة الصغيرة: 640 بكسل بجودة أقل شوي (حجمها عادة أقل من ربع الأصلية) */
 export async function makeThumb(webpBuffer) {
   return sharp(webpBuffer).resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
@@ -105,6 +143,26 @@ function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+// البصمات: نتأكد من توقيع الملف (WebM من كروم وأندرويد، Ogg من فايرفوكس، MP4/M4A من آيفون)
+const VOICE_TYPES = [
+  { mime: 'audio/webm', ext: 'webm', test: (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
+  { mime: 'audio/ogg', ext: 'ogg', test: (b) => b.subarray(0, 4).toString('latin1') === 'OggS' },
+  { mime: 'audio/mp4', ext: 'm4a', test: (b) => b.subarray(4, 8).toString('latin1') === 'ftyp' },
+];
+export const VOICE_MAX_BYTES = 4 * 1024 * 1024;
+export const VOICE_MIMES = VOICE_TYPES.map((t) => t.mime);
+
+/** يحفظ رسالة صوتية خاصة ويعيد { key, mime } */
+export async function saveVoice(buffer, folder = 'voice') {
+  if (buffer.length > VOICE_MAX_BYTES) throw new HttpError(413, 'voice_too_long');
+  const type = buffer.length > 16 && VOICE_TYPES.find((t) => t.test(buffer));
+  if (!type) throw badRequest('invalid_audio');
+  await scanOrReject(buffer);
+  const key = `private/${folder}/${randomName()}.${type.ext}`;
+  await storage.put(key, buffer, { contentType: type.mime });
+  return { key, mime: type.mime };
+}
+
 /** إرسال ملف خاص بأمان بعد التحقق من الصلاحية: الصور تُعرض، وملفات PDF تُنزَّل فقط */
 export async function sendPrivateFile(res, key, { mime, downloadName }) {
   const file = await storage.get(key);
@@ -116,6 +174,9 @@ export async function sendPrivateFile(res, key, { mime, downloadName }) {
   if (mime === 'application/pdf') {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${downloadName || 'document'}.pdf"`);
+  } else if (VOICE_MIMES.includes(mime)) {
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Disposition', 'inline');
   } else {
     res.setHeader('Content-Type', 'image/webp');
     res.setHeader('Content-Disposition', 'inline');
@@ -123,4 +184,31 @@ export async function sendPrivateFile(res, key, { mime, downloadName }) {
   if (file.size != null) res.setHeader('Content-Length', String(file.size));
   file.stream.on('error', () => res.destroy());
   file.stream.pipe(res);
+}
+
+/** مهمة: ضبط الشعارات اللي انرفعت قبل ميزة الضبط التلقائي */
+export async function fitOldLogos(limit = 20) {
+  const { sql } = await import('../db/index.js');
+  const rows = await sql`SELECT id, logo FROM companies WHERE logo IS NOT NULL AND NOT logo_fitted ORDER BY id LIMIT ${limit}`;
+  let fitted = 0;
+  for (const r of rows) {
+    try {
+      const obj = await storage.get(r.logo);
+      if (!obj) {
+        await sql`UPDATE companies SET logo_fitted = true WHERE id = ${r.id}`;
+        continue;
+      }
+      const chunks = [];
+      for await (const ch of obj.stream) chunks.push(ch);
+      const { key } = await saveLogo(Buffer.concat(chunks));
+      const [u] = await sql`UPDATE companies SET logo = ${key}, logo_fitted = true WHERE id = ${r.id} AND logo = ${r.logo} RETURNING id`;
+      if (u) {
+        await storage.delete(r.logo);
+        fitted++;
+      } else await storage.delete(key);
+    } catch {
+      await sql`UPDATE companies SET logo_fitted = true WHERE id = ${r.id}`;
+    }
+  }
+  return fitted;
 }

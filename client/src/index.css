@@ -73,7 +73,7 @@
   --color-coral-300: color-mix(in oklab, var(--pop) 55%, white);
   --color-coral-400: color-mix(in oklab, var(--pop) 78%, white);
   --color-coral-500: var(--pop);
-  --color-coral-600: color-mix(in oklab, var(--pop) 85%, black);
+  --color-coral-600: color-mix(in oklab, var(--pop) 82%, black);
   --color-coral-700: color-mix(in oklab, var(--pop) 70%, black);
 
   --color-accent-50: color-mix(in oklab, var(--sun) 10%, white);
@@ -110,7 +110,7 @@
   --color-slate-800: oklch(0.282 0.015 160);
   --color-slate-900: oklch(0.212 0.013 162);
   --color-slate-950: oklch(0.152 0.01 162);
-  --color-whatsapp: #1b9e4f;
+  --color-whatsapp: #14803f;
 
   --shadow-card: 0 1px 2px rgb(16 36 28 / 0.04), 0 8px 20px -14px rgb(16 36 28 / 0.16);
   --shadow-lift: 0 1px 2px rgb(16 36 28 / 0.05), 0 22px 44px -26px rgb(16 36 28 / 0.38);
@@ -290,6 +290,15 @@ html[lang="ar"] .font-mono.uppercase {
     -webkit-backdrop-filter: blur(16px) saturate(1.5);
     box-shadow: 0 0 0 1px var(--line), 0 12px 32px -22px rgb(8 33 40 / 0.4);
     transition: box-shadow 0.3s ease, background-color 0.3s ease;
+  }
+  /* الجوال والتابلت: الزجاج المغبّش يعاد رسمه مع كل حركة تمرير (تقطيع واضح) — خلفية شبه صلبة بنفس الشكل */
+  @media (max-width: 1279px), (hover: none) {
+    .header-bar,
+    .site-header.is-scrolled .header-bar {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      background: color-mix(in oklab, var(--surface) 97%, transparent);
+    }
   }
   @media (min-width: 640px) {
     .header-bar {
@@ -708,12 +717,21 @@ html:not(.intro-done) .line-mask > span {
   /* --ink وليس --heading: اللوحات الداكنة تجعل --heading أبيض والشريحة نفسها بيضاء */
   color: var(--ink);
   white-space: nowrap;
-  animation:
-    rm-node-in 0.6s var(--ease-spring) backwards,
-    rm-node-glow 12s ease-in-out infinite;
-  animation-delay:
-    calc(var(--intro-offset, 0s) + 0.35s + var(--r) * 0.09s),
-    calc(var(--intro-offset, 0s) + 0.9s + var(--r) * 2.4s);
+  animation: rm-node-in 0.6s var(--ease-spring) backwards;
+  animation-delay: calc(var(--intro-offset, 0s) + 0.35s + var(--r) * 0.09s);
+}
+/* الوهج لما توصل الشركة: طبقة جاهزة تظهر وتختفي (شفافية بس) بدل إعادة رسم الظل في كل إطار */
+.rm-node::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1px solid var(--color-brand-300);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--brand) 16%, transparent), 0 14px 28px -14px rgb(16 36 28 / 0.5);
+  pointer-events: none;
+  opacity: 0;
+  animation: rm-node-glow 12s ease-in-out infinite;
+  animation-delay: calc(var(--intro-offset, 0s) + 0.9s + var(--r) * 2.4s);
 }
 [dir="rtl"] .rm-node {
   padding: 6px 6px 6px 12px;
@@ -735,8 +753,8 @@ html:not(.intro-done) .line-mask > span {
   }
 }
 @keyframes rm-node-glow {
-  0%, 30%, 100% { box-shadow: 0 10px 24px -14px rgb(16 36 28 / 0.45); border-color: var(--line); }
-  4%, 22% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--brand) 16%, transparent), 0 14px 28px -14px rgb(16 36 28 / 0.5); border-color: var(--color-brand-300); }
+  0%, 30%, 100% { opacity: 0; }
+  4%, 22% { opacity: 1; }
 }
 /* موقعك: دبوس أصفر ونبضات تتسع */
 /* left/top من المكوّن = مركز الدبوس الأصفر (الاسم تحته) */
@@ -795,7 +813,10 @@ html:not(.intro-done) .line-mask > span {
 }
 .routemap.is-paused *,
 .routemap.is-paused *::before,
-.routemap.is-paused *::after {
+.routemap.is-paused *::after,
+.mini-map.is-paused *,
+.mini-map.is-paused *::before,
+.mini-map.is-paused *::after {
   animation-play-state: paused !important;
 }
 
@@ -1303,6 +1324,7 @@ html:not(.intro-done) .line-mask > span {
 /* theme-scope = معاينة الألوان في لوحة الإدارة قبل الحفظ */
 .theme-scope {
   --color-coral-50: color-mix(in oklab, var(--pop) 7%, white);
+  --color-coral-600: color-mix(in oklab, var(--pop) 82%, black);
   --color-coral-700: color-mix(in oklab, var(--pop) 70%, black);
   --color-accent-400: var(--sun);
   --color-ink-700: var(--ink);
@@ -1412,6 +1434,31 @@ html:not(.intro-done) .line-mask > span {
 }
 .wa-fab {
   animation: pop-in 0.4s ease-out 1.2s backwards;
+}
+/* مساعد فزعة: النافذة تطلع من تحت، ونقاط "يكتب..." */
+.assistant-pop {
+  animation: assistant-up 0.25s var(--ease-out) backwards;
+}
+@keyframes assistant-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.typing-dot {
+  animation: typing 1s ease-in-out infinite;
+}
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
 }
 /* دبابيس خريطة الشركات بلون الهوية (الموقع التقريبي بإطار متقطع) */
 .fazaa-pin span {
@@ -1827,4 +1874,22 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
     width: 160mm !important;
     max-width: none !important;
   }
+}
+
+
+/* عارض الصور: يظهر بنعومة */
+.viewer-in {
+  animation: fade-in 0.2s ease-out backwards;
+}
+.viewer-in .viewer-img {
+  animation: pop-in 0.25s var(--ease-out) backwards;
+}
+
+/* الواجهة بالأردو: خط النظام (يدعم حروف الأردو كاملة) — خلط خطين داخل الكلمة يكسر اتصال الحروف */
+html[lang="ur"] {
+  --font-sans: "Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", Tahoma, system-ui, sans-serif;
+  --font-display: "Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", "Geeza Pro", Tahoma, system-ui, sans-serif;
+}
+html[lang="ur"] body {
+  line-height: 1.85;
 }

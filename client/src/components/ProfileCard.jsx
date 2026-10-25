@@ -12,7 +12,19 @@ import { displayPhone, formatDate } from '../lib/format.js';
 
 /** صورة الحساب: صورة حقيقية بدل أول حرف — وللشركة شعارها لو ما رفعت صورة */
 export function UserAvatar({ user, size = 'size-9', className }) {
-  if (user?.avatar) return <img src={user.avatar} alt="" className={cx(size, 'shrink-0 rounded-full object-cover ring-2 ring-[var(--surface)]', className)} />;
+  const [failed, setFailed] = useState(null);
+  if (user?.avatar && failed !== user.avatar) {
+    // الشعار يبان كامل داخل الدائرة (ما ينقص من أطرافه) — الصورة الشخصية تملأ الدائرة
+    const logo = user.avatar.includes('/logos/');
+    return (
+      <img
+        src={user.avatar}
+        alt=""
+        onError={() => setFailed(user.avatar)}
+        className={cx(size, 'shrink-0 rounded-full ring-2 ring-[var(--surface)]', logo ? 'border border-[var(--line)] bg-white object-contain p-[12%]' : 'object-cover', className)}
+      />
+    );
+  }
   return (
     <span className={cx(size, 'flex shrink-0 items-center justify-center rounded-full bg-brand-100 font-bold text-brand-700', className)} aria-hidden="true">
       {String(user?.name || '?').trim().slice(0, 1)}

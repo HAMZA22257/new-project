@@ -4,6 +4,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { normalize } from '../lib/catalog.js';
 import { cx } from './ui.jsx';
+import { intl } from '../lib/format.js';
 
 /** هل الشاشة صغيرة (جوال)؟ — القائمة تطلع من تحت كلوحة بدل قائمة منسدلة */
 function useIsPhone() {
@@ -236,7 +237,7 @@ export function BudgetPicker({ label, icon, value, onChange, presets = [100, 200
   useEffect(() => {
     if (open) setCustom(value || '');
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fmt = (n) => Number(n).toLocaleString(locale === 'ar' ? 'ar-SA' : 'en-US');
+  const fmt = (n) => intl('NumberFormat', locale === 'ar' ? 'ar-SA' : 'en-US').format(Number(n));
   const display = value ? tr(`حتى ${fmt(value)} ريال`, `Up to SAR ${fmt(value)}`) : '';
   const pick = (v) => {
     onChange(v ? String(v) : '');

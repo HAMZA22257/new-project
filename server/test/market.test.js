@@ -783,7 +783,7 @@ test('listing documents are private files for signed-in users only; PDFs with sc
 });
 
 test('openapi documents the market endpoints', async () => {
-  const doc = (await ctx.client().get('/api/docs/openapi.json')).body;
+  const doc = (await admin.get('/api/docs/openapi.json')).body;
   assert.ok(doc.paths['/api/market/listings']);
   assert.ok(doc.paths['/api/market/orders/{ref}/actions'].post);
   assert.ok(doc.paths['/api/admin/market/settings'].put);

@@ -7,7 +7,7 @@ import SearchBox from '../components/SearchBox.jsx';
 import QuoteRequest from '../components/QuoteRequest.jsx';
 import CompanyCard from '../components/CompanyCard.jsx';
 import Icon from '../components/Icon.jsx';
-import { Button, ErrorAlert, Pagination, Spinner, cx } from '../components/ui.jsx';
+import { Button, ErrorAlert, Pagination, Spinner, cx, Segmented } from '../components/ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
@@ -17,6 +17,7 @@ import { usePageTitle } from '../lib/usePageTitle.js';
 import { Picker } from '../components/Picker.jsx';
 import { ServiceAlertButton } from '../components/ServiceAlerts.jsx';
 import { CompareTray } from './Compare.jsx';
+import { useMedia } from '../lib/useMedia.js';
 
 const PRICE_BUCKETS = {
   lt100: { priceMax: 100 },
@@ -26,7 +27,7 @@ const PRICE_BUCKETS = {
 };
 // مكتبة الخريطة تُحمّل فقط عند فتح عرض الخريطة (حتى يبقى البحث خفيفًا)
 const CompaniesMap = lazy(() => import('../components/CompaniesMap.jsx'));
-const FILTER_KEYS = ['type', 'area', 'priceMin', 'priceMax', 'rating', 'verified', 'contactVerified', 'accepting', 'openNow', 'distance'];
+const FILTER_KEYS = ['type', 'area', 'priceMin', 'priceMax', 'rating', 'kind', 'instant', 'warranty', 'verified', 'contactVerified', 'accepting', 'openNow', 'distance'];
 const DEFAULT_QUICK = ['ac', 'plumbing', 'electricity', 'cleaning', 'towing', 'car-maintenance', 'moving', 'pest-control'];
 
 function bucketFrom(params) {
@@ -166,10 +167,25 @@ function Filters({ params, update, origin }) {
         />
       </div>
 
+      <div className="border-t border-[var(--line)] pt-4">
+        <p className="label">{tr('مين يقدّم الخدمة', 'Provided by')}</p>
+        <Segmented
+          value={params.get('kind') || ''}
+          onChange={(v) => update({ kind: v })}
+          options={[
+            { value: '', label: tr('الكل', 'All') },
+            { value: 'business', label: tr('شركات', 'Companies') },
+            { value: 'individual', label: tr('فنيين مستقلين', 'Technicians') },
+          ]}
+        />
+      </div>
+
       <fieldset className="border-t border-[var(--line)] pt-4">
         <legend className="sr-only">{tr('حالة الشركة', 'Company status')}</legend>
+        <Toggle label={tr('⚡ حجز فوري (موعد متأكد على طول)', '⚡ Instant booking')} checked={params.get('instant') === '1'} onChange={(on) => update({ instant: on ? '1' : '' })} />
+        <Toggle label={tr('🛡️ يضمن شغله (ضمان فزعة)', '🛡️ Guarantees the work')} checked={params.get('warranty') === '1'} onChange={(on) => update({ warranty: on ? '1' : '' })} />
         <Toggle label={tr('سجل تجاري موثّق', 'Verified CR')} checked={params.get('verified') === '1'} onChange={(on) => update({ verified: on ? '1' : '' })} />
-        <Toggle label={tr('تواصل موثّق', 'Verified contact')} checked={params.get('contactVerified') === '1'} onChange={(on) => update({ contactVerified: on ? '1' : '' })} />
+        <Toggle label={tr('جوال/تواصل موثّق (يشمل الفنيين)', 'Verified contact (incl. technicians)')} checked={params.get('contactVerified') === '1'} onChange={(on) => update({ contactVerified: on ? '1' : '' })} />
         <Toggle label={tr('تستقبل الطلبات من المنصة', 'Accepting requests')} checked={params.get('accepting') === '1'} onChange={(on) => update({ accepting: on ? '1' : '' })} />
         <Toggle label={tr('فاتحين الحين', 'Open now')} checked={params.get('openNow') === '1'} onChange={(on) => update({ openNow: on ? '1' : '' })} />
       </fieldset>
@@ -268,6 +284,8 @@ export default function SearchPage() {
   const { home } = useSite();
   const { serviceBySlug, cityBySlug, areaBySlug, isLoading: catalogLoading } = useCatalog();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // لوحة الفلاتر الجانبية للكمبيوتر بس — على الجوال الفلاتر في اللوحة السفلية (ما نبنيها مرتين)
+  const wide = useMedia('(min-width: 1024px)');
   const [quoteOpen, setQuoteOpen] = useState(false);
   // طريقة العرض (قائمة/خريطة) لا تغير النتائج، فلا نعيد طلبها من الخادم عند التبديل
   const apiParams = new URLSearchParams(params);
@@ -324,6 +342,9 @@ export default function SearchPage() {
     ],
     params.get('rating') && ['rating', tr(`${params.get('rating')} نجوم فأعلى`, `${params.get('rating')}★ & up`), { rating: '' }],
     params.get('distance') && ['distance', tr(`أقل من ${params.get('distance')} كم`, `< ${params.get('distance')} km`), { distance: '' }],
+    params.get('instant') && ['instant', tr('⚡ حجز فوري', '⚡ Instant'), { instant: '' }],
+    params.get('warranty') && ['warranty', tr('🛡️ بضمان', '🛡️ Guarantee'), { warranty: '' }],
+    params.get('kind') && ['kind', params.get('kind') === 'individual' ? tr('فنيين مستقلين', 'Technicians') : tr('شركات', 'Companies'), { kind: '' }],
     params.get('verified') && ['verified', tr('سجل موثّق', 'Verified CR'), { verified: '' }],
     params.get('contactVerified') && ['contactVerified', tr('تواصل موثّق', 'Verified contact'), { contactVerified: '' }],
     params.get('accepting') && ['accepting', tr('تستقبل الطلبات', 'Accepting requests'), { accepting: '' }],
@@ -392,6 +413,7 @@ export default function SearchPage() {
               <ArrowUpDown className="pointer-events-none absolute start-3 size-4 text-slate-400" aria-hidden="true" />
               <select className="h-9 appearance-none rounded-full border border-[var(--line)] bg-[var(--surface)] pe-4 ps-9 text-sm font-semibold text-slate-700 transition hover:border-brand-300 focus:outline-none focus:ring-4 focus:ring-brand-100" value={params.get('sort') || 'best'} onChange={(e) => update({ sort: e.target.value })}>
                 <option value="best">{tr('الأنسب', 'Best match')}</option>
+                <option value="score">{tr('الأعلى درجة فزعة', 'Highest Fazaa score')}</option>
                 <option value="rating">{tr('الأعلى تقييمًا', 'Best rated')}</option>
                 <option value="price">{tr('الأقل سعرًا', 'Lowest price')}</option>
                 <option value="nearest">{tr('الأقرب', 'Closest')}</option>
@@ -415,7 +437,7 @@ export default function SearchPage() {
 
         <p className="mt-3 flex items-center gap-2 text-sm text-slate-500">
           <Scale className="size-4" aria-hidden="true" />
-          {tr('الترتيب ما يتأثر بأي مدفوعات من الشركات.', 'Rankings are never influenced by payments.')}
+          {tr('الترتيب بدرجة فزعة (التقييمات والالتزام وسرعة الرد)، ومشتركين Pro ياخذون دفعة صغيرة بس.', 'Ranked by Fazaa score (ratings, reliability, reply speed); Pro members get only a small boost.')}
         </p>
 
         <div className="mt-6 grid gap-8 lg:grid-cols-[290px_minmax(0,1fr)]">
@@ -429,13 +451,18 @@ export default function SearchPage() {
                   </button>
                 )}
               </div>
-              <Filters params={params} update={update} origin={data?.origin} />
+              {wide && <Filters params={params} update={update} origin={data?.origin} />}
             </div>
           </aside>
 
           <section aria-label={tr('النتائج', 'Results')}>
             <ErrorAlert error={error} className="mb-4" />
-            {data?.relaxed && (
+            {data?.fuzzy && (
+              <p className="mb-4 rounded-2xl bg-accent-50 px-4 py-3 text-[15px] text-accent-800">
+                {tr(`ما لقينا «${params.get('q')}» بالضبط — يمكن قصدك وحدة من هذي النتايج القريبة:`, `No exact match for “${params.get('q')}” — maybe you meant one of these:`)}
+              </p>
+            )}
+            {data?.relaxed && !data?.fuzzy && (
               <p className="mb-4 rounded-2xl bg-accent-50 px-4 py-3 text-[15px] text-accent-800">
                 {tr('ما لقينا شي يطابق كل الكلمات، فطلّعنا لك نتايج قريبة من بحثك.', 'No exact match for every word — here are the closest results.')}
               </p>

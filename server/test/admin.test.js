@@ -147,8 +147,9 @@ test('sensitive admin actions are written to the audit log', async () => {
   }
 });
 
-test('OpenAPI document is generated from the real routes', async () => {
-  const doc = (await ctx.client().get('/api/docs/openapi.json')).body;
+test('OpenAPI document is generated from the real routes (admins only)', async () => {
+  assert.equal((await ctx.client().get('/api/docs/openapi.json')).status, 401, 'visitors cannot map the API');
+  const doc = (await admin.get('/api/docs/openapi.json')).body;
   assert.equal(doc.openapi, '3.1.0');
   assert.ok(doc.paths['/api/search'].get);
   assert.match(doc.paths['/api/admin/companies/{id}/status'].post.description, /Roles: admin/);

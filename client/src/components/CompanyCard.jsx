@@ -13,6 +13,8 @@ import { api } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { arCount, formatNumber, formatPrice, whatsappHref, telHref, formatDate } from '../lib/format.js';
 import { useCompare, COMPARE_MAX } from '../lib/compare.js';
+import { ScoreBadge } from './FazaaScore.jsx';
+import WarrantyBadge from './WarrantyBadge.jsx';
 
 /** حفظ الشركات للعملاء فقط (والزائر يُطلب منه الدخول) — حساب الشركة أو الإدارة لا يحفظ شركات */
 export function useCanSave() {
@@ -107,6 +109,13 @@ export default function CompanyCard({ company: c, comparable = false }) {
             ) : (
               <span className="text-slate-500">{tr('ما فيه تقييمات للحين', 'No reviews yet')}</span>
             )}
+            <ScoreBadge score={c.fazaaScore} />
+            {c.instant && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-ink-700" title={tr('تقدر تحجز موعد متأكد على طول', 'Book a confirmed visit right away')}>
+                ⚡ {tr('حجز فوري', 'Instant')}
+              </span>
+            )}
+            <WarrantyBadge days={c.warrantyDays} />
             {c.pro && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white" title="شركة مشتركة في فزعة Pro">
                 <Crown className="size-3.5" aria-hidden="true" /> Pro

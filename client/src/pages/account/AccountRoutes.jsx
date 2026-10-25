@@ -21,18 +21,20 @@ import { useAuth, homeFor } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { errorMessage } from '../../lib/messages.js';
 import { downloadFile, get, post, patch } from '../../lib/api.js';
-import { formatDate, formatPrice, timeAgo } from '../../lib/format.js';
+import { formatDate, formatPrice, timeAgo, intl } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { PushCard } from '../../components/PushCard.jsx';
 import { AddressBook } from '../../components/AddressBook.jsx';
+import { LoyaltyCard } from '../../components/Loyalty.jsx';
+import { Organization, JoinOrganization } from './Organization.jsx';
 
 // مكان الطلب على مساره (لشريط التقدم الصغير في البطاقة)
 const PROGRESS = { new: 1, quoted: 1, accepted: 2, in_progress: 3, completed: 4 };
 
 /** بطاقة طلب: الخدمة والشركة والحالة، وشريط صغير يوضح وين وصل الطلب */
 function RequestCard({ r, to, i = 0, reorder = false }) {
-  const { tr, L, locale, isAr } = useI18n();
-  const Chevron = isAr ? ChevronLeft : ChevronRight;
+  const { tr, L, locale, isRtl } = useI18n();
+  const Chevron = isRtl ? ChevronLeft : ChevronRight;
   const stopped = r.status === 'rejected' || r.status === 'cancelled';
   const step = (PROGRESS[r.status] || 1) + (r.hasReview ? 1 : 0);
   return (
@@ -97,6 +99,34 @@ function DownloadMyData() {
   );
 }
 
+/** "شركات تعاملت معها قبل" — ترجع لها بضغطة (اطلبها تاني أو افتح صفحتها) */
+function PastCompanies() {
+  const { tr, L, locale } = useI18n();
+  const { data } = useQuery({ queryKey: ['past-companies'], queryFn: () => get('/me/past-companies') });
+  const list = data?.companies || [];
+  if (!list.length) return null;
+  return (
+    <section>
+      <h2 className="mb-3 text-lg font-bold">{tr('شركات تعاملت معها قبل', 'Companies you’ve used before')}</h2>
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((c) => (
+          <li key={c.id} className="panel flex items-center gap-3 p-4">
+            <Avatar src={c.logo} name={c.name} size="size-12" className="rounded-xl" />
+            <div className="min-w-0 flex-1">
+              <Link to={`/companies/${c.slug}`} className="block truncate font-bold hover:text-brand-700">{c.name}</Link>
+              <p className="truncate text-sm text-slate-500">
+                {L(c.lastService)} · {formatDate(c.lastAt, locale)}
+                {c.times > 1 && tr(` · ${c.times} مرات`, ` · ${c.times} times`)}
+              </p>
+            </div>
+            <ReorderButton r={{ ref: c.lastRef, companySlug: c.slug, status: 'completed' }} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** "اطلبها تاني" من القائمة مباشرة (بدون فتح الطلب) */
 function ReorderButton({ r }) {
   const { tr, locale } = useI18n();
@@ -155,6 +185,8 @@ function Overview() {
               </div>
             </div>
           </section>
+          <PastCompanies />
+          <LoyaltyCard />
 
           <div className="grid gap-3 sm:grid-cols-3">
             {stats.map(([IconC, label, value, to]) => (
@@ -318,6 +350,7 @@ function noteKind(type = '') {
   if (type === 'urgent_request_new') return [Siren, 'rose'];
   if (type === 'new_device_login') return [ShieldAlert, 'rose'];
   if (type === 'error_repeating') return [AlertTriangle, 'rose'];
+  if (type === 'score_dropped') return [AlertTriangle, 'amber'];
   if (type === 'service_alert') return [BellRing, 'amber'];
   if (/report|dispute/.test(type)) return [Flag, 'rose'];
   if (type.startsWith('market_')) return [Boxes, bad ? 'rose' : 'market'];
@@ -337,7 +370,7 @@ function dayLabel(date, tr, locale) {
   const diff = Math.round((start(new Date()) - start(d)) / 86_400_000);
   if (diff <= 0) return tr('اليوم', 'Today');
   if (diff === 1) return tr('أمس', 'Yesterday');
-  if (diff < 7) return d.toLocaleDateString(locale === 'ar' ? 'ar-SA' : 'en-GB', { weekday: 'long' });
+  if (diff < 7) return intl('DateTimeFormat', locale === 'ar' ? 'ar-SA' : 'en-GB', { weekday: 'long' }).format(d);
   return formatDate(date, locale);
 }
 
@@ -449,6 +482,7 @@ function Profile() {
         <SelectField label={tr('لغة الموقع', 'Language')} value={f.values.locale} onChange={f.set('locale')}>
           <option value="ar">العربية</option>
           <option value="en">English</option>
+          <option value="ur">اردو</option>
         </SelectField>
         <Button type="submit" loading={f.submitting}>{tr('احفظ التغييرات', 'Save changes')}</Button>
       </form>
@@ -473,6 +507,7 @@ export default function AccountRoutes() {
     isCustomer && { to: '/account/requests', label: tr('طلباتي', 'My requests'), icon: ClipboardList },
     isCustomer && { to: '/account/favorites', label: tr('المحفوظة', 'Saved'), icon: Heart },
     isCustomer && { to: '/account/reviews', label: tr('تقييماتي', 'My reviews'), icon: Star },
+    isCustomer && { to: '/account/org', label: tr('حساب المنشأة', 'Organization'), icon: Building2 },
     { to: '/account/notifications', label: tr('الإشعارات', 'Notifications'), icon: Bell, badge: user.unreadNotifications },
     { to: '/account/profile', label: tr('الملف الشخصي', 'Profile'), icon: User },
     { to: '/account/security', label: tr('الأمان', 'Security'), icon: ShieldCheck },
@@ -487,6 +522,8 @@ export default function AccountRoutes() {
         <Route path="quotes/:group" element={customerOnly(<QuoteCompare />)} />
         <Route path="favorites" element={customerOnly(<Favorites />)} />
         <Route path="reviews" element={customerOnly(<MyReviews />)} />
+        <Route path="org" element={customerOnly(<Organization />)} />
+        <Route path="org/join/:token" element={customerOnly(<JoinOrganization />)} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />
         <Route path="security" element={<Security />} />

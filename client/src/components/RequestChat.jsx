@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CalendarClock, Camera, ExternalLink, Loader2, MapPin, MessagesSquare, Send, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
+import { Bot, CalendarClock, Camera, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
 import { Picker } from './Picker.jsx';
@@ -8,7 +8,9 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { get, post, upload } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
-import { formatDate, timeAgo } from '../lib/format.js';
+import { formatDate, timeAgo, intl } from '../lib/format.js';
+import { UserAvatar } from './ProfileCard.jsx';
+import { VoiceNote, VOICE_MAX_SECONDS, canRecordVoice, formatSeconds, useVoiceRecorder } from './VoiceNote.jsx';
 
 /** المحادثة داخل الطلب: العميل والشركة يتراسلون هنا بدل ما يطلعون برا المنصة */
 export function RequestChat({ r, side }) {
@@ -24,6 +26,8 @@ export function RequestChat({ r, side }) {
   // "ابعت موقعي": الموقع يتجهز كمعاينة، وما يوصل إلا لما تضغط أرسل
   const [location, setLocation] = useState(null);
   const [locating, setLocating] = useState(false);
+  // بصمة صوتية: تسجيل ← معاينة ← أرسل
+  const voice = useVoiceRecorder({ onError: () => toast.error(tr('ما قدرنا نشغّل المايك — اسمح للمتصفح بالمايكروفون وجرّب مرة ثانية', "Couldn't use the microphone — allow access and try again")) });
   const listRef = useRef(null);
   useEffect(() => {
     if (!photo) return setPreview(null);
@@ -60,13 +64,17 @@ export function RequestChat({ r, side }) {
   async function send(e) {
     e.preventDefault();
     const body = text.trim();
-    if (!body && !photo && !location) return;
+    if ((!body && !photo && !location && !voice.clip) || voice.recording) return;
     setSending(true);
     try {
-      if (photo) {
+      if (photo || voice.clip) {
         const form = new FormData();
         form.append('body', body);
-        form.append('photo', photo);
+        if (photo) form.append('photo', photo);
+        else {
+          form.append('voice', voice.clip.file);
+          form.append('voiceSeconds', String(voice.clip.seconds));
+        }
         if (location) {
           form.append('lat', String(location.lat));
           form.append('lng', String(location.lng));
@@ -78,6 +86,7 @@ export function RequestChat({ r, side }) {
       setText('');
       setPhoto(null);
       setLocation(null);
+      voice.clear();
       qc.invalidateQueries({ queryKey: key });
     } catch (err) {
       toast.error(errorMessage(err, locale));
@@ -90,7 +99,12 @@ export function RequestChat({ r, side }) {
   return (
     <section className="panel overflow-hidden" aria-label={tr('المحادثة', 'Conversation')}>
       <header className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4 sm:px-6">
-        <span className="service-icon tone-0 size-10!"><MessagesSquare className="size-5" /></span>
+        {/* صورة الطرف الثاني: العميل للشركة، وشعار الشركة للعميل */}
+        {(side === 'company' ? r.customer?.avatar : r.company?.logo) ? (
+          <UserAvatar user={side === 'company' ? r.customer : { name: r.company?.name, avatar: r.company?.logo }} size="size-10" />
+        ) : (
+          <span className="service-icon tone-0 size-10!"><MessagesSquare className="size-5" /></span>
+        )}
         <div className="min-w-0 flex-1">
           <h3 className="font-bold">{tr('المحادثة', 'Conversation')}</h3>
           <p className="truncate text-sm text-slate-500">{tr(`رسايلك مع ${other} داخل فزعة`, `Your messages with ${other} on Fazaa`)}</p>
@@ -123,6 +137,7 @@ export function RequestChat({ r, side }) {
                   <span className="flex items-center gap-1 text-sm">{tr('افتح الخريطة', 'Open map')} <ExternalLink className="size-3.5" /></span>
                 </a>
               )}
+              {m.voice && <VoiceNote voice={m.voice} mine={m.mine} />}
               {m.body && <p className="whitespace-pre-line">{m.body}</p>}
               <span className={cx('mt-0.5 block text-[11px]', m.mine ? 'text-white/70' : 'text-slate-500')}>{timeAgo(m.createdAt, locale)}</span>
             </div>
@@ -137,6 +152,26 @@ export function RequestChat({ r, side }) {
               <MapPin className="size-4.5" />
               <span className="flex-1">{tr('موقعك الحالي جاهز — اضغط أرسل', 'Your current location is ready — tap Send')}</span>
               <button type="button" onClick={() => setLocation(null)} className="rounded-full p-1 hover:bg-brand-100" aria-label={tr('لا ترسل الموقع', "Don't send the location")}>
+                <X className="size-4" />
+              </button>
+            </div>
+          )}
+          {voice.recording && (
+            <div className="flex items-center gap-3 rounded-2xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 ring-1 ring-rose-100" aria-live="polite">
+              <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-rose-600" aria-hidden="true" />
+              <span className="flex-1">
+                {tr('قاعد يسجّل...', 'Recording...')} <span dir="ltr" className="tabular-nums">{formatSeconds(voice.seconds)} / {formatSeconds(VOICE_MAX_SECONDS)}</span>
+              </span>
+              <button type="button" onClick={voice.cancel} className="rounded-full px-2.5 py-1 hover:bg-rose-100">{tr('إلغاء', 'Cancel')}</button>
+              <button type="button" onClick={voice.stop} className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-3 py-1 text-white hover:bg-rose-700">
+                <Square className="size-3.5 fill-current" /> {tr('خلّصت', 'Done')}
+              </button>
+            </div>
+          )}
+          {voice.clip && (
+            <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 ring-1 ring-brand-100">
+              <audio src={voice.clip.url} controls className="h-10 min-w-0 flex-1" aria-label={tr('البصمة اللي بترسلها', 'Voice note to send')} />
+              <button type="button" onClick={voice.clear} className="rounded-full p-1 text-brand-800 hover:bg-brand-100" aria-label={tr('شيل البصمة', 'Remove voice note')}>
                 <X className="size-4" />
               </button>
             </div>
@@ -164,12 +199,22 @@ export function RequestChat({ r, side }) {
                 setPhoto(file);
               }}
             />
-            <button type="button" onClick={() => fileRef.current?.click()} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة', 'Attach a photo')}>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة', 'Attach a photo')}>
               <Camera className="size-5" />
             </button>
             <button type="button" onClick={shareLocation} disabled={locating} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300 disabled:opacity-60" aria-label={tr('ابعت موقعي', 'Send my location')}>
               {locating ? <Loader2 className="size-5 animate-spin" /> : <MapPin className="size-5" />}
             </button>
+            {canRecordVoice() && !photo && !voice.clip && (
+              <button
+                type="button"
+                onClick={voice.recording ? voice.stop : voice.start}
+                className={cx('flex size-11 shrink-0 items-center justify-center rounded-full ring-1 transition', voice.recording ? 'bg-rose-600 text-white ring-rose-600' : 'bg-[var(--mist)] text-slate-600 ring-[var(--line)] hover:text-brand-700 hover:ring-brand-300')}
+                aria-label={voice.recording ? tr('وقّف التسجيل', 'Stop recording') : tr('سجّل بصمة صوتية', 'Record a voice note')}
+              >
+                <Mic className="size-5" />
+              </button>
+            )}
             <label className="min-w-0 flex-1">
               <span className="sr-only">{tr('اكتب رسالتك', 'Write a message')}</span>
               <textarea
@@ -184,7 +229,7 @@ export function RequestChat({ r, side }) {
                 className="input max-h-36 min-h-11 resize-none rounded-[22px]! py-2.5"
               />
             </label>
-            <Button type="submit" loading={sending} disabled={!text.trim() && !photo && !location} className="size-11 rounded-full! p-0" aria-label={tr('أرسل', 'Send')}>
+            <Button type="submit" loading={sending} disabled={(!text.trim() && !photo && !location && !voice.clip) || voice.recording} className="size-11 rounded-full! p-0" aria-label={tr('أرسل', 'Send')}>
               {!sending && <Send className="size-4.5 rtl:-scale-x-100" />}
             </Button>
           </div>
@@ -207,7 +252,7 @@ export const TIME_SLOTS = (tr) => [
 export function appointmentText(a, tr, locale) {
   if (!a?.date) return '';
   const slot = TIME_SLOTS(tr).find((s) => s.value === a.time);
-  const day = new Date(`${String(a.date).slice(0, 10)}T12:00:00`).toLocaleDateString(locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'long' });
+  const day = intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'long' }).format(new Date(`${String(a.date).slice(0, 10)}T12:00:00`));
   return `${day} ${formatDate(String(a.date).slice(0, 10), locale, { year: undefined })}${slot && a.time !== 'any' ? ` — ${slot.label}` : ''}`;
 }
 

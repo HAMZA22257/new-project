@@ -7,31 +7,42 @@ import { runCrJobs } from './services/crAuto.js';
 import { runEngagementJobs, runWeeklyReports } from './services/engagement.js';
 import { runReminderJobs } from './services/reminders.js';
 import { refreshResponseTimes } from './services/companyStats.js';
+import { refreshFazaaScores } from './services/fazaaScore.js';
+import { runInstantTips } from './services/instant.js';
 import { recordError, pruneErrorLogs } from './services/errorLog.js';
 import { runDailyBackup, runBackupCheck } from './services/backup.js';
 import { pruneOldChatPhotos } from './services/retention.js';
+import { runWarrantyJobs } from './services/warranty.js';
+import { prunePerformance } from './services/performance.js';
+import { fitOldLogos } from './services/media.js';
+import { runScheduleJobs } from './services/schedules.js';
+import { runRequestPaymentJobs } from './services/requestPayments.js';
+import { runLoyaltyJobs } from './services/loyalty.js';
+import { runWantedJobs } from './routes/marketWanted.js';
 
 // المهام الدورية. كل مهمة تعمل من نسخة واحدة فقط في نفس الوقت (قفل PostgreSQL advisory)
 // حتى عند تشغيل عدة نسخ من الخادم خلف موازن أحمال.
 const JOBS = [
-  { name: 'cleanup', key: 73215101, everyMs: 60 * 60_000, run: async () => ({ ...((await cleanupExpired()) || {}), errorLogs: await pruneErrorLogs(), oldChatPhotos: await pruneOldChatPhotos() }) },
+  { name: 'cleanup', key: 73215101, everyMs: 60 * 60_000, run: async () => ({ ...((await cleanupExpired()) || {}), errorLogs: await pruneErrorLogs(), oldChatPhotos: await pruneOldChatPhotos(), assistantMisses: (await sql`DELETE FROM assistant_misses WHERE last_at < now() - interval '90 days'`).count, submissions: (await sql`DELETE FROM recent_submissions WHERE created_at < now() - interval '1 hour'`).count, performance: await prunePerformance(), logosFitted: await fitOldLogos(), techLocations: (await sql`UPDATE service_requests SET tech_lat = NULL, tech_lng = NULL, tech_loc_at = NULL WHERE tech_loc_at < now() - interval '1 day'`).count }) },
   // نسخة احتياطية تلقائية كل يوم (آخر 14 نسخة) — services/backup.js
   { name: 'backup', key: 73215109, everyMs: 24 * 60 * 60_000, run: () => runDailyBackup() },
   // فحص أسبوعي: أحدث نسخة تتحمّل في جداول مؤقتة ونتأكد إنها تسترجع فعلًا (المشاكل تطلع في سجل الأخطاء)
   { name: 'backup-check', key: 73215110, everyMs: 7 * 24 * 60 * 60_000, run: () => runBackupCheck() },
   { name: 'billing', key: 73215102, everyMs: 15 * 60_000, run: runBillingJobs },
   // فزعة ماركت: مزامنة الدفعات، إلغاء غير المدفوع بعد المهلة، الإكمال التلقائي بعد مهلة تأكيد الاستلام
-  { name: 'market', key: 73215103, everyMs: 10 * 60_000, run: runMarketJobs },
+  { name: 'market', key: 73215103, everyMs: 10 * 60_000, run: async () => ({ ...((await runMarketJobs()) || {}), ...(await runWantedJobs()) }) },
+  // الدفع عن طريق فزعة (طلبات الخدمات): الاسترداد والتحويل للشركات + نقاط الولاء
+  { name: 'request-payments', key: 73215111, everyMs: 10 * 60_000, run: async () => ({ ...(await runRequestPaymentJobs()), ...(await runLoyaltyJobs()) }) },
   // التوثيق التلقائي بالسجل التجاري: الشركات المنتظرة تُطابق مع واثق وتُنشر أو ترجع لأصحابها بالسبب
   { name: 'cr-auto', key: 73215104, everyMs: 30 * 60_000, run: () => runCrJobs() },
   // تذكير التقييم بعد يومين + تنبيهات البحث المحفوظ في الماركت
   { name: 'engagement', key: 73215105, everyMs: 30 * 60_000, run: () => runEngagementJobs() },
   // تقرير أسبوعي لكل شركة (كل شركة بعد 7 أيام من آخر تقرير)
   { name: 'weekly-reports', key: 73215106, everyMs: 60 * 60_000, run: () => runWeeklyReports() },
-  // تذكير المواعيد (قبلها بيوم وبساعتين) + الصيانة الدورية + الطلبات العاجلة المنتظرة لين تفتح الشركة
-  { name: 'reminders', key: 73215107, everyMs: 10 * 60_000, run: () => runReminderJobs() },
+  // تذكير المواعيد (قبلها بيوم وبساعتين) + الصيانة الدورية + الطلبات العاجلة المنتظرة لين تفتح الشركة + مهلة رد الضمان
+  { name: 'reminders', key: 73215107, everyMs: 10 * 60_000, run: async () => ({ ...((await runReminderJobs()) || {}), ...(await runWarrantyJobs()), ...(await runScheduleJobs()) }) },
   // سرعة رد كل شركة (شارة "يرد خلال ساعة")
-  { name: 'company-stats', key: 73215108, everyMs: 60 * 60_000, run: () => refreshResponseTimes() },
+  { name: 'company-stats', key: 73215108, everyMs: 60 * 60_000, run: async () => ({ responseTimes: await refreshResponseTimes(), ...(await refreshFazaaScores()), ...(await runInstantTips()) }) },
 ];
 
 async function runJob(job) {

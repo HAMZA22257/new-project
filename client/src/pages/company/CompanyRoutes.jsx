@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,22 +22,31 @@ import { get, post } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { formatDate, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { ScoreBreakdown, ScoreTips } from '../../components/FazaaScore.jsx';
+import { page, usePreload } from '../../lib/lazyPage.jsx';
 
 // صفحات لوحة الشركة تتحمّل وقت فتحها بس (أول فتح للوحة أسرع على الجوال)
-const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+// صفحات اللوحة: تتحمّل بالدور في الخلفية أول ما تفتح اللوحة، والتنقل بينها فوري (lib/lazyPage.jsx)
 const loadContent = () => import('./CompanyContent.jsx');
 const loadEdit = () => import('./CompanyEdit.jsx');
-const Offerings = named(loadContent, 'Offerings');
-const Gallery = named(loadContent, 'Gallery');
-const CompanyProfile = named(loadEdit, 'CompanyProfile');
-const HoursAreas = named(loadEdit, 'HoursAreas');
-const Verification = named(loadEdit, 'Verification');
-const CompanyCalendar = lazy(() => import('./CompanyCalendar.jsx'));
-const CompanyPerformance = lazy(() => import('./CompanyPerformance.jsx'));
-const CompanyTeam = lazy(() => import('./CompanyTeam.jsx'));
-const CompanyCustomers = lazy(() => import('./CompanyCustomers.jsx'));
-const CompanyGrow = lazy(() => import('./CompanyGrow.jsx'));
-const CompanyBilling = lazy(() => import('./CompanyBilling.jsx'));
+const loadCalendar = () => import('./CompanyCalendar.jsx');
+const loadPerformance = () => import('./CompanyPerformance.jsx');
+const loadTeam = () => import('./CompanyTeam.jsx');
+const loadCustomers = () => import('./CompanyCustomers.jsx');
+const loadGrow = () => import('./CompanyGrow.jsx');
+const loadBilling = () => import('./CompanyBilling.jsx');
+const PANEL_PAGES = [loadContent, loadEdit, loadCalendar, loadPerformance, loadCustomers, loadTeam, loadGrow, loadBilling];
+const Offerings = page(loadContent, 'Offerings');
+const Gallery = page(loadContent, 'Gallery');
+const CompanyProfile = page(loadEdit, 'CompanyProfile');
+const HoursAreas = page(loadEdit, 'HoursAreas');
+const Verification = page(loadEdit, 'Verification');
+const CompanyCalendar = page(loadCalendar);
+const CompanyPerformance = page(loadPerformance);
+const CompanyTeam = page(loadTeam);
+const CompanyCustomers = page(loadCustomers);
+const CompanyGrow = page(loadGrow);
+const CompanyBilling = page(loadBilling);
 
 export function useMyCompany() {
   return useQuery({ queryKey: ['my-company'], queryFn: () => get('/company') });
@@ -250,14 +259,14 @@ function Onboarding() {
 }
 
 // ——— الصفحة الرئيسية للوحة الشركة ———
-const STEP_LABELS = (tr) => ({
-  name: tr('اسم الشركة', 'Company name'),
+const STEP_LABELS = (tr, individual = false) => ({
+  name: individual ? tr('اسمك أو اسم شغلك', 'Your name or trade name') : tr('اسم الشركة', 'Company name'),
   crDocument: tr('ارفع وثيقة السجل التجاري (PDF أو صورة)', 'Upload your CR document (PDF or image)'),
   phoneVerified: tr('وثّق رقم جوالك (رسالة واتساب وحدة)', 'Verify your mobile (one WhatsApp message)'),
-  logo: tr('أضف شعار الشركة', 'Add your logo'),
+  logo: individual ? tr('أضف صورتك أو شعارك', 'Add your photo or logo') : tr('أضف شعار الشركة', 'Add your logo'),
   city: tr('اختر المدينة', 'Choose your city'),
   phone: tr('رقم التواصل', 'Contact number'),
-  description: tr('اكتب وصف الشركة (30 حرف على الأقل)', 'Write a description (30+ characters)'),
+  description: individual ? tr('اكتب نبذة عنك وعن شغلك (30 حرف على الأقل)', 'Write about you and your work (30+ characters)') : tr('اكتب وصف الشركة (30 حرف على الأقل)', 'Write a description (30+ characters)'),
   offerings: tr('أضف خدمة وحدة على الأقل مع سعرها', 'Add at least one service with a price'),
   hours: tr('حدد أوقات الدوام', 'Set your working hours'),
   areas: tr('حدد مناطق الخدمة', 'Choose your service areas'),
@@ -275,12 +284,13 @@ const STEP_LINKS = {
 };
 
 function StatusPanel({ company, completeness }) {
-  const { tr, locale, isAr } = useI18n();
+  const { tr, locale, isRtl } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const [sending, setSending] = useState(false);
-  const labels = STEP_LABELS(tr);
-  const Arrow = isAr ? ArrowLeft : ArrowRight;
+  const individual = company.kind === 'individual';
+  const labels = STEP_LABELS(tr, individual);
+  const Arrow = isRtl ? ArrowLeft : ArrowRight;
 
   async function submit() {
     setSending(true);
@@ -289,8 +299,12 @@ function StatusPanel({ company, completeness }) {
       qc.invalidateQueries({ queryKey: ['my-company'] });
       toast.success(
         res?.published
-          ? tr('شركتك صارت ظاهرة للعملاء.', 'Your company is now live.')
-          : tr('استلمنا ملفك. أول ما يتطابق سجلك مع وزارة التجارة تطلع شركتك تلقائيًا.', 'Received. Your company goes live automatically once your CR is matched.')
+          ? individual
+            ? tr('صرت ظاهر للعملاء.', 'You are now live.')
+            : tr('شركتك صارت ظاهرة للعملاء.', 'Your company is now live.')
+          : individual
+            ? tr('استلمنا ملفك. أول ما يتوثّق جوالك تطلع للعملاء تلقائيًا.', 'Received. You go live automatically once your mobile is verified.')
+            : tr('استلمنا ملفك. أول ما يتطابق سجلك مع وزارة التجارة تطلع شركتك تلقائيًا.', 'Received. Your company goes live automatically once your CR is matched.')
       );
     } catch (err) {
       toast.error(errorMessage(err, locale));
@@ -304,7 +318,7 @@ function StatusPanel({ company, completeness }) {
       <div className="flex flex-wrap items-center gap-4 rounded-[22px] bg-emerald-50 p-4 ring-1 ring-emerald-200 sm:p-5">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><BadgeCheck className="size-5.5" /></span>
         <div className="min-w-0 flex-1">
-          <p className="font-bold text-emerald-900">{tr('شركتك موثّقة وتطلع للعملاء', 'Your company is verified and live')}</p>
+          <p className="font-bold text-emerald-900">{individual ? tr('حسابك موثّق وتطلع للعملاء', 'You are verified and live') : tr('شركتك موثّقة وتطلع للعملاء', 'Your company is verified and live')}</p>
           <p className="text-sm text-emerald-800/80">{tr('خلّ أسعارك وأوقات دوامك محدّثة، ورد على الطلبات بسرعة عشان تجيك تقييمات أحسن.', 'Keep your prices and hours up to date and reply quickly — it leads to better reviews.')}</p>
         </div>
         <Button variant="secondary" size="sm" to={`/companies/${company.slug}`}><Globe className="size-4" /> {tr('شوف صفحتي العامة', 'View public page')}</Button>
@@ -314,7 +328,9 @@ function StatusPanel({ company, completeness }) {
   if (company.status === 'submitted' || company.status === 'under_review') {
     return (
       <Alert tone="info" title={tr('بنطابق سجلك التجاري تلقائيًا', 'Matching your CR automatically')}>
-        {tr('أول ما يتطابق رقم السجل واسم المنشأة مع بيانات وزارة التجارة تطلع شركتك للعملاء، ويوصلك إشعار. ما تحتاج تسوي شي، وتقدر تكمّل تحسين ملفك.', 'As soon as your CR number and business name match Ministry of Commerce data, your company goes live and you get a notification. Nothing else to do.')}
+        {individual
+          ? tr('أول ما يتوثّق رقم جوالك تطلع للعملاء، ويوصلك إشعار. وثّقه من صفحة التوثيق برسالة واتساب وحدة.', 'As soon as your mobile is verified you go live and get a notification. Verify it from the Verification page with one WhatsApp message.')
+          : tr('أول ما يتطابق رقم السجل واسم المنشأة مع بيانات وزارة التجارة تطلع شركتك للعملاء، ويوصلك إشعار. ما تحتاج تسوي شي، وتقدر تكمّل تحسين ملفك.', 'As soon as your CR number and business name match Ministry of Commerce data, your company goes live and you get a notification. Nothing else to do.')}
       </Alert>
     );
   }
@@ -335,7 +351,7 @@ function StatusPanel({ company, completeness }) {
       <div className="flex flex-wrap items-center gap-5">
         <ProgressRing value={(done / entries.length) * 100} label={tr(`اكتمل ${done} من ${entries.length}`, `${done} of ${entries.length} done`)} />
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold">{tr('كمّل ملف شركتك وانشره', 'Complete your profile and go live')}</h2>
+          <h2 className="text-lg font-bold">{individual ? tr('كمّل ملفك وانشره', 'Complete your profile and go live') : tr('كمّل ملف شركتك وانشره', 'Complete your profile and go live')}</h2>
           <p className="mt-1 text-[15px] text-slate-600">
             {completeness.ready
               ? tr('ملفك جاهز! انشره وتطلع شركتك للعملاء على طول.', 'Your profile is ready — publish it and go live right away.')
@@ -343,7 +359,7 @@ function StatusPanel({ company, completeness }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={submit} loading={sending} disabled={!completeness.ready}><Send className="size-4.5" /> {tr('انشر شركتك', 'Publish')}</Button>
+          <Button onClick={submit} loading={sending} disabled={!completeness.ready}><Send className="size-4.5" /> {individual ? tr('انشر ملفي', 'Publish') : tr('انشر شركتك', 'Publish')}</Button>
           <Button variant="secondary" to={`/companies/${company.slug}`}><Eye className="size-4.5" /> {tr('عاين الصفحة', 'Preview page')}</Button>
         </div>
       </div>
@@ -390,7 +406,7 @@ function KpiCard({ icon: IconC, label, value, series, hint }) {
 
 function CompanyHome({ data }) {
   const { tr, locale } = useI18n();
-  usePageTitle(tr('لوحة الشركة', 'Company dashboard'));
+  usePageTitle(data.company?.kind === 'individual' ? tr('لوحتي', 'My dashboard') : tr('لوحة الشركة', 'Company dashboard'));
   const { data: stats } = useQuery({ queryKey: ['company-stats'], queryFn: () => get('/company/stats?days=30') });
   const { data: billing } = useQuery({ queryKey: ['company-billing'], queryFn: () => get('/company/billing') });
   const c = data.company;
@@ -410,6 +426,11 @@ function CompanyHome({ data }) {
     <div className="space-y-6">
       <StatusPanel company={c} completeness={data.completeness} />
       <LiveCelebration company={c} />
+      {/* درجة فزعة + نصايح ترفعها (تطلع بعد أول حساب للدرجة) */}
+      <ScoreBreakdown score={c.fazaaScore} parts={c.fazaaScoreParts}>
+        <h3 className="mb-2 mt-5 font-bold">{tr('كيف ترفع درجتك؟', 'How to raise your score')}</h3>
+        <ScoreTips parts={c.fazaaScoreParts} />
+      </ScoreBreakdown>
 
       <div>
         <div className="mb-3 flex items-baseline justify-between">
@@ -474,6 +495,7 @@ function CompanyHome({ data }) {
 
 
 export default function CompanyRoutes() {
+  usePreload(PANEL_PAGES, 'company');
   const { tr } = useI18n();
   const { data, isLoading, error } = useMyCompany();
   const location = useLocation();
@@ -488,17 +510,18 @@ export default function CompanyRoutes() {
   if (onboarding) return <Navigate to="/company" replace />;
 
   const c = data.company;
+  const individual = c.kind === 'individual';
   const nav = [
     { to: '/company', end: true, label: tr('لوحة التحكم', 'Dashboard'), icon: LayoutDashboard },
     { to: '/company/requests', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
     { to: '/company/calendar', label: tr('تقويم المواعيد', 'Calendar'), icon: CalendarDays },
-    { to: '/company/performance', label: tr('أداء شركتك', 'Performance'), icon: Gauge },
+    { to: '/company/performance', label: individual ? tr('أدائي', 'Performance') : tr('أداء شركتك', 'Performance'), icon: Gauge },
     { to: '/company/customers', label: tr('العملاء', 'Customers'), icon: Contact },
     { to: '/company/team', label: tr('الفريق', 'Team'), icon: HardHat },
-    { to: '/company/grow', label: tr('انشر شركتك', 'Grow'), icon: Megaphone },
+    { to: '/company/grow', label: individual ? tr('انشر صفحتي', 'Grow') : tr('انشر شركتك', 'Grow'), icon: Megaphone },
     { to: '/company/offerings', label: tr('الخدمات والأسعار', 'Services & prices'), icon: Tags },
     { to: '/company/gallery', label: tr('معرض الأعمال', 'Gallery'), icon: Image },
-    { to: '/company/profile', label: tr('بيانات الشركة', 'Company info'), icon: Building2 },
+    { to: '/company/profile', label: individual ? tr('بياناتي', 'My info') : tr('بيانات الشركة', 'Company info'), icon: Building2 },
     { to: '/company/hours', label: tr('ساعات العمل والمناطق', 'Hours & areas'), icon: Clock },
     { to: '/company/verification', label: tr('التوثيق والوثائق', 'Verification'), icon: BadgeCheck },
     { to: '/company/reviews', label: tr('التقييمات', 'Reviews'), icon: Star },

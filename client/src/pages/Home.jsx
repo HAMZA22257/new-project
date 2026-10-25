@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown,
+  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
 import RouteMap from '../components/RouteMap.jsx';
@@ -17,6 +17,8 @@ import { useSite, useContent } from '../lib/site.jsx';
 import { get } from '../lib/api.js';
 import { arCount, formatPrice, readTime } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { openAssistant } from '../lib/assistant.js';
+import { useOffscreenPause } from '../lib/useOffscreenPause.js';
 
 // نفس الترتيب الافتراضي في الخادم (HOME_SECTIONS) — الأقسام التي لم يحفظها المالك بعد تظهر في مكانها
 const DEFAULT_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
@@ -29,13 +31,15 @@ const HOME_TILES = 16;
 */
 function HeroMini({ services }) {
   const { tr, L } = useI18n();
+  const ref = useRef(null);
+  useOffscreenPause(ref);
   const spots = [
     { left: '6%', top: '14%' },
     { left: '64%', top: '8%' },
     { left: '58%', top: '66%' },
   ];
   return (
-    <div className="mini-map relative h-44 overflow-hidden rounded-[30px] bg-[var(--surface)] ring-1 ring-[var(--line)] lg:hidden" aria-hidden="true">
+    <div ref={ref} className="mini-map relative h-44 overflow-hidden rounded-[30px] bg-[var(--surface)] ring-1 ring-[var(--line)] lg:hidden" aria-hidden="true">
       <svg viewBox="0 0 360 176" preserveAspectRatio="none" className="absolute inset-0 size-full">
         <path className="road" d="M-20 140C60 70 120 170 180 96S300 40 380 86" />
         <path className="road road-thin" d="M150 190C160 150 200 128 180 96" />
@@ -113,6 +117,10 @@ function Hero() {
             </ul>
           </div>
         )}
+        <button type="button" onClick={() => openAssistant()} className="animate-rise mt-4 inline-flex items-center gap-2 rounded-full bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100" style={{ '--delay': '480ms' }}>
+          <Sparkles className="size-4" aria-hidden="true" />
+          {tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}
+        </button>
       </div>
     </section>
   );
@@ -123,7 +131,7 @@ function Trust() {
   const items = [
     [BadgeCheck, tr('سجل تجاري متحقق منه', 'Verified businesses'), tr('ما تطلع أي شركة للناس قبل ما نراجع سجلها التجاري، ونوضح لك بالضبط وش تحققنا منه.', 'Every company is checked against its commercial registration before it goes live, and we show exactly what we verified.')],
     [Star, tr('تقييمات من طلبات حقيقية', 'Genuine reviews'), tr('ما يقيّم إلا عميل خلّص طلبه عن طريق المنصة، ومرة وحدة لكل طلب.', 'Only customers who completed a job through Fazaa can leave a review, once per job.')],
-    [Scale, tr('ترتيب عادل', 'Fair rankings'), tr('الترتيب ما ينشرى. الشركات المميزة في قسم لحالها وعليها علامة واضحة.', 'Rankings can’t be bought. Featured companies sit in their own, clearly labeled section.')],
+    [Scale, tr('ترتيب عادل', 'Fair rankings'), tr('الترتيب بدرجة فزعة من بيانات حقيقية. مشتركين Pro ياخذون دفعة صغيرة وعليهم علامة واضحة.', 'Rankings follow the Fazaa score, built from real data. Pro members get a small, clearly labeled boost.')],
   ];
   return (
     <section className="container-page py-8 sm:py-10">
@@ -280,7 +288,7 @@ function Featured() {
     <section className="container-page pt-20" data-reveal>
       <div className="mb-7">
         <h2 className="h-section">{tr('شركات مميزة', 'Featured companies')}</h2>
-        <p className="lede mt-2 text-[15px]">{tr('شركات مشتركة في باقة Pro تطلع هنا بالتناوب. هذا القسم منفصل عن نتائج البحث وما يأثر على ترتيبها.', 'Pro members take turns appearing here. This section is separate from search results and never affects rankings.')}</p>
+        <p className="lede mt-2 text-[15px]">{tr('شركات مشتركة في باقة Pro تطلع هنا بالتناوب، وعليها علامة واضحة.', 'Pro members take turns appearing here, clearly labeled.')}</p>
       </div>
       <div className="reveal-items grid gap-4 sm:grid-cols-2">
         {list.map((c, i) => <div key={c.id} style={{ '--i': i % 2 }}><CompanyCard company={c} /></div>)}

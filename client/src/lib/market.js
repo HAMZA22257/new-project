@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
-import { formatNumber } from './format.js';
+import { formatNumber, intl } from './format.js';
 
 // أدوات فزعة ماركت في الواجهة (التسميات فقط — كل الحسابات والصلاحيات في الخادم)
 
@@ -52,12 +52,12 @@ export function conditionLabel(c, tr) {
 }
 
 export function formatQty(q, unit, locale, tr) {
-  return `${new Intl.NumberFormat(locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 3 }).format(q)} ${unitLabel(unit, tr)}`;
+  return `${intl('NumberFormat', locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 3 }).format(q)} ${unitLabel(unit, tr)}`;
 }
 
 export function money(n, locale) {
   if (n == null) return '—';
-  const num = new Intl.NumberFormat(locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
+  const num = intl('NumberFormat', locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n);
   return locale === 'ar' ? `${num} ر.س` : `SAR ${num}`;
 }
 

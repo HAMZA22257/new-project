@@ -1,25 +1,31 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup } from 'lucide-react';
+import { LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge } from 'lucide-react';
 
 import { BarChart, DashboardShell } from '../../components/Dashboard.jsx';
 import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../components/ui.jsx';
 // كل قسم من لوحة الإدارة يتحمّل لوحده لما تفتحه (بدل ملف واحد كبير) — يفتح أسرع
-const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+// صفحات الإدارة: تتحمّل بالدور في الخلفية، والتنقل بينها فوري (lib/lazyPage.jsx)
+const loadAdminSite = () => import('./AdminSite.jsx');
+const loadAdminMarket = () => import('./AdminMarket.jsx');
+const loadAdminBilling = () => import('./AdminBilling.jsx');
+const loadAdminSystem = () => import('./AdminSystem.jsx');
+const named = (loader, name) => page(loader, name);
 const loadArticles = () => import('./AdminArticles.jsx');
 const loadCompanies = () => import('./AdminCompanies.jsx');
 const loadCatalog = () => import('./AdminCatalog.jsx');
 const loadLists = () => import('./AdminLists.jsx');
 const AdminArticles = named(loadArticles, 'AdminArticles');
 const AdminArticle = named(loadArticles, 'AdminArticle');
-const AdminSite = lazy(() => import('./AdminSite.jsx'));
-const AdminMarket = lazy(() => import('./AdminMarket.jsx'));
-const AdminBilling = lazy(() => import('./AdminBilling.jsx'));
-const AdminSystem = lazy(() => import('./AdminSystem.jsx'));
+const AdminSite = page(loadAdminSite);
+const AdminMarket = page(loadAdminMarket);
+const AdminBilling = page(loadAdminBilling);
+const AdminSystem = page(loadAdminSystem);
 const loadOps = () => import('./AdminOps.jsx');
 const AdminErrors = named(loadOps, 'AdminErrors');
 const AdminBackups = named(loadOps, 'AdminBackups');
+const AdminPerformance = named(loadOps, 'AdminPerformance');
 const WeeklyInsights = named(loadOps, 'WeeklyInsights');
 const AdminCompanies = named(loadCompanies, 'AdminCompanies');
 const AdminCompany = named(loadCompanies, 'AdminCompany');
@@ -38,6 +44,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { get } from '../../lib/api.js';
 import { formatNumber } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { page, usePreload } from '../../lib/lazyPage.jsx';
 
 function Growth({ label, g }) {
   const { tr, locale } = useI18n();
@@ -112,7 +119,10 @@ function AdminHome() {
   );
 }
 
+const ADMIN_PAGES = [loadAdminSite, loadAdminMarket, loadAdminBilling, loadAdminSystem, loadArticles, loadCompanies, loadCatalog, loadLists, loadOps];
+
 export default function AdminRoutes() {
+  usePreload(ADMIN_PAGES, 'admin');
   const { tr } = useI18n();
   const { user } = useAuth();
 
@@ -144,6 +154,7 @@ export default function AdminRoutes() {
     { to: '/admin/audit', label: tr('سجل العمليات', 'Audit log'), icon: History },
     { to: '/admin/errors', label: tr('سجل الأخطاء', 'Error log'), icon: AlertOctagon },
     { to: '/admin/backups', label: tr('النسخ الاحتياطي', 'Backups'), icon: DatabaseBackup },
+    { to: '/admin/performance', label: tr('السرعة', 'Speed'), icon: Gauge },
   ];
 
   return (
@@ -174,6 +185,7 @@ export default function AdminRoutes() {
         <Route path="audit" element={<AdminAudit />} />
         <Route path="errors" element={<AdminErrors />} />
         <Route path="backups" element={<AdminBackups />} />
+        <Route path="performance" element={<AdminPerformance />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

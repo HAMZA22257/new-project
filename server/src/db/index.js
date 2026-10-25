@@ -23,7 +23,12 @@ export const sql = postgres(config.database.url, {
   connect_timeout: 15,
   ssl: sslOption(config.database.ssl),
   onnotice: () => {},
-  connection: { application_name: 'sallah-api', TimeZone: 'UTC' },
+  connection: {
+    application_name: 'sallah-api',
+    TimeZone: 'UTC',
+    statement_timeout: config.database.statementTimeoutMs,
+    idle_in_transaction_session_timeout: config.database.idleTxTimeoutMs,
+  },
   types: {
     // الأعداد الكبيرة (COUNT و bigint) والأرقام العشرية تُعاد كأرقام JavaScript عادية
     bigint: { to: 20, from: [20], serialize: (x) => String(x), parse: (x) => Number(x) },

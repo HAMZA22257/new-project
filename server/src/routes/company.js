@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { WARRANTY_CHOICES } from '../services/warranty.js';
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { HttpError, notFound, badRequest, conflict } from '../lib/errors.js';
@@ -16,7 +17,7 @@ import { phoneCodeChannel, sendPhoneCode, pendingWhatsappRequest, whatsappReques
 import { linkedWhatsappNumber } from '../integrations/whatsappLink.js';
 import { moyasarStatus } from '../integrations/moyasar.js';
 import { storage, publicUrl } from '../integrations/storage.js';
-import { saveImage, saveCompanyDocument, sendPrivateFile } from '../services/media.js';
+import { saveImage, saveCompanyDocument, sendPrivateFile, saveLogo } from '../services/media.js';
 import { notifyAdmins, notify } from '../services/notifications.js';
 import { matchCommercialRegistration, saveCrResult, autoPublish } from '../services/crAuto.js';
 import { findCity, findArea, findService } from '../services/catalog.js';
@@ -32,6 +33,8 @@ import { maskAbuse } from '../services/moderation.js';
 import { requireRole, requireVerifiedEmail } from '../middleware/auth.js';
 import { imageUpload, documentUpload } from '../middleware/upload.js';
 import { limits } from '../middleware/security.js';
+import { technicianStats } from '../services/technicians.js';
+import { PLAN_VISITS } from '../services/schedules.js';
 
 const r = Router();
 r.use(requireRole('company'));
@@ -85,6 +88,8 @@ async function ownView(c) {
     statusReason: c.status_reason,
     kind: c.kind,
     freelanceDoc: c.freelance_doc,
+    fazaaScore: c.fazaa_score_at ? c.fazaa_score : null,
+    fazaaScoreParts: c.fazaa_score_at ? c.fazaa_score_parts : null,
     crNumber: c.cr_number,
     crLegalName: c.cr_legal_name,
     crStatus: c.cr_status,
@@ -118,6 +123,9 @@ async function ownView(c) {
     paymentMethods: c.payment_methods || [],
     acceptsRequests: c.accepts_requests,
     weeklyReport: c.weekly_report,
+    instantCapacity: c.instant_capacity,
+    warrantyDays: c.warranty_days,
+    instantBlockedDates: (c.instant_blocked_dates || []).map((d) => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10)),
     autoReplyId: c.auto_reply_id,
     vacationUntil: c.vacation_until ? String(c.vacation_until instanceof Date ? c.vacation_until.toISOString() : c.vacation_until).slice(0, 10) : null,
     vacationNote: c.vacation_note,
@@ -304,6 +312,12 @@ const patchSchema = z
     paymentMethods: z.array(z.enum(PAYMENT_METHODS)).max(PAYMENT_METHODS.length),
     acceptsRequests: z.boolean(),
     weeklyReport: z.boolean(),
+    // كم حجز فوري في نفس الفترة
+    instantCapacity: z.coerce.number().int().min(1).max(20),
+    // ضمان فزعة على الشغل (بالأيام، 0 = بدون)
+    warrantyDays: z.coerce.number().int().refine((v) => WARRANTY_CHOICES.includes(v), { message: 'invalid_warranty' }),
+    // أيام بدون حجز فوري (لين 60 يوم)
+    instantBlockedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
     // وضع الإجازة: الطلبات توقف لين هذا التاريخ (null = رجعنا)
     vacationUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     vacationNote: zOptText(200),
@@ -331,6 +345,12 @@ r.patch('/', limits.write, validate({ body: patchSchema }), async (req, res) => 
   }
   if (b.description !== undefined) fields.description = b.description;
   if (b.weeklyReport !== undefined) fields.weekly_report = b.weeklyReport;
+  if (b.instantCapacity !== undefined) fields.instant_capacity = b.instantCapacity;
+  if (b.warrantyDays !== undefined) fields.warranty_days = b.warrantyDays;
+  if (b.instantBlockedDates !== undefined) {
+    const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+    fields.instant_blocked_dates = [...new Set(b.instantBlockedDates)].filter((d) => d >= today).sort();
+  }
   if (b.phone !== undefined && b.phone !== c.phone) {
     fields.phone = b.phone;
     fields.phone_verified_at = null; // رقم جديد يحتاج تحققًا جديدًا
@@ -468,8 +488,8 @@ r.post('/logo', limits.upload, imageUpload({ field: 'logo', maxFiles: 1, maxSize
   const c = await getOwnCompany(req);
   assertEditable(c);
   if (!req.file) throw badRequest('file_required');
-  const img = await saveImage(req.file.buffer, 'logos', { maxSize: 400, quality: 85 });
-  await sql`UPDATE companies SET logo = ${img.key}, updated_at = now() WHERE id = ${c.id}`;
+  const img = await saveLogo(req.file.buffer);
+  await sql`UPDATE companies SET logo = ${img.key}, logo_fitted = true, updated_at = now() WHERE id = ${c.id}`;
   await storage.delete(c.logo);
   res.json({ logo: publicUrl(img.key) });
 });
@@ -491,6 +511,8 @@ const priceSchema = z
     unit: zOptText(30),
     // وش تشمل الباقة (مثلًا: تنظيف الفلاتر وفحص الفريون)
     includes: zOptText(200),
+    // الحجز الفوري: للسعر الثابت بس — العميل يحجز وقت فاضي ويتأكد على طول
+    instant: z.boolean().optional(),
   })
   .superRefine((p, ctx) => {
     if (p.priceType !== 'quote' && p.min == null) ctx.addIssue({ code: 'custom', path: ['min'], message: 'required' });
@@ -525,8 +547,8 @@ async function writePrices(tx, offeringId, prices) {
   for (const [i, p] of prices.entries()) {
     const [min, max] = normalizedPrice(p);
     await tx`
-      INSERT INTO prices (company_service_id, label, price_type, amount_min, amount_max, unit, includes, sort_order)
-      VALUES (${offeringId}, ${p.label}, ${p.priceType}, ${min}, ${max}, ${p.unit}, ${p.includes ?? null}, ${i})`;
+      INSERT INTO prices (company_service_id, label, price_type, amount_min, amount_max, unit, includes, instant, sort_order)
+      VALUES (${offeringId}, ${p.label}, ${p.priceType}, ${min}, ${max}, ${p.unit}, ${p.includes ?? null}, ${p.priceType === 'fixed' && !!p.instant}, ${i})`;
   }
 }
 
@@ -544,7 +566,7 @@ async function listOfferings(companyId) {
     duration: o.duration,
     prices: prices
       .filter((p) => p.company_service_id === o.id)
-      .map((p) => ({ id: p.id, label: p.label, priceType: p.price_type, min: p.amount_min, max: p.amount_max, unit: p.unit, includes: p.includes })),
+      .map((p) => ({ id: p.id, label: p.label, priceType: p.price_type, min: p.amount_min, max: p.amount_max, unit: p.unit, includes: p.includes, instant: p.instant })),
   }));
 }
 
@@ -590,6 +612,62 @@ r.patch('/offerings/:id', limits.write, validate({ params: z.object({ id: zId })
     await refreshCompanySearch(c.id, tx);
   });
   res.json({ offerings: await listOfferings(c.id) });
+});
+
+// ——— باقات الصيانة السنوية: زيارات دورية بسعر واحد (العميل يشترك من صفحة الشركة) ———
+const planSchema = z.object({
+  serviceId: zId,
+  title: zText(3, 120),
+  visits: z.coerce.number().int().refine((v) => PLAN_VISITS.includes(v)),
+  price: z.coerce.number().positive().max(100000),
+  notes: zOptText(500),
+  active: z.boolean().optional(),
+});
+const maintenancePlanView = (p) => ({ id: p.id, serviceId: p.service_id, title: p.title, visits: p.visits, price: Number(p.price), notes: p.notes, active: p.is_active, subscribers: p.subscribers ?? 0 });
+async function assertOffersService(companyId, serviceId) {
+  if (!(await one(sql`SELECT 1 FROM company_services WHERE company_id = ${companyId} AND service_id = ${serviceId}`))) {
+    throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
+  }
+}
+r.get('/plans', async (req, res) => {
+  const c = await getOwnCompany(req);
+  const rows = await sql`
+    SELECT p.*, (SELECT COUNT(*)::int FROM request_schedules s WHERE s.plan_id = p.id AND s.status <> 'ended') AS subscribers
+    FROM maintenance_plans p WHERE p.company_id = ${c.id} ORDER BY p.id`;
+  res.json({ plans: rows.map(maintenancePlanView) });
+});
+r.post('/plans', limits.write, validate({ body: planSchema }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const b = req.v.body;
+  await assertOffersService(c.id, b.serviceId);
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM maintenance_plans WHERE company_id = ${c.id}`;
+  if (n >= 10) throw new HttpError(409, 'too_many_plans');
+  const [p] = await sql`
+    INSERT INTO maintenance_plans (company_id, service_id, title, visits, price, notes, is_active)
+    VALUES (${c.id}, ${b.serviceId}, ${b.title}, ${b.visits}, ${b.price}, ${b.notes ?? null}, ${b.active ?? true}) RETURNING *`;
+  await audit(req, 'company.plan_created', { targetType: 'company', targetId: c.id });
+  res.status(201).json({ plan: maintenancePlanView(p) });
+});
+r.patch('/plans/:id', limits.write, validate({ params: z.object({ id: zId }), body: planSchema.partial() }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const cur = await one(sql`SELECT * FROM maintenance_plans WHERE id = ${req.v.params.id} AND company_id = ${c.id}`);
+  if (!cur) throw notFound();
+  const b = req.v.body;
+  if (b.serviceId) await assertOffersService(c.id, b.serviceId);
+  const [p] = await sql`
+    UPDATE maintenance_plans SET service_id = ${b.serviceId ?? cur.service_id}, title = ${b.title ?? cur.title}, visits = ${b.visits ?? cur.visits},
+      price = ${b.price ?? cur.price}, notes = ${'notes' in b ? (b.notes ?? null) : cur.notes}, is_active = ${b.active ?? cur.is_active}
+    WHERE id = ${cur.id} RETURNING *`;
+  await audit(req, 'company.plan_updated', { targetType: 'company', targetId: c.id });
+  res.json({ plan: maintenancePlanView(p) });
+});
+// الحذف ما يأثر على المشتركين الحاليين (زياراتهم تكمّل لين تخلص)
+r.delete('/plans/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const del = await sql`DELETE FROM maintenance_plans WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING id`;
+  if (!del.count) throw notFound();
+  await audit(req, 'company.plan_deleted', { targetType: 'company', targetId: c.id });
+  res.status(204).end();
 });
 
 r.delete('/offerings/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
@@ -1254,7 +1332,8 @@ async function teamOf(companyId) {
     SELECT m.user_id, m.title, m.created_at, u.name, u.email, u.phone, u.status, u.last_login_at, u.password_changed_at,
            (SELECT COUNT(*)::int FROM service_requests sr WHERE sr.assigned_to = m.user_id AND sr.status IN ('accepted', 'in_progress')) AS open_jobs
     FROM company_members m JOIN users u ON u.id = m.user_id WHERE m.company_id = ${companyId} ORDER BY m.created_at`;
-  return rows.map(memberView);
+  const stats = await technicianStats(rows.map((r) => r.user_id));
+  return rows.map((r) => ({ ...memberView(r), ...(stats.get(r.user_id) || { rating: null, ratingCount: 0, completedJobs: 0 }) }));
 }
 /** رابط دعوة الفني (يحط كلمة مروره بنفسه) — صالح 7 أيام */
 async function inviteLink(userId, q = sql) {

@@ -19,6 +19,7 @@ import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
 import { saveSubscription, removeSubscription, pushCount, isAllowedEndpoint, sendPush } from '../services/push.js';
 import { findCity, findArea } from '../services/catalog.js';
+import { loyaltySummary, attachUserReferral } from '../services/loyalty.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -26,7 +27,7 @@ r.use(requireAuth);
 r.patch(
   '/',
   limits.write,
-  validate({ body: z.object({ name: zText(2, 80).optional(), phone: optional(zMobile), locale: z.enum(['ar', 'en']).optional() }) }),
+  validate({ body: z.object({ name: zText(2, 80).optional(), phone: optional(zMobile), locale: z.enum(['ar', 'en', 'ur']).optional() }) }),
   async (req, res) => {
     const b = req.v.body;
     const current = await one(sql`SELECT name, phone, locale FROM users WHERE id = ${req.user.id}`);
@@ -204,11 +205,39 @@ r.delete('/addresses/:id', validate({ params: z.object({ id: zId }) }), async (r
 });
 
 // ——— المفضلة ———
+// نقاط فزعة ودعوة الأصدقاء (للعملاء)
+r.get('/loyalty', async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden();
+  res.json(await loyaltySummary(req.user.id));
+});
+r.post('/referral', limits.write, validate({ body: z.object({ code: z.string().trim().max(20) }) }), async (req, res) => {
+  const attached = req.user.role === 'customer' ? await attachUserReferral(req.user.id, req.v.body.code) : false;
+  if (attached) await audit(req, 'user.referral_attached');
+  res.json({ attached });
+});
+
 r.get('/favorites', async (req, res) => {
   const rows = await sql`
     SELECT c.* FROM favorites f JOIN companies c ON c.id = f.company_id
     WHERE f.user_id = ${req.user.id} AND c.status = 'verified' ORDER BY f.created_at DESC LIMIT 200`;
   res.json({ results: rows.map((row) => companyCard(row, { isFavorite: true })) });
+});
+
+// "شركات تعاملت معها قبل": من طلباتك اللي خلصت (الأحدث أول) — عشان ترجع لها بضغطة
+r.get('/past-companies', async (req, res) => {
+  const rows = await sql`
+    SELECT * FROM (
+      SELECT DISTINCT ON (c.id) c.*, sr.ref AS last_ref, sr.completed_at AS last_at, s.name_ar AS last_service_ar, s.name_en AS last_service_en,
+             (SELECT COUNT(*) FROM service_requests x WHERE x.customer_id = ${req.user.id} AND x.company_id = c.id AND x.status = 'completed')::int AS times
+      FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
+      WHERE sr.customer_id = ${req.user.id} AND sr.status = 'completed' AND c.status = 'verified'
+      ORDER BY c.id, sr.completed_at DESC
+    ) t ORDER BY last_at DESC NULLS LAST LIMIT 6`;
+  res.json({
+    companies: rows.map((row) =>
+      companyCard(row, { lastRef: row.last_ref, lastAt: row.last_at, lastService: { nameAr: row.last_service_ar, nameEn: row.last_service_en }, times: row.times })
+    ),
+  });
 });
 
 // حفظ الشركات ميزة للعملاء فقط: حساب الشركة للشركة، ومن يريد استخدام فزعة كعميل يعمل حساب عميل منفصل

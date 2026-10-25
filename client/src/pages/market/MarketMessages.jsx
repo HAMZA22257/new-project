@@ -39,7 +39,7 @@ function ThreadList({ threads, activeId }) {
               <span className="block truncate text-xs text-slate-500">{t.listing.title} · {t.side === 'buyer' ? tr('أنت المشتري', 'Buying') : tr('أنت البائع', 'Selling')}</span>
               <span className="flex items-center justify-between gap-2">
                 <span className="truncate text-sm text-slate-600">{t.lastSide === 'system' ? tr('تحديث على الطلب', 'Order update') : t.lastMessage}</span>
-                {t.unread > 0 && <span className="shrink-0 rounded-full bg-coral-500 px-1.5 text-xs font-bold text-white">{t.unread}</span>}
+                {t.unread > 0 && <span className="shrink-0 rounded-full bg-coral-600 px-1.5 text-xs font-bold text-white">{t.unread}</span>}
               </span>
             </span>
           </Link>
@@ -50,7 +50,7 @@ function ThreadList({ threads, activeId }) {
 }
 
 function ThreadView({ id }) {
-  const { tr, locale, isAr } = useI18n();
+  const { tr, locale, isRtl } = useI18n();
   const qc = useQueryClient();
   const key = ['market-thread', id];
   const { data, isLoading, error } = useQuery({ queryKey: key, queryFn: () => get(`/market/threads/${id}`), refetchInterval: 10_000, retry: false });
@@ -81,7 +81,7 @@ function ThreadView({ id }) {
   if (isLoading) return <PageLoader />;
   if (error) return <div className="p-4"><ErrorAlert error={error} /></div>;
   const t = data.thread;
-  const Back = isAr ? ArrowRight : ArrowLeft;
+  const Back = isRtl ? ArrowRight : ArrowLeft;
 
   async function send(e) {
     e.preventDefault();

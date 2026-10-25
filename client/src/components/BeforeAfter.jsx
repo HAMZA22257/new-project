@@ -8,11 +8,11 @@ import { useI18n } from '../lib/i18n.jsx';
  * before/after = روابط الصور
  */
 export default function BeforeAfter({ before, after, caption, className }) {
-  const { tr, isAr } = useI18n();
+  const { tr, isRtl } = useI18n();
   const [pos, setPos] = useState(50);
   const id = useId();
   // في العربي "قبل" على اليمين: نخلي الصورة اللي تنكشف من جهة البداية
-  const start = isAr ? 'right' : 'left';
+  const start = isRtl ? 'right' : 'left';
   return (
     <figure className={cx('overflow-hidden rounded-[22px] bg-slate-100 ring-1 ring-[var(--line)]', className)}>
       <div className="relative aspect-[4/3] select-none">
@@ -36,7 +36,7 @@ export default function BeforeAfter({ before, after, caption, className }) {
           value={pos}
           onChange={(e) => setPos(Number(e.target.value))}
           className="absolute inset-0 size-full cursor-ew-resize opacity-0"
-          dir={isAr ? 'rtl' : 'ltr'}
+          dir={isRtl ? 'rtl' : 'ltr'}
         />
       </div>
       {caption && <figcaption className="bg-[var(--surface)] px-4 py-2.5 text-sm text-slate-700">{caption}</figcaption>}

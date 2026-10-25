@@ -9,9 +9,11 @@ import { ToastProvider } from './lib/toast.jsx';
 import App from './App.jsx';
 import { captureReferral } from './lib/referral.js';
 import { installErrorReporting } from './lib/errorReport.js';
+import { initVitals } from './lib/vitals.js';
 
 captureReferral();
 installErrorReporting();
+initVitals();
 import { playIntro } from './lib/intro.js';
 import { initInstall } from './lib/install.js';
 import { initSpotlight } from './lib/spotlight.js';

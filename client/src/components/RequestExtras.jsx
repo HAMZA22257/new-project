@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, CalendarX2, Check, ClipboardList, MoonStar, Navigation, Plus, ShoppingBag, Truck, UserCog, Users, X } from 'lucide-react';
+import { CalendarClock, CalendarX2, Check, ClipboardList, Copy, MoonStar, Navigation, Plus, Share2, ShoppingBag, Truck, UserCog, Users, X } from 'lucide-react';
 import { Button, ErrorAlert, Modal, Segmented, TextArea, TextField, cx } from './ui.jsx';
 import { Picker } from './Picker.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { errorMessage } from '../lib/messages.js';
 import { AppointmentFields, appointmentText } from './RequestChat.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { get, post } from '../lib/api.js';
-import { formatNumber, formatOpensAt, formatPrice, formatTime } from '../lib/format.js';
+import { del, get, post } from '../lib/api.js';
+import { formatNumber, formatOpensAt, formatPrice, formatTime, intl, timeAgo, whatsappHref } from '../lib/format.js';
+
+const LocationMap = lazy(() => import('./LocationMap.jsx'));
 
 /** إجابات أسئلة الخدمة الجاهزة (نوع المكيف، عدد الوحدات...) */
 export function AnswersList({ answers }) {
@@ -121,8 +123,8 @@ export function OnTheWayBanner({ r }) {
   const { tr, locale } = useI18n();
   if (!r.onTheWay) return null;
   const at = new Date(r.onTheWay.at);
-  const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
-  const arrive = r.onTheWay.eta ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at.getTime() + r.onTheWay.eta * 60_000)) : null;
+  const hhmm = intl('DateTimeFormat', 'en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+  const arrive = r.onTheWay.eta ? intl('DateTimeFormat', 'en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at.getTime() + r.onTheWay.eta * 60_000)) : null;
   return (
     <section className="on-the-way relative overflow-hidden rounded-[24px] bg-brand-50 p-4 ring-1 ring-brand-200 sm:px-5" aria-live="polite">
       <div className="flex items-center gap-3">
@@ -138,9 +140,21 @@ export function OnTheWayBanner({ r }) {
           </p>
         </div>
       </div>
-      <div className="road mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--surface)]" aria-hidden="true">
-        <span className="road-dot block h-full w-1/4 rounded-full bg-brand-500" />
-      </div>
+      {r.liveLocation ? (
+        <div className="mt-3">
+          <Suspense fallback={<div className="h-52 rounded-2xl bg-[var(--surface)]" />}>
+            <LocationMap lat={r.liveLocation.lat} lng={r.liveLocation.lng} label={tr('الفني', 'Technician')} ariaLabel={tr('مكان الفني الحين على الخريطة', 'Technician location on the map')} className="h-52 overflow-hidden rounded-2xl ring-1 ring-brand-200" />
+          </Suspense>
+          <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+            <span>{tr(`مكان الفني مباشر — آخر تحديث ${timeAgo(r.liveLocation.at, locale)}`, `Live technician location — updated ${timeAgo(r.liveLocation.at, locale)}`)}</span>
+            <a href={`https://www.google.com/maps?q=${r.liveLocation.lat},${r.liveLocation.lng}`} target="_blank" rel="noopener noreferrer" className="link">{tr('افتح في الخرائط', 'Open in Maps')}</a>
+          </p>
+        </div>
+      ) : (
+        <div className="road mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--surface)]" aria-hidden="true">
+          <span className="road-dot block h-full w-1/4 rounded-full bg-brand-500" />
+        </div>
+      )}
     </section>
   );
 }
@@ -372,5 +386,131 @@ export function QuoteItemsTable({ quote }) {
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/** رابط متابعة يرسله العميل لأهله: يشوفون حالة الطلب والموعد بدون تسجيل دخول (بدون العنوان أو الجوال) */
+export function ShareTracking({ r, onChange }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    if (r.shareUrl) return setOpen(true);
+    setBusy(true);
+    try {
+      const res = await post(`/requests/${r.ref}/share`);
+      onChange(res.shareUrl);
+      setOpen(true);
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stop = async () => {
+    setBusy(true);
+    try {
+      await del(`/requests/${r.ref}/share`);
+      onChange(null);
+      setOpen(false);
+      toast.success(tr('وقّفنا الرابط — اللي معه ما عاد يقدر يفتحه', 'Link stopped — it no longer opens'));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(r.shareUrl);
+      toast.success(tr('نسخنا الرابط', 'Link copied'));
+    } catch {
+      toast.error(tr('ما قدرنا ننسخ — انسخه يدويًا', "Couldn't copy — copy it manually"));
+    }
+  };
+  return (
+    <>
+      <button type="button" onClick={start} disabled={busy} className="link mt-3 inline-flex items-center gap-1.5 text-sm">
+        <Share2 className="size-4" /> {r.shareUrl ? tr('رابط متابعة الطلب (مشارك)', 'Tracking link (shared)') : tr('شارك حالة الطلب مع أهلك', 'Share request status')}
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title={tr('رابط متابعة الطلب', 'Request tracking link')}>
+        <p className="text-[15px] text-slate-600">
+          {tr('أي أحد معه الرابط يشوف حالة الطلب والموعد واسم الفني — بدون عنوانك أو جوالك. تقدر توقفه متى ما بغيت.', 'Anyone with the link sees the status, visit time and technician name — never your address or phone. You can stop it anytime.')}
+        </p>
+        {r.shareUrl && (
+          <>
+            <p className="mt-3 select-all break-all rounded-xl bg-slate-50 px-3 py-2 text-sm ring-1 ring-slate-200" dir="ltr">{r.shareUrl}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button href={whatsappHref('', tr(`تابع طلبي على فزعة: ${r.shareUrl}`, `Follow my Fazaa request: ${r.shareUrl}`))} target="_blank" rel="noopener noreferrer" variant="whatsapp">
+                {tr('أرسله واتساب', 'Send on WhatsApp')}
+              </Button>
+              <Button variant="secondary" onClick={copy}><Copy className="size-4" /> {tr('انسخ', 'Copy')}</Button>
+              <Button variant="ghost" onClick={stop} disabled={busy} className="text-rose-600">{tr('وقّف الرابط', 'Stop sharing')}</Button>
+            </div>
+          </>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+/** الفني يشارك موقعه المباشر مع العميل وهو في الطريق (طول ما الصفحة مفتوحة، تحديث كل 20 ثانية) */
+export function LiveLocationShare({ r }) {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const [on, setOn] = useState(false);
+  const watch = useRef(null);
+  const last = useRef(0);
+  const clear = () => {
+    if (watch.current != null) navigator.geolocation.clearWatch(watch.current);
+    watch.current = null;
+  };
+  useEffect(() => () => clear(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!r.onTheWay || !['accepted', 'in_progress'].includes(r.status)) return null;
+
+  function start() {
+    if (!navigator.geolocation) return toast.error(tr('المتصفح ما يدعم تحديد الموقع', 'Location is not supported in this browser'));
+    setOn(true);
+    last.current = 0;
+    watch.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (Date.now() - last.current < 20_000) return;
+        last.current = Date.now();
+        post(`/requests/${r.ref}/live-location`, { lat: pos.coords.latitude, lng: pos.coords.longitude }).catch((err) => {
+          if (err.status === 409 || err.status === 403) {
+            clear();
+            setOn(false);
+          }
+        });
+      },
+      () => {
+        clear();
+        setOn(false);
+        toast.error(tr('ما قدرنا نحدد موقعك — اسمح للمتصفح بالموقع وجرّب مرة ثانية', "Couldn't get your location — allow location access and try again"));
+      },
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: 30_000 }
+    );
+  }
+  async function stop() {
+    clear();
+    setOn(false);
+    await del(`/requests/${r.ref}/live-location`).catch(() => {});
+  }
+
+  return (
+    <section className={cx('flex flex-wrap items-center gap-3 rounded-[24px] p-4 ring-1 sm:px-5', on ? 'bg-brand-50 ring-brand-200' : 'bg-[var(--surface)] ring-[var(--line)]')} aria-live="polite">
+      <Navigation className={cx('size-5 shrink-0', on ? 'text-brand-700' : 'text-slate-500')} />
+      <p className="min-w-0 flex-1 text-[15px]">
+        {on
+          ? tr('العميل يشوف مكانك الحين على الخريطة — خلّ هذي الصفحة مفتوحة لين توصل.', 'The customer sees your location live — keep this page open until you arrive.')
+          : tr('شارك موقعك المباشر مع العميل عشان يعرف متى توصل بالضبط.', 'Share your live location so the customer knows exactly when you arrive.')}
+      </p>
+      {on ? (
+        <Button variant="secondary" onClick={stop}><X className="size-4" /> {tr('وقّف المشاركة', 'Stop sharing')}</Button>
+      ) : (
+        <Button onClick={start}><Navigation className="size-4" /> {r.sharingLocation ? tr('كمّل المشاركة', 'Resume sharing') : tr('شارك موقعي', 'Share my location')}</Button>
+      )}
+    </section>
   );
 }

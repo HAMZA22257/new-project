@@ -3,28 +3,28 @@ import { HttpError } from './errors.js';
 import { normalizePhone } from './phone.js';
 
 // رسائل التحقق تُعاد كرموز ثابتة (مثل too_short:8) وتترجمها الواجهة للغة المستخدم
-z.setErrorMap((issue, ctx) => {
-  switch (issue.code) {
-    case 'invalid_type':
-      return { message: issue.received === 'undefined' || issue.received === 'null' ? 'required' : 'invalid' };
-    case 'too_small':
-      if (issue.type === 'string') return { message: Number(issue.minimum) === 1 ? 'required' : `too_short:${issue.minimum}` };
-      if (issue.type === 'array') return { message: `too_few:${issue.minimum}` };
-      return { message: `too_small:${issue.minimum}` };
-    case 'too_big':
-      if (issue.type === 'string') return { message: `too_long:${issue.maximum}` };
-      if (issue.type === 'array') return { message: `too_many:${issue.maximum}` };
-      return { message: `too_big:${issue.maximum}` };
-    case 'invalid_string':
-      if (issue.validation === 'email') return { message: 'invalid_email' };
-      if (issue.validation === 'url') return { message: 'invalid_url' };
-      return { message: 'invalid' };
-    case 'invalid_enum_value':
-    case 'invalid_literal':
-      return { message: 'invalid' };
-    default:
-      return { message: ctx.defaultError && issue.code === 'custom' ? ctx.defaultError : 'invalid' };
-  }
+// (zod 4: الرسائل المكتوبة صراحة في المخطط — مثل refine أو addIssue — تبقى كما هي)
+z.config({
+  customError: (issue) => {
+    switch (issue.code) {
+      case 'invalid_type':
+        return issue.input === undefined || issue.input === null ? 'required' : 'invalid';
+      case 'too_small':
+        if (issue.origin === 'string') return Number(issue.minimum) === 1 ? 'required' : `too_short:${issue.minimum}`;
+        if (issue.origin === 'array' || issue.origin === 'set') return `too_few:${issue.minimum}`;
+        return `too_small:${issue.minimum}`;
+      case 'too_big':
+        if (issue.origin === 'string') return `too_long:${issue.maximum}`;
+        if (issue.origin === 'array' || issue.origin === 'set') return `too_many:${issue.maximum}`;
+        return `too_big:${issue.maximum}`;
+      case 'invalid_format':
+        if (issue.format === 'email') return 'invalid_email';
+        if (issue.format === 'url') return 'invalid_url';
+        return 'invalid';
+      default:
+        return 'invalid';
+    }
+  },
 });
 
 // إزالة محارف التحكم ومحارف اتجاه النص الخفية (تُستخدم أحيانًا للتضليل)

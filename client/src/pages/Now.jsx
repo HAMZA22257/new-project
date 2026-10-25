@@ -124,7 +124,7 @@ export default function Now() {
           </p>
           <div className="animate-rise mt-6 flex flex-wrap items-center gap-2" style={{ '--delay': '180ms' }}>
             {service && (
-              <Button size="lg" onClick={() => setUrgentOpen(true)} className="bg-coral-500! shadow-[0_14px_28px_-14px] shadow-coral-500 hover:bg-coral-600!">
+              <Button size="lg" onClick={() => setUrgentOpen(true)} className="bg-coral-600! shadow-[0_14px_28px_-14px] shadow-coral-500 hover:bg-coral-700!">
                 <Zap className="size-5" /> {tr('اطلب فزعة عاجلة', 'Send an urgent request')}
               </Button>
             )}
@@ -157,7 +157,7 @@ export default function Now() {
               type="button"
               aria-pressed={s.id === service?.id}
               onClick={() => set({ service: s.slug })}
-              className={cx('inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-semibold transition', s.id === service?.id ? 'bg-coral-500 text-white shadow-[0_10px_20px_-12px] shadow-coral-500' : 'bg-[var(--surface)] text-slate-700 ring-1 ring-[var(--line)] hover:ring-coral-300')}
+              className={cx('inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-semibold transition', s.id === service?.id ? 'bg-coral-600 text-white shadow-[0_10px_20px_-12px] shadow-coral-500' : 'bg-[var(--surface)] text-slate-700 ring-1 ring-[var(--line)] hover:ring-coral-300')}
             >
               <Icon name={s.icon} className="size-5" /> {L(s)}
             </button>

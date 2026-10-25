@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { topMisses } from '../services/assistant.js';
+import { aiStatus } from '../integrations/claude.js';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, badRequest, conflict, forbidden } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zId, zPage, zMobile, zEmail, zPhone, zUrl, optional } from '../lib/validation.js';
@@ -40,6 +42,7 @@ import { whatsappStatus, sendWhatsappCode } from '../integrations/whatsapp.js';
 import { moyasarStatus, pingGateway } from '../integrations/moyasar.js';
 import { antivirusStatus } from '../integrations/antivirus.js';
 import { googleStatus, googleRedirectUri } from '../integrations/google.js';
+import { performanceReport } from '../services/performance.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -213,25 +216,34 @@ r.get(
   validate({
     query: z.object({
       status: z.enum([...COMPANY_STATUSES, 'pending', 'all']).default('all'),
+      // شركة بسجل تجاري أو فني مستقل
+      kind: z.enum(['business', 'individual']).optional(),
+      // متابعة الجودة: الأقل درجة فزعة، أو اللي درجتها نزلت 5+ هالأسبوع
+      view: z.enum(['low_score', 'dropping']).optional(),
       q: z.string().trim().max(100).optional(),
       page: zPage,
     }),
   }),
   async (req, res) => {
-    const { status, q, page } = req.v.query;
+    const { status, q, page, kind, view } = req.v.query;
     const conds = [];
+    const drop = sql`((c.fazaa_score_baseline->>'score')::int - c.fazaa_score)`;
+    if (view === 'low_score') conds.push(sql`c.fazaa_score IS NOT NULL`);
+    if (view === 'dropping') conds.push(sql`c.fazaa_score IS NOT NULL AND ${drop} >= 5`);
+    if (kind) conds.push(sql`c.kind = ${kind}`);
     if (status === 'pending') conds.push(sql`c.status IN ('submitted', 'under_review')`);
     else if (status !== 'all') conds.push(sql`c.status = ${status}`);
     if (q) conds.push(sql`(c.name ILIKE ${like(q)} OR c.cr_number LIKE ${like(q)} OR u.email ILIKE ${like(q)})`);
     const where = () => (conds.length ? conds.reduce((a, b) => sql`${a} AND ${b}`) : sql`TRUE`);
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM companies c JOIN users u ON u.id = c.owner_id WHERE ${where()}`;
     const rows = await sql`
-      SELECT c.id, c.slug, c.name, c.status, c.cr_number, c.cr_verified_at, c.phone_verified_at, c.city_id, c.rating_avg, c.rating_count,
+      SELECT c.id, c.slug, c.name, c.status, c.kind, c.fazaa_score, c.fazaa_score_baseline, c.cr_number, c.cr_verified_at, c.phone_verified_at, c.city_id, c.rating_avg, c.rating_count,
              c.created_at, c.submitted_at, c.plan, c.plan_expires_at, u.email AS owner_email,
              (SELECT COUNT(*) FROM commercial_documents d WHERE d.company_id = c.id AND d.status = 'pending')::int AS docs_pending,
              (SELECT COUNT(*) FROM reports rp WHERE rp.company_id = c.id AND rp.status IN ('open', 'in_review'))::int AS open_reports
       FROM companies c JOIN users u ON u.id = c.owner_id WHERE ${where()}
-      ORDER BY CASE c.status WHEN 'submitted' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END, c.created_at DESC
+      ORDER BY ${view === 'low_score' ? sql`c.fazaa_score ASC,` : view === 'dropping' ? sql`${drop} DESC,` : sql``}
+        CASE c.status WHEN 'submitted' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END, c.created_at DESC
       LIMIT ${SIZE} OFFSET ${offset(page)}`;
     res.json({
       total,
@@ -242,6 +254,9 @@ r.get(
         slug: c.slug,
         name: c.name,
         status: c.status,
+        kind: c.kind,
+        fazaaScore: c.fazaa_score,
+        scoreDrop: c.fazaa_score != null && c.fazaa_score_baseline?.score != null ? c.fazaa_score_baseline.score - c.fazaa_score : null,
         crNumber: c.cr_number,
         crVerified: !!c.cr_verified_at,
         contactVerified: !!c.phone_verified_at,
@@ -945,6 +960,7 @@ r.get('/billing/growth', async (_req, res) => {
 });
 r.put(
   '/billing/growth',
+  requireRecentMfa,
   validate({ body: z.object({ trialDays: z.coerce.number().int().min(0).max(90), referralDays: z.coerce.number().int().min(0).max(90), referralMaxPerYear: z.coerce.number().int().min(0).max(50) }) }),
   async (req, res) => {
     const growth = await saveGrowthSettings(req.v.body, req.user.id);
@@ -969,7 +985,7 @@ r.get('/coupons', async (_req, res) => {
   const rows = await sql`SELECT * FROM coupons ORDER BY created_at DESC LIMIT 200`;
   res.json({ coupons: rows.map(couponView) });
 });
-r.post('/coupons', validate({ body: couponSchema }), async (req, res) => {
+r.post('/coupons', requireRecentMfa, validate({ body: couponSchema }), async (req, res) => {
   const b = req.v.body;
   try {
     await sql`
@@ -983,7 +999,7 @@ r.post('/coupons', validate({ body: couponSchema }), async (req, res) => {
   await audit(req, 'admin.coupon_created', { meta: { code: b.code } });
   res.status(201).json({ coupons: (await sql`SELECT * FROM coupons ORDER BY created_at DESC LIMIT 200`).map(couponView) });
 });
-r.patch('/coupons/:id', validate({ params: z.object({ id: zId }), body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
+r.patch('/coupons/:id', requireRecentMfa, validate({ params: z.object({ id: zId }), body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
   const rows = await sql`UPDATE coupons SET is_active = ${req.v.body.isActive} WHERE id = ${req.v.params.id} RETURNING code`;
   if (!rows.count) throw notFound();
   await audit(req, 'admin.coupon_toggled', { meta: { code: rows[0].code, active: req.v.body.isActive } });
@@ -1012,7 +1028,10 @@ r.get('/site', async (_req, res) => {
   res.json({ ...(await allSiteSettings()), presets: THEME_PRESETS, fonts: FONTS, latinFonts: LATIN_FONTS, homeSections: HOME_SECTIONS });
 });
 
-r.put('/site/:section', validate({ params: z.object({ section: z.enum(Object.keys(SITE_SCHEMAS)) }) }), async (req, res) => {
+// أقسام حساسة: رقم واتساب/إيميل التواصل (ممكن يستخدمه محتال لو سرق الجلسة)، وتشغيل/إيقاف المزايا (مثل الدفع)
+const SENSITIVE_SITE = new Set(['contact', 'features', 'seo']);
+const stepUpForSensitive = (req, res, next) => (SENSITIVE_SITE.has(req.params.section) ? requireRecentMfa(req, res, next) : next());
+r.put('/site/:section', stepUpForSensitive, validate({ params: z.object({ section: z.enum(Object.keys(SITE_SCHEMAS)) }) }), async (req, res) => {
   const { section } = req.v.params;
   const value = parseOrThrow(SITE_SCHEMAS[section], req.body);
   await sql.begin(async (tx) => {
@@ -1064,7 +1083,12 @@ r.get(
     const conds = [];
     if (role !== 'all') conds.push(sql`role = ${role}`);
     if (status !== 'all') conds.push(sql`status = ${status}`);
-    if (q) conds.push(sql`(name ILIKE ${like(q)} OR email ILIKE ${like(q)} OR phone LIKE ${like(q)})`);
+    if (q) {
+      // الجوال محفوظ بصيغة +9665…: نطابق الأرقام بس، بدون الصفر الأول أو 966 (عشان 055… و+966 55… يلقون نفس الشخص)
+      const digits = q.replace(/\D/g, '').replace(/^00/, '').replace(/^966/, '').replace(/^0/, '');
+      const byPhone = digits.length >= 5 ? sql`OR regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') LIKE ${`%${digits}%`}` : sql``;
+      conds.push(sql`(name ILIKE ${like(q)} OR email ILIKE ${like(q)} OR phone LIKE ${like(q)} ${byPhone})`);
+    }
     const w = () => (conds.length ? conds.reduce((a, b) => sql`${a} AND ${b}`) : sql`TRUE`);
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM users WHERE ${w()}`;
     const rows = await sql`
@@ -1124,6 +1148,38 @@ r.get('/users/:id', validate({ params: z.object({ id: zId }) }), async (req, res
   });
 });
 
+// تغيير جوال أو إيميل مستخدم (عن طريق الدعم — المستخدم ما يقدر يغيرها بنفسه عشان أمان حسابه)
+r.patch(
+  '/users/:id/contact',
+  requireRecentMfa,
+  validate({ params: z.object({ id: zId }), body: z.object({ email: zEmail.optional(), phone: optional(zMobile), note: zOptText(300) }) }),
+  async (req, res) => {
+    const { email, phone, note } = req.v.body;
+    const u = await one(sql`SELECT id, email, phone, role, status FROM users WHERE id = ${req.v.params.id}`);
+    if (!u || u.status === 'deleted') throw notFound();
+    if (u.role === 'admin') throw forbidden('cannot_modify_admin');
+    const changes = {};
+    if (email && email.toLowerCase() !== u.email.toLowerCase()) {
+      if (await one(sql`SELECT 1 FROM users WHERE lower(email) = ${email.toLowerCase()} AND id <> ${u.id}`)) {
+        throw new HttpError(409, 'email_taken', { fields: { email: 'email_taken' } });
+      }
+      changes.email = email;
+    }
+    if ('phone' in req.body && (phone ?? null) !== (u.phone ?? null)) changes.phone = phone ?? null;
+    if (!Object.keys(changes).length) return res.json({ ok: true, changed: [] });
+    await sql.begin(async (tx) => {
+      await tx`
+        UPDATE users SET email = ${changes.email ?? u.email}, phone = ${'phone' in changes ? changes.phone : u.phone},
+          -- إيميل جديد لازم يتأكد من صاحبه (يوصله رمز أول ما يدخل)
+          email_verified_at = CASE WHEN ${!!changes.email} THEN NULL ELSE email_verified_at END, updated_at = now()
+        WHERE id = ${u.id}`;
+      await notify(u.id, 'contact_changed_by_support', { fields: Object.keys(changes) }, '/account/profile', {}, tx);
+      await audit(req, 'admin.user_contact_changed', { targetType: 'user', targetId: u.id, meta: { fields: Object.keys(changes), note: note || null } }, tx);
+    });
+    res.json({ ok: true, changed: Object.keys(changes) });
+  }
+);
+
 r.post(
   '/users/:id/status',
   requireRecentMfa,
@@ -1159,6 +1215,7 @@ r.post(
 
 r.patch(
   '/users/:id',
+  requireRecentMfa,
   validate({ params: z.object({ id: zId }), body: z.object({ name: zText(2, 80).optional(), phone: optional(zMobile) }) }),
   async (req, res) => {
     const u = await one(sql`SELECT * FROM users WHERE id = ${req.v.params.id} AND status <> 'deleted'`);
@@ -1534,6 +1591,7 @@ r.delete('/messages/:id', validate({ params: z.object({ id: zId }) }), async (re
 // ——— إشعارات جماعية من الإدارة ———
 r.post(
   '/notifications/broadcast',
+  requireRecentMfa,
   validate({
     body: z.object({
       audience: z.enum(['all', 'customers', 'companies']),
@@ -1872,6 +1930,18 @@ r.get('/audit', validate({ query: z.object({ action: z.string().trim().max(60).o
       createdAt: a.created_at,
     })),
   });
+});
+
+
+// السرعة: أبطأ الطلبات على الخادم + سرعة الصفحات عند الزوار (آخر 7 أيام)
+r.get('/performance', async (_req, res) => {
+  res.json(await performanceReport());
+});
+
+// "مساعد فزعة": هل Claude مفعّل، وأكثر الأسئلة اللي ما فهمها (تساعد تضيف كلمات للخدمات)
+r.get('/assistant', async (_req, res) => {
+  const { configured } = aiStatus();
+  res.json({ ai: configured, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })) });
 });
 
 export default r;

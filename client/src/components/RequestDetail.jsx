@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PhoneCall, MessageCircle, MapPin, Calendar, Clock, Lock, ArrowRight, ArrowLeft, BadgeCheck, MessageSquareQuote, Lightbulb, RotateCcw, CalendarClock, Siren, Navigation, CalendarX2, Printer, HardHat } from 'lucide-react';
+import { PhoneCall, MessageCircle, MapPin, Calendar, Clock, Lock, ArrowRight, ArrowLeft, BadgeCheck, MessageSquareQuote, Lightbulb, RotateCcw, CalendarClock, Siren, Navigation, CalendarX2, Printer, HardHat, ReceiptText, Star } from 'lucide-react';
 import Icon from './Icon.jsx';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { RequestChat, AppointmentFields, AppointmentModal, appointmentText } from './RequestChat.jsx';
-import { AnswersList, AssignBox, CancelReasons, OnTheWayBanner, OnTheWayModal, OpensAtNotice, PackageBox, QuoteItemsEditor, QuoteItemsTable, RescheduleBanner, RescheduleModal, cancelReasonLabel, quoteTotals } from './RequestExtras.jsx';
+import { AnswersList, AssignBox, CancelReasons, LiveLocationShare, ShareTracking, OnTheWayBanner, OnTheWayModal, OpensAtNotice, PackageBox, QuoteItemsEditor, QuoteItemsTable, RescheduleBanner, RescheduleModal, cancelReasonLabel, quoteTotals } from './RequestExtras.jsx';
 import { PushPrompt } from './PushCard.jsx';
-import { Avatar, Button, ConfirmModal, ErrorAlert, Modal, PageLoader, Segmented, StarInput, Stars, TextArea, TextField, useForm, cx } from './ui.jsx';
+import { Alert, Avatar, Button, ConfirmModal, ErrorAlert, Modal, PageLoader, Segmented, StarInput, Stars, TextArea, TextField, useForm, cx } from './ui.jsx';
 import { RequestStatus, RequestSteps, statusLabel } from './Dashboard.jsx';
 import NotFound from '../pages/NotFound.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -17,8 +17,12 @@ import { get, post, put, upload } from '../lib/api.js';
 import PhotoPicker from './PhotoPicker.jsx';
 import ReviewPhotos from './ReviewPhotos.jsx';
 import { errorMessage } from '../lib/messages.js';
-import { displayPhone, formatDate, formatDateTime, formatPrice, telHref, whatsappHref } from '../lib/format.js';
+import { displayPhone, formatDate, formatDateTime, formatNumber, formatPrice, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { UserAvatar } from './ProfileCard.jsx';
+import { WarrantyBox } from './Warranty.jsx';
+import { ScheduleBox } from './MaintenancePlans.jsx';
+import { PayBox } from './PayBox.jsx';
 
 const TIME = { morning: ['صباحًا', 'Morning'], afternoon: ['بعد الظهر', 'Afternoon'], evening: ['مساءً', 'Evening'], any: ['أي وقت', 'Any time'] };
 
@@ -123,6 +127,7 @@ function QuoteBox({ r, side, onUpdated }) {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" href={`/print/quote/${r.ref}`} target="_blank" rel="noopener"><Printer className="size-4" /> {tr('اطبع / PDF', 'Print / PDF')}</Button>
+                {r.invoiceAvailable && <Button variant="secondary" size="sm" href={`/print/invoice/${r.ref}`} target="_blank" rel="noopener"><ReceiptText className="size-4" /> {tr('الفاتورة الضريبية', 'Tax invoice')}</Button>}
                 {r.canQuote && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>{tr('عدّل العرض', 'Edit quote')}</Button>}
               </div>
             </div>
@@ -172,6 +177,7 @@ function QuoteBox({ r, side, onUpdated }) {
       </div>
       <div className="flex flex-wrap gap-2">
         {r.quote && <Button variant="secondary" href={`/print/quote/${r.ref}`} target="_blank" rel="noopener"><Printer className="size-4.5" /> {tr('اطبع / PDF', 'Print / PDF')}</Button>}
+        {r.invoiceAvailable && <Button variant="secondary" href={`/print/invoice/${r.ref}`} target="_blank" rel="noopener"><ReceiptText className="size-4.5" /> {tr('الفاتورة الضريبية', 'Tax invoice')}</Button>}
         {r.quoteGroup && <Button variant="soft" to={`/account/quotes/${r.quoteGroup}`}>{tr('قارن كل العروض', 'Compare all quotes')}</Button>}
       </div>
       {r.quote?.items?.length > 0 && <div className="w-full"><QuoteItemsTable quote={r.quote} /></div>}
@@ -196,11 +202,12 @@ export const reorderState = (r) => ({ serviceId: r.service?.id, serviceTypeId: r
 
 export default function RequestDetail({ side }) {
   const { ref } = useParams();
-  const { tr, L, locale, isAr } = useI18n();
+  const { tr, L, locale, isRtl } = useI18n();
   const { cityById } = useCatalog();
   const qc = useQueryClient();
   const toast = useToast();
-  const { data, isLoading, error } = useQuery({ queryKey: ['request', ref], queryFn: () => get(`/requests/${ref}`) });
+  // وهو "في الطريق": الصفحة تتحدث كل 30 ثانية (مكان الفني المباشر)
+  const { data, isLoading, error } = useQuery({ queryKey: ['request', ref], queryFn: () => get(`/requests/${ref}`), refetchInterval: (q) => (q.state.data?.request?.onTheWay ? 30_000 : false) });
   const [action, setAction] = useState(null);
   const [editingReview, setEditingReview] = useState(false);
   const [note, setNote] = useState('');
@@ -211,7 +218,7 @@ export default function RequestDetail({ side }) {
   const [onWayOpen, setOnWayOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const navigate = useNavigate();
-  const Back = isAr ? ArrowRight : ArrowLeft;
+  const Back = isRtl ? ArrowRight : ArrowLeft;
   usePageTitle(tr(`الطلب ${ref}`, `Request ${ref}`));
 
   if (isLoading) return <PageLoader />;
@@ -360,6 +367,8 @@ export default function RequestDetail({ side }) {
         }}
       />
       {side === 'customer' && <OnTheWayBanner r={r} />}
+      {side === 'company' && <LiveLocationShare r={r} />}
+      {side !== 'admin' && <PayBox r={r} side={side} />}
       {side !== 'admin' && ['new', 'accepted', 'in_progress'].includes(r.status) && (
         <PushPrompt text={side === 'company' ? tr('فعّل الإشعارات عشان توصلك الطلبات والرسايل على جوالك أول بأول.', 'Turn on notifications to get requests and messages on your phone.') : undefined} />
       )}
@@ -368,13 +377,16 @@ export default function RequestDetail({ side }) {
 
       {side !== 'admin' && <RequestChat r={r} side={side} />}
 
+      {r.warranty && <WarrantyBox r={r} side={side} onUpdated={(res) => qc.setQueryData(['request', ref], res)} />}
       {r.canReview && <ReviewForm refCode={r.ref} onDone={() => { qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr('شكرًا! نشرنا تقييمك.', 'Thanks! Your review is live.')); }} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <section className="panel p-5 sm:p-6">
           <h3 className="mb-3 font-bold">{tr('تفاصيل الطلب', 'Details')}</h3>
           <p className="whitespace-pre-line leading-relaxed text-slate-700">{r.details}</p>
+          {r.instant && <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-100 px-3 py-1 text-sm font-bold text-ink-700">⚡ {tr('حجز فوري — الموعد متأكد', 'Instant booking — visit confirmed')}</p>}
           <PackageBox pkg={r.package} />
+          <ScheduleBox r={r} />
           <AnswersList answers={r.answers} />
           {r.status === 'cancelled' && r.cancelReason && (
             <p className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 p-3 text-[15px] font-semibold text-rose-800 ring-1 ring-rose-100">
@@ -419,7 +431,7 @@ export default function RequestDetail({ side }) {
               <>
                 <h3 className="mb-3 font-bold">{tr('العميل', 'Customer')}</h3>
                 <p className="flex items-center gap-3 font-semibold">
-                  <span className="flex size-11 items-center justify-center rounded-full bg-brand-50 font-bold text-brand-700">{(r.customer?.name || '?').slice(0, 1)}</span>
+                  <UserAvatar user={r.customer} size="size-11" />
                   {r.customer?.name}
                 </p>
                 {r.contactPhone ? (
@@ -445,7 +457,7 @@ export default function RequestDetail({ side }) {
                   <Avatar src={r.company.logo} name={r.company.name} size="size-12" className="rounded-2xl" />
                   <span className="font-semibold">{r.company.name}</span>
                 </Link>
-                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700"><HardHat className="size-4.5 text-brand-600" /> {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}</p>}
+                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.company.whatsapp && (
                     <Button href={whatsappHref(r.company.whatsapp, tr(`السلام عليكم، بخصوص طلبي ${r.ref} على فزعة`, `Hello, about my Fazaa request ${r.ref}`))} target="_blank" rel="noopener noreferrer" variant="whatsapp">
@@ -454,6 +466,7 @@ export default function RequestDetail({ side }) {
                   )}
                   {r.company.phone && <Button href={telHref(r.company.phone)} variant="secondary"><PhoneCall className="size-4.5" /> {tr('اتصال', 'Call')}</Button>}
                 </div>
+                {side === 'customer' && !['rejected', 'cancelled'].includes(r.status) && <ShareTracking r={r} onChange={(shareUrl) => qc.setQueryData(['request', ref], (old) => old && { ...old, request: { ...old.request, shareUrl } })} />}
               </>
             )}
           </section>
@@ -530,7 +543,10 @@ export default function RequestDetail({ side }) {
           }
         >
           {side === 'customer' && action === 'cancelled' && (
-            <div className="mb-4">
+            <div className="mb-4 space-y-3">
+              {r.lateCancel && (
+                <Alert tone="warning">{tr('باقي على موعدك أقل من 24 ساعة — الإلغاء الحين يعتبر "إلغاء متأخر"، و3 إلغاءات متأخرة توقف الحجز الفوري عن حسابك 30 يوم.', 'Your visit is less than 24 hours away — cancelling now counts as a late cancellation; 3 of them pause instant booking for 30 days.')}</Alert>
+              )}
               <CancelReasons value={cancelReason} onChange={setCancelReason} />
             </div>
           )}

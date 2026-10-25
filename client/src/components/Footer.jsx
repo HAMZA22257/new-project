@@ -104,7 +104,7 @@ export default function Footer() {
         </div>
 
         <div className="flex flex-col gap-4 border-t border-white/10 py-6 text-sm text-white/55 lg:flex-row lg:items-center lg:justify-between">
-          <p>© {year} {brandName}. {tr('جميع الحقوق محفوظة.', 'All rights reserved.')} {tr('ترتيب النتائج ما يتأثر بأي مدفوعات.', 'Search rankings are never for sale.')}</p>
+          <p>© {year} {brandName}. {tr('جميع الحقوق محفوظة.', 'All rights reserved.')} {tr('الترتيب بدرجة فزعة، ومشتركين Pro ياخذون دفعة صغيرة بس.', 'Rankings follow the Fazaa score; Pro adds only a small boost.')}</p>
           {(payments?.enabled || payments?.bank) && <PaymentMethods card={!!payments.enabled} bank={!!payments.bank} className="opacity-90" />}
         </div>
       </div>

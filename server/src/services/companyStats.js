@@ -14,7 +14,8 @@ export async function refreshResponseTimes() {
                (SELECT min(m.created_at) FROM request_messages m WHERE m.request_id = sr.id AND m.sender_side = 'company' AND NOT m.is_auto)
              ) - sr.created_at)) / 60 AS minutes
       FROM service_requests sr
-      WHERE sr.created_at > now() - interval '60 days'
+      -- الحجز الفوري يتأكد تلقائيًا (صفر دقيقة) — ما ينحسب في سرعة رد الشركة
+      WHERE sr.created_at > now() - interval '60 days' AND NOT sr.instant
     )
     SELECT company_id, COUNT(*) FILTER (WHERE minutes IS NOT NULL)::int AS n,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY minutes) FILTER (WHERE minutes IS NOT NULL) AS median

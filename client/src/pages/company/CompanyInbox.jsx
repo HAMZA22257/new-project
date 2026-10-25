@@ -15,9 +15,9 @@ import { usePageTitle } from '../../lib/usePageTitle.js';
 
 /** بطاقة طلب وارد: الخدمة والعميل وأول سطر من وصفه، والموقع والموعد — تكفي للفرز بدون فتح الطلب */
 function InboxCard({ r, i }) {
-  const { tr, L, locale, isAr } = useI18n();
+  const { tr, L, locale, isRtl } = useI18n();
   const { cityById } = useCatalog();
-  const Chevron = isAr ? ChevronLeft : ChevronRight;
+  const Chevron = isRtl ? ChevronLeft : ChevronRight;
   const fresh = r.status === 'new';
   return (
     <li style={{ '--i': i % 2 }}>
@@ -39,7 +39,7 @@ function InboxCard({ r, i }) {
           </div>
           <div className="flex flex-col items-end gap-1">
             <RequestStatus status={r.status} />
-            {r.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-coral-500 px-2.5 py-0.5 text-xs font-bold text-white"><Siren className="size-3.5" />{tr('عاجل', 'Urgent')}</span>}
+            {r.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-coral-600 px-2.5 py-0.5 text-xs font-bold text-white"><Siren className="size-3.5" />{tr('عاجل', 'Urgent')}</span>}
           </div>
         </div>
         {r.excerpt && <p className="line-clamp-2 text-[15px] leading-relaxed text-slate-700">{r.excerpt}</p>}

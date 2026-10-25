@@ -71,7 +71,7 @@ export default function UrgentRequest({ service, citySlug, coords, onClose }) {
       <MoonStar className="size-4.5" /> {tr('أرسل لهم ويشوفونه أول ما يفتحون', 'Send — they’ll see it when they open')}
     </Button>
   ) : (
-    <Button type="submit" form="urgent-form" loading={f.submitting} className="w-full bg-coral-500! hover:bg-coral-600!">
+    <Button type="submit" form="urgent-form" loading={f.submitting} className="w-full bg-coral-600! hover:bg-coral-700!">
       <Zap className="size-4.5" /> {tr('أرسل لأقرب الشركات الفاتحة', 'Send to the nearest open companies')}
     </Button>
   );

@@ -7,7 +7,7 @@ function readCookie(name) {
   return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
 }
 
-function csrfToken() {
+export function csrfToken() {
   for (const name of CSRF_COOKIES) {
     const v = readCookie(name);
     if (v) return v;
@@ -35,9 +35,9 @@ export function setStepUpHandler(fn) {
   stepUpHandler = fn;
 }
 
-export async function api(path, { method = 'GET', body, form, signal } = {}) {
+export async function api(path, { method = 'GET', body, form, signal, onStream } = {}) {
   const send = async () => {
-    const headers = { Accept: 'application/json' };
+    const headers = { Accept: onStream ? 'text/event-stream, application/json' : 'application/json' };
     let payload;
     if (method !== 'GET') {
       if (!csrfToken()) await refreshCsrf();
@@ -73,6 +73,7 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
   }
 
   if (res.status === 204) return null;
+  if (onStream && res.ok && res.headers.get('content-type')?.includes('text/event-stream')) return readEvents(res, onStream);
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'server_error', data?.error || {});
   return data;
@@ -123,4 +124,29 @@ export function toQuery(params) {
   }
   const s = q.toString();
   return s ? `?${s}` : '';
+}
+
+/** يقرا رد Server-Sent Events: كل delta يروح لـ onStream، ويرجّع بيانات حدث done */
+async function readEvents(res, onStream) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let result = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf('\n\n')) >= 0) {
+      const chunk = buffer.slice(0, cut);
+      buffer = buffer.slice(cut + 2);
+      const name = /^event: (.+)$/m.exec(chunk)?.[1];
+      const data = JSON.parse(/^data: (.+)$/m.exec(chunk)?.[1] || 'null');
+      if (name === 'delta') onStream(data);
+      else if (name === 'done') result = data;
+      else if (name === 'error') throw new ApiError(500, data?.code || 'server_error');
+    }
+  }
+  if (!result) throw new ApiError(0, 'network_error');
+  return result;
 }

@@ -20,6 +20,7 @@ services:
       - key: NODE_ENV
         value: production
       # Render يضع وسيطًا واحدًا أمام الخادم — ضروري لعناوين الزوار الحقيقية في حدود المحاولات
+      # لما تشغّل Cloudflare (Proxied) قدّام الموقع: خلّها "2" (شوف deploy/CLOUDFLARE-AR.md)
       - key: TRUST_PROXY
         value: "1"
       - key: SECRET_KEY

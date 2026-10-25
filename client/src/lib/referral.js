@@ -25,3 +25,12 @@ export function captureReferral(search = typeof window !== 'undefined' ? window.
   const code = new URLSearchParams(search).get('ref');
   if (code) rememberReferral(code);
 }
+
+/** بعد ما ينربط الكود بالحساب ما نحتاجه */
+export function forgetReferral() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // عادي
+  }
+}

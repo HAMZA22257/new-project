@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, ChevronRight, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
+  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
   Crown,
   Wrench,
 } from 'lucide-react';
-import { Alert, Avatar, Badge, Button, EmptyState, Modal, PageLoader, Pagination, Stars, cx } from '../components/ui.jsx';
+import { Alert, Avatar, Badge, Button, EmptyState, PageLoader, Pagination, Stars, cx } from '../components/ui.jsx';
 import { trackEvent, useCanSave, useFavoriteToggle, VerificationBadges } from '../components/CompanyCard.jsx';
 import { RequestModal, ReportModal } from '../components/CompanyModals.jsx';
 import ReviewPhotos from '../components/ReviewPhotos.jsx';
@@ -17,10 +17,15 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog, describeAreas } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
 import { get } from '../lib/api.js';
-import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatTime, priceLabel, telHref, whatsappHref } from '../lib/format.js';
+import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatPrice, formatTime, priceLabel, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import BeforeAfter, { splitGallery } from '../components/BeforeAfter.jsx';
 import { srcSet } from '../lib/images.js';
+import { ScoreBreakdown } from '../components/FazaaScore.jsx';
+import InstantBook from '../components/InstantBook.jsx';
+import WarrantyBadge from '../components/WarrantyBadge.jsx';
+import PhotoViewer from '../components/PhotoViewer.jsx';
+import { PlanCards } from '../components/MaintenancePlans.jsx';
 
 // الخريطة تُحمّل فقط إذا كان للشركة موقع (مكتبة الخرائط ثقيلة)
 const LocationMap = lazy(() => import('../components/LocationMap.jsx'));
@@ -163,6 +168,7 @@ function Reviews({ slug, company, onReport }) {
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="font-bold text-slate-900">{r.customerName}</span>
                       <Badge tone="green" icon={BadgeCheck}>{tr('طلب مكتمل', 'Completed request')}</Badge>
+                      {r.warrantyHonored && <WarrantyHonored />}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
                       <Stars value={r.rating} />
@@ -245,47 +251,33 @@ function Gallery({ items: all, onOpen }) {
 }
 
 function Lightbox({ items, index, onClose, onIndex, onReport }) {
-  const { tr, isAr } = useI18n();
+  const { tr } = useI18n();
   const { features } = useSite();
   const g = index != null ? items[index] : null;
-  const go = (d) => onIndex((index + d + items.length) % items.length);
-  useEffect(() => {
-    if (g == null) return undefined;
-    const key = (e) => {
-      if (e.key === 'ArrowLeft') go(isAr ? 1 : -1);
-      if (e.key === 'ArrowRight') go(isAr ? -1 : 1);
-    };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  });
-  const Prev = isAr ? ChevronRight : ChevronLeft;
-  const Next = isAr ? ChevronLeft : ChevronRight;
   return (
-    <Modal
-      open={!!g}
+    <PhotoViewer
+      items={items}
+      index={index}
       onClose={onClose}
-      title={g ? g.caption || tr(`صورة ${index + 1} من ${items.length}`, `Photo ${index + 1} of ${items.length}`) : ''}
-      size="max-w-4xl"
-      footer={
-        g && (
-          <>
-            {features?.reports !== false && (
-              <Button variant="ghost" size="sm" className="me-auto text-slate-500" onClick={() => onReport(g.id)}>
-                <Flag className="size-4" /> {tr('بلّغ عن هذي الصورة', 'Report this photo')}
-              </Button>
-            )}
-            {items.length > 1 && (
-              <>
-                <Button variant="secondary" size="sm" onClick={() => go(-1)} aria-label={tr('السابقة', 'Previous')}><Prev className="size-4" /></Button>
-                <Button variant="secondary" size="sm" onClick={() => go(1)} aria-label={tr('التالية', 'Next')}><Next className="size-4" /></Button>
-              </>
-            )}
-          </>
+      onIndex={onIndex}
+      actions={
+        g && features?.reports !== false && (
+          <button type="button" onClick={() => onReport(g.id)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-white/75 hover:bg-white/10 hover:text-white">
+            <Flag className="size-4" /> {tr('بلّغ', 'Report')}
+          </button>
         )
       }
-    >
-      {g && <img key={g.id} src={g.url} alt={g.caption || ''} className="page-enter mx-auto max-h-[72vh] rounded-xl" />}
-    </Modal>
+    />
+  );
+}
+
+/** شارة في التقييم: رجع العطل والشركة صلحته مجانًا ضمن الضمان */
+function WarrantyHonored() {
+  const { tr } = useI18n();
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-800 ring-1 ring-brand-200" title={tr('العطل رجع والشركة رجعت صلحته مجانًا', 'The issue came back and the company fixed it for free')}>
+      <ShieldCheck className="size-3.5" aria-hidden="true" /> {tr('التزمت بالضمان', 'Honored the guarantee')}
+    </span>
   );
 }
 
@@ -321,6 +313,8 @@ export default function CompanyPage() {
   const [report, setReport] = useState(null);
   const [lightbox, setLightbox] = useState(null);
   const [packageOrder, setPackageOrder] = useState(null);
+  // الحجز الفوري: { o, p }
+  const [instant, setInstant] = useState(null);
 
   usePageTitle(data?.company.name);
   useEffect(() => {
@@ -354,6 +348,11 @@ export default function CompanyPage() {
   // طلب باقة من قائمة الأسعار: النموذج يفتح معبّى بالخدمة والباقة
   const orderPackage = (o, p) => {
     setPackageOrder({ serviceId: o.serviceId, serviceTypeId: o.serviceTypeId, priceId: p.id, packageLabel: [o.title, p.label].filter(Boolean).join(' — '), packagePrice: priceLabel(p, locale) });
+    setRequestOpen(true);
+  };
+  // اشتراك في باقة صيانة سنوية: نفس نموذج الطلب، معبّى بالباقة
+  const orderPlan = (p) => {
+    setPackageOrder({ serviceId: p.serviceId, planId: p.id, packageLabel: tr(`${p.title} (${formatNumber(p.visits, locale)} زيارات في السنة)`, `${p.title} (${p.visits} visits a year)`), packagePrice: formatPrice(p.price, locale) });
     setRequestOpen(true);
   };
   const sections = [
@@ -437,6 +436,7 @@ export default function CompanyPage() {
                       <Crown className="size-4" aria-hidden="true" /> {tr('شركة Pro', 'Pro company')}
                     </span>
                   )}
+                  <WarrantyBadge days={c.warrantyDays} large />
                   {c.fastReply && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--sun)_22%,var(--surface))] px-3 py-1 text-sm font-bold text-ink-700 ring-1 ring-[color-mix(in_oklab,var(--sun)_55%,transparent)]">
                       <Zap className="size-4 fill-[var(--sun)] text-amber-600" /> {tr('يرد خلال ساعة', 'Replies within an hour')}
@@ -507,7 +507,7 @@ export default function CompanyPage() {
       )}
 
       {/* تنقل سريع بين أقسام الصفحة */}
-      <nav className="sticky top-[var(--header-h)] z-10 border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--color-canvas)_88%,transparent)] backdrop-blur" aria-label={tr('أقسام الصفحة', 'Page sections')}>
+      <nav className="sticky top-[var(--header-h)] z-10 border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--color-canvas)_97%,transparent)] lg:bg-[color-mix(in_oklab,var(--color-canvas)_88%,transparent)] lg:backdrop-blur" aria-label={tr('أقسام الصفحة', 'Page sections')}>
         <div className="container-page no-scrollbar flex gap-1 overflow-x-auto py-2">
           {sections.map(([id, label]) => (
             <a key={id} href={`#${id}`} className="shrink-0 rounded-full px-4 py-2 text-[15px] font-semibold text-slate-600 transition hover:bg-[var(--surface)] hover:text-slate-900">{label}</a>
@@ -548,7 +548,12 @@ export default function CompanyPage() {
                                   <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
                                     {p.label && <span className="text-sm text-slate-500">{p.label}: </span>}
                                     <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[15px] font-bold tabular-nums text-brand-800">{priceLabel(p, locale)}</span>
-                                    {canRequest && ['fixed', 'from'].includes(p.priceType) && (
+                                    {canRequest && p.instant && (
+                                      <Button size="sm" onClick={() => setInstant({ o, p })} aria-label={tr(`احجز الحين ${[o.title, p.label].filter(Boolean).join(' — ')}`, `Book now ${o.title}`)}>
+                                        ⚡ {tr('احجز الحين', 'Book now')}
+                                      </Button>
+                                    )}
+                                    {canRequest && !p.instant && ['fixed', 'from'].includes(p.priceType) && (
                                       <Button size="sm" variant="soft" onClick={() => orderPackage(o, p)} aria-label={tr(`اطلب ${[o.title, p.label].filter(Boolean).join(' — ')}`, `Order ${o.title}`)}>
                                         <ShoppingBag className="size-4" /> {tr('اطلب', 'Order')}
                                       </Button>
@@ -578,6 +583,8 @@ export default function CompanyPage() {
               </div>
             </section>
           )}
+
+          {data.plans?.length > 0 && <PlanCards plans={data.plans} onSubscribe={canRequest ? orderPlan : null} />}
 
           {data.gallery.length > 0 && <Gallery items={data.gallery} onOpen={setLightbox} />}
 
@@ -718,6 +725,7 @@ export default function CompanyPage() {
             </dl>
           </section>
 
+          <ScoreBreakdown score={c.fazaaScore} parts={c.fazaaScoreParts} />
           <details className="panel group p-5">
             <summary className="flex cursor-pointer list-none items-center justify-between font-sans text-lg font-bold">
               {tr('وش تعني الشارات؟', 'What the badges mean')}
@@ -730,7 +738,7 @@ export default function CompanyPage() {
 
       {/* أزرار ثابتة أسفل الشاشة على الجوال (تُرسم في body حتى لا تتأثر بحركة دخول الصفحة) */}
       {createPortal(
-        <div className="fixed inset-x-0 bottom-0 z-20 rounded-t-[26px] border-t border-[var(--line)] bg-[color-mix(in_oklab,var(--surface)_95%,transparent)] px-3 pt-2.5 shadow-[0_-12px_30px_-18px_rgb(16_36_28/0.35)] backdrop-blur-md safe-bottom lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-20 rounded-t-[26px] border-t border-[var(--line)] bg-[var(--surface)] px-3 pt-2.5 shadow-[0_-12px_30px_-18px_rgb(16_36_28/0.35)] safe-bottom lg:hidden">
           <div className="mx-auto flex max-w-xl items-center gap-2">
             {canRequest ? (
               <Button onClick={() => setRequestOpen(true)} size="lg" className="flex-1">
@@ -754,6 +762,7 @@ export default function CompanyPage() {
         document.body
       )}
 
+      {canRequest && instant && <InstantBook company={c} offering={instant.o} price={instant.p} onClose={() => setInstant(null)} />}
       {canRequest && requestOpen && (
         <RequestModal
           open

@@ -1,0 +1,80 @@
+# فحص تلقائي لكل تعديل يترفع على GitHub (نفس "افحص فزعة" على الجهاز): الاختبارات، الفحص، البناء، الحجم، الثغرات،
+# واختبارات المتصفح الحقيقي وسهولة الاستخدام. لو فشل شي، التعديل يبان بعلامة ❌ قبل ما ينزل للموقع.
+name: فحص فزعة
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sallah_test
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: sallah_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U sallah_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://sallah_test:test-only-password@localhost:5432/sallah_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - run: npm ci --prefix server
+      - run: npm ci --prefix client
+
+      - name: اختبارات الخادم
+        working-directory: server
+        run: node scripts/run-tests.js
+      - name: اختبارات الواجهة
+        working-directory: client
+        run: node node_modules/vitest/vitest.mjs run
+      - name: فحص الكود
+        working-directory: client
+        run: node node_modules/eslint/bin/eslint.js src
+      - name: بناء الموقع
+        working-directory: client
+        run: node node_modules/vite/bin/vite.js build
+      - name: حجم الموقع
+        run: node scripts/size-budget.mjs
+      - name: ثغرات المكتبات (الخطيرة)
+        run: |
+          npm audit --omit=dev --audit-level=high --prefix server
+          npm audit --omit=dev --audit-level=high --prefix client
+
+      - name: تجهيز متصفح الاختبارات
+        working-directory: client
+        run: npx playwright install --with-deps chromium
+      - name: اختبارات المتصفح الحقيقي وسهولة الاستخدام
+        working-directory: client
+        env:
+          E2E_DATABASE_URL: postgres://sallah_test:test-only-password@localhost:5432/sallah_test
+        run: npx playwright test
+      - name: صور الأخطاء (لو فشل اختبار متصفح)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: client/test-results
+          retention-days: 7

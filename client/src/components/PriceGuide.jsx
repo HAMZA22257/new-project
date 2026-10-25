@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Info, Wallet } from 'lucide-react';
 import { cx } from './ui.jsx';
@@ -5,10 +6,10 @@ import { useI18n } from '../lib/i18n.jsx';
 import { get, toQuery } from '../lib/api.js';
 import { formatNumber, formatPrice } from '../lib/format.js';
 
-export function usePriceGuide(serviceSlug, citySlug) {
+export function usePriceGuide(serviceSlug, citySlug, areaSlug) {
   return useQuery({
-    queryKey: ['price-guide', serviceSlug, citySlug || ''],
-    queryFn: () => get(`/price-guide${toQuery({ service: serviceSlug, city: citySlug })}`),
+    queryKey: ['price-guide', serviceSlug, citySlug || '', areaSlug || ''],
+    queryFn: () => get(`/price-guide${toQuery({ service: serviceSlug, city: citySlug, area: areaSlug })}`),
     enabled: !!serviceSlug,
     staleTime: 10 * 60_000,
   });
@@ -29,18 +30,21 @@ function RangeBar({ low, high, median }) {
  * دليل الأسعار: "تنظيف مكيف في الرياض عادةً من 120 لـ 200 ريال" — من عروض أسعار حقيقية على فزعة.
  * service/city من الكتالوج.
  */
-export default function PriceGuide({ service, city, className }) {
+export default function PriceGuide({ service, city, area, className, headingLevel = 2 }) {
   const { tr, L, locale } = useI18n();
-  const { data } = usePriceGuide(service?.slug, city?.slug);
+  const { data } = usePriceGuide(service?.slug, city?.slug, area?.slug);
   const g = data?.guide;
   if (!g) return null;
-  const where = g.scope === 'city' && city ? L(city) : tr('السعودية', 'Saudi Arabia');
+  const H = `h${headingLevel}`;
+  const where = g.scope === 'area' && area ? tr(`حي ${L(area)}`, `${L(area)}`) : g.scope === 'city' && city ? L(city) : tr('السعودية', 'Saudi Arabia');
+  // ما فيه بيانات كفاية في المكان المطلوب: نوضح إن هذا متوسط أوسع
+  const wider = area && g.scope !== 'area' ? L(area) : city && g.scope === 'national' ? L(city) : null;
   return (
     <section className={cx('panel p-6 sm:p-7', className)} aria-labelledby="price-guide-title">
       <div className="flex items-start gap-3">
         <span className="service-icon tone-1 size-11!"><Wallet className="size-5.5" /></span>
         <div className="min-w-0 flex-1">
-          <h2 id="price-guide-title" className="text-xl font-bold">{tr(`كم سعر ${L(service)} في ${where}؟`, `How much is ${L(service)} in ${where}?`)}</h2>
+          <H id="price-guide-title" className="text-xl font-bold">{tr(`كم سعر ${L(service)} في ${where}؟`, `How much is ${L(service)} in ${where}?`)}</H>
           <p className="mt-1 text-slate-600">
             {tr('أغلب الأسعار بين', 'Most prices fall between')} <b className="text-2xl font-extrabold tabular-nums text-brand-800">{formatNumber(g.low, locale)}</b> {tr('و', 'and')}{' '}
             <b className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(g.high, locale)}</b>
@@ -66,9 +70,36 @@ export default function PriceGuide({ service, city, className }) {
       <p className="mt-4 flex items-start gap-2 text-sm text-slate-500">
         <Info className="mt-0.5 size-4 shrink-0" />
         {g.source === 'quotes'
-          ? tr(`محسوب من ${formatNumber(g.count, locale)} عرض سعر حقيقي على فزعة آخر 12 شهر${g.scope === 'national' && city ? ` (ما فيه بيانات كفاية في ${L(city)}، فهذا متوسط السعودية)` : ''}. السعر النهائي يختلف حسب الشغل.`, `Based on ${g.count} real quotes on Fazaa in the last 12 months. Final prices vary by job.`)
+          ? tr(`محسوب من ${formatNumber(g.count, locale)} عرض سعر حقيقي على فزعة آخر 12 شهر${wider ? ` (ما فيه بيانات كفاية في ${wider}، فهذا متوسط ${g.scope === 'city' ? L(city) : 'السعودية'})` : ''}. السعر النهائي يختلف حسب الشغل.`, `Based on ${g.count} real quotes on Fazaa in the last 12 months. Final prices vary by job.`)
           : tr(`من الأسعار اللي معلنتها ${formatNumber(g.count, locale)} شركة على فزعة. السعر النهائي يختلف حسب الشغل.`, `From prices listed by companies on Fazaa. Final prices vary by job.`)}
       </p>
+    </section>
+  );
+}
+
+/** روابط "الأسعار حسب الحي" — الأحياء اللي لها عروض أسعار حقيقية كفاية بس */
+export function AreaPriceLinks({ service, city, current, className }) {
+  const { tr, L } = useI18n();
+  const { data } = useQuery({
+    queryKey: ['price-areas', service?.slug, city?.slug],
+    queryFn: () => get(`/price-guide/areas${toQuery({ service: service.slug, city: city.slug })}`),
+    enabled: !!service && !!city,
+    staleTime: 10 * 60_000,
+  });
+  const areas = (data?.areas || []).filter((a) => a.slug !== current);
+  if (!areas.length) return null;
+  return (
+    <section className={cx('panel p-5 sm:p-6', className)}>
+      <h2 className="font-bold">{tr(`أسعار ${L(service)} حسب الحي في ${L(city)}`, `${L(service)} prices by district in ${L(city)}`)}</h2>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {areas.map((a) => (
+          <li key={a.slug}>
+            <Link to={`/prices/${service.slug}/${city.slug}/${a.slug}`} className="inline-flex rounded-full bg-[var(--mist)] px-3 py-1.5 text-sm font-semibold ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300">
+              {tr(`حي ${L(a)}`, L(a))}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

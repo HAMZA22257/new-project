@@ -452,3 +452,83 @@ export function AdminBackups() {
     </div>
   );
 }
+
+// حدود جوجل للسرعة: جيد / يحتاج تحسين / ضعيف (CLS محفوظ × 1000)
+const VITAL_LIMITS = { LCP: [2500, 4000], INP: [200, 500], CLS: [100, 250], TTFB: [800, 1800], FCP: [1800, 3000] };
+const VITAL_NAMES = { LCP: ['ظهور المحتوى', 'Content shows'], INP: ['الاستجابة للضغط', 'Tap response'], CLS: ['ثبات الصفحة', 'Layout stability'], TTFB: ['رد الخادم', 'Server reply'], FCP: ['أول ظهور', 'First paint'] };
+
+function VitalCell({ v }) {
+  if (!v) return <td className="px-3 py-2.5 text-slate-400">—</td>;
+  const [good, poor] = VITAL_LIMITS[v.name];
+  const tone = v.p75 <= good ? 'text-emerald-700' : v.p75 <= poor ? 'text-amber-700' : 'text-red-700';
+  const text = v.name === 'CLS' ? (v.p75 / 1000).toFixed(2) : v.p75 >= 1000 ? `${(v.p75 / 1000).toFixed(1)}s` : `${v.p75}ms`;
+  return <td className={cx('px-3 py-2.5 font-semibold tabular-nums', tone)} title={`${v.samples}`}>{text}</td>;
+}
+
+/** السرعة: الصفحات عند الزوار الحقيقيين + أبطأ طلبات الخادم (آخر 7 أيام) */
+export function AdminPerformance() {
+  const { tr, locale } = useI18n();
+  usePageTitle(tr('السرعة', 'Speed'));
+  const { data, isLoading } = useQuery({ queryKey: ['admin-performance'], queryFn: () => get('/admin/performance') });
+  if (isLoading) return <PageLoader />;
+  const names = ['LCP', 'INP', 'CLS', 'TTFB'];
+  const rows = new Map();
+  for (const v of data.vitals) {
+    const key = `${v.page}|${v.mobile}`;
+    if (!rows.has(key)) rows.set(key, { page: v.page, mobile: v.mobile, samples: 0 });
+    rows.get(key)[v.name] = v;
+    if (v.name === 'LCP') rows.get(key).samples = v.samples;
+  }
+  return (
+    <div className="space-y-5">
+      <section className="panel p-5 sm:p-6">
+        <h2 className="flex items-center gap-2 text-lg font-bold"><Timer className="size-5 text-brand-600" /> {tr('سرعة الصفحات عند الزوار', 'Page speed for real visitors')}</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          {tr('أرقام 75% من الزوار (آخر 7 أيام). الأخضر ممتاز، الأصفر يحتاج تحسين، الأحمر بطيء.', '75th percentile of real visitors (last 7 days). Green is good, amber needs work, red is slow.')}
+        </p>
+        {rows.size ? (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-[15px]">
+              <thead className="text-sm text-slate-500">
+                <tr>
+                  <th className="px-3 py-2 text-start font-semibold">{tr('الصفحة', 'Page')}</th>
+                  <th className="px-3 py-2 text-start font-semibold">{tr('الجهاز', 'Device')}</th>
+                  {names.map((n) => <th key={n} className="px-3 py-2 text-start font-semibold">{tr(...VITAL_NAMES[n])}</th>)}
+                  <th className="px-3 py-2 text-start font-semibold">{tr('زيارات', 'Visits')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {[...rows.values()].map((r) => (
+                  <tr key={`${r.page}|${r.mobile}`}>
+                    <td className="px-3 py-2.5 font-mono text-sm" dir="ltr">{r.page}</td>
+                    <td className="px-3 py-2.5">{r.mobile ? tr('جوال', 'Mobile') : tr('كمبيوتر', 'Desktop')}</td>
+                    {names.map((n) => <VitalCell key={n} v={r[n]} />)}
+                    <td className="px-3 py-2.5 tabular-nums text-slate-500">{formatNumber(r.samples, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState title={tr('ما فيه قياسات للحين', 'No measurements yet')} description={tr('تتجمع تلقائيًا لما الناس تزور الموقع بعد ما ينزل على النت.', 'They collect automatically once people visit the live site.')} />
+        )}
+      </section>
+      <section className="panel p-5 sm:p-6">
+        <h2 className="flex items-center gap-2 text-lg font-bold"><Server className="size-5 text-brand-600" /> {tr('أبطأ العمليات على الخادم', 'Slowest server requests')}</h2>
+        <p className="mt-1 text-sm text-slate-600">{tr('كل عملية أخذت ثانية أو أكثر (آخر 7 أيام).', 'Every request that took a second or more (last 7 days).')}</p>
+        {data.slow.length ? (
+          <ul className="mt-4 divide-y divide-[var(--line)] rounded-2xl ring-1 ring-[var(--line)]">
+            {data.slow.map((s) => (
+              <li key={s.route} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                <span className="min-w-0 flex-1 truncate font-mono text-sm" dir="ltr">{s.route}</span>
+                <span className="text-sm tabular-nums text-slate-600">{tr(`${s.hits} مرة · متوسط ${s.avgMs}ms · أقصى ${s.maxMs}ms`, `${s.hits}× · avg ${s.avgMs}ms · max ${s.maxMs}ms`)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 font-semibold text-emerald-700">{tr('ممتاز — ما فيه ولا عملية بطيئة.', 'Great — no slow requests.')}</p>
+        )}
+      </section>
+    </div>
+  );
+}

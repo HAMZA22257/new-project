@@ -1,12 +1,23 @@
 import { sql } from '../db/index.js';
 import { config } from '../config.js';
-import { sendMail, emails } from '../integrations/email.js';
+import { sendMail, emailsFor } from '../integrations/email.js';
 import { log } from '../lib/logger.js';
 import { sendPush } from './push.js';
 
 // نص البريد لكل نوع إشعار (نص الإشعار داخل الموقع يُترجم في الواجهة حسب لغة المستخدم)
+// سبب نزول درجة فزعة (الجزء اللي نزل أكثر)
+import { notificationPair } from './notificationTexts.js';
+
+const SCORE_REASON = { rating: 'التقييمات', reliability: 'إلغاء طلبات بعد قبولها أو تجاهل طلبات الضمان', speed: 'سرعة الرد على الطلبات', verification: 'التوثيق', experience: 'الخبرة', profile: 'اكتمال الملف' };
+
+const SLOT_AR = { morning: 'الصبح', afternoon: 'العصر', evening: 'المسا' };
+
 const EMAIL_TEXT = {
+  instant_tip: () => '⚡ عندك أسعار ثابتة — فعّل "الحجز الفوري" عليها والعملاء يحجزون موعد متأكد بدون ما تحتاج ترد',
+  instant_booking_new: (d) => `⚡ حجز فوري جديد ${d.ref}: ${d.pkg} — يوم ${d.date} ${SLOT_AR[d.time] || ''}. الموعد متأكد، جهّز نفسك.`,
+  score_dropped: (d) => `درجة فزعة نزلت من ${d.from} إلى ${d.to} هالأسبوع — السبب الأكبر: ${SCORE_REASON[d.reason] || 'تغيّر في أدائك'}. افتح لوحتك وشوف كيف ترفعها.`,
   error_repeating: (d) => (d.source === 'job' && d.count === 1 ? `مهمة تلقائية فشلت: ${d.message}` : `خطأ تكرر ${d.count} مرة في الموقع: ${d.message}`),
+  contact_changed_by_support: () => 'فريق فزعة غيّر بيانات التواصل في حسابك بناءً على طلبك — لو مو أنت كلّمنا على طول',
   new_device_login: (d) => `دخول جديد لحسابك من ${d.device} — لو مو أنت، غيّر كلمة المرور من صفحة الأمان`,
   request_new: (d) => `وصلك طلب خدمة جديد رقم ${d.ref}`,
   request_accepted: (d) => `${d.company} قبلت طلبك ${d.ref}`,
@@ -15,6 +26,26 @@ const EMAIL_TEXT = {
   request_completed: (d) => `خلص طلبك ${d.ref} — قيّم الخدمة وشاركنا رأيك`,
   request_cancelled: (d) => `ألغى العميل الطلب ${d.ref}`,
   request_cancelled_by_company: (d) => `ألغت ${d.company} الطلب ${d.ref}`,
+  warranty_claim: (d) => `🛡️ العميل طلب الضمان على الطلب ${d.ref}: «${d.reason}» — رد خلال 48 ساعة وحدد زيارة، وإلا تنحسب عليك في درجة فزعة`,
+  warranty_scheduled: (d) => `🛡️ ${d.company} حددت زيارة ضمان مجانية للطلب ${d.ref} يوم ${d.date} ${SLOT_AR[d.time] || ''}`,
+  warranty_declined: (d) => `${d.company} ردّت على طلب الضمان ${d.ref}: «${d.note}»`,
+  warranty_resolved: (d) => `العميل أكّد إن مشكلة الضمان في الطلب ${d.ref} انحلت 👍`,
+  warranty_ignored: (d) => `${d.company} ما ردّت على طلب الضمان ${d.ref} خلال 48 ساعة — انحسبت عليها في درجة فزعة. تقدر تطلب شركة ثانية من فزعة.`,
+  warranty_review: (d) => `انحلت مشكلة الضمان في الطلب ${d.ref} 👍 قيّم تجربتك — تقييمك يساعد غيرك يختار الشركة اللي تلتزم`,
+  welcome_tip: (d) => d.text,
+  market_wanted_offer: (d) => `${d.company} عرض عليك إعلان على طلبك "${d.title}"`,
+  market_wanted_match: (d) => `نزل ${d.count > 1 ? `${d.count} إعلانات` : 'إعلان'} يطابق طلبك "${d.title}"`,
+  request_paid: (d) => `العميل دفع ${d.amount} ريال عن طريق فزعة للطلب ${d.ref} — محفوظة عندنا وتتحول لك بعد ما يخلص الشغل`,
+  request_payment_received: (d) => `وصلنا ${d.amount} ريال للطلب ${d.ref} — محفوظة عندنا وما توصل ${d.company || 'الشركة'} إلا بعد ما يخلص الشغل`,
+  request_refunded: (d) => `رجّعنا لك ${d.amount} ريال للطلب ${d.ref}`,
+  request_payout_ready: (d) => `${d.amount} ريال من الطلب ${d.ref} جاهزة وبتتحول لحسابك خلال يومين عمل`,
+  request_payout_needs_account: (d) => `عندك ${d.amount} ريال من الطلب ${d.ref} — أضف حساب الآيبان عشان نحوّلها لك`,
+  request_payout_paid: (d) => `حوّلنا لك ${d.amount} ريال (الطلب ${d.ref})`,
+  payment_mismatch: (d) => `دفعة ${d.ref} ما تطابق السجل — راجعها في ميسّر`,
+  loyalty_referral: (d) => `${d.side === 'inviter' ? 'صديقك خلّص أول طلب' : 'خلّصت أول طلب لك'} — كسبت ${d.points} نقطة 🎉`,
+  schedule_visit_created: (d) => `طلبنا لك الزيارة الدورية ${d.ref} من ${d.company} لموعد ${d.date}`,
+  schedule_ended: (d) => `وقفنا تكرار طلبك مع ${d.company}${d.reason === 'company' ? ' لأن الشركة ما عادت تقدم الخدمة' : ''}`,
+  warranty_ignored_company: (d) => `ما رديت على طلب الضمان ${d.ref} خلال 48 ساعة — هذا ينزّل درجة فزعة (الالتزام). رد على طلبات الضمان بسرعة.`,
   quote_request_new: (d) => `طلب عرض سعر جديد رقم ${d.ref} — العميل يقارن بين كذا شركة، أرسل سعرك بسرعة`,
   quote_received: (d) => `أرسلت ${d.company} عرض سعر لطلبك: ${d.amount} ريال`,
   quote_chosen: (d) => `العميل اختار عرضك للطلب ${d.ref} — كلّمه الحين`,
@@ -98,11 +129,20 @@ const EMAIL_TEXT = {
 
 export const NOTIFICATION_TYPES = Object.keys(EMAIL_TEXT);
 
+/** نص الإشعار بلغة المستخدم: الإنجليزي لمن اختار English أو الأردو (ولو ناقص نرجع للعربي) */
+export function notificationMessage(type, data, locale) {
+  if (locale === 'en' || locale === 'ur') {
+    const en = notificationPair(type, data)?.[1];
+    if (en) return en;
+  }
+  return EMAIL_TEXT[type](data);
+}
+
 async function emailUser(userId, type, data, link) {
-  const [user] = await sql`SELECT name, email, status FROM users WHERE id = ${userId}`;
+  const [user] = await sql`SELECT name, email, status, locale FROM users WHERE id = ${userId}`;
   if (!user || user.status !== 'active') return;
-  const message = EMAIL_TEXT[type](data);
-  const mail = emails.notification(user.name, message, link ? `${config.appUrl}${link}` : null);
+  const message = notificationMessage(type, data, user.locale);
+  const mail = emailsFor(user.locale).notification(user.name, message, link ? `${config.appUrl}${link}` : null);
   await sendMail({ to: user.email, ...mail });
 }
 
@@ -118,8 +158,8 @@ export async function notify(userId, type, data = {}, link = null, { email = fal
   // إشعار على الجوال (لو المستخدم فعّله على جهازه وما وقّف هذا النوع) — في الخلفية، وفشله ما يأثر على العملية
   if (EMAIL_TEXT[type]) {
     const tag = data.ref ? `ref-${data.ref}` : type;
-    pushAllowed(userId, type)
-      .then((ok) => ok && sendPush(userId, { body: EMAIL_TEXT[type](data), url: link || '/', tag, urgent: type.startsWith('urgent_') }))
+    pushTarget(userId, type)
+      .then((t) => t && sendPush(userId, { body: notificationMessage(type, data, t.locale), url: link || '/', tag, urgent: type.startsWith('urgent_') }))
       .catch((err) => log.debug('push skipped', { type, err: String(err?.message || err).slice(0, 80) }));
   }
 }
@@ -133,15 +173,16 @@ export function pushGroup(type) {
   if (type === 'request_message' || type === 'market_message') return 'messages';
   if (REMINDER_TYPES.has(type)) return 'reminders';
   if (type.startsWith('market_')) return 'market';
-  if (/^(request_|quote_|urgent_|appointment_|reschedule_|review_new$|review_reply$|staff_update$)/.test(type)) return 'requests';
+  if (/^(request_(?!payout)|quote_|urgent_|appointment_|reschedule_|warranty_|schedule_|review_new$|review_reply$|staff_update$)/.test(type)) return 'requests';
   return null;
 }
 
-async function pushAllowed(userId, type) {
+/** يوصل على الجوال؟ (حسب اختيار المستخدم) — ويرجع لغته عشان نص الإشعار */
+async function pushTarget(userId, type) {
+  const [u] = await sql`SELECT push_prefs, locale FROM users WHERE id = ${userId}`;
   const group = pushGroup(type);
-  if (!group) return true;
-  const [u] = await sql`SELECT push_prefs FROM users WHERE id = ${userId}`;
-  return u?.push_prefs?.[group] !== false;
+  if (group && u?.push_prefs?.[group] === false) return null;
+  return { locale: u?.locale || 'ar' };
 }
 
 export async function getPushPrefs(userId) {

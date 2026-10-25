@@ -78,15 +78,26 @@ async function dumpTable(tx, table, file) {
 
 /** نسخة جديدة الحين — ترجع { name, createdAt, tables, rows, sizeBytes } */
 export async function createBackup({ keep = Number(process.env.BACKUP_KEEP || 14), dir = backupDir() } = {}) {
-  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-  const name = `sallah-${stamp}`;
-  const target = path.join(dir, name);
-  fs.mkdirSync(target, { recursive: true });
+  // اسم فريد: نسختين في نفس الثانية (مثل نسخة الأمان قبل الاسترجاع) ما تكتب وحدة فوق الثانية
+  fs.mkdirSync(dir, { recursive: true });
+  let name;
+  let target;
+  for (let t = Date.now(); ; t += 1000) {
+    name = `sallah-${new Date(t).toISOString().replace(/[:T]/g, '-').slice(0, 19)}`;
+    target = path.join(dir, name);
+    try {
+      fs.mkdirSync(target);
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  }
   try {
     const [{ version }] = await sql`SELECT COALESCE(MAX(version), 0)::int AS version FROM schema_migrations`;
     const manifest = { format: FORMAT, createdAt: new Date().toISOString(), schemaVersion: version, tables: [] };
     // لقطة متسقة لكل الجداول في نفس اللحظة
     await sql.begin('ISOLATION LEVEL REPEATABLE READ READ ONLY', async (tx) => {
+      await tx`SET LOCAL statement_timeout = 0`;
       for (const table of await backupTables(tx)) {
         const { columns, rows } = await dumpTable(tx, table, path.join(target, `${table}.csv.gz`));
         manifest.tables.push({ name: table, rows, columns });
@@ -141,6 +152,7 @@ export async function restoreFolder(folder) {
   const tables = manifest.tables.filter((t) => current.has(t.name));
 
   await sql.begin(async (tx) => {
+    await tx`SET LOCAL statement_timeout = 0`;
     // 1) نشيل قيود العلاقات مؤقتًا (ونحفظ تعريفها)
     const fks = await tx`
       SELECT conrelid::regclass::text AS tbl, conname, pg_get_constraintdef(oid) AS def
@@ -267,6 +279,7 @@ export async function verifyBackup(name) {
   const DONE = Symbol('rollback');
   await sql
     .begin(async (tx) => {
+      await tx`SET LOCAL statement_timeout = 0`;
       for (const t of manifest.tables) {
         if (!current.has(t.name)) continue;
         const file = path.join(folder, `${t.name}.csv.gz`);

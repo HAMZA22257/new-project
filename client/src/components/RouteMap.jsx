@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { MapPin } from 'lucide-react';
 import Icon from './Icon.jsx';
 import { useI18n } from '../lib/i18n.jsx';
+import { useOffscreenPause } from '../lib/useOffscreenPause.js';
 
 /*
   خريطة الطرق في واجهة الرئيسية (رسم توضيحي — ليست بيانات حقيقية):
@@ -33,16 +34,10 @@ const FALLBACK_AREAS = [['العليا', 'Al Olaya'], ['الملقا', 'Al Malqa
 const pct = ([x, y]) => ({ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` });
 
 export default function RouteMap({ services = [], city }) {
-  const { tr, L, isAr } = useI18n();
+  const { tr, L, isAr, isRtl } = useI18n();
   const ref = useRef(null);
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
-    const io = new IntersectionObserver(([e]) => el.classList.toggle('is-paused', !e.isIntersecting), { threshold: 0.05 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  useOffscreenPause(ref);
 
   const areas = (city?.areas?.length >= LABEL_SPOTS.length ? city.areas.map((a) => L(a)) : FALLBACK_AREAS.map(([ar, en]) => (isAr ? ar : en))).slice(0, LABEL_SPOTS.length);
   const nodes = NODES.slice(0, Math.max(0, Math.min(NODES.length, services.length)));
@@ -58,7 +53,7 @@ export default function RouteMap({ services = [], city }) {
         {MAIN.map((d) => <path key={d} d={d} className="rm-street" strokeWidth={13} />)}
         <path d={RING} className="rm-street" strokeWidth={10} />
         {areas.map((name, i) => (
-          <text key={name + i} x={LABEL_SPOTS[i][0]} y={LABEL_SPOTS[i][1]} className="rm-district" textAnchor="middle" direction={isAr ? 'rtl' : 'ltr'}>
+          <text key={name + i} x={LABEL_SPOTS[i][0]} y={LABEL_SPOTS[i][1]} className="rm-district" textAnchor="middle" direction={isRtl ? 'rtl' : 'ltr'}>
             {name}
           </text>
         ))}

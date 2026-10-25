@@ -16,8 +16,8 @@ import { config } from '../config.js';
  * الحاوية (bucket) نفسها تبقى خاصة بالكامل في وضع S3، وكل الوصول يمر عبر الخادم.
  */
 
-// -t = النسخة الصغيرة من الصورة (للكروت والشبكات)
-const KEY_RE = /^(public|private)\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}(-t)?\.(webp|pdf)$/;
+// -t = النسخة الصغيرة من الصورة (للكروت والشبكات). البصمات (webm/ogg/m4a) خاصة فقط
+const KEY_RE = /^(?:(public|private)\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}(-t)?\.(webp|avif|pdf)|private\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}\.(webm|ogg|m4a))$/;
 
 export function isValidKey(key) {
   return KEY_RE.test(String(key ?? ''));
@@ -127,7 +127,10 @@ export const storage = {
   },
   async delete(key) {
     if (!key) return;
-    return (await driver()).delete(key);
+    const d = await driver();
+    // الصورة تنحذف مع كل نسخها (المصغرة ونسخ AVIF اللي انعملت لها) — ما يبقى منها شي عام
+    const variants = key.endsWith('.webp') ? [key, key.replace(/(-t)?\.webp$/, '$1.avif'), ...(key.endsWith('-t.webp') ? [] : [key.replace(/\.webp$/, '-t.webp'), key.replace(/\.webp$/, '-t.avif')])] : [key];
+    await Promise.all(variants.map((k) => d.delete(k)));
   },
   async check() {
     try {
@@ -156,5 +159,5 @@ export function thumbUrl(key) {
 }
 
 export function contentTypeFor(key) {
-  return key.endsWith('.pdf') ? 'application/pdf' : 'image/webp';
+  return key.endsWith('.pdf') ? 'application/pdf' : key.endsWith('.avif') ? 'image/avif' : 'image/webp';
 }

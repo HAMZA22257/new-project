@@ -9,7 +9,7 @@ import QuoteRequest from '../components/QuoteRequest.jsx';
 import { Picker } from '../components/Picker.jsx';
 import { CompareTray } from './Compare.jsx';
 import { ServiceAlertButton } from '../components/ServiceAlerts.jsx';
-import PriceGuide from '../components/PriceGuide.jsx';
+import PriceGuide, { AreaPriceLinks } from '../components/PriceGuide.jsx';
 import ServiceFaq from '../components/ServiceFaq.jsx';
 import { Button, EmptyState, PageLoader, Pagination, cx } from '../components/ui.jsx';
 import NotFound from './NotFound.jsx';
@@ -26,7 +26,8 @@ export default function ServiceLanding() {
   const { serviceBySlug, cityBySlug, cities, isLoading } = useCatalog();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
-  const [area, setArea] = useState('');
+  // ?area= من صفحة أسعار الحي: يختار الحي مباشرة
+  const [area, setArea] = useState(() => new URLSearchParams(window.location.search).get('area') || '');
   const [sort, setSort] = useState('best');
   const [quoteOpen, setQuoteOpen] = useState(false);
   const service = serviceBySlug(params.service);
@@ -185,6 +186,7 @@ export default function ServiceLanding() {
         )}
 
         <PriceGuide service={service} city={city} className="mt-12" />
+        {city && <AreaPriceLinks service={service} city={city} className="mt-4" />}
 
         <ServiceFaq service={service} city={city} className="mt-12" />
 

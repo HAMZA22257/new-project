@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden, badRequest } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zRef, zPage, zBool, cleanText } from '../lib/validation.js';
-import { randomRef } from '../lib/crypto.js';
+import { randomRef, randomToken } from '../lib/crypto.js';
 import { DAY, isOpenAt, nextOpenAt, riyadhNow } from '../lib/time.js';
-import { saveImage, sendPrivateFile } from '../services/media.js';
+import { saveImage, saveVoice, sendPrivateFile } from '../services/media.js';
 import { storage, publicUrl, thumbKey } from '../integrations/storage.js';
 import { notify } from '../services/notifications.js';
 import { refreshCompanyRating, reviewPhotos, isPro } from '../services/companies.js';
@@ -12,10 +12,17 @@ import { findCity, findArea, findService } from '../services/catalog.js';
 import { features } from '../services/settings.js';
 import { audit } from '../lib/audit.js';
 import { requireAuth, requireRole, requireVerifiedEmail, requireFeature } from '../middleware/auth.js';
-import { imageUpload } from '../middleware/upload.js';
+import { imageUpload, chatUpload } from '../middleware/upload.js';
 import { limits } from '../middleware/security.js';
 import { maskAbuse, findAbuse, reviewSignals } from '../services/moderation.js';
 import { config } from '../config.js';
+import { instantPrice, slotStillFree, isLateCancel, instantBlockedFor } from '../services/instant.js';
+import { warrantyView, warrantyUntil, askForReview, reviewReopenedByWarranty } from '../services/warranty.js';
+import { dedupe } from '../middleware/dedupe.js';
+import { technicianStats } from '../services/technicians.js';
+import { EVERY_CHOICES, createSchedule, scheduleForRequest, scheduleView } from '../services/schedules.js';
+import { invoiceEligible, issueInvoice, invoiceView } from '../services/invoices.js';
+import { paymentView, createRequestCheckout, syncRequestPayments, releaseRequestPayment } from '../services/requestPayments.js';
 
 const r = Router();
 
@@ -53,7 +60,7 @@ async function loadRequestFor(req, ref, q = sql, { lock = false } = {}) {
   const row = await one(q`
     SELECT sr.*, c.name AS company_name, c.slug AS company_slug, c.owner_id AS company_owner, c.phone AS company_phone,
            c.whatsapp AS company_whatsapp, c.logo AS company_logo, c.cr_number AS company_cr, c.vat_number AS company_vat, c.city_id AS company_city,
-           u.name AS customer_name, tech.name AS assignee_name,
+           u.name AS customer_name, u.avatar AS customer_avatar, tech.name AS assignee_name, tech.avatar AS assignee_avatar,
            s.slug AS service_slug, s.name_ar AS service_ar, s.name_en AS service_en, s.icon AS service_icon,
            t.name_ar AS type_ar, t.name_en AS type_en
     FROM service_requests sr
@@ -87,13 +94,16 @@ async function requestView(row, side, staff = false) {
     side === 'admin'
       ? [{ unread: 0 }]
       : await sql`SELECT COUNT(*)::int AS unread FROM request_messages WHERE request_id = ${row.id} AND sender_side <> ${side} AND read_at IS NULL`;
-  const [events, attachments, review] = await Promise.all([
+  const [events, attachments, review, claim] = await Promise.all([
     sql`SELECT status, note, created_at FROM request_events WHERE request_id = ${row.id} ORDER BY id`,
     sql`SELECT id FROM request_attachments WHERE request_id = ${row.id} ORDER BY id`,
     one(sql`SELECT * FROM reviews WHERE request_id = ${row.id}`),
+    one(sql`SELECT * FROM warranty_claims WHERE request_id = ${row.id}`),
   ]);
   const f = await features();
   const photos = review ? await reviewPhotos([review.id]) : new Map();
+  const techStats = side === 'customer' && row.assigned_to ? await technicianStats([row.assigned_to]) : new Map();
+  const schedule = side === 'admin' ? null : await scheduleForRequest(row);
   const completedAt = row.completed_at || row.updated_at;
   return {
     ref: row.ref,
@@ -126,7 +136,8 @@ async function requestView(row, side, staff = false) {
       vatNumber: row.company_vat,
       cityId: row.company_city,
     },
-    customer: side !== 'customer' ? { name: row.customer_name } : undefined,
+    // صورة الحساب تطلع للطرف الثاني (العميل للشركة، والفني للعميل)
+    customer: side !== 'customer' ? { name: row.customer_name, avatar: publicUrl(row.customer_avatar) } : undefined,
     attachments: attachments.map((a) => `/api/requests/${row.ref}/attachments/${a.id}`),
     events: events.map((e) => ({ status: e.status, note: e.note, createdAt: e.created_at })),
     review: review
@@ -143,7 +154,7 @@ async function requestView(row, side, staff = false) {
           createdAt: review.created_at,
           photos: photos.get(review.id) || [],
           // العميل يقدر يعدّل تقييمه أول 7 أيام (لو الشركة صلّحت المشكلة)
-          canEdit: side === 'customer' && Date.now() - review.created_at.getTime() < REVIEW_EDIT_DAYS * DAY,
+          canEdit: side === 'customer' && (Date.now() - review.created_at.getTime() < REVIEW_EDIT_DAYS * DAY || reviewReopenedByWarranty(claim)),
         }
       : null,
     canReview:
@@ -152,10 +163,17 @@ async function requestView(row, side, staff = false) {
     staff,
     // الفني المسؤول: صاحب الشركة يوزّع، والعميل يشوف اسم الفني
     assignee: row.assigned_to && side !== 'customer' ? { id: row.assigned_to, name: row.assignee_name } : null,
-    technician: row.assigned_to && side === 'customer' && ['accepted', 'in_progress', 'completed'].includes(row.status) ? { name: row.assignee_name } : null,
+    technician: row.assigned_to && side === 'customer' && ['accepted', 'in_progress', 'completed'].includes(row.status) ? { name: row.assignee_name, avatar: publicUrl(row.assignee_avatar), ...(techStats.get(row.assigned_to) || {}) } : null,
+    // رابط المتابعة اللي شاركه العميل (لو فيه)
+    shareUrl: side === 'customer' && row.share_token ? `${config.appUrl}/track/${row.share_token}` : null,
     canAssign: side === 'company' && !staff && ['new', 'accepted', 'in_progress'].includes(row.status),
     // باقة من قائمة أسعار الشركة طلبها العميل على طول
     package: row.package_label ? { label: row.package_label, amount: row.package_amount } : null,
+    instant: !!row.instant,
+    // إلغاء الحجز الفوري مجاني لين قبل الموعد بـ 24 ساعة
+    lateCancel: side === 'customer' && isLateCancel(row),
+    // ضمان فزعة: المدة، لين متى، وطلب الضمان لو فيه
+    warranty: side === 'admin' ? null : warrantyView(row, claim, side),
     // عرض السعر من الشركة، ومجموعة عروض الأسعار (رابط المقارنة للعميل فقط)
     quote: row.quoted_at ? { amount: row.quote_amount, note: row.quote_note, quotedAt: row.quoted_at, ...(row.quote_items || {}) } : null,
     quoteGroup: side === 'customer' ? row.quote_group : undefined,
@@ -179,6 +197,16 @@ async function requestView(row, side, staff = false) {
         ? { at: row.on_the_way_at, eta: row.eta_minutes }
         : null,
     canMarkOnTheWay: side === 'company' && ['accepted', 'in_progress'].includes(row.status),
+    // موقع الفني المباشر: العميل يشوفه وهو في الطريق (آخر تحديث خلال 10 دقايق)، والشركة تعرف إن المشاركة شغالة
+    liveLocation: side === 'customer' && liveLocationFresh(row) ? { lat: row.tech_lat, lng: row.tech_lng, at: row.tech_loc_at } : null,
+    sharingLocation: side === 'company' && liveLocationFresh(row),
+    // طلب متكرر / باقة صيانة
+    schedule: scheduleView(schedule, side),
+    canSchedule: side === 'customer' && row.status === 'completed' && !schedule,
+    // فاتورة ضريبية مبسطة (الشركة مسجلة في الضريبة وعرض السعر فيه ضريبة)
+    invoiceAvailable: invoiceEligible(row),
+    // الدفع عن طريق فزعة (المبلغ محفوظ لين يخلص الشغل)
+    payment: paymentView(row, side),
     // طلب عاجل وصل الشركة وهي مسكّرة: تشوفه أول ما تفتح
     opensAt: row.opens_at && row.status === 'new' && row.opens_at.getTime() > Date.now() ? row.opens_at : null,
   };
@@ -225,6 +253,8 @@ const createSchema = z.object({
   answers: optional(z.string().max(4000)),
   // باقة من قائمة أسعار الشركة (سعر ثابت أو "من")
   priceId: optional(zId),
+  // اشتراك في باقة صيانة سنوية من صفحة الشركة
+  planId: optional(zId),
 });
 
 const MAX_QUOTE_COMPANIES = 3;
@@ -370,7 +400,7 @@ async function createRequests(req, b, companies, quoteGroup = null, { urgent = f
 
 const requestGuards = [requireRole('customer'), requireVerifiedEmail, requireFeature('serviceRequests'), limits.write, imageUpload({ field: 'photos', maxFiles: 4, maxSizeMb: 6 })];
 
-r.post('/', ...requestGuards, async (req, res) => {
+r.post('/', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(createSchema, req.body);
   const companies = await targetCompanies([b.companyId], b.serviceId);
   await validateRequestDetails(b);
@@ -382,13 +412,63 @@ r.post('/', ...requestGuards, async (req, res) => {
     if (!p) throw new HttpError(422, 'validation_failed', { fields: { priceId: 'invalid' } });
     b.pkg = { label: [p.title, p.label].filter(Boolean).join(' — ').slice(0, 200), amount: p.amount_min };
   }
+  if (b.planId) {
+    const p = await one(sql`SELECT * FROM maintenance_plans WHERE id = ${b.planId} AND company_id = ${b.companyId} AND service_id = ${b.serviceId} AND is_active`);
+    if (!p) throw new HttpError(422, 'validation_failed', { fields: { planId: 'invalid' } });
+    b.pkg = { label: `${p.title} — زيارة 1 من ${p.visits}`.slice(0, 200), amount: p.price };
+    b.plan = p;
+  }
   await assertRequestLimits(req.user.id, [b.companyId]);
   const [created] = await createRequests(req, b, companies);
+  // الباقة: أول زيارة هي هذا الطلب، والباقي تنطلب تلقائيًا على مدار السنة
+  if (b.plan) {
+    await createSchedule({ customerId: req.user.id, companyId: b.companyId, sourceRequestId: created.id, planId: b.plan.id, everyDays: Math.floor(365 / b.plan.visits), visitsTotal: b.plan.visits, visitsMade: 1, preferredTime: b.preferredTime || 'any', label: b.plan.title });
+  }
   res.status(201).json(created);
 });
 
+// ——— الحجز الفوري: سعر ثابت + يوم وفترة فاضية ← الطلب يتأكد على طول (مقبول + موعد) بدون انتظار رد الشركة ———
+const instantSchema = createSchema.extend({
+  details: zOptText(2000),
+  priceId: zId,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.enum(['morning', 'afternoon', 'evening']),
+});
+r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
+  const b = parseOrThrow(instantSchema, req.body);
+  const [company] = await targetCompanies([b.companyId], b.serviceId);
+  const price = await instantPrice(b.priceId, b.companyId, b.serviceId);
+  if (!price) throw new HttpError(422, 'validation_failed', { fields: { priceId: 'not_instant' } });
+  const label = [price.title, price.label].filter(Boolean).join(' — ').slice(0, 200);
+  b.details = b.details || `حجز فوري: ${label}`;
+  await validateRequestDetails(b);
+  b.answerList = await buildAnswers(b.serviceId, b.answers);
+  await assertRequestLimits(req.user.id, [b.companyId]);
+  // 3 إلغاءات متأخرة خلال 60 يوم ← الحجز الفوري يوقف 30 يوم (الطلب العادي يبقى متاح)
+  if (await instantBlockedFor(req.user.id)) throw new HttpError(409, 'instant_blocked_late_cancels');
+  const ref = `SL-${randomRef(8)}`;
+  await sql.begin(async (tx) => {
+    // قفل قصير لكل شركة: ما ينحجز آخر مكان في الفترة مرتين في نفس اللحظة
+    await tx`SELECT pg_advisory_xact_lock(73215200, ${b.companyId})`;
+    const c = await one(tx`SELECT * FROM companies WHERE id = ${b.companyId}`);
+    if (!(await slotStillFree(tx, c, b.date, b.time))) throw new HttpError(409, 'slot_taken');
+    const [row] = await tx`
+      INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address,
+        contact_phone, answers, package_label, package_amount, status, accepted_at, appointment_date, appointment_time, instant)
+      VALUES (${ref}, ${req.user.id}, ${company.id}, ${b.serviceId}, ${price.service_type_id ?? b.serviceTypeId}, ${b.details}, ${b.cityId}, ${b.areaId},
+        ${b.district}, ${b.address}, ${b.contactPhone}, ${tx.json(b.answerList || [])}, ${label}, ${price.amount_min},
+        'accepted', now(), ${b.date}::date, ${b.time}, true)
+      RETURNING id`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${row.id}, ${req.user.id}, 'new')`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, NULL, 'accepted', 'instant_booking')`;
+    await notify(company.owner_id, 'instant_booking_new', { ref, company: company.name, date: b.date, time: b.time, pkg: label }, `/company/requests/${ref}`, { email: true }, tx);
+    await audit(req, 'request.instant_booked', { targetType: 'request', targetId: row.id, meta: { date: b.date, time: b.time, priceId: b.priceId } }, tx);
+  });
+  res.status(201).json({ ref });
+});
+
 // ——— طلب عروض أسعار: نفس الطلب لحتى 3 شركات، وكل شركة ترد بسعرها، ثم يختار العميل ———
-r.post('/quotes', ...requestGuards, async (req, res) => {
+r.post('/quotes', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(quoteSchema, req.body);
   const ids = [...new Set(b.companyIds)];
   const companies = await targetCompanies(ids, b.serviceId);
@@ -408,7 +488,7 @@ const urgentSchema = createSchema.omit({ companyId: true }).extend({
   // ما فيه شركات فاتحة: أرسل لأقرب الشركات اللي بتفتح، ويشوفونه أول ما يفتحون
   whenOpen: optional(zBool),
 });
-r.post('/urgent', ...requestGuards, async (req, res) => {
+r.post('/urgent', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(urgentSchema, req.body);
   await validateRequestDetails(b);
   const candidates = await sql`
@@ -596,9 +676,11 @@ r.post(
         UPDATE service_requests SET status = ${next}, updated_at = now(),
           accepted_at = CASE WHEN ${next} = 'accepted' THEN now() ELSE accepted_at END,
           completed_at = CASE WHEN ${next} = 'completed' THEN now() ELSE completed_at END,
+          warranty_days = CASE WHEN ${next} = 'completed' THEN (SELECT NULLIF(warranty_days, 0) FROM companies WHERE id = ${row.company_id}) ELSE warranty_days END,
           appointment_date = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentDate ?? null}::date ELSE appointment_date END,
           appointment_time = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentTime ?? 'any'} ELSE appointment_time END,
           cancel_reason = CASE WHEN ${next} = 'cancelled' AND ${side === 'customer'} THEN ${req.v.body.reason ?? 'other'} ELSE cancel_reason END,
+          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row)},
           reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${next}, ${req.v.body.note})`;
@@ -611,7 +693,7 @@ r.post(
         await notify(row.customer_id, NOTIFY_CUSTOMER[next], { ref: row.ref, company: row.company_name, appointment }, `/account/requests/${row.ref}`, { email: true }, tx);
         if (staff) await notify(row.company_owner, 'staff_update', { ref: row.ref, staff: req.user.name, status: next }, `/company/requests/${row.ref}`, {}, tx);
       } else {
-        await notify(row.company_owner, 'request_cancelled', { ref: row.ref, reason: req.v.body.reason ?? 'other' }, `/company/requests/${row.ref}`, { email: true }, tx);
+        await notify(row.company_owner, 'request_cancelled', { ref: row.ref, reason: req.v.body.reason ?? 'other', ...(isLateCancel(row) ? { late: true } : {}) }, `/company/requests/${row.ref}`, { email: true }, tx);
       }
       await audit(req, 'request.status', { targetType: 'request', targetId: row.id, meta: { from: row.status, to: next } }, tx);
       return row.ref;
@@ -791,6 +873,7 @@ const messageView = (m, side, ref) => ({
   auto: m.is_auto,
   photo: m.image_key ? `/api/requests/${ref}/messages/${m.id}/photo` : null,
   location: m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null,
+  voice: m.voice_key ? { url: `/api/requests/${ref}/messages/${m.id}/voice`, seconds: m.voice_seconds } : null,
   createdAt: m.created_at,
   read: !!m.read_at,
 });
@@ -823,12 +906,21 @@ r.get(
   }
 );
 
+// البصمة: ملف خاص لطرفي الطلب فقط
+r.get('/:ref/messages/:id/voice', requireAuth, validate({ params: z.object({ ref: zRef, id: zId }) }), async (req, res) => {
+  const { row } = await loadRequestFor(req, req.v.params.ref);
+  const m = await one(sql`SELECT voice_key, voice_mime FROM request_messages WHERE id = ${req.v.params.id} AND request_id = ${row.id}`);
+  if (!m?.voice_key) throw notFound();
+  await sendPrivateFile(res, m.voice_key, { mime: m.voice_mime });
+});
+
 r.post(
   '/:ref/messages',
   requireAuth,
   limits.write,
   validate({ params: z.object({ ref: zRef }) }),
-  imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }),
+  chatUpload({ maxSizeMb: 8 }),
+  dedupe(10),
   async (req, res) => {
   const input = parseOrThrow(
     z.object({
@@ -836,29 +928,36 @@ r.post(
       // "ابعت موقعي": إحداثيات داخل المملكة (نفس حدود مواقع الشركات)
       lat: optional(z.coerce.number().min(15).max(33)),
       lng: optional(z.coerce.number().min(34).max(57)),
+      // طول البصمة بالثواني (للعرض بس)
+      voiceSeconds: optional(z.coerce.number().int().min(1).max(120)),
     }),
     req.body || {}
   );
+  const photoFile = req.files?.photo?.[0] || null;
+  const voiceFile = req.files?.voice?.[0] || null;
   const text = maskAbuse(input.body || '').text;
   const location = input.lat != null && input.lng != null ? { lat: Math.round(input.lat * 1e6) / 1e6, lng: Math.round(input.lng * 1e6) / 1e6 } : null;
-  if (!text && !req.file && !location) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
+  if (!text && !photoFile && !voiceFile && !location) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side === 'admin') throw forbidden();
   if (!MESSAGE_OPEN.includes(row.status)) throw new HttpError(409, 'messages_closed');
   const [{ n }] = await sql`
     SELECT COUNT(*)::int AS n FROM request_messages WHERE request_id = ${row.id} AND sender_id = ${req.user.id} AND created_at > now() - interval '1 hour'`;
   if (n >= 30) throw new HttpError(429, 'too_many_messages');
-  const image = req.file ? await saveImage(req.file.buffer, 'messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
+  const image = photoFile ? await saveImage(photoFile.buffer, 'messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
+  const voice = voiceFile ? await saveVoice(voiceFile.buffer) : null;
   let m;
   try {
     [m] = await sql`
-      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng)
-      VALUES (${row.id}, ${req.user.id}, ${side}, ${text}, ${image?.key ?? null}, ${location?.lat ?? null}, ${location?.lng ?? null}) RETURNING *`;
+      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng, voice_key, voice_mime, voice_seconds)
+      VALUES (${row.id}, ${req.user.id}, ${side}, ${text}, ${image?.key ?? null}, ${location?.lat ?? null}, ${location?.lng ?? null},
+              ${voice?.key ?? null}, ${voice?.mime ?? null}, ${voice ? (input.voiceSeconds ?? null) : null}) RETURNING *`;
   } catch (err) {
     if (image) {
       await storage.delete(image.key);
       await storage.delete(thumbKey(image.key));
     }
+    if (voice) await storage.delete(voice.key);
     throw err;
   }
   const to = side === 'customer' ? row.company_owner : row.customer_id;
@@ -912,6 +1011,7 @@ r.post(
     await sql.begin(async (tx) => {
       const { row, side, staff } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
       if (side !== 'company' || staff) throw forbidden();
+      if (row.pay_status !== 'none') throw new HttpError(409, 'quote_locked_paid');
       const c = await one(tx`SELECT status FROM companies WHERE id = ${row.company_id}`);
       if (c.status === 'suspended') throw new HttpError(403, 'company_suspended');
       if (!['new', 'accepted'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
@@ -948,6 +1048,7 @@ r.post(
   limits.write,
   validate({ params: z.object({ ref: zRef }) }),
   imageUpload({ field: 'photos', maxFiles: 4, maxSizeMb: 6 }),
+  dedupe(),
   async (req, res) => {
     const b = parseOrThrow(reviewSchema, req.body);
     const rating = Math.round(((b.quality + b.punctuality + b.conduct + b.value) / 4) * 100) / 100;
@@ -1055,7 +1156,8 @@ r.put(
       if (side !== 'customer') throw forbidden();
       const review = await one(tx`SELECT id, created_at, status, auto_flag, moderated_by FROM reviews WHERE request_id = ${row.id} AND customer_id = ${req.user.id}`);
       if (!review) throw notFound();
-      if (Date.now() - review.created_at.getTime() >= REVIEW_EDIT_DAYS * DAY) throw new HttpError(409, 'review_edit_closed');
+      const claim = await one(tx`SELECT status, resolved_at FROM warranty_claims WHERE request_id = ${row.id}`);
+      if (Date.now() - review.created_at.getTime() >= REVIEW_EDIT_DAYS * DAY && !reviewReopenedByWarranty(claim)) throw new HttpError(409, 'review_edit_closed');
       const abusive = b.comment && findAbuse(b.comment).length > 0;
       // اللي أخفته الإدارة (أو اشتبهنا إنه وهمي) يبقى مخفي — والمخفي بسبب ألفاظ بس ينشر لو انصلح الكلام
       const keepHidden = review.status === 'hidden' && (review.auto_flag !== 'abuse' || review.moderated_by);
@@ -1072,5 +1174,213 @@ r.put(
     res.json({ ok: true, held });
   }
 );
+
+// ——— الفاتورة الضريبية المبسطة (للعميل والشركة) ———
+r.get('/:ref/invoice', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row } = await loadRequestFor(req, req.v.params.ref);
+  if (!invoiceEligible(row)) throw new HttpError(404, 'invoice_unavailable');
+  const inv = await issueInvoice(row);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json({ invoice: await invoiceView(inv, { ...row, company_logo_url: publicUrl(row.company_logo) }) });
+});
+
+// ——— الدفع عن طريق فزعة ———
+r.post('/:ref/pay', requireAuth, limits.checkout, validate({ params: z.object({ ref: zRef }), body: z.object({ usePoints: z.boolean().default(false) }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  const out = await createRequestCheckout(req.user, row.id, { usePoints: req.v.body.usePoints });
+  await audit(req, 'request.payment_started', { targetType: 'request', targetId: row.id, meta: { payment: out.ref } });
+  res.json(out);
+});
+// بعد الرجوع من صفحة الدفع: نتأكد من ميسّر مباشرة
+r.post('/:ref/pay/sync', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row } = await loadRequestFor(req, req.v.params.ref);
+  await syncRequestPayments(row.id);
+  res.json({ ok: true });
+});
+// العميل يأكد إن الشغل تمام: المبلغ يتحول للشركة على طول
+r.post('/:ref/release', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  if (!(await releaseRequestPayment(row.id))) throw new HttpError(409, 'invalid_transition');
+  await audit(req, 'request.payment_released', { targetType: 'request', targetId: row.id });
+  res.json({ ok: true });
+});
+
+// ——— تكرار الطلب تلقائيًا (العميل) ———
+r.post(
+  '/:ref/schedule',
+  requireAuth,
+  limits.write,
+  validate({
+    params: z.object({ ref: zRef }),
+    body: z.object({ everyDays: z.number().int().refine((v) => EVERY_CHOICES.includes(v)), preferredTime: z.enum(['morning', 'afternoon', 'evening', 'any']).default('any') }),
+  }),
+  async (req, res) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref);
+    if (side !== 'customer') throw forbidden();
+    if (row.status !== 'completed') throw new HttpError(409, 'invalid_transition');
+    if (await scheduleForRequest(row)) throw new HttpError(409, 'schedule_exists');
+    const s = await createSchedule({ customerId: req.user.id, companyId: row.company_id, sourceRequestId: row.id, everyDays: req.v.body.everyDays, preferredTime: req.v.body.preferredTime });
+    await audit(req, 'request.schedule_created', { targetType: 'request', targetId: row.id, meta: { everyDays: s.every_days } });
+    res.status(201).json({ schedule: scheduleView(s, 'customer') });
+  }
+);
+r.patch(
+  '/schedules/:id',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ id: zId }), body: z.object({ status: z.enum(['active', 'paused', 'ended']) }) }),
+  async (req, res) => {
+    const s = await one(sql`SELECT * FROM request_schedules WHERE id = ${req.v.params.id} AND customer_id = ${req.user.id}`);
+    if (!s) throw notFound();
+    if (s.status === 'ended') throw new HttpError(409, 'schedule_ended');
+    // رجّع التكرار بعد إيقاف: لو فات موعد الزيارة الجاية نخليها بعد 3 أيام
+    const [u] = await sql`
+      UPDATE request_schedules SET status = ${req.v.body.status}, updated_at = now(),
+        next_date = CASE WHEN ${req.v.body.status} = 'active' AND next_date < (now() AT TIME ZONE 'Asia/Riyadh')::date
+                         THEN (now() AT TIME ZONE 'Asia/Riyadh')::date + 3 ELSE next_date END
+      WHERE id = ${s.id} RETURNING *`;
+    await audit(req, 'request.schedule_updated', { targetType: 'request', targetId: s.source_request_id, meta: { status: u.status } });
+    res.json({ schedule: scheduleView(u, 'customer') });
+  }
+);
+
+// ——— موقع الفني المباشر وهو في الطريق (جوال الفني يرسله كل ~20 ثانية والصفحة مفتوحة) ———
+const LIVE_LOCATION_MINUTES = 10;
+function liveLocationFresh(row) {
+  return (
+    !!row.tech_loc_at &&
+    ['accepted', 'in_progress'].includes(row.status) &&
+    !!row.on_the_way_at &&
+    Date.now() - row.on_the_way_at.getTime() < 12 * 60 * 60_000 &&
+    Date.now() - row.tech_loc_at.getTime() < LIVE_LOCATION_MINUTES * 60_000
+  );
+}
+r.post(
+  '/:ref/live-location',
+  requireAuth,
+  limits.liveLocation,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ lat: z.number().min(15).max(33), lng: z.number().min(34).max(57) }) }),
+  async (req, res) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref);
+    if (side !== 'company') throw forbidden();
+    if (!['accepted', 'in_progress'].includes(row.status) || !row.on_the_way_at || Date.now() - row.on_the_way_at.getTime() >= 12 * 60 * 60_000) {
+      throw new HttpError(409, 'not_on_the_way');
+    }
+    const { lat, lng } = req.v.body;
+    // تحديث كل 15 ثانية بالكثير (يكفي ويخفف على القاعدة)
+    await sql`
+      UPDATE service_requests SET tech_lat = ${Math.round(lat * 1e5) / 1e5}, tech_lng = ${Math.round(lng * 1e5) / 1e5}, tech_loc_at = now()
+      WHERE id = ${row.id} AND (tech_loc_at IS NULL OR tech_loc_at < now() - interval '15 seconds')`;
+    res.json({ sharing: true });
+  }
+);
+r.delete('/:ref/live-location', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'company') throw forbidden();
+  await sql`UPDATE service_requests SET tech_lat = NULL, tech_lng = NULL, tech_loc_at = NULL WHERE id = ${row.id}`;
+  res.json({ sharing: false });
+});
+
+// ——— رابط متابعة للأهل: حالة الطلب والموعد بس ———
+r.post('/:ref/share', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  const token = row.share_token || randomToken(24);
+  if (!row.share_token) await sql`UPDATE service_requests SET share_token = ${token} WHERE id = ${row.id}`;
+  res.json({ shareUrl: `${config.appUrl}/track/${token}` });
+});
+r.delete('/:ref/share', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  await sql`UPDATE service_requests SET share_token = NULL WHERE id = ${row.id}`;
+  res.json({ shareUrl: null });
+});
+
+// ——— ضمان فزعة (services/warranty.js) ———
+const SLOT = z.enum(['morning', 'afternoon', 'evening']);
+
+// العميل: "المشكلة رجعت" — مرة وحدة لكل طلب، خلال مدة الضمان
+r.post('/:ref/warranty', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: z.object({ reason: zText(5, 1000) }) }), dedupe(), async (req, res) => {
+  const reason = cleanText(req.v.body.reason);
+  await sql.begin(async (tx) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+    if (side !== 'customer') throw forbidden();
+    const until = warrantyUntil(row);
+    if (!until || until.getTime() < Date.now()) throw new HttpError(409, 'warranty_not_available');
+    const [existing] = await tx`SELECT 1 FROM warranty_claims WHERE request_id = ${row.id}`;
+    if (existing) throw new HttpError(409, 'warranty_already_claimed');
+    await tx`INSERT INTO warranty_claims (request_id, reason) VALUES (${row.id}, ${reason})`;
+    await notify(row.company_owner, 'warranty_claim', { ref: row.ref, reason: reason.slice(0, 120) }, `/company/requests/${row.ref}`, { email: true }, tx);
+    if (row.assigned_to && row.assigned_to !== row.company_owner) {
+      await notify(row.assigned_to, 'warranty_claim', { ref: row.ref, reason: reason.slice(0, 120) }, `/team/jobs/${row.ref}`, {}, tx);
+    }
+  });
+  await audit(req, 'warranty.claimed', { ref: req.v.params.ref });
+  const fresh = await loadRequestFor(req, req.v.params.ref);
+  res.status(201).json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+});
+
+// الشركة: تحدد زيارة مجانية (أو تغيّر موعدها)، أو تعتذر بسبب واضح
+r.post(
+  '/:ref/warranty/respond',
+  requireAuth,
+  limits.write,
+  validate({
+    params: z.object({ ref: zRef }),
+    body: z.discriminatedUnion('action', [
+      z.object({ action: z.literal('schedule'), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: SLOT, note: zOptText(500) }),
+      z.object({ action: z.literal('decline'), note: zText(5, 500) }),
+    ]),
+  }),
+  async (req, res) => {
+    const b = req.v.body;
+    if (b.action === 'schedule') {
+      const today = riyadhNow().date;
+      const max = new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+      if (b.date < today || b.date > max) throw new HttpError(422, 'validation_failed', { fields: { date: 'invalid_date' } });
+    }
+    await sql.begin(async (tx) => {
+      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'company') throw forbidden();
+      const [claim] = await tx`SELECT * FROM warranty_claims WHERE request_id = ${row.id} FOR UPDATE`;
+      if (!claim) throw notFound();
+      if (!['open', 'scheduled'].includes(claim.status)) throw new HttpError(409, 'warranty_closed');
+      const note = b.note ? cleanText(b.note) : null;
+      if (b.action === 'schedule') {
+        await tx`
+          UPDATE warranty_claims SET status = 'scheduled', visit_date = ${b.date}, visit_time = ${b.time}, company_note = ${note},
+            responded_at = COALESCE(responded_at, now()), updated_at = now()
+          WHERE id = ${claim.id}`;
+        await notify(row.customer_id, 'warranty_scheduled', { ref: row.ref, company: row.company_name, date: b.date, time: b.time }, `/account/requests/${row.ref}`, { email: true }, tx);
+      } else {
+        await tx`
+          UPDATE warranty_claims SET status = 'declined', company_note = ${note}, responded_at = COALESCE(responded_at, now()), updated_at = now()
+          WHERE id = ${claim.id}`;
+        await notify(row.customer_id, 'warranty_declined', { ref: row.ref, company: row.company_name, note: note.slice(0, 160) }, `/account/requests/${row.ref}`, { email: true }, tx);
+      }
+    });
+    await audit(req, `warranty.${b.action}`, { ref: req.v.params.ref });
+    const fresh = await loadRequestFor(req, req.v.params.ref);
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  }
+);
+
+// العميل: "انحلت" — يقفل طلب الضمان
+r.post('/:ref/warranty/resolve', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  await sql.begin(async (tx) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+    if (side !== 'customer') throw forbidden();
+    const [claim] = await tx`
+      UPDATE warranty_claims SET status = 'resolved', resolved_at = now(), updated_at = now()
+      WHERE request_id = ${row.id} AND status IN ('open', 'scheduled') RETURNING id`;
+    if (!claim) throw new HttpError(409, 'warranty_closed');
+    await notify(row.company_owner, 'warranty_resolved', { ref: row.ref }, `/company/requests/${row.ref}`, {}, tx);
+    await askForReview(row.customer_id, row.ref, tx);
+  });
+  const fresh = await loadRequestFor(req, req.v.params.ref);
+  res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+});
 
 export default r;

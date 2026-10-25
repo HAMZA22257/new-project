@@ -178,9 +178,9 @@ const DEFAULTS = {
       {
         audience: 'companies',
         qAr: 'أقدر أشتري ترتيب أعلى في نتائج البحث؟',
-        aAr: 'لا، ترتيب النتائج ما ينشرى. مشتركين Pro يطلعون في قسم لحاله عليه علامة واضحة، وهذا ما يأثر على ترتيب البحث.',
+        aAr: 'لا. الترتيب الأساسي بدرجة فزعة (التقييمات، الالتزام، سرعة الرد، التوثيق) وهذي ما تنشرى. مشتركين Pro ياخذون دفعة صغيرة في الترتيب (4 نقاط من 100) ويطلعون كمان في قسم الشركات المميزة عليه علامة واضحة — فالشركة اللي درجتها أعلى بفرق واضح تبقى قدّام.',
         qEn: 'Can I pay to rank higher in search?',
-        aEn: 'No. Rankings can’t be bought. Pro members appear in a separate, clearly labeled section that doesn’t affect search rankings.',
+        aEn: 'Not really. Ranking is based mainly on the Fazaa score (ratings, reliability, reply speed, verification), which can’t be bought. Pro members get a small boost (4 points out of 100) and also appear in a clearly labeled featured section — so a company with a clearly higher score still ranks ahead.',
       },
     ],
   },

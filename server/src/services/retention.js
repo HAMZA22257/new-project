@@ -52,7 +52,17 @@ export async function pruneOldChatPhotos({ limit = 200 } = {}) {
     await sql`UPDATE market_messages SET image_key = NULL, body = CASE WHEN body = '' THEN ${REMOVED} ELSE body END WHERE id IN ${sql(marketRows.map((r) => r.id))}`;
     await dropFiles(marketRows.map((r) => r.image_key));
   }
-  const n = requestRows.length + marketRows.length;
+  // البصمات القديمة (نفس مدة صور المحادثات)
+  const voiceRows = await sql`
+    SELECT m.id, m.voice_key FROM request_messages m JOIN service_requests sr ON sr.id = m.request_id
+    WHERE m.voice_key IS NOT NULL AND sr.status IN ('completed', 'cancelled', 'rejected')
+      AND COALESCE(sr.completed_at, sr.updated_at) < now() - make_interval(months => ${chatPhotoMonths})
+    ORDER BY m.id LIMIT ${limit}`;
+  if (voiceRows.length) {
+    await sql`UPDATE request_messages SET voice_key = NULL, voice_mime = NULL, voice_seconds = NULL, body = CASE WHEN body = '' AND lat IS NULL AND image_key IS NULL THEN ${REMOVED} ELSE body END WHERE id IN ${sql(voiceRows.map((r) => r.id))}`;
+    await dropFiles(voiceRows.map((r) => r.voice_key));
+  }
+  const n = requestRows.length + marketRows.length + voiceRows.length;
   if (n) log.info('old chat photos removed', { count: n, months: chatPhotoMonths });
   return n;
 }

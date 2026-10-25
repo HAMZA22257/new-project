@@ -5,12 +5,15 @@ import { log } from '../lib/logger.js';
 import { webhookSecretValid, moyasarConfigured } from '../integrations/moyasar.js';
 import { handleGatewayNotification as handleBilling } from '../services/billing.js';
 import { handleMarketGatewayNotification } from '../services/marketOrders.js';
+import { handleRequestGatewayNotification } from '../services/requestPayments.js';
 
-/** الفاتورة إما لاشتراك (payments) أو لطلب في فزعة ماركت (market_payments) */
+/** الفاتورة إما لاشتراك (payments) أو لطلب في فزعة ماركت (market_payments) أو لطلب خدمة (request_payments) */
 async function handleGatewayNotification(invoiceIds) {
   const result = await handleBilling(invoiceIds);
   if (result.status !== 'ignored') return result;
-  return handleMarketGatewayNotification(invoiceIds);
+  const market = await handleMarketGatewayNotification(invoiceIds);
+  if (market.status !== 'ignored') return market;
+  return handleRequestGatewayNotification(invoiceIds);
 }
 
 // إشعارات بوابة الدفع (من خادم ميسّر إلى خادمنا مباشرة — بدون كوكيز، لذلك خارج حماية CSRF).

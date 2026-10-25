@@ -68,12 +68,12 @@ function MarketSearchBar({ initial = {}, compact }) {
 
 // ——— الصفحة الرئيسية للسوق ———
 export function MarketHome() {
-  const { tr, L, isAr, locale } = useI18n();
+  const { tr, L, isRtl, locale } = useI18n();
   const { user } = useAuth();
   const { categories, meta } = useMarketMeta();
   usePageTitle(tr('فزعة ماركت: سوق الفائض والمواد بين المنشآت', 'Fazaa Market: B2B surplus and materials'));
   const latest = useQuery({ queryKey: ['market-latest'], queryFn: () => get('/market/listings?sort=newest') });
-  const Arrow = isAr ? ArrowLeft : ArrowRight;
+  const Arrow = isRtl ? ArrowLeft : ArrowRight;
   const steps = [
     { icon: Search, t: tr('دوّر وقارن', 'Search & compare'), d: tr('مواد فائضة ومخزون غير مستخدم من منشآت موثّقة، بالكمية والمواصفات والسعر للوحدة.', 'Surplus materials and unused stock from verified businesses, with quantities, specs and unit prices.') },
     { icon: PackageCheck, t: tr('اطلب والبائع يأكد', 'Request & get confirmed'), d: tr('حدد الكمية وطريقة الاستلام، والبائع يأكد التوفر والسعر النهائي داخل المنصة.', 'Choose a quantity and pickup or delivery — the seller confirms availability and the final price on Fazaa.') },

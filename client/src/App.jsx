@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import Layout, { ScrollToTop } from './components/Layout.jsx';
 import { RequireAuth, GuestOnly } from './components/Guards.jsx';
@@ -7,43 +7,77 @@ import StepUpDialog from './components/StepUpDialog.jsx';
 import Home from './pages/Home.jsx';
 import Services from './pages/Services.jsx';
 import NotFound from './pages/NotFound.jsx';
+import { useAuth } from './lib/auth.jsx';
+import { page, usePreload } from './lib/lazyPage.jsx';
 
-// الصفحة الرئيسية والخدمات تُحمّل فورًا؛ باقي الصفحات تُحمّل عند فتحها فقط (موقع أخف وأسرع في أول زيارة)
-const named = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
-const loadAuth = () => import('./pages/Auth.jsx');
-const loadStatic = () => import('./pages/Static.jsx');
+// الصفحة الرئيسية والخدمات تُحمّل فورًا؛ باقي الصفحات تُحمّل عند فتحها (موقع أخف وأسرع في أول زيارة)
+// ولو كودها وصل مسبقًا (التحميل المسبق تحت) تنعرض فورًا — lib/lazyPage.jsx
+const load = {
+  search: () => import('./pages/Search.jsx'),
+  faq: () => import('./pages/Faq.jsx'),
+  score: () => import('./pages/ScoreInfo.jsx'),
+  business: () => import('./pages/Business.jsx'),
+  now: () => import('./pages/Now.jsx'),
+  service: () => import('./pages/ServiceLanding.jsx'),
+  company: () => import('./pages/Company.jsx'),
+  compare: () => import('./pages/Compare.jsx'),
+  city: () => import('./pages/CityPage.jsx'),
+  best: () => import('./pages/BestPage.jsx'),
+  tips: () => import('./pages/Tips.jsx'),
+  statics: () => import('./pages/Static.jsx'),
+  auth: () => import('./pages/Auth.jsx'),
+  account: () => import('./pages/account/AccountRoutes.jsx'),
+  companyPanel: () => import('./pages/company/CompanyRoutes.jsx'),
+  admin: () => import('./pages/admin/AdminRoutes.jsx'),
+  market: () => import('./pages/market/MarketRoutes.jsx'),
+  staff: () => import('./pages/staff/StaffRoutes.jsx'),
+  print: () => import('./pages/QuotePrint.jsx'),
+  invoice: () => import('./pages/InvoicePrint.jsx'),
+  track: () => import('./pages/Track.jsx'),
+  areaPrices: () => import('./pages/AreaPrices.jsx'),
+};
 
-const SearchPage = lazy(() => import('./pages/Search.jsx'));
-const FaqPage = lazy(() => import('./pages/Faq.jsx'));
-const BusinessPage = lazy(() => import('./pages/Business.jsx'));
-const NowPage = lazy(() => import('./pages/Now.jsx'));
-const ServiceLanding = lazy(() => import('./pages/ServiceLanding.jsx'));
-const CompanyPage = lazy(() => import('./pages/Company.jsx'));
-const ComparePage = lazy(() => import('./pages/Compare.jsx'));
-const loadCity = () => import('./pages/CityPage.jsx');
-const CityPage = lazy(loadCity);
-const CitiesIndex = named(loadCity, 'CitiesIndex');
-const BestPage = lazy(() => import('./pages/BestPage.jsx'));
-const loadTips = () => import('./pages/Tips.jsx');
-const TipsPage = lazy(loadTips);
-const TipArticle = named(loadTips, 'TipArticle');
-const HowItWorks = named(loadStatic, 'HowItWorks');
-const About = named(loadStatic, 'About');
-const Contact = named(loadStatic, 'Contact');
-const Legal = named(loadStatic, 'Legal');
-const Login = named(loadAuth, 'Login');
-const Register = named(loadAuth, 'Register');
-const ForgotPassword = named(loadAuth, 'ForgotPassword');
-const ResetPassword = named(loadAuth, 'ResetPassword');
-const VerifyEmail = named(loadAuth, 'VerifyEmail');
-const AccountRoutes = lazy(() => import('./pages/account/AccountRoutes.jsx'));
-const CompanyRoutes = lazy(() => import('./pages/company/CompanyRoutes.jsx'));
-const AdminRoutes = lazy(() => import('./pages/admin/AdminRoutes.jsx'));
-const MarketRoutes = lazy(() => import('./pages/market/MarketRoutes.jsx'));
-const StaffRoutes = lazy(() => import('./pages/staff/StaffRoutes.jsx'));
-const QuotePrint = lazy(() => import('./pages/QuotePrint.jsx'));
+const SearchPage = page(load.search);
+const FaqPage = page(load.faq);
+const ScoreInfoPage = page(load.score);
+const BusinessPage = page(load.business);
+const NowPage = page(load.now);
+const ServiceLanding = page(load.service);
+const CompanyPage = page(load.company);
+const ComparePage = page(load.compare);
+const CityPage = page(load.city);
+const CitiesIndex = page(load.city, 'CitiesIndex');
+const BestPage = page(load.best);
+const TipsPage = page(load.tips);
+const TipArticle = page(load.tips, 'TipArticle');
+const HowItWorks = page(load.statics, 'HowItWorks');
+const About = page(load.statics, 'About');
+const Contact = page(load.statics, 'Contact');
+const Legal = page(load.statics, 'Legal');
+const Login = page(load.auth, 'Login');
+const Register = page(load.auth, 'Register');
+const ForgotPassword = page(load.auth, 'ForgotPassword');
+const ResetPassword = page(load.auth, 'ResetPassword');
+const VerifyEmail = page(load.auth, 'VerifyEmail');
+const AccountRoutes = page(load.account);
+const CompanyRoutes = page(load.companyPanel);
+const AdminRoutes = page(load.admin);
+const MarketRoutes = page(load.market);
+const StaffRoutes = page(load.staff);
+const QuotePrint = page(load.print);
+const InvoicePrint = page(load.invoice);
+const TrackPage = page(load.track);
+const AreaPricesPage = page(load.areaPrices);
 
+/*
+  تحميل مسبق: أول ما تفتح الصفحة الأولى وتهدى، نجيب كود الصفحات الأساسية بهدوء في الخلفية (وحدة وحدة).
+  بدونه: أول ضغطة على أي رابط كانت تنتظر تحميل كود الصفحة والصفحة القديمة واقفة قدامك = "تعليق".
+*/
+const PUBLIC_PAGES = [load.search, load.company, load.faq, load.business, load.service, load.statics, load.auth, load.market, load.score, load.city, load.tips, load.best, load.now, load.compare];
+const DASHBOARD = { customer: load.account, company: load.companyPanel, admin: load.admin, staff: load.staff };
 export default function App() {
+  const { user } = useAuth();
+  usePreload([DASHBOARD[user?.role], ...PUBLIC_PAGES], user?.role || 'guest');
   return (
     <>
       <ScrollToTop />
@@ -57,6 +91,7 @@ export default function App() {
           <Route path="/verify-email" element={<VerifyEmail />} />
           {/* عرض السعر للطباعة / PDF (بدون رأس وتذييل الموقع) */}
           <Route path="/print/quote/:ref" element={<RequireAuth><QuotePrint /></RequireAuth>} />
+          <Route path="/print/invoice/:ref" element={<RequireAuth><InvoicePrint /></RequireAuth>} />
 
           <Route element={<Layout />}>
             <Route index element={<Home />} />
@@ -73,12 +108,15 @@ export default function App() {
             <Route path="about" element={<About />} />
             <Route path="contact" element={<Contact />} />
             <Route path="faq" element={<FaqPage />} />
+            <Route path="fazaa-score" element={<ScoreInfoPage />} />
             <Route path="business" element={<BusinessPage />} />
             <Route path="now" element={<NowPage />} />
             <Route path="tips" element={<TipsPage />} />
             <Route path="tips/:slug" element={<TipArticle />} />
             <Route path="terms" element={<Legal kind="terms" />} />
             <Route path="privacy" element={<Legal kind="privacy" />} />
+            <Route path="track/:token" element={<TrackPage />} />
+            <Route path="prices/:service/:city/:area" element={<AreaPricesPage />} />
             <Route path="market/*" element={<MarketRoutes />} />
             <Route path="account/*" element={<RequireAuth><AccountRoutes /></RequireAuth>} />
             <Route path="company/*" element={<RequireAuth roles={['company']}><CompanyRoutes /></RequireAuth>} />

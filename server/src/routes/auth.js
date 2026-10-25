@@ -12,7 +12,7 @@ import { MINUTE, addMs } from '../lib/time.js';
 import { COOKIE, baseCookie, createSession, destroySession, destroyAllSessions } from '../services/sessions.js';
 import { userPayload } from '../services/users.js';
 import { features } from '../services/settings.js';
-import { sendMail, emails, emailConfigured } from '../integrations/email.js';
+import { sendMail, emails, emailsFor, emailConfigured } from '../integrations/email.js';
 import { audit } from '../lib/audit.js';
 import { limits } from '../middleware/security.js';
 import { requireAuth, STEP_UP_MINUTES } from '../middleware/auth.js';
@@ -47,7 +47,7 @@ async function sendVerificationEmail(user) {
     INSERT INTO email_codes (user_id, email, code_hash, expires_at)
     VALUES (${user.id}, ${user.email}, ${hmac(`email:${user.id}:${user.email.toLowerCase()}:${code}`)}, ${addMs(30 * MINUTE)})
     RETURNING id`;
-  const result = await sendMail({ to: user.email, ...emails.verifyCode(user.name, code, link) });
+  const result = await sendMail({ to: user.email, ...emailsFor(user.locale).verifyCode(user.name, code, link) });
   await sql`UPDATE email_codes SET delivered = ${!!result.delivered} WHERE id = ${row.id}`;
   return !!result.delivered;
 }
@@ -73,7 +73,7 @@ async function loginAlerts(req, res, user, method) {
   if (user.role === 'admin') {
     sendMail({ to: user.email, ...emails.adminLogin(user.name, details) }).catch(() => {});
   } else if (device.isNew) {
-    sendMail({ to: user.email, ...emails.newDeviceLogin(user.name, details) }).catch(() => {});
+    sendMail({ to: user.email, ...emailsFor(user.locale).newDeviceLogin(user.name, details) }).catch(() => {});
     const link = user.role === 'staff' ? '/team/security' : '/account/security';
     await notify(user.id, 'new_device_login', { device: device.label }, link).catch(() => {});
   }
@@ -102,7 +102,7 @@ async function sendLoginCode(challengeId, user) {
     UPDATE mfa_challenges SET email_code_hash = ${hmac(`mfa:${challengeId}:${code}`)}, email_code_sent_at = now(),
       email_code_expires_at = ${addMs(MFA_TTL)}
     WHERE id = ${challengeId}`;
-  const result = await sendMail({ to: user.email, ...emails.loginCode(user.name, code) });
+  const result = await sendMail({ to: user.email, ...emailsFor(user.locale).loginCode(user.name, code) });
   if (!result.delivered) await sql`UPDATE mfa_challenges SET email_code_hash = NULL WHERE id = ${challengeId}`;
   // وضع التطوير بدون SMTP يطبع الرمز في نافذة الخادم فقط — لا نقول للمستخدم إنه أُرسل لبريده
   return !!result.delivered && !result.dev;
@@ -137,7 +137,7 @@ r.post(
       phone: optional(zMobile),
       // technician = فني مستقل (حساب شركة بدون سجل تجاري)
       accountType: z.enum(['customer', 'company', 'technician']),
-      acceptTerms: z.literal(true, { errorMap: () => ({ message: 'must_accept_terms' }) }),
+      acceptTerms: z.literal(true, { error: 'must_accept_terms' }),
     }),
   }),
   async (req, res) => {
@@ -360,7 +360,7 @@ r.post('/step-up/email', requireAuth, limits.mfa, async (req, res) => {
   await sql`
     UPDATE sessions SET stepup_code_hash = ${hmac(`stepup:${req.user.id}:${code}`)}, stepup_sent_at = now(), stepup_attempts = 0
     WHERE id = ${req.sessionId}`;
-  const result = await sendMail({ to: req.user.email, ...emails.stepUpCode(req.user.name, code) });
+  const result = await sendMail({ to: req.user.email, ...emailsFor(req.user.locale).stepUpCode(req.user.name, code) });
   if (!result.delivered) {
     await sql`UPDATE sessions SET stepup_code_hash = NULL WHERE id = ${req.sessionId}`;
     throw new HttpError(502, 'email_send_failed');
@@ -464,7 +464,7 @@ r.post('/forgot-password', limits.passwordReset, validate({ body: z.object({ ema
   if (user) {
     const token = await issueAuthToken(user.id, 'reset_password', 30 * MINUTE);
     const link = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-    await sendMail({ to: user.email, ...emails.resetPassword(user.name, link) });
+    await sendMail({ to: user.email, ...emailsFor(user.locale).resetPassword(user.name, link) });
     await audit(req, 'auth.password_reset_requested', { actorId: user.id });
   } else {
     await verifyDummy('x'); // زمن استجابة متقارب
@@ -498,7 +498,7 @@ r.post(
       return true;
     });
     if (!done) throw badRequest('invalid_token');
-    sendMail({ to: pending.email, ...emails.passwordChanged(pending.name) }).catch(() => {});
+    sendMail({ to: pending.email, ...emailsFor(pending.locale).passwordChanged(pending.name) }).catch(() => {});
     res.json({ ok: true });
   }
 );
@@ -520,7 +520,7 @@ r.post(
       await destroyAllSessions(user.id, { exceptId: req.sessionId }, tx);
       await audit(req, 'auth.password_changed', {}, tx);
     });
-    sendMail({ to: user.email, ...emails.passwordChanged(user.name) }).catch(() => {});
+    sendMail({ to: user.email, ...emailsFor(user.locale).passwordChanged(user.name) }).catch(() => {});
     res.json({ ok: true });
   }
 );

@@ -8,11 +8,13 @@ import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { get, post, patch, del, upload } from '../../lib/api.js';
 import { errorMessage, fieldMessage } from '../../lib/messages.js';
-import { offeringPriceSummary } from '../../lib/format.js';
+import { offeringPriceSummary, intl } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import BeforeAfter, { splitGallery } from '../../components/BeforeAfter.jsx';
+import { WarrantySetting } from '../../components/Warranty.jsx';
+import { PlansEditor } from '../../components/MaintenancePlans.jsx';
 
-const emptyPrice = () => ({ label: '', priceType: 'fixed', min: '', max: '', unit: '', includes: '' });
+const emptyPrice = () => ({ label: '', priceType: 'fixed', min: '', max: '', unit: '', includes: '', instant: false });
 
 function PriceLine({ value, onChange, onRemove, errors, index, canRemove }) {
   const { tr, locale } = useI18n();
@@ -49,6 +51,15 @@ function PriceLine({ value, onChange, onRemove, errors, index, canRemove }) {
             error={err('includes')}
           />
         )}
+        {pt === 'fixed' && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-accent-50 px-4 py-3 sm:col-span-2">
+            <input type="checkbox" className="mt-1 size-4.5 accent-[var(--color-brand-600)]" checked={!!value.instant} onChange={(e) => onChange({ instant: e.target.checked })} />
+            <span>
+              <span className="block font-bold">⚡ {tr('حجز فوري', 'Instant booking')}</span>
+              <span className="block text-sm text-slate-600">{tr('العميل يختار يوم وفترة فاضية من دوامك ويتأكد الحجز على طول — بدون ما تحتاج ترد.', 'Customers pick a free slot in your working hours and the booking is confirmed instantly — no reply needed.')}</span>
+            </span>
+          </label>
+        )}
       </div>
       {canRemove && (
         <Button variant="ghost" size="sm" className="mt-2 text-red-600" onClick={onRemove}>
@@ -71,7 +82,7 @@ function OfferingForm({ initial, onClose, onSaved }) {
           title: initial.title,
           description: initial.description || '',
           duration: initial.duration || '',
-          prices: initial.prices.map((p) => ({ label: p.label || '', priceType: p.priceType, min: p.min ?? '', max: p.max ?? '', unit: p.unit || '', includes: p.includes || '' })),
+          prices: initial.prices.map((p) => ({ label: p.label || '', priceType: p.priceType, min: p.min ?? '', max: p.max ?? '', unit: p.unit || '', includes: p.includes || '', instant: !!p.instant })),
         }
       : { serviceId: '', serviceTypeId: '', title: '', description: '', duration: '', prices: [emptyPrice()] }
   );
@@ -94,6 +105,7 @@ function OfferingForm({ initial, onClose, onSaved }) {
         max: p.priceType === 'range' && p.max !== '' ? Number(p.max) : null,
         unit: p.priceType === 'quote' ? null : p.unit || null,
         includes: ['fixed', 'from'].includes(p.priceType) ? p.includes?.trim() || null : null,
+        instant: p.priceType === 'fixed' && !!p.instant,
       })),
     };
     const res = await f.submit(() => (initial ? patch(`/company/offerings/${initial.id}`, body) : post('/company/offerings', body)));
@@ -156,6 +168,82 @@ function OfferingForm({ initial, onClose, onSaved }) {
   );
 }
 
+/** أيام ما تستقبل فيها حجز فوري (عيد، مشغول) — بدون ما تقفل الشركة كلها */
+function BlockedDays({ dates, onSave }) {
+  const { tr, locale } = useI18n();
+  const [pick, setPick] = useState('');
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  const fmt = (d) => intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Riyadh' }).format(new Date(`${d}T12:00:00+03:00`));
+  return (
+    <div className="w-full">
+      <p className="text-sm font-semibold">{tr('أيام بدون حجز فوري (إجازة أو مشغول):', 'Days without instant booking (off or busy):')}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {dates.map((d) => (
+          <span key={d} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-sm">
+            {fmt(d)}
+            <button type="button" onClick={() => onSave(dates.filter((x) => x !== d))} className="rounded-full p-0.5 hover:bg-slate-200" aria-label={tr('شيل اليوم', 'Remove day')}>
+              <X className="size-3.5" />
+            </button>
+          </span>
+        ))}
+        <input type="date" className="input w-auto" min={today} value={pick} onChange={(e) => setPick(e.target.value)} aria-label={tr('اختر يوم', 'Pick a day')} />
+        <Button size="sm" variant="secondary" disabled={!pick || dates.includes(pick)} onClick={() => { onSave([...dates, pick]); setPick(''); }}>
+          {tr('أضف اليوم', 'Add day')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** تذكير: عندك أسعار ثابتة ومو مفعّل الحجز الفوري */
+function InstantHint({ onEdit }) {
+  const { tr } = useI18n();
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-[22px] bg-accent-50 p-4 ring-1 ring-[color-mix(in_oklab,var(--sun)_40%,transparent)]">
+      <span className="text-2xl" aria-hidden="true">⚡</span>
+      <p className="min-w-0 flex-1 text-[15px]">
+        <b>{tr('فعّل الحجز الفوري', 'Turn on instant booking')}</b> — {tr('عندك أسعار ثابتة: علّم عليها "حجز فوري" والعملاء يحجزون موعد متأكد بدون ما تحتاج ترد.', 'You have fixed prices: mark them “Instant booking” and customers book confirmed visits without you replying.')}
+      </p>
+      <Button size="sm" onClick={onEdit}>{tr('فعّله', 'Turn on')}</Button>
+    </section>
+  );
+}
+
+/** كم حجز فوري تستقبل الشركة في نفس الفترة (حسب عدد الفنيين) */
+function InstantCapacity() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['my-company'], queryFn: () => get('/company') });
+  const value = data?.company?.instantCapacity ?? 1;
+  const change = (v) => save({ instantCapacity: Number(v) });
+  async function save(body) {
+    try {
+      await patch('/company', body);
+      qc.invalidateQueries({ queryKey: ['my-company'] });
+      toast.success(tr('انحفظ', 'Saved'));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  return (
+    <section className="panel flex flex-wrap items-center gap-4 p-4 sm:p-5">
+      <span className="text-2xl" aria-hidden="true">⚡</span>
+      <div className="min-w-0 flex-1">
+        <p className="font-bold">{tr('الحجز الفوري شغّال', 'Instant booking is on')}</p>
+        <p className="text-sm text-slate-600">{tr('كم حجز تقدر تستقبل في نفس الفترة (الصبح، العصر، المسا)؟ حسب عدد فنيينك.', 'How many bookings can you take in the same slot (morning, afternoon, evening)? Depends on your team size.')}</p>
+      </div>
+      <BlockedDays dates={data?.company?.instantBlockedDates || []} onSave={(v) => save({ instantBlockedDates: v })} />
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        {tr('في الفترة:', 'Per slot:')}
+        <select className="input w-20" value={value} onChange={(e) => change(e.target.value)}>
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+    </section>
+  );
+}
+
 export function Offerings() {
   const { tr, L, locale } = useI18n();
   const { serviceById } = useCatalog();
@@ -174,9 +262,15 @@ export function Offerings() {
 
   if (isLoading) return <PageLoader />;
   const list = data?.offerings || [];
+  const hasInstant = list.some((o) => o.prices.some((p) => p.instant));
+  const firstFixed = list.find((o) => o.prices.some((p) => p.priceType === 'fixed'));
 
   return (
     <div className="space-y-4">
+      <WarrantySetting />
+      <PlansEditor offerings={list} />
+      {hasInstant && <InstantCapacity />}
+      {!hasInstant && firstFixed && <InstantHint onEdit={() => setEditing(firstFixed)} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm text-slate-600"><Info className="size-4" /> {tr('أضف كل خدمة تقدمها مع سعرها، هذا اللي يدوّر عليه العملاء.', 'Add each service with its price — that is what customers look for.')}</p>
         <Button onClick={() => setEditing('new')}><Plus className="size-4.5" /> {tr('أضف خدمة', 'Add service')}</Button>

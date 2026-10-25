@@ -123,7 +123,7 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
   const f = useForm({
     serviceId: String(again?.serviceId || serviceIds[0] || ''),
     serviceTypeId: again?.serviceTypeId ? String(again.serviceTypeId) : '',
-    details: again?.details || (again?.packageLabel ? `أبي باقة: ${again.packageLabel}` : ''),
+    details: again?.details || (again?.planId ? `أبي أشترك في باقة الصيانة: ${again.packageLabel}` : again?.packageLabel ? `أبي باقة: ${again.packageLabel}` : ''),
     cityId: String(again?.cityId || company.cityId || areaCities[0]?.id || ''),
     areaId: again?.areaId ? String(again.areaId) : '',
     district: again?.district || '',
@@ -148,6 +148,7 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
       for (const [k, val] of Object.entries(v)) if (k !== 'addressId') form.append(k, val ?? '');
       appendAnswers(form, service, answers);
       if (again?.priceId && String(again.serviceId) === v.serviceId) form.append('priceId', String(again.priceId));
+      if (again?.planId && String(again.serviceId) === v.serviceId) form.append('planId', String(again.planId));
       photos.forEach((p) => form.append('photos', p));
       return upload('/requests', form);
     });

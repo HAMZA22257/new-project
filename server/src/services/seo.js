@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { escapeHtml } from '../lib/text.js';
 import { getCatalog } from './catalog.js';
 import { siteSetting } from './settings.js';
-import { priceGuide, bestList, bestCombos } from './discovery.js';
+import { priceGuide, bestList, bestCombos, areaPriceCombos } from './discovery.js';
 import { serviceFaq, faqJsonLd } from './serviceFaq.js';
 
 const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -26,6 +26,7 @@ const STATIC = {
   '/business': ['فزعة للشركات', 'سجّل شركتك مجانًا في فزعة، اعرض خدماتك وأسعارك، وتجيك الاتصالات والطلبات من عملاء في مدينتك.'],
   '/about': ['عن فزعة', 'فزعة حلقة وصل موثوقة ومنظمة بين العميل ومقدم الخدمة في السعودية.'],
   '/how-it-works': ['كيف تشتغل فزعة؟', 'دوّر، قارن، وبعدين كلّم الشركة المناسبة. وللشركات: سجّل وتجيك العملاء.'],
+  '/fazaa-score': ['كيف تنحسب درجة فزعة؟', 'درجة فزعة رقم من 100 لكل شركة وفني من بيانات حقيقية: التقييمات والالتزام وسرعة الرد والتوثيق والخبرة. ما تنشرى ولا تتعدل يدويًا.'],
   '/faq': ['الأسئلة الشائعة', 'إجابات سريعة لأكثر الأسئلة اللي توصلنا من العملاء والشركات في فزعة.'],
   '/contact': ['تواصل معنا', 'عندك سؤال أو اقتراح أو مشكلة؟ كلّم فريق فزعة.'],
   '/tips': ['نصائح فزعة', 'نصائح قصيرة ومفيدة عن الصيانة والسيارات والبيت واختيار الشركة المناسبة.'],
@@ -60,6 +61,7 @@ export async function pageMeta(pathname) {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
 
   if (!parts.length) return site;
+  if (parts[0] === 'track') return page('متابعة طلب', 'حالة الطلب على فزعة', { noindex: true });
   if (parts[0] === 'faq' && parts.length === 1) {
     const faq = await siteSetting('faq');
     const items = (faq?.items || []).filter((x) => x.qAr && x.aAr).slice(0, 50);
@@ -97,6 +99,24 @@ export async function pageMeta(pathname) {
       return page(`${service.nameAr} في ${city.nameAr}`, `دوّر على شركات ${service.nameAr} الموثّقة في ${city.nameAr}${types ? ` (${types})` : ''}.${prices} قارن الأسعار والتقييمات وكلّمهم على طول عن طريق فزعة.`, {
         noindex: empty,
         jsonLd: faq.length ? [crumbs, faqJsonLd(faq)] : crumbs,
+      });
+    }
+  }
+
+  // "أسعار [خدمة] في حي [حي]، [مدينة]"
+  if (parts[0] === 'prices' && parts.length === 4) {
+    const { categories, cities } = await getCatalog();
+    const service = categories.flatMap((c) => c.services).find((s) => s.slug === parts[1]);
+    const city = cities.find((c) => c.slug === parts[2]);
+    const area = city?.areas?.find((a) => a.slug === parts[3]);
+    if (service && city && area) {
+      const guide = await priceGuide(service.id, city.id, area.id).catch(() => null);
+      const prices = guide ? ` السعر عادةً من ${guide.low} لـ ${guide.high} ريال حسب ${guide.count} عرض سعر حقيقي.` : '';
+      const crumbs = breadcrumbs([[brand, '/'], ['الخدمات', '/services'], [service.nameAr, `/services/${service.slug}`], [`${service.nameAr} في ${city.nameAr}`, `/services/${service.slug}/${city.slug}`], [`حي ${area.nameAr}`, `/prices/${service.slug}/${city.slug}/${area.slug}`]]);
+      return page(`أسعار ${service.nameAr} في حي ${area.nameAr}، ${city.nameAr}`, `كم سعر ${service.nameAr} في حي ${area.nameAr} بـ${city.nameAr}؟${prices} قارن الشركات اللي تخدم الحي واطلب عروض أسعار ببلاش.`, {
+        // بدون بيانات خاصة بالحي الصفحة تكرار لصفحة المدينة: ما تنفهرس
+        noindex: !guide,
+        jsonLd: crumbs,
       });
     }
   }
@@ -198,10 +218,11 @@ export function renderIndex(template, meta) {
     // بيانات منظمة (JSON-LD) — بيانات فقط وليست كودًا ينفّذ؛ نهرّب "<" حتى ما ينكسر الوسم
     ...[meta.jsonLd].flat().filter(Boolean).map((block) => `<script type="application/ld+json">${JSON.stringify(block).replace(/</g, '\\u003c')}</script>`),
   ].filter(Boolean);
+  // دوال بدل نصوص في replace: اسم شركة فيه "$'" أو "$&" ما يتفسر كنمط استبدال
   return template
-    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(meta.title)}</title>`)
-    .replace(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${escapeHtml(meta.description)}" />`)
-    .replace('</head>', `    ${tags.join('\n    ')}\n  </head>`);
+    .replace(/<title>[\s\S]*?<\/title>/, () => `<title>${escapeHtml(meta.title)}</title>`)
+    .replace(/<meta name="description" content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${escapeHtml(meta.description)}" />`)
+    .replace('</head>', () => `    ${tags.join('\n    ')}\n  </head>`);
 }
 
 // القالب يُقرأ مرة ويُعاد قراءته فقط عند تغيّر الملف (بعد بناء جديد للواجهة)
@@ -219,7 +240,7 @@ export async function sitemapXml() {
   const { categories } = await getCatalog();
   const services = categories.flatMap((c) => c.services);
   const { cities } = await getCatalog();
-  const [companies, combos, articles, best, cityRows] = await Promise.all([
+  const [companies, combos, articles, best, cityRows, areaPrices] = await Promise.all([
     sql`SELECT slug, updated_at FROM companies c WHERE status = 'verified' AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`,
     // صفحات "خدمة في مدينة" التي فيها شركات فعلًا فقط (الفارغة لا تُفهرس)
     sql`
@@ -234,6 +255,8 @@ export async function sitemapXml() {
       SELECT DISTINCT ci.slug FROM cities ci JOIN companies c ON c.status = 'verified'
         AND (c.city_id = ci.id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ci.id))
       WHERE ci.is_active`,
+    // أسعار الأحياء اللي فيها عروض حقيقية كفاية
+    areaPriceCombos(),
   ]);
   const url = (p, lastmod) => `<url><loc>${escapeHtml(abs(p))}</loc>${lastmod ? `<lastmod>${new Date(lastmod).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`;
   const urls = [
@@ -246,6 +269,7 @@ export async function sitemapXml() {
     ...(cities.length ? [url('/cities')] : []),
     ...cityRows.map((c) => url(`/cities/${c.slug}`)),
     ...best.map((x) => url(`/best/${x.service}/${x.city}`)),
+    ...areaPrices.map((x) => url(`/prices/${x.service}/${x.city}/${x.area}`)),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
   sitemapCache = { at: Date.now(), xml };
@@ -257,7 +281,7 @@ export function robotsTxt() {
     'User-agent: *',
     'Allow: /',
     // "/company/" بشرطة (وليس "/company") حتى لا تُمنع صفحات الشركات العامة "/companies/..."
-    ...['/api/', '/account', '/company/', '/company$', '/admin', '/market/seller', '/market/orders', '/market/messages', '/login', '/register', '/verify-email', '/reset-password'].map(
+    ...['/api/', '/account', '/company/', '/company$', '/admin', '/market/seller', '/market/orders', '/market/messages', '/login', '/register', '/verify-email', '/reset-password', '/track/'].map(
       (p) => `Disallow: ${p}`
     ),
     '',

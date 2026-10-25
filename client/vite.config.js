@@ -48,6 +48,11 @@ export default defineConfig({
       '/sitemap.xml': { target: API, changeOrigin: false },
     },
   },
+  // START-SALLAH.bat يفتح النسخة المبنية (vite preview) على نفس الرابط، وطلبات /api تروح للخادم بنفس الطريقة
+  preview: {
+    port: 5173,
+    strictPort: true,
+  },
   build: {
     sourcemap: false,
     chunkSizeWarningLimit: 700,

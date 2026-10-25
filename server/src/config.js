@@ -93,6 +93,9 @@ export const config = {
   database: {
     url: loadDatabaseUrl(),
     poolMax: int(env.DATABASE_POOL_MAX, 10),
+    // أي استعلام ياخذ أكثر من كذا يتلغى (ما يعلّق الموقع كله)، والمعاملة المفتوحة بدون شغل تنقفل
+    statementTimeoutMs: int(env.DATABASE_STATEMENT_TIMEOUT_MS, 15_000),
+    idleTxTimeoutMs: int(env.DATABASE_IDLE_TX_TIMEOUT_MS, 60_000),
     // require = يجب أن يكون الاتصال مشفرًا (مزودو PostgreSQL المُدارة)
     ssl: env.DATABASE_SSL || (isProd ? 'prefer' : 'disable'),
   },
@@ -179,6 +182,14 @@ export const config = {
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     // في الاختبارات فقط يمكن توجيهه لخادم وهمي محلي
     tokenUrl: (isTest && env.GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token',
+  },
+
+  // "مساعد فزعة": يشتغل بدون مفتاح (فهم الكلمات + الأسئلة الشائعة)، ومع مفتاح Claude يفهم أي صياغة
+  ai: {
+    apiKey: isTest ? env.AI_TEST_KEY || '' : env.ANTHROPIC_API_KEY || '',
+    model: env.AI_MODEL || 'claude-opus-5-5',
+    // الاختبارات فقط: خادم Claude وهمي محلي
+    baseUrl: (isTest && env.AI_TEST_BASE_URL) || '',
   },
 
   clamav: {

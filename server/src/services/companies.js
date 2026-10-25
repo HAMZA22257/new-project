@@ -118,6 +118,12 @@ export function companyCard(row, extra = {}) {
     fastReply: fastReply(row),
     // شارة Pro (مشترك في الباقة المدفوعة)
     pro: isPro(row),
+    // درجة فزعة (من 100) — تطلع بعد أول حساب لها
+    fazaaScore: row.fazaa_score_at ? row.fazaa_score : null,
+    // ⚡ يقبل حجز فوري (من نتائج البحث)
+    instant: !!row.has_instant,
+    // 🛡️ ضمان فزعة: كم يوم تضمن الشركة شغلها (0 = بدون)
+    warrantyDays: row.warranty_days || 0,
     vacationUntil: vacationUntil(row),
     ...extra,
   };

@@ -1,17 +1,19 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { MailWarning, Megaphone } from 'lucide-react';
 import Header from './Header.jsx';
 import Footer from './Footer.jsx';
 import WhatsAppFab from './WhatsAppFab.jsx';
+import AssistantLauncher from './AssistantLauncher.jsx';
 import { useEnterClass } from '../lib/motion.js';
 import { Button, PageLoader, cx } from './ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { post } from '../lib/api.js';
+import { patch, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
+import { forgetReferral, storedReferral } from '../lib/referral.js';
 
 function VerifyEmailBanner() {
   const { user } = useAuth();
@@ -86,8 +88,13 @@ function Announcement() {
 
 export function ScrollToTop() {
   const { pathname } = useLocation();
+  const first = useRef(true);
   useEffect(() => {
-    // قريب من الأعلى: صعود ناعم. بعيد جدًا: فوري (حتى لا يمر المستخدم على الصفحة كلها وهي تصعد)
+    // أول فتح: الصفحة فوق أصلًا. بعدها: قريب من الأعلى صعود ناعم، بعيد جدًا فوري (حتى لا يمر المستخدم على الصفحة كلها وهي تصعد)
+    if (first.current) {
+      first.current = false;
+      return;
+    }
     window.scrollTo({ top: 0, behavior: window.scrollY < 900 ? 'smooth' : 'instant' });
   }, [pathname]);
   return null;
@@ -96,8 +103,39 @@ export function ScrollToTop() {
 // اللوحات (حسابي، الشركة، الإدارة، الماركت) لها قائمة ثابتة؛ صفحاتها الداخلية تتحرك داخل اللوحة نفسها
 const SHELLS = new Set(['account', 'company', 'admin', 'market']);
 
+/** لغة الموقع تنحفظ في الحساب: الإيميلات وإشعارات الجوال توصل بنفس اللغة */
+function useSaveLocale() {
+  const { user } = useAuth();
+  const { locale } = useI18n();
+  const saved = useRef(null);
+  useEffect(() => {
+    if (!user) return;
+    const known = saved.current?.id === user.id ? saved.current.locale : user.locale;
+    if (!known || known === locale) return;
+    saved.current = { id: user.id, locale };
+    patch('/me', { locale }).catch(() => {});
+  }, [user, locale]);
+}
+
+/** كود دعوة صديق (?ref=U...) — ينربط بحساب العميل الجديد مرة وحدة */
+function useAttachReferral() {
+  const { user } = useAuth();
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current || user?.role !== 'customer') return;
+    const code = storedReferral();
+    if (!code?.startsWith('U')) return;
+    tried.current = true;
+    post('/me/referral', { code })
+      .then(forgetReferral)
+      .catch(() => {});
+  }, [user]);
+}
+
 export default function Layout() {
   const { tr } = useI18n();
+  useSaveLocale();
+  useAttachReferral();
   const { pathname } = useLocation();
   const section = pathname.split('/')[1] || 'home';
   const transitionKey = SHELLS.has(section) ? section : pathname;
@@ -111,16 +149,19 @@ export default function Layout() {
       <Announcement />
       <VerifyEmailBanner />
       <Header />
-      <main id="main" className="flex-1">
+      {/* أقل شي طول الشاشة: الفوتر يبدأ تحت، فما ينط لتحت لما يوصل محتوى الصفحة (اهتزاز الصفحة) */}
+      <main id="main" className="min-h-[100dvh] flex-1">
         <div key={transitionKey} className={enterClass}>
           {/* الهيدر يبقى ظاهرًا أثناء تحميل صفحة لأول مرة */}
-          <Suspense fallback={<PageLoader />}>
+          {/* أغلب الصفحات تبدأ بقسم تحت الهيدر (under-header) — التحميل ياخذ نفس المكان فما تنط الصفحة لفوق لما تجهز */}
+          <Suspense fallback={<div className="under-header"><PageLoader /></div>}>
             <Outlet />
           </Suspense>
         </div>
       </main>
       <Footer />
       <WhatsAppFab />
+      <AssistantLauncher />
     </div>
   );
 }

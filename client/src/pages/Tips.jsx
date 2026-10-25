@@ -114,12 +114,12 @@ export default function Tips() {
 export function TipArticle() {
   const { cities } = useCatalog();
   const { slug } = useParams();
-  const { tr, L, locale, isAr } = useI18n();
+  const { tr, L, locale, isAr, isRtl } = useI18n();
   const toast = useToast();
   const { data, isLoading, error } = useQuery({ queryKey: ['article', slug], queryFn: () => get(`/articles/${slug}`) });
   const a = data?.article;
   usePageTitle(a ? L(a, 'title') : null);
-  const Back = isAr ? ArrowRight : ArrowLeft;
+  const Back = isRtl ? ArrowRight : ArrowLeft;
 
   if (isLoading) return <PageLoader />;
   if (error || !a) return <NotFound />;

@@ -425,6 +425,70 @@ r.get('/payouts', validate({ query: z.object({ status: optional(z.enum(['on_hold
   });
 });
 
+// ——— مستحقات الشركات من "ادفع عن طريق فزعة" (طلبات الخدمات) ———
+r.get('/service-payouts', validate({ query: z.object({ status: optional(z.enum(['on_hold', 'pending', 'paid'])), page: zPage }) }), async (req, res) => {
+  const { status, page } = req.v.query;
+  const w = status ? sql`p.status = ${status}` : sql`TRUE`;
+  const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM request_payouts p WHERE ${w}`;
+  const rows = await sql`
+    SELECT p.*, sr.ref AS request_ref, co.name AS company_name, a.status AS account_status
+    FROM request_payouts p JOIN service_requests sr ON sr.id = p.request_id JOIN companies co ON co.id = p.company_id
+    LEFT JOIN market_payout_accounts a ON a.company_id = p.company_id
+    WHERE ${w} ORDER BY (p.status = 'pending') DESC, p.id DESC LIMIT ${SIZE} OFFSET ${offset(page)}`;
+  res.json({
+    total, page, pageSize: SIZE,
+    payouts: rows.map((p) => ({
+      id: p.id, orderRef: p.request_ref, companyId: p.company_id, company: p.company_name, amount: toSar(p.amount_halalas), status: p.status, holdReason: p.hold_reason,
+      accountStatus: p.account_status, ibanLast4: p.iban_last4, reference: p.reference, paidAt: p.paid_at, createdAt: p.created_at,
+    })),
+  });
+});
+r.get('/service-payouts/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const p = await one(sql`
+    SELECT p.*, sr.ref AS request_ref, co.name AS company_name, co.cr_number, co.cr_legal_name, a.beneficiary_name AS acct_name, a.bank_name, a.iban_enc, a.status AS account_status
+    FROM request_payouts p JOIN service_requests sr ON sr.id = p.request_id JOIN companies co ON co.id = p.company_id
+    LEFT JOIN market_payout_accounts a ON a.company_id = p.company_id
+    WHERE p.id = ${req.v.params.id}`);
+  if (!p) throw notFound();
+  await audit(req, 'admin.service_payout_iban_viewed', { targetType: 'request_payout', targetId: p.id });
+  res.json({
+    payout: {
+      id: p.id, orderRef: p.request_ref, company: p.company_name, crNumber: p.cr_number, crLegalName: p.cr_legal_name, amount: toSar(p.amount_halalas), status: p.status,
+      holdReason: p.hold_reason, reference: p.reference, paidAt: p.paid_at,
+      account: p.iban_enc ? { beneficiaryName: p.acct_name, bankName: p.bank_name, iban: decrypt(p.iban_enc), status: p.account_status } : null,
+    },
+  });
+});
+r.post(
+  '/service-payouts/:id',
+  requireRecentMfa,
+  validate({ params: z.object({ id: zId }), body: z.object({ action: z.enum(['mark_paid', 'hold', 'release']), reference: zOptText(120), note: zOptText(300) }) }),
+  async (req, res) => {
+    const b = req.v.body;
+    await sql.begin(async (tx) => {
+      const p = await one(tx`SELECT p.*, sr.ref, c.owner_id FROM request_payouts p JOIN service_requests sr ON sr.id = p.request_id JOIN companies c ON c.id = p.company_id WHERE p.id = ${req.v.params.id} FOR UPDATE OF p`);
+      if (!p) throw notFound();
+      const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${p.company_id}`);
+      if (b.action === 'mark_paid') {
+        if (!b.reference) throw new HttpError(422, 'validation_failed', { fields: { reference: 'required' } });
+        if (p.status !== 'pending') throw new HttpError(409, 'invalid_status', { status: p.status });
+        if (acct?.status !== 'verified') throw new HttpError(409, 'payout_account_unverified');
+        await tx`UPDATE request_payouts SET status = 'paid', reference = ${b.reference}, paid_at = now(), processed_by = ${req.user.id}, updated_at = now() WHERE id = ${p.id}`;
+        await notify(p.owner_id, 'request_payout_paid', { ref: p.ref, amount: toSar(p.amount_halalas) }, `/company/requests/${p.ref}`, { email: true }, tx);
+      } else if (b.action === 'hold') {
+        if (p.status !== 'pending') throw new HttpError(409, 'invalid_status', { status: p.status });
+        await tx`UPDATE request_payouts SET status = 'on_hold', hold_reason = ${b.note || 'admin_hold'}, updated_at = now() WHERE id = ${p.id}`;
+      } else {
+        if (p.status !== 'on_hold') throw new HttpError(409, 'invalid_status', { status: p.status });
+        if (acct?.status !== 'verified') throw new HttpError(409, 'payout_account_unverified');
+        await tx`UPDATE request_payouts SET status = 'pending', hold_reason = NULL, beneficiary_name = ${acct.beneficiary_name}, iban_last4 = ${acct.iban_last4}, updated_at = now() WHERE id = ${p.id}`;
+      }
+    });
+    await audit(req, `admin.service_payout_${b.action}`, { targetType: 'request_payout', targetId: req.v.params.id, meta: { reference: b.reference, note: b.note } });
+    res.json({ ok: true });
+  }
+);
+
 /** تفاصيل المستحق مع رقم IBAN الكامل للتحويل (يُسجل كل عرض في سجل العمليات) */
 r.get('/payouts/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const p = await one(sql`

@@ -17,7 +17,7 @@ function spread(c) {
 }
 
 export default function CompaniesMap({ companies }) {
-  const { tr, isAr } = useI18n();
+  const { tr, isAr, isRtl } = useI18n();
   const navigate = useNavigate();
   const box = useRef(null);
   const map = useRef(null);
@@ -52,7 +52,7 @@ export default function CompaniesMap({ companies }) {
         popupAnchor: [0, -28],
       });
       const popup = document.createElement('div');
-      popup.dir = isAr ? 'rtl' : 'ltr';
+      popup.dir = isRtl ? 'rtl' : 'ltr';
       popup.className = 'fazaa-popup';
       const name = document.createElement('a');
       name.href = `/companies/${c.slug}`;

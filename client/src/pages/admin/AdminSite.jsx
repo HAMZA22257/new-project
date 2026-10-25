@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2 } from 'lucide-react';
+import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, Sparkles } from 'lucide-react';
 import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { LogoImage } from '../../components/Logo.jsx';
 import { FONT_FAMILIES, LATIN_FONT_FAMILIES } from '../../lib/site.jsx';
@@ -467,6 +467,38 @@ function FaqEditor({ data }) {
   );
 }
 
+/** مساعد فزعة: هل الذكاء الاصطناعي مفعّل، ووش سأل الناس وما فهمه (أضفها ككلمات للخدمة أو كسؤال شائع) */
+function AssistantInsights() {
+  const { tr } = useI18n();
+  const { data } = useQuery({ queryKey: ['admin-assistant'], queryFn: () => get('/admin/assistant') });
+  if (!data) return null;
+  return (
+    <Section
+      icon={Sparkles}
+      title={tr('مساعد فزعة', 'Fazaa assistant')}
+      description={
+        data.ai
+          ? tr('الذكاء الاصطناعي (Claude) شغّال: الرسايل اللي ما تفهمها القواعد تروح له.', 'AI (Claude) is on: messages the rules don’t understand go to it.')
+          : tr('شغّال بدون ذكاء اصطناعي (يفهم كلمات الخدمات والأسئلة الشائعة). لتفعيل الفهم الكامل: ضيف ANTHROPIC_API_KEY في إعدادات الخادم.', 'Running without AI (understands service keywords and FAQs). For full understanding add ANTHROPIC_API_KEY on the server.')
+      }
+    >
+      <p className="mb-2 font-semibold">{tr('أكثر اللي سألوه وما فهمه:', 'Most asked but not understood:')}</p>
+      {data.misses.length ? (
+        <ul className="divide-y divide-[var(--line)] rounded-2xl ring-1 ring-[var(--line)]">
+          {data.misses.map((m) => (
+            <li key={m.phrase} className="flex items-center gap-3 px-4 py-2.5">
+              <span className="min-w-0 flex-1 truncate">{m.phrase}</span>
+              <span className="text-sm tabular-nums text-slate-500">{tr(`${m.hits} مرة`, `${m.hits}×`)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-slate-500">{tr('ما فيه شي للحين — المساعد فاهم كل اللي انسأل.', 'Nothing yet — the assistant understood everything.')}</p>
+      )}
+    </Section>
+  );
+}
+
 export default function AdminSite() {
   const { tr } = useI18n();
   usePageTitle(tr('محتوى الموقع والمظهر', 'Site content & theme'));
@@ -484,6 +516,7 @@ export default function AdminSite() {
       <AnnouncementEditor data={data.announcement} />
       <ContactEditor data={data.contact} />
       <FaqEditor data={data.faq} />
+      <AssistantInsights />
       <SeoEditor data={data.seo} />
     </div>
   );

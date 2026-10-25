@@ -51,25 +51,27 @@ export async function verifySmtp() {
 const MAIL = { brand: '#0f9b5a', ink: '#1f2a24', muted: '#5f6b62', line: '#e3eae6', soft: '#f5fbf8', mint: '#12b76a', sun: '#ffc53d' };
 
 // قالب الرسائل: فاتح ونضيف بهوية فزعة الجديدة — الشعار فوق، بطاقة بزوايا دائرية، وزر نعناعي
-function layout(title, bodyHtml) {
-  const logo = config.appUrl ? `<img src="${escapeHtml(config.appUrl)}/brand/email-logo.png" alt="فزعة" height="40" style="display:block;height:40px;border:0">` : '<span style="font-size:24px;font-weight:bold">فزعة ⚡</span>';
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+function layout(title, bodyHtml, lang = 'ar') {
+  const en = lang === 'en';
+  const align = en ? 'left' : 'right';
+  const logo = config.appUrl ? `<img src="${escapeHtml(config.appUrl)}/brand/email-logo.png" alt="${en ? 'Fazaa' : 'فزعة'}" height="40" style="display:block;height:40px;border:0">` : '<span style="font-size:24px;font-weight:bold">فزعة ⚡</span>';
+  return `<!doctype html><html lang="${en ? 'en' : 'ar'}" dir="${en ? 'ltr' : 'rtl'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:${MAIL.soft};font-family:Tahoma,Arial,sans-serif;color:${MAIL.ink}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 14px">
 <table role="presentation" width="100%" style="max-width:560px" cellpadding="0" cellspacing="0">
-<tr><td align="right" style="padding:4px 8px 18px">${logo}</td></tr>
+<tr><td align="${align}" style="padding:4px 8px 18px">${logo}</td></tr>
 <tr><td style="background:#ffffff;border-radius:24px;border:1px solid ${MAIL.line};overflow:hidden">
 <div style="height:6px;background:${MAIL.mint};background-image:linear-gradient(90deg,${MAIL.mint},#3ddc97 60%,${MAIL.sun})"></div>
-<div style="padding:28px;font-size:15px;line-height:1.9;text-align:right">${bodyHtml}</div>
+<div style="padding:28px;font-size:15px;line-height:1.9;text-align:${align}">${bodyHtml}</div>
 </td></tr>
-<tr><td style="padding:16px 12px;color:${MAIL.muted};font-size:12px;line-height:1.8;text-align:right">
-هذي رسالة تلقائية من منصة فزعة. إذا مو أنت اللي طلبت هذا الإجراء تجاهل الرسالة عادي، وفريق فزعة عمره ما بيطلب منك أي رمز.</td></tr>
+<tr><td style="padding:16px 12px;color:${MAIL.muted};font-size:12px;line-height:1.8;text-align:${align}">
+${en ? 'This is an automatic message from Fazaa. If you didn’t request this, just ignore it — the Fazaa team will never ask you for a code.' : 'هذي رسالة تلقائية من منصة فزعة. إذا مو أنت اللي طلبت هذا الإجراء تجاهل الرسالة عادي، وفريق فزعة عمره ما بيطلب منك أي رمز.'}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-function button(href, label) {
+function button(href, label, lang = 'ar') {
   return `<p style="margin:24px 0"><a href="${escapeHtml(href)}" style="background:${MAIL.brand};color:#fff;text-decoration:none;padding:13px 28px;border-radius:999px;display:inline-block;font-weight:bold">${escapeHtml(label)}</a></p>
-<p style="color:${MAIL.muted};font-size:13px">إذا الزر ما اشتغل، انسخ هذا الرابط في المتصفح:<br><span dir="ltr" style="word-break:break-all">${escapeHtml(href)}</span></p>`;
+<p style="color:${MAIL.muted};font-size:13px">${lang === 'en' ? 'If the button doesn’t work, copy this link into your browser:' : 'إذا الزر ما اشتغل، انسخ هذا الرابط في المتصفح:'}<br><span dir="ltr" style="word-break:break-all">${escapeHtml(href)}</span></p>`;
 }
 
 function codeBox(code) {
@@ -241,3 +243,61 @@ export const emails = {
     };
   },
 };
+
+// ——— نفس الرسايل المهمة بالإنجليزي (لمن اختار English في الموقع) ———
+const securityBox = (ip, device, time) =>
+  `<p style="background:#f8f6f0;border-radius:12px;padding:12px 16px;font-size:14px">Time: ${escapeHtml(time)}<br>IP address: ${escapeHtml(ip)}<br>Device: ${escapeHtml(device)}</p>`;
+const EN = {
+  verifyCode(name, code, link) {
+    return {
+      subject: `${code} is your Fazaa email confirmation code`,
+      html: layout('Confirm your email', `<p>Hi ${escapeHtml(name)},</p><p>Thanks for joining Fazaa. Enter this code on the confirmation page (valid for 30 minutes):</p>${codeBox(code)}<p>Or confirm right away with the button:</p>${button(link, 'Confirm your email', 'en')}`, 'en'),
+      text: `Hi ${name}, your Fazaa confirmation code is ${code} (valid for 30 minutes). Or confirm here: ${link}`,
+    };
+  },
+  resetPassword(name, link) {
+    return {
+      subject: 'Reset your password — Fazaa',
+      html: layout('Reset your password', `<p>Hi ${escapeHtml(name)},</p><p>We got a request to change your password. The link is valid for 30 minutes and works once.</p>${button(link, 'Set a new password', 'en')}`, 'en'),
+      text: `Hi ${name}, set a new password here: ${link} (valid for 30 minutes)`,
+    };
+  },
+  passwordChanged(name) {
+    return {
+      subject: 'Your password was changed — Fazaa',
+      html: layout('Password changed', `<p>Hi ${escapeHtml(name)},</p><p>Your password was changed and we signed you out of all devices. If this wasn’t you, contact us right away.</p>`, 'en'),
+      text: `Hi ${name}, your password was changed. If this wasn’t you, contact us right away.`,
+    };
+  },
+  notification(name, message, link) {
+    return {
+      subject: `Fazaa — ${message}`,
+      html: layout('Notification', `<p>Hi ${escapeHtml(name)},</p><p>${escapeHtml(message)}</p>${link ? button(link, 'View details', 'en') : ''}`, 'en'),
+      text: `Hi ${name}, ${message} ${link || ''}`,
+    };
+  },
+  loginCode(name, code) {
+    return {
+      subject: `${code} is your Fazaa sign-in code`,
+      html: layout('Sign-in code', `<p>Hi ${escapeHtml(name)},</p><p>Your correct password was just entered. To finish signing in, enter this code (valid for 10 minutes, once):</p>${codeBox(code)}<p><strong>If this wasn’t you:</strong> don’t share the code with anyone and change your password now.</p>`, 'en'),
+      text: `Hi ${name}, your Fazaa sign-in code is ${code} (valid for 10 minutes). If this wasn’t you, change your password now.`,
+    };
+  },
+  stepUpCode(name, code) {
+    return {
+      subject: `${code} is your Fazaa confirmation code`,
+      html: layout('Confirm an action', `<p>Hi ${escapeHtml(name)},</p><p>We need to confirm it’s you for a sensitive action. Enter this code (valid for 10 minutes, once):</p>${codeBox(code)}<p><strong>If this wasn’t you:</strong> don’t share the code, change your password and sign out of all devices.</p>`, 'en'),
+      text: `Hi ${name}, your Fazaa confirmation code is ${code} (valid for 10 minutes). If this wasn’t you, change your password now.`,
+    };
+  },
+  newDeviceLogin(name, { ip, device, time }) {
+    return {
+      subject: 'Security alert: sign-in from a new device — Fazaa',
+      html: layout('New device', `<p>Hi ${escapeHtml(name)},</p><p>Your account was signed in from a device we haven’t seen before.</p>${securityBox(ip, device, time)}<p><strong>If this wasn’t you:</strong> change your password from the Security page and tap “Sign out of all devices”.</p>`, 'en'),
+      text: `New sign-in to your Fazaa account. Time: ${time} — IP: ${ip} — Device: ${device}. If this wasn’t you, change your password now.`,
+    };
+  },
+};
+
+/** قوالب البريد بلغة المستخدم (الرسايل المهمة لها نسخة إنجليزية، والباقي بالعربي) */
+export const emailsFor = (locale) => (locale === 'en' || locale === 'ur' ? { ...emails, ...EN } : emails);

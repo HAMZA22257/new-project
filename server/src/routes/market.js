@@ -22,6 +22,8 @@ import {
 } from '../services/marketOrders.js';
 import { DISPUTE_REASONS, openDispute, loadDisputeFor, disputeView, addDisputeEntry, withdrawDispute } from '../services/marketDisputes.js';
 import { loadThreadFor, threadView, markRead, listThreads, postMessage, startThread, unreadThreadsCount } from '../services/marketMessages.js';
+import { dedupe } from '../middleware/dedupe.js';
+import wantedRoutes from './marketWanted.js';
 
 // فزعة ماركت — التصفح متاح بدون تسجيل. الشراء والمراسلة والحفظ والبلاغات تتطلب حسابًا مؤكدًا.
 // المشتري والبائع يُحددان دائمًا من الجلسة وملكية السجل في قاعدة البيانات — لا يُقبل أي معرّف مستخدم أو شركة من الواجهة.
@@ -34,6 +36,8 @@ async function marketEnabled(req, _res, next) {
   next();
 }
 r.use(marketEnabled);
+// "مطلوب": المشتري يكتب وش يبي (routes/marketWanted.js)
+r.use('/wanted', wantedRoutes);
 
 r.get('/meta', async (_req, res) => {
   const s = await marketSettings();
@@ -223,6 +227,7 @@ r.post(
   requireVerifiedEmail,
   limits.marketOrder,
   validate({ params: z.object({ id: zId }), body: inquirySchema }),
+  dedupe(),
   async (req, res) => {
     const b = req.v.body;
     if (b.fulfillment === 'delivery') {

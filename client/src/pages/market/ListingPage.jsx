@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { MapPin, Truck, Warehouse, FileText, Flag, MessagesSquare, ShoppingCart, CalendarDays, Factory, ChevronLeft, ChevronRight, Lock, Info, Eye, Pencil, Images, HandCoins } from 'lucide-react';
+import { MapPin, Truck, Warehouse, FileText, Flag, MessagesSquare, ShoppingCart, CalendarDays, Factory, Lock, Info, Eye, Pencil, Images, HandCoins } from 'lucide-react';
 import { Alert, Avatar, Button, ErrorAlert, Modal, PageLoader, SelectField, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { ListingCard, SellerBadges, FavoriteButton, SpecRow, ProtectionNote, ListingStatusBadge } from '../../components/market/MarketUI.jsx';
 import NotFound from '../NotFound.jsx';
@@ -14,6 +14,7 @@ import { formatDate, formatNumber } from '../../lib/format.js';
 import { useMarketMeta, unitLabel, conditionLabel, formatQty, money, REPORT_REASONS } from '../../lib/market.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { srcSet } from '../../lib/images.js';
+import PhotoViewer from '../../components/PhotoViewer.jsx';
 
 /** معرض صور الإعلان: صورة كبيرة وأربع صغيرة (مثل معرض الشركة)، وعرض كامل بالتنقل والأسهم */
 function Gallery({ images, title }) {
@@ -52,7 +53,7 @@ function Gallery({ images, title }) {
               loading={i === 0 ? 'eager' : 'lazy'}
               className="size-full object-cover transition duration-500 group-hover:scale-[1.03]" />
             {i === 0 && images.length > 1 && (
-              <span className="absolute bottom-3 end-3 flex items-center gap-1.5 rounded-full bg-[#221a11]/75 px-3 py-1 text-sm font-semibold text-white backdrop-blur-sm sm:hidden">
+              <span className="absolute bottom-3 end-3 flex items-center gap-1.5 rounded-full bg-[#221a11]/85 px-3 py-1 text-sm font-semibold text-white sm:hidden">
                 <Images className="size-4" /> {images.length}
               </span>
             )}
@@ -69,46 +70,7 @@ function Gallery({ images, title }) {
 
 /** عرض الصور كاملة: أسهم الكيبورد والشاشة، وشريط مصغرات للتنقل السريع */
 function PhotoLightbox({ images, index, onIndex, onClose, title }) {
-  const { tr, isAr } = useI18n();
-  const img = index != null ? images[index] : null;
-  const go = (d) => onIndex((index + d + images.length) % images.length);
-  useEffect(() => {
-    if (img == null) return undefined;
-    const key = (e) => {
-      if (e.key === 'ArrowLeft') go(isAr ? 1 : -1);
-      if (e.key === 'ArrowRight') go(isAr ? -1 : 1);
-    };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  });
-  const Prev = isAr ? ChevronRight : ChevronLeft;
-  const Next = isAr ? ChevronLeft : ChevronRight;
-  return (
-    <Modal open={!!img} onClose={onClose} title={img ? tr(`${title} — صورة ${index + 1} من ${images.length}`, `${title} — photo ${index + 1} of ${images.length}`) : ''} size="max-w-4xl">
-      {img && (
-        <div>
-          <div className="relative">
-            <img key={img.id} src={img.url} alt="" className="page-enter mx-auto max-h-[64vh] rounded-2xl" />
-            {images.length > 1 && (
-              <>
-                <button type="button" onClick={() => go(-1)} className="absolute inset-y-0 start-2 my-auto flex size-11 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-lg transition hover:scale-105" aria-label={tr('السابقة', 'Previous')}><Prev className="size-5" /></button>
-                <button type="button" onClick={() => go(1)} className="absolute inset-y-0 end-2 my-auto flex size-11 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-lg transition hover:scale-105" aria-label={tr('التالية', 'Next')}><Next className="size-5" /></button>
-              </>
-            )}
-          </div>
-          {images.length > 1 && (
-            <div className="no-scrollbar mt-3 flex justify-center gap-2 overflow-x-auto pb-1">
-              {images.map((im, i) => (
-                <button key={im.id} type="button" onClick={() => onIndex(i)} className={cx('shrink-0 overflow-hidden rounded-xl ring-2 transition', i === index ? 'ring-brand-600' : 'opacity-60 ring-transparent hover:opacity-100')} aria-label={tr(`الصورة ${i + 1}`, `Photo ${i + 1}`)}>
-                  <img src={im.thumb || im.url} alt="" className="size-14 object-cover" loading="lazy" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </Modal>
-  );
+  return <PhotoViewer items={images.map((im) => ({ ...im, caption: title }))} index={index} onIndex={onIndex} onClose={onClose} />;
 }
 
 function OrderForm({ listing }) {

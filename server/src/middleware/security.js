@@ -7,6 +7,7 @@ import { COOKIE } from '../services/sessions.js';
 import { randomToken, safeEqual } from '../lib/crypto.js';
 import { HttpError } from '../lib/errors.js';
 import { log } from '../lib/logger.js';
+import { recordSlow, SLOW_MS } from '../services/performance.js';
 
 // ——— ترويسات الأمان (CSP و HSTS وغيرها) ———
 export const securityHeaders = helmet({
@@ -20,7 +21,8 @@ export const securityHeaders = helmet({
       imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
       fontSrc: ["'self'"],
       connectSrc: ["'self'"],
-      mediaSrc: ["'self'"],
+      // blob: تشغيل البصمات في المحادثة (تنجاب بالصلاحية وبعدين تشتغل من الذاكرة)
+      mediaSrc: ["'self'", 'blob:'],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
@@ -53,6 +55,7 @@ export function requestLog(req, res, next) {
   res.on('finish', () => {
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
     const meta = { id: req.id, method: req.method, path: req.originalUrl.split('?')[0], status: res.statusCode, ms: Math.round(ms), user: req.user?.id };
+    if (ms >= SLOW_MS) recordSlow(req, Math.round(ms));
     if (res.statusCode >= 500) log.error('request', meta);
     else if (res.statusCode >= 400 || ms > 2000) log.warn('request', meta);
     else log.debug('request', meta);
@@ -157,6 +160,10 @@ export const limits = {
   report: limiter('report', { windowMs: 24 * 60 * MIN, limit: 10, byUser: true, shared: true }),
   contact: limiter('contact', { windowMs: 60 * MIN, limit: 5, shared: true }),
   // تقارير أخطاء المتصفح (عداد مستقل عشان ما تاكل حصة نموذج التواصل)
+  assistant: limiter('assistant', { windowMs: 10 * MIN, limit: 40, shared: true }),
+  // موقع الفني المباشر: تحديث كل ~20 ثانية
+  liveLocation: limiter('live-loc', { windowMs: MIN, limit: 12, byUser: true }),
+  vitals: limiter('vitals', { windowMs: 10 * MIN, limit: 30, shared: true }),
   clientErrors: limiter('client-err', { windowMs: 60 * MIN, limit: 30, shared: true }),
   checkout: limiter('checkout', { windowMs: 60 * MIN, limit: 10, byUser: true, shared: true }),
   webhook: limiter('webhook', { windowMs: 5 * MIN, limit: 300 }),

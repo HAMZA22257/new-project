@@ -8,7 +8,7 @@ import { Button, EmptyState, ErrorAlert, PageLoader, cx } from '../../components
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { get } from '../../lib/api.js';
-import { formatDate } from '../../lib/format.js';
+import { formatDate, intl } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -23,7 +23,7 @@ function weekStart(date) {
 
 /** تقويم المواعيد: الطلبات المقبولة والجديدة على أيام الأسبوع حسب الموعد اللي يبيه العميل */
 export default function CompanyCalendar() {
-  const { tr, L, locale, isAr } = useI18n();
+  const { tr, L, locale, isRtl } = useI18n();
   const { cityById } = useCatalog();
   usePageTitle(tr('تقويم المواعيد', 'Calendar'));
   const [offset, setOffset] = useState(0);
@@ -43,10 +43,10 @@ export default function CompanyCalendar() {
     return d;
   });
   const todayIso = iso(new Date());
-  const fmtDay = (d) => d.toLocaleDateString(locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'long' });
+  const fmtDay = (d) => intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'long' }).format(d);
   const fmtDate = (d) => formatDate(iso(d), locale, { year: undefined });
-  const Prev = isAr ? ChevronRight : ChevronLeft;
-  const Next = isAr ? ChevronLeft : ChevronRight;
+  const Prev = isRtl ? ChevronRight : ChevronLeft;
+  const Next = isRtl ? ChevronLeft : ChevronRight;
 
   if (isLoading) return <PageLoader />;
   const all = data?.requests || [];
@@ -103,7 +103,7 @@ export default function CompanyCalendar() {
                           ) : (
                             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{tr('يفضّله العميل', 'Preferred')}</span>
                           )}
-                          {r.urgent && <span className="rounded-full bg-coral-500 px-2 py-0.5 text-[10px] font-bold text-white">{tr('عاجل', 'Urgent')}</span>}
+                          {r.urgent && <span className="rounded-full bg-coral-600 px-2 py-0.5 text-[10px] font-bold text-white">{tr('عاجل', 'Urgent')}</span>}
                         </span>
                       </Link>
                     </li>

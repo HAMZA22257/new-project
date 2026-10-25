@@ -165,7 +165,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
               title={tr('دوّر بصوتك', 'Search by voice')}
               className={cx(
                 'absolute end-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full transition',
-                voice.listening ? 'mic-live bg-coral-500 text-white' : 'text-slate-500 hover:bg-brand-50 hover:text-brand-700'
+                voice.listening ? 'mic-live bg-coral-600 text-white' : 'text-slate-500 hover:bg-brand-50 hover:text-brand-700'
               )}
             >
               <Mic className="size-5" />

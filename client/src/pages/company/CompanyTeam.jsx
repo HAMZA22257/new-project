@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, HardHat, Link2, MessageCircle, Trash2, UserPlus } from 'lucide-react';
+import { Copy, HardHat, Link2, MessageCircle, Star, Trash2, UserPlus } from 'lucide-react';
 import { Alert, Button, ConfirmModal, EmptyState, ErrorAlert, Modal, PageLoader, TextField, cx, useForm } from '../../components/ui.jsx';
 import PhoneField from '../../components/PhoneField.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -134,6 +134,12 @@ export default function CompanyTeam() {
                   <span className={cx('rounded-full px-2 py-0.5 font-semibold', m.joined ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800')}>
                     {m.joined ? tr('فعّل حسابه', 'Active') : tr('ما فعّل حسابه للحين', 'Invite pending')}
                   </span>
+                  {m.ratingCount > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800" title={tr('متوسط تقييم العملاء للطلبات اللي اشتغلها', 'Average customer rating on their jobs')}>
+                      <Star className="size-3.5 fill-current" aria-hidden="true" /> {formatNumber(m.rating, locale)} <span className="font-normal">({tr(`${formatNumber(m.ratingCount, locale)} تقييم`, `${m.ratingCount} reviews`)})</span>
+                    </span>
+                  )}
+                  {m.completedJobs > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">{tr(`${formatNumber(m.completedJobs, locale)} طلب خلّصه`, `${m.completedJobs} jobs done`)}</span>}
                   {m.openJobs > 0 && <span className="rounded-full bg-brand-50 px-2 py-0.5 font-semibold text-brand-800">{tr(`${formatNumber(m.openJobs, locale)} طلب مفتوح`, `${m.openJobs} open jobs`)}</span>}
                   {m.lastLoginAt && <span className="text-slate-500">{tr(`آخر دخول ${timeAgo(m.lastLoginAt, locale)}`, `Last seen ${timeAgo(m.lastLoginAt, locale)}`)}</span>}
                 </div>

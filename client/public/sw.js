@@ -38,6 +38,15 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // صور الموقع بصيغة AVIF (أخف بحوالي 30%) للمتصفحات اللي تدعمها، والرجوع لـ WebP لو ما توفرت
+  if (url.origin === self.location.origin && /^\/uploads\/.+\.webp$/.test(url.pathname) && req.headers.get('accept')?.includes('image/avif')) {
+    event.respondWith(
+      fetch(url.pathname.replace(/\.webp$/, '.avif'))
+        .then((res) => (res.ok ? res : fetch(req)))
+        .catch(() => fetch(req))
+    );
+    return;
+  }
   if (url.origin !== self.location.origin || PRIVATE.test(url.pathname)) return;
 
   // التنقل بين الصفحات: من الشبكة دائمًا، والنسخة المحفوظة فقط عند انقطاع الاتصال

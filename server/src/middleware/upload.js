@@ -31,3 +31,16 @@ export function documentUpload({ field = 'file', maxSizeMb = 10 } = {}) {
     },
   }).single(field);
 }
+
+/** مرفق رسالة المحادثة: صورة أو رسالة صوتية (بصمة) — ملف واحد. المحتوى الحقيقي يُفحص في services/media.js */
+export function chatUpload({ maxSizeMb = 8 } = {}) {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxSizeMb * MB, files: 1, fields: 30, fieldSize: 20 * 1024, parts: 31 },
+    fileFilter: (_req, file, cb) => {
+      if (file.fieldname === 'photo' && /^image\/(jpeg|png|webp|gif|avif|heic|heif)$/.test(file.mimetype)) return cb(null, true);
+      if (file.fieldname === 'voice' && /^audio\/(webm|ogg|mp4|x-m4a|aac)(;.*)?$/.test(file.mimetype)) return cb(null, true);
+      cb(new HttpError(400, file.fieldname === 'voice' ? 'invalid_audio' : 'invalid_image'));
+    },
+  }).fields([{ name: 'photo', maxCount: 1 }, { name: 'voice', maxCount: 1 }]);
+}

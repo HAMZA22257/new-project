@@ -1,9 +1,21 @@
 // تنسيق الأرقام والأسعار والتواريخ (أرقام لاتينية 0-9 كما يتوقعها المستخدم في الخليج)
 import { prettyPhone } from './countries.js';
 
+// منسّقات الأرقام والتواريخ تنحفظ وتنعاد (إنشاء منسّق عربي جديد مع كل رقم كان يبطّئ القوائم الطويلة)
+const formatters = new Map();
+export function intl(kind, locale, opts = {}) {
+  const key = `${kind}|${locale}|${JSON.stringify(opts)}`;
+  let fmt = formatters.get(key);
+  if (!fmt) {
+    fmt = new Intl[kind](locale, opts);
+    formatters.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatNumber(n, locale = 'ar') {
   if (n == null) return '';
-  return new Intl.NumberFormat(locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 1 }).format(n);
+  return intl('NumberFormat', locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 1 }).format(n);
 }
 
 /** تمييز العدد بالعربي: من 3 إلى 10 بالجمع (5 خدمات)، وغير ذلك بالمفرد (12 خدمة) */
@@ -19,7 +31,7 @@ export function readTime(n, isAr) {
 
 export function formatPrice(n, locale = 'ar') {
   if (n == null) return '';
-  const num = new Intl.NumberFormat(locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 2 }).format(n);
+  const num = intl('NumberFormat', locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-SA', { maximumFractionDigits: 2 }).format(n);
   return locale === 'ar' ? `${num} ريال` : `SAR ${num}`;
 }
 
@@ -54,7 +66,7 @@ export function offeringPriceSummary(o, locale = 'ar') {
 export function formatDate(iso, locale = 'ar', opts = {}) {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', {
+  return intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -69,7 +81,7 @@ export function formatDateTime(iso, locale = 'ar') {
 export function timeAgo(iso, locale = 'ar') {
   if (!iso) return '';
   const diff = (Date.now() - Date.parse(iso)) / 1000;
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en', { numeric: 'auto' });
+  const rtf = intl('RelativeTimeFormat', locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en', { numeric: 'auto' });
   if (diff < 60) return rtf.format(-Math.round(diff), 'second');
   if (diff < 3600) return rtf.format(-Math.round(diff / 60), 'minute');
   if (diff < 86400) return rtf.format(-Math.round(diff / 3600), 'hour');
@@ -130,12 +142,12 @@ export function formatOpensAt(iso, locale = 'ar') {
   if (!iso) return '';
   const d = new Date(iso);
   const tz = 'Asia/Riyadh';
-  const ymd = (x) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(x);
-  const time = formatTime(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d), locale);
+  const ymd = (x) => intl('DateTimeFormat', 'en-CA', { timeZone: tz }).format(x);
+  const time = formatTime(intl('DateTimeFormat', 'en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d), locale);
   const today = ymd(new Date());
   const tomorrow = ymd(new Date(Date.now() + 86_400_000));
   const day = ymd(d);
   if (day === today) return `${locale === 'ar' ? 'اليوم' : 'Today'} ${time}`;
   if (day === tomorrow) return `${locale === 'ar' ? 'بكرة' : 'Tomorrow'} ${time}`;
-  return `${new Intl.DateTimeFormat(locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { timeZone: tz, weekday: 'long' }).format(d)} ${time}`;
+  return `${intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { timeZone: tz, weekday: 'long' }).format(d)} ${time}`;
 }

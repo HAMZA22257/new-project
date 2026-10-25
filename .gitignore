@@ -8,3 +8,6 @@ server/.env
 # نسخ احتياطية قديمة وملفات شخصية — لا تُرفع أبدًا
 .backups/
 profile/
+# نتائج اختبارات المتصفح
+client/test-results/
+client/playwright-report/
