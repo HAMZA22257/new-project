@@ -12,6 +12,7 @@ import { installErrorReporting } from './lib/errorReport.js';
 import { initVitals } from './lib/vitals.js';
 
 captureReferral();
+trackStep('visit');
 installErrorReporting();
 initVitals();
 import { playIntro } from './lib/intro.js';
@@ -19,6 +20,7 @@ import { initInstall } from './lib/install.js';
 import { initSpotlight } from './lib/spotlight.js';
 import { initReveal } from './lib/reveal.js';
 import './index.css';
+import { trackStep } from './lib/funnel.js';
 
 // يلتقط عرض "تثبيت التطبيق" من المتصفح مبكرًا (قبل رسم الواجهة)
 initInstall();

@@ -120,6 +120,8 @@ r.get('/listings/:id', validate({ params: z.object({ id: zId }) }), async (req, 
     listing: {
       ...card,
       description: row.description,
+      descriptionEn: row.description_en || null,
+      descriptionUr: row.description_ur || null,
       specs: row.specs || [],
       deliveryNotes: row.delivery_notes,
       statusReason: isOwner || req.user?.role === 'admin' ? row.status_reason : undefined,

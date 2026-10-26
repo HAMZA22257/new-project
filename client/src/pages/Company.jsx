@@ -17,7 +17,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog, describeAreas } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
 import { get } from '../lib/api.js';
-import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatPrice, formatTime, priceLabel, telHref, whatsappHref } from '../lib/format.js';
+import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatPrice, formatTime, localText, priceLabel, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import BeforeAfter, { splitGallery } from '../components/BeforeAfter.jsx';
 import { srcSet } from '../lib/images.js';
@@ -26,6 +26,8 @@ import InstantBook from '../components/InstantBook.jsx';
 import WarrantyBadge from '../components/WarrantyBadge.jsx';
 import PhotoViewer from '../components/PhotoViewer.jsx';
 import { PlanCards } from '../components/MaintenancePlans.jsx';
+import { trackStep } from '../lib/funnel.js';
+import { IdentityBadge } from '../components/Identity.jsx';
 
 // الخريطة تُحمّل فقط إذا كان للشركة موقع (مكتبة الخرائط ثقيلة)
 const LocationMap = lazy(() => import('../components/LocationMap.jsx'));
@@ -282,6 +284,7 @@ function WarrantyHonored() {
 }
 
 export default function CompanyPage() {
+  useEffect(() => trackStep('company_view'), []);
   const { slug } = useParams();
   const { tr, L, locale } = useI18n();
   const { cityById, serviceById } = useCatalog();
@@ -306,7 +309,8 @@ export default function CompanyPage() {
     ? (({ service, serviceType, details, cityId, areaId, district, budget }) => ({ serviceId: service?.id, serviceTypeId: serviceType?.id, details, cityId, areaId, district, budget }))(again.data.request)
     : null;
   const reorder = location.state?.reorder || fromAgain;
-  const [requestOpen, setRequestOpen] = useState(!!location.state?.reorder);
+  // ?resume=1 من تذكير "ما كمّلت طلبك": النموذج يفتح بالمسودة
+  const [requestOpen, setRequestOpen] = useState(!!location.state?.reorder || params.get('resume') === '1');
   useEffect(() => {
     if (fromAgain) setRequestOpen(true);
   }, [!!fromAgain]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -519,7 +523,7 @@ export default function CompanyPage() {
         <div className="min-w-0 space-y-6">
           <section id="about" className="panel scroll-mt-36 p-5 sm:p-7">
             <h2 className="text-xl font-bold">{tr('عن الشركة', 'About')}</h2>
-            <p className="mt-3 max-w-[70ch] whitespace-pre-line leading-relaxed text-slate-700">{c.description || tr('الشركة ما أضافت وصف للحين.', 'No description yet.')}</p>
+            <p className="mt-3 max-w-[70ch] whitespace-pre-line leading-relaxed text-slate-700">{localText(c, 'description', locale) || tr('الشركة ما أضافت وصف للحين.', 'No description yet.')}</p>
           </section>
 
           {grouped.length > 0 && (
@@ -686,7 +690,7 @@ export default function CompanyPage() {
               {c.kind === 'individual' ? (
                 <div>
                   <dt className="text-sm text-slate-500">{tr('نوع الحساب', 'Account type')}</dt>
-                  <dd className="font-medium">{tr('فني مستقل', 'Independent technician')}{c.freelanceDoc && <span className="text-slate-500"> · {tr('وثيقة عمل حر', 'Freelance doc')} <bdi dir="ltr">{c.freelanceDoc}</bdi></span>}</dd>
+                  <dd className="font-medium">{tr('فني مستقل', 'Independent technician')}{c.identityVerified && <IdentityBadge className="ms-2" />}{c.freelanceDoc && <span className="text-slate-500"> · {tr('وثيقة عمل حر', 'Freelance doc')} <bdi dir="ltr">{c.freelanceDoc}</bdi></span>}</dd>
                 </div>
               ) : (
                 <div>

@@ -27,6 +27,7 @@ import { PushCard } from '../../components/PushCard.jsx';
 import { AddressBook } from '../../components/AddressBook.jsx';
 import { LoyaltyCard } from '../../components/Loyalty.jsx';
 import { Organization, JoinOrganization } from './Organization.jsx';
+import { IdentityCard } from '../../components/Identity.jsx';
 
 // مكان الطلب على مساره (لشريط التقدم الصغير في البطاقة)
 const PROGRESS = { new: 1, quoted: 1, accepted: 2, in_progress: 3, completed: 4 };
@@ -488,6 +489,7 @@ function Profile() {
       </form>
 
       {user.role === 'customer' && <AddressBook />}
+      {['staff', 'company'].includes(user.role) && <IdentityCard />}
 
       <DownloadMyData />
       <DeleteAccount />

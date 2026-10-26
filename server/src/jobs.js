@@ -19,11 +19,15 @@ import { runScheduleJobs } from './services/schedules.js';
 import { runRequestPaymentJobs } from './services/requestPayments.js';
 import { runLoyaltyJobs } from './services/loyalty.js';
 import { runWantedJobs } from './routes/marketWanted.js';
+import { runTranslationJobs } from './services/translate.js';
+import { runAdminWeeklyReport } from './services/adminReport.js';
 
 // المهام الدورية. كل مهمة تعمل من نسخة واحدة فقط في نفس الوقت (قفل PostgreSQL advisory)
 // حتى عند تشغيل عدة نسخ من الخادم خلف موازن أحمال.
 const JOBS = [
   { name: 'cleanup', key: 73215101, everyMs: 60 * 60_000, run: async () => ({ ...((await cleanupExpired()) || {}), errorLogs: await pruneErrorLogs(), oldChatPhotos: await pruneOldChatPhotos(), assistantMisses: (await sql`DELETE FROM assistant_misses WHERE last_at < now() - interval '90 days'`).count, submissions: (await sql`DELETE FROM recent_submissions WHERE created_at < now() - interval '1 hour'`).count, performance: await prunePerformance(), logosFitted: await fitOldLogos(), techLocations: (await sql`UPDATE service_requests SET tech_lat = NULL, tech_lng = NULL, tech_loc_at = NULL WHERE tech_loc_at < now() - interval '1 day'`).count }) },
+  // تقرير أسبوعي لصاحب الموقع على الإيميل (يتأكد كل ساعة، ويرسل كل 7 أيام)
+  { name: 'admin-weekly', key: 73215112, everyMs: 60 * 60_000, run: () => runAdminWeeklyReport() },
   // نسخة احتياطية تلقائية كل يوم (آخر 14 نسخة) — services/backup.js
   { name: 'backup', key: 73215109, everyMs: 24 * 60 * 60_000, run: () => runDailyBackup() },
   // فحص أسبوعي: أحدث نسخة تتحمّل في جداول مؤقتة ونتأكد إنها تسترجع فعلًا (المشاكل تطلع في سجل الأخطاء)
@@ -36,7 +40,7 @@ const JOBS = [
   // التوثيق التلقائي بالسجل التجاري: الشركات المنتظرة تُطابق مع واثق وتُنشر أو ترجع لأصحابها بالسبب
   { name: 'cr-auto', key: 73215104, everyMs: 30 * 60_000, run: () => runCrJobs() },
   // تذكير التقييم بعد يومين + تنبيهات البحث المحفوظ في الماركت
-  { name: 'engagement', key: 73215105, everyMs: 30 * 60_000, run: () => runEngagementJobs() },
+  { name: 'engagement', key: 73215105, everyMs: 30 * 60_000, run: async () => ({ ...((await runEngagementJobs()) || {}), ...(await runTranslationJobs()) }) },
   // تقرير أسبوعي لكل شركة (كل شركة بعد 7 أيام من آخر تقرير)
   { name: 'weekly-reports', key: 73215106, everyMs: 60 * 60_000, run: () => runWeeklyReports() },
   // تذكير المواعيد (قبلها بيوم وبساعتين) + الصيانة الدورية + الطلبات العاجلة المنتظرة لين تفتح الشركة + مهلة رد الضمان

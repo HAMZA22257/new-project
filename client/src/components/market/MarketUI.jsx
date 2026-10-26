@@ -14,7 +14,7 @@ import { get, post, del } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { ORDER_STATUS, LISTING_STATUS, money, formatQty, unitLabel, conditionLabel, useMarketMeta } from '../../lib/market.js';
 import { useEnterClass } from '../../lib/motion.js';
-import { formatDate } from '../../lib/format.js';
+import { formatDate, localText } from '../../lib/format.js';
 
 /** شريط تنقل فزعة ماركت (تحت الترويسة الرئيسية) + محتوى الصفحة */
 export function MarketShell() {
@@ -188,7 +188,7 @@ export function ListingCard({ listing, to, showStatus = false }) {
       </div>
       <div className="flex flex-1 flex-col gap-2.5 p-4">
         {showStatus && <ListingStatusBadge status={listing.status} />}
-        <h3 className="line-clamp-2 font-bold leading-snug text-ink-700 group-hover:text-brand-700">{listing.title}</h3>
+        <h3 className="line-clamp-2 font-bold leading-snug text-ink-700 group-hover:text-brand-700">{localText(listing, 'title', locale)}</h3>
         {(listing.fairPrice || listing.priceNegotiable) && (
           <div className="flex flex-wrap gap-1.5">
             {listing.fairPrice && <span className="inline-flex w-fit items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200" title={tr('أقل من متوسط سعر نفس التصنيف بـ 10% أو أكثر', '10%+ below the average for this category')}><BadgePercent className="size-3.5" aria-hidden="true" />{tr('سعر مناسب', 'Good price')}</span>}

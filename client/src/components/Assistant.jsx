@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpLeft, ArrowUpRight, RotateCcw, SendHorizontal, ShieldCheck, Sparkles, Star, X } from 'lucide-react';
+import { ArrowUpLeft, ArrowUpRight, Camera, RotateCcw, SendHorizontal, ShieldCheck, Sparkles, Star, X } from 'lucide-react';
 import { Avatar, cx } from './ui.jsx';
 import { ScoreBadge } from './FazaaScore.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -53,7 +53,7 @@ function MiniCompany({ c, onNavigate }) {
 
 /** "مساعد فزعة": محادثة سريعة تفهم المشكلة وتطلّع أفضل الشركات — نافذة على الكمبيوتر، وورقة من تحت على الجوال */
 export default function Assistant({ open, onClose, initialMessage }) {
-  const { tr, isAr, isRtl, locale, L } = useI18n();
+  const { tr, isRtl, locale, L } = useI18n();
   const { cities } = useCatalog();
   const saved = load();
   const [messages, setMessages] = useState(saved?.messages || []);
@@ -76,6 +76,32 @@ export default function Assistant({ open, onClose, initialMessage }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  // صورة العطل: المساعد يقول وش المشكلة غالبًا ويطلّع الشركات المناسبة
+  const photoRef = useRef(null);
+  async function sendPhoto(file) {
+    if (busy || !file) return;
+    if (file.size > 8 * 1024 * 1024) return setMessages((list) => [...list, { id: Date.now(), role: 'bot', text: tr('الصورة كبيرة — الحد 8 ميجا', 'Photo too large — max 8 MB'), error: true }]);
+    const note = text.trim().slice(0, 300);
+    setText('');
+    setMessages((list) => [...list, { id: Date.now(), role: 'user', text: note || tr('📷 صورة المشكلة', '📷 Photo of the problem'), photo: URL.createObjectURL(file) }]);
+    setBusy(true);
+    const id = Date.now() + 1;
+    try {
+      const form = new FormData();
+      form.append('photo', file);
+      form.append('lang', locale);
+      if (note) form.append('message', note);
+      if (context.city) form.append('city', context.city);
+      const { reply } = await api('/assistant/photo', { method: 'POST', form });
+      setContext(reply.context || {});
+      setMessages((list) => [...list, { id, role: 'bot', text: reply.text, reply }]);
+    } catch (err) {
+      setMessages((list) => [...list, { id, role: 'bot', text: errorMessage(err, locale), error: true }]);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function send(raw, greet = false) {
     const message = String(raw ?? text).trim().slice(0, 500);
@@ -145,6 +171,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
         {messages.map((m) =>
           m.role === 'user' ? (
             <p key={m.id} className="ms-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl rounded-ee-md bg-brand-600 px-3.5 py-2 text-[15px] text-white">
+              {m.photo && <img src={m.photo} alt="" className="-mx-1 mb-1.5 max-h-48 rounded-xl object-cover" onError={(e) => e.currentTarget.remove()} />}
               {m.text}
             </p>
           ) : (
@@ -197,6 +224,22 @@ export default function Assistant({ open, onClose, initialMessage }) {
           if (text.trim()) send();
         }}
       >
+        <input
+          ref={photoRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          tabIndex={-1}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            sendPhoto(file);
+          }}
+        />
+        <button type="button" onClick={() => photoRef.current?.click()} disabled={busy} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 disabled:opacity-50" aria-label={tr('صوّر المشكلة', 'Send a photo of the problem')}>
+          <Camera className="size-5" />
+        </button>
         <label htmlFor="assistant-input" className="sr-only">{tr('اكتب رسالتك', 'Type your message')}</label>
         <textarea
           id="assistant-input"
@@ -215,7 +258,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
           className="input max-h-28 min-h-11 flex-1 resize-none py-2.5"
         />
         <button type="submit" disabled={busy || !text.trim()} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition hover:bg-brand-700 disabled:opacity-50" aria-label={tr('أرسل', 'Send')}>
-          <SendHorizontal className={cx('size-5', isAr && '-scale-x-100')} />
+          <SendHorizontal className={cx('size-5', isRtl && '-scale-x-100')} />
         </button>
       </form>
     </div>

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { Alert, Button, ErrorAlert, Modal, SelectField, TextArea, TextField, useForm } from './ui.jsx';
@@ -9,10 +9,11 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { post, upload } from '../lib/api.js';
+import { get, post, put, upload } from '../lib/api.js';
 import PhoneField from './PhoneField.jsx';
 import ServiceQuestions, { appendAnswers } from './ServiceQuestions.jsx';
 import { AddressChips, SaveAddressOption, saveRequestAddress, useAddresses } from './AddressBook.jsx';
+import { trackStep } from '../lib/funnel.js';
 
 function LoginPrompt({ onClose, reason }) {
   const { tr } = useI18n();
@@ -100,6 +101,7 @@ export function useCanRequest() {
 }
 
 export function RequestModal({ open, onClose, company, offerings, initial }) {
+  useEffect(() => trackStep('request_form'), []);
   const { tr, L } = useI18n();
   const { user } = useAuth();
   const canRequest = useCanRequest();
@@ -134,6 +136,35 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
     contactPhone: user?.phone || '',
     addressId: null,
   });
+  // مسودة: اللي كتبه العميل ينحفظ أول بأول (بدون الجوال والعنوان) ويرجع لو سكّر وفتح، ونذكّره لو ما أرسل
+  const draftOn = !!user && user.role === 'customer' && canRequest && !again;
+  const { data: draftData } = useQuery({ queryKey: ['request-draft', company.id], queryFn: () => get(`/requests/drafts/${company.id}`), enabled: draftOn, staleTime: 0 });
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    const d = draftData?.draft;
+    if (!d || restored) return;
+    setRestored(true);
+    const keep = (v) => (v == null ? undefined : String(v));
+    f.setValues((s) => {
+      if (s.details.trim()) return s;
+      const next = { ...s };
+      for (const k of ['serviceId', 'serviceTypeId', 'details', 'cityId', 'areaId', 'district', 'preferredDate', 'preferredTime', 'budget']) if (keep(d[k]) !== undefined) next[k] = keep(d[k]);
+      if (!serviceIds.includes(Number(next.serviceId))) next.serviceId = s.serviceId;
+      return next;
+    });
+  }, [draftData]); // eslint-disable-line react-hooks/exhaustive-deps
+  const v = f.values;
+  useEffect(() => {
+    if (!draftOn || v.details.trim().length < 5) return undefined;
+    const id = setTimeout(() => {
+      put(`/requests/drafts/${company.id}`, {
+        serviceId: v.serviceId || undefined, serviceTypeId: v.serviceTypeId || undefined, details: v.details, cityId: v.cityId || undefined, areaId: v.areaId || undefined,
+        district: v.district || undefined, preferredDate: v.preferredDate || undefined, preferredTime: v.preferredTime || undefined, budget: v.budget || undefined,
+      }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [draftOn, company.id, v.serviceId, v.serviceTypeId, v.details, v.cityId, v.areaId, v.district, v.preferredDate, v.preferredTime, v.budget]);
+
   const service = serviceById(f.values.serviceId);
   const city = cities.find((c) => c.id === Number(f.values.cityId));
   const cityRows = served.filter((a) => a.cityId === Number(f.values.cityId));
@@ -180,6 +211,7 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
       {body || (
         <form id="request-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
           <ErrorAlert error={f.error} className="sm:col-span-2" />
+          {restored && <p className="rounded-2xl bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100 sm:col-span-2">{tr('رجّعنا لك اللي كتبته المرة اللي فاتت 👍', 'We restored what you wrote last time 👍')}</p>}
           {again?.packageLabel && String(again.serviceId) === f.values.serviceId && (
             <p className="flex flex-wrap items-center gap-2 rounded-[20px] bg-brand-50 px-4 py-3 text-[15px] ring-1 ring-brand-100 sm:col-span-2">
               <span className="font-bold text-brand-900">{tr('الباقة:', 'Package:')}</span> {again.packageLabel}

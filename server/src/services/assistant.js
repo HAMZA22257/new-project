@@ -5,7 +5,9 @@ import { siteSetting } from './settings.js';
 import { searchCompanies } from './search.js';
 import { priceGuide } from './discovery.js';
 import { FREE_CANCEL_HOURS, LATE_CANCEL_LIMIT } from './instant.js';
-import { askClaude, streamClaude, aiStatus } from '../integrations/claude.js';
+import sharp from 'sharp';
+import { askClaude, streamClaude, aiStatus, askClaudeJson } from '../integrations/claude.js';
+import { badRequest } from '../lib/errors.js';
 
 /*
   "مساعد فزعة" — يفهم المشكلة بكلام العميل ("المكيف ما يبرد في جدة") ويطلّع له أفضل 3 شركات،
@@ -365,4 +367,57 @@ export async function topMisses(limit = 20) {
 
 export function invalidateAssistantIndex() {
   index = null;
+}
+
+// ——— المساعد يفهم الصور: العميل يصوّر العطل، والمساعد يقول وش المشكلة غالبًا ويطلّع الشركات المناسبة ———
+const PHOTO_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    replyEn: { type: 'string' },
+    serviceSlug: { type: 'string' },
+    danger: { type: 'boolean' },
+  },
+  required: ['reply', 'replyEn', 'serviceSlug', 'danger'],
+  additionalProperties: false,
+};
+const PHOTO_SYSTEM = `You are the assistant of Fazaa, a Saudi marketplace for home and car services. A customer sent a photo of a problem.
+Look at the photo (and their note, if any) and:
+1) say in 1-3 short sentences what the problem most likely is and what usually fixes it — in friendly Saudi Arabic dialect ("reply") and in simple English ("replyEn");
+2) pick the single best matching service slug from the list, or "" if none fits or the photo is not a home/car problem;
+3) set danger=true and start the reply with a clear safety warning if there is a risk (gas leak, sparks, burning smell, water near electricity, structural crack), telling them to stay safe and call emergency services if needed.
+Never guess prices, never identify people, and if the photo is unclear ask for a closer photo.`;
+
+export async function assistantPhotoReply({ buffer, message = '', lang = 'ar', city: citySlug = null, user = null }) {
+  const en = lang !== 'ar';
+  const t = (ar, enText) => (en ? enText : ar);
+  const idx = await serviceIndex();
+  if (!aiStatus().configured || !aiAllowed()) {
+    return { text: t('فهم الصور مو متاح الحين — اكتب لي وش المشكلة بكلامك وأساعدك 👍', 'Photo help isn’t available right now — describe the problem and I’ll help 👍'), chips: popularChips(idx, t), links: [], companies: [], context: {}, ai: false };
+  }
+  let jpeg;
+  try {
+    // نعيد ترميز الصورة (تنشال بيانات الموقع والجهاز) ونصغّرها
+    jpeg = await sharp(buffer, { limitInputPixels: 40_000_000 }).rotate().resize(1280, 1280, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+  } catch {
+    throw badRequest('invalid_image');
+  }
+  const services = idx.services.map((s) => `${s.slug}: ${s.nameAr} / ${s.nameEn}`).join('\n');
+  const ai = await askClaudeJson({
+    system: PHOTO_SYSTEM,
+    schema: PHOTO_SCHEMA,
+    maxTokens: 1024,
+    content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg.toString('base64') } },
+      { type: 'text', text: `Customer note: ${String(message).slice(0, 300) || '(none)'}\n\nServices (slug: Arabic / English):\n${services}` },
+    ],
+  });
+  if (!ai) return { text: t('ما قدرت أفهم الصورة الحين 🙏 جرّب صورة أقرب، أو اكتب المشكلة بكلامك.', 'I couldn’t read the photo 🙏 Try a closer one, or describe the problem.'), chips: popularChips(idx, t), links: [], companies: [], context: {}, ai: false };
+  const intro = en ? ai.replyEn : ai.reply;
+  const service = idx.services.find((s) => s.slug === ai.serviceSlug);
+  const city = citySlug ? idx.cities.find((c) => c.slug === citySlug) : null;
+  const base = { chips: [], links: [], companies: [], context: {}, ai: true, danger: !!ai.danger };
+  if (!service) return { ...base, text: intro, chips: popularChips(idx, t) };
+  const answer = await serviceAnswer({ service, city, wantsPrice: true, urgent: !!ai.danger, intro, t, userId: user?.id });
+  return { ...base, ...answer, context: { ...(answer.context || {}), service: service.slug, city: city?.slug || null } };
 }

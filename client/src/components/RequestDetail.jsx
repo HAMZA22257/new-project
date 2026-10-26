@@ -23,6 +23,10 @@ import { UserAvatar } from './ProfileCard.jsx';
 import { WarrantyBox } from './Warranty.jsx';
 import { ScheduleBox } from './MaintenancePlans.jsx';
 import { PayBox } from './PayBox.jsx';
+import { CustomerProfile, RateCustomer } from './CustomerRating.jsx';
+import { CounterBox } from './Negotiation.jsx';
+import { QuotePriceHint } from './PriceGuide.jsx';
+import { IdentityBadge } from './Identity.jsx';
 
 const TIME = { morning: ['صباحًا', 'Morning'], afternoon: ['بعد الظهر', 'Afternoon'], evening: ['مساءً', 'Evening'], any: ['أي وقت', 'Any time'] };
 
@@ -132,10 +136,12 @@ function QuoteBox({ r, side, onUpdated }) {
               </div>
             </div>
             <QuoteItemsTable quote={r.quote} />
+            <CounterBox r={r} side="company" />
           </div>
         ) : (
           r.canQuote && (
             <form onSubmit={submit} className="space-y-3" noValidate>
+              <QuotePriceHint r={r} />
               <Segmented
                 value={mode}
                 onChange={setMode}
@@ -181,6 +187,7 @@ function QuoteBox({ r, side, onUpdated }) {
         {r.quoteGroup && <Button variant="soft" to={`/account/quotes/${r.quoteGroup}`}>{tr('قارن كل العروض', 'Compare all quotes')}</Button>}
       </div>
       {r.quote?.items?.length > 0 && <div className="w-full"><QuoteItemsTable quote={r.quote} /></div>}
+      <CounterBox r={r} side="customer" />
     </section>
   );
 }
@@ -434,6 +441,7 @@ export default function RequestDetail({ side }) {
                   <UserAvatar user={r.customer} size="size-11" />
                   {r.customer?.name}
                 </p>
+                <CustomerProfile p={r.customerProfile} />
                 {r.contactPhone ? (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button href={telHref(r.contactPhone)} variant="secondary"><PhoneCall className="size-4.5" /> <bdi dir="ltr">{displayPhone(r.contactPhone)}</bdi></Button>
@@ -448,6 +456,7 @@ export default function RequestDetail({ side }) {
                   </p>
                 )}
                 <AssignBox r={r} onUpdated={(res) => qc.setQueryData(['request', ref], res)} />
+                <RateCustomer r={r} />
                 {r.staff && r.assignee && <p className="mt-4 flex items-center gap-2 text-sm text-slate-500"><HardHat className="size-4" /> {tr('الطلب موزّع عليك', 'Assigned to you')}</p>}
               </>
             ) : (
@@ -457,7 +466,7 @@ export default function RequestDetail({ side }) {
                   <Avatar src={r.company.logo} name={r.company.name} size="size-12" className="rounded-2xl" />
                   <span className="font-semibold">{r.company.name}</span>
                 </Link>
-                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
+                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.identityVerified && <IdentityBadge />}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.company.whatsapp && (
                     <Button href={whatsappHref(r.company.whatsapp, tr(`السلام عليكم، بخصوص طلبي ${r.ref} على فزعة`, `Hello, about my Fazaa request ${r.ref}`))} target="_blank" rel="noopener noreferrer" variant="whatsapp">

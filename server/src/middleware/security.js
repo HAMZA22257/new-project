@@ -160,6 +160,10 @@ export const limits = {
   report: limiter('report', { windowMs: 24 * 60 * MIN, limit: 10, byUser: true, shared: true }),
   contact: limiter('contact', { windowMs: 60 * MIN, limit: 5, shared: true }),
   // تقارير أخطاء المتصفح (عداد مستقل عشان ما تاكل حصة نموذج التواصل)
+  // صور المساعد (تحليل الصور أغلى): 10 بالساعة
+  // حفظ مسودة الطلب أثناء الكتابة
+  drafts: limiter('drafts', { windowMs: 60 * MIN, limit: 120, byUser: true }),
+  assistantPhoto: limiter('assistant-photo', { windowMs: 60 * MIN, limit: 10, shared: true }),
   assistant: limiter('assistant', { windowMs: 10 * MIN, limit: 40, shared: true }),
   // موقع الفني المباشر: تحديث كل ~20 ثانية
   liveLocation: limiter('live-loc', { windowMs: MIN, limit: 12, byUser: true }),

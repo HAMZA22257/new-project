@@ -271,7 +271,8 @@ test('pay via Fazaa: held until the job is done, quote locked, released to the c
   await complete(ref);
   assert.equal((await customer.post(`/api/requests/${ref}/release`)).status, 200);
   const [payout] = await ctx.sql`SELECT * FROM request_payouts WHERE request_id = (SELECT id FROM service_requests WHERE ref = ${ref})`;
-  assert.equal(payout.amount_halalas, 30000 - 300, 'company gets the price minus the gateway fee only');
+  assert.equal(payout.commission_halalas, 1500, '5% Fazaa commission for non-Pro companies');
+  assert.equal(payout.amount_halalas, 30000 - 1500 - 300, 'company gets the price minus the commission and the gateway fee');
   assert.equal(payout.status, 'on_hold', 'waits for a verified IBAN');
   // طلب ثاني مدفوع وانلغى: يرجع المبلغ تلقائيًا
   const ref2 = await newRequest(customer);

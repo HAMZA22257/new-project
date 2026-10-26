@@ -419,6 +419,38 @@ function GrowthForm({ growth, onSaved }) {
   );
 }
 
+/** عمولة فزعة على الخدمات (بس على اللي العميل يدفعه عن طريق فزعة) */
+function ServiceCommission() {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const { data, isLoading } = useQuery({ queryKey: ['admin-service-commission'], queryFn: () => get('/admin/billing/service-commission') });
+  if (isLoading) return <PageLoader />;
+  return <ServiceCommissionForm c={data.commission} onSaved={() => toast.success(tr('انحفظت العمولة', 'Saved'))} />;
+}
+function ServiceCommissionForm({ c, onSaved }) {
+  const { tr } = useI18n();
+  const f = useForm({ regularPercent: String(c.regularPercent), proPercent: String(c.proPercent) });
+  async function submit(e) {
+    e.preventDefault();
+    const res = await f.submit((v) => put('/admin/billing/service-commission', { regularPercent: Number(v.regularPercent) || 0, proPercent: Number(v.proPercent) || 0 }));
+    if (res?.commission) onSaved();
+  }
+  return (
+    <section className="panel space-y-4 p-5 sm:p-6">
+      <div>
+        <h2 className="font-sans text-lg font-bold">{tr('عمولة فزعة على الخدمات', 'Fazaa commission on services')}</h2>
+        <p className="mt-1 text-sm text-slate-500">{tr('تنخصم بس من الطلبات اللي العميل دفعها عن طريق فزعة، وقت تحويل المبلغ للشركة. الدفع المباشر للشركة (كاش/تحويل) ما عليه عمولة.', 'Taken only from requests the customer paid through Fazaa, when the money is sent to the company. Direct payments carry no commission.')}</p>
+      </div>
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-3 sm:items-end" noValidate>
+        <ErrorAlert error={f.error} className="sm:col-span-3" />
+        <TextField type="number" min="0" max="20" step="0.5" label={tr('الشركات العادية (%)', 'Regular companies (%)')} value={f.values.regularPercent} onChange={f.set('regularPercent')} />
+        <TextField type="number" min="0" max="20" step="0.5" label={tr('شركات Pro (%)', 'Pro companies (%)')} value={f.values.proPercent} onChange={f.set('proPercent')} />
+        <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
+      </form>
+    </section>
+  );
+}
+
 /** أكواد الخصم على اشتراك Pro */
 function Coupons() {
   const { tr, locale } = useI18n();
@@ -514,6 +546,7 @@ export default function AdminBilling() {
       <BankSettings />
       <Coupons />
       <GrowthSettings />
+      <ServiceCommission />
       <Subscriptions />
     </div>
   );

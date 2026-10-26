@@ -22,7 +22,10 @@ import { dedupe } from '../middleware/dedupe.js';
 import { technicianStats } from '../services/technicians.js';
 import { EVERY_CHOICES, createSchedule, scheduleForRequest, scheduleView } from '../services/schedules.js';
 import { invoiceEligible, issueInvoice, invoiceView } from '../services/invoices.js';
-import { paymentView, createRequestCheckout, syncRequestPayments, releaseRequestPayment } from '../services/requestPayments.js';
+import { paymentsEnabled, paymentView, createRequestCheckout, syncRequestPayments, releaseRequestPayment, refundForIssue, ISSUE_REASONS, commissionPercentFor } from '../services/requestPayments.js';
+import { notifyAdmins } from '../services/notifications.js';
+import { CUSTOMER_TAGS, customerSummary, ownCustomerRating, rateCustomer } from '../services/customerRatings.js';
+import { countStep } from '../services/funnel.js';
 
 const r = Router();
 
@@ -104,6 +107,9 @@ async function requestView(row, side, staff = false) {
   const photos = review ? await reviewPhotos([review.id]) : new Map();
   const techStats = side === 'customer' && row.assigned_to ? await technicianStats([row.assigned_to]) : new Map();
   const schedule = side === 'admin' ? null : await scheduleForRequest(row);
+  const payIssue = row.pay_status !== 'none' ? await one(sql`SELECT * FROM payment_issues WHERE request_id = ${row.id}`) : null;
+  // الشركة تشوف ملخص العميل (من كل الشركات) وتقييمها هي له
+  const [customerProfile, customerRating] = side === 'company' ? await Promise.all([customerSummary(row.customer_id), ownCustomerRating(row.id)]) : [null, null];
   const completedAt = row.completed_at || row.updated_at;
   return {
     ref: row.ref,
@@ -175,7 +181,12 @@ async function requestView(row, side, staff = false) {
     // ضمان فزعة: المدة، لين متى، وطلب الضمان لو فيه
     warranty: side === 'admin' ? null : warrantyView(row, claim, side),
     // عرض السعر من الشركة، ومجموعة عروض الأسعار (رابط المقارنة للعميل فقط)
-    quote: row.quoted_at ? { amount: row.quote_amount, note: row.quote_note, quotedAt: row.quoted_at, ...(row.quote_items || {}) } : null,
+    quote: row.quoted_at
+      ? { amount: row.quote_amount, note: row.quote_note, quotedAt: row.quoted_at, ...(row.quote_items || {}), counter: row.counter_amount ? { amount: row.counter_amount, note: row.counter_note, at: row.counter_at } : null }
+      : null,
+    // التفاوض: العميل يقترح سعر (3 مرات بالكثير)، والشركة ترد
+    canCounter: side === 'customer' && !!row.quoted_at && ['new', 'accepted'].includes(row.status) && row.pay_status === 'none' && !row.counter_amount && row.counter_count < 3,
+    canAnswerCounter: side === 'company' && !staff && !!row.counter_amount && ['new', 'accepted'].includes(row.status),
     quoteGroup: side === 'customer' ? row.quote_group : undefined,
     isQuoteRequest: !!row.quote_group,
     canQuote: side === 'company' && !staff && ['new', 'accepted'].includes(row.status),
@@ -206,7 +217,10 @@ async function requestView(row, side, staff = false) {
     // فاتورة ضريبية مبسطة (الشركة مسجلة في الضريبة وعرض السعر فيه ضريبة)
     invoiceAvailable: invoiceEligible(row),
     // الدفع عن طريق فزعة (المبلغ محفوظ لين يخلص الشغل)
-    payment: paymentView(row, side),
+    payment: paymentView(row, side, payIssue, side === 'company' && row.pay_status !== 'none' ? await commissionPercentFor(await one(sql`SELECT plan, plan_expires_at FROM companies WHERE id = ${row.company_id}`)) : null),
+    customerProfile,
+    customerRating,
+    canRateCustomer: side === 'company' && row.status === 'completed' && (!customerRating || customerRating.canEdit),
     // طلب عاجل وصل الشركة وهي مسكّرة: تشوفه أول ما تفتح
     opensAt: row.opens_at && row.status === 'new' && row.opens_at.getTime() > Date.now() ? row.opens_at : null,
   };
@@ -420,6 +434,9 @@ r.post('/', ...requestGuards, dedupe(), async (req, res) => {
   }
   await assertRequestLimits(req.user.id, [b.companyId]);
   const [created] = await createRequests(req, b, companies);
+  await countStep('request_sent').catch(() => {});
+  // الطلب انرسل: المسودة ما عاد لها داعي
+  await sql`DELETE FROM request_drafts WHERE user_id = ${req.user.id} AND company_id = ${b.companyId}`;
   // الباقة: أول زيارة هي هذا الطلب، والباقي تنطلب تلقائيًا على مدار السنة
   if (b.plan) {
     await createSchedule({ customerId: req.user.id, companyId: b.companyId, sourceRequestId: created.id, planId: b.plan.id, everyDays: Math.floor(365 / b.plan.visits), visitsTotal: b.plan.visits, visitsMade: 1, preferredTime: b.preferredTime || 'any', label: b.plan.title });
@@ -452,12 +469,14 @@ r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
     await tx`SELECT pg_advisory_xact_lock(73215200, ${b.companyId})`;
     const c = await one(tx`SELECT * FROM companies WHERE id = ${b.companyId}`);
     if (!(await slotStillFree(tx, c, b.date, b.time))) throw new HttpError(409, 'slot_taken');
+    // عربون (لو الشركة فعّلته والدفع عن طريق فزعة شغّال): يندفع خلال ساعة وإلا الحجز ينلغي
+    const deposit = paymentsEnabled() && c.instant_deposit_percent > 0 ? Math.max(1000, Math.round(Number(price.amount_min) * c.instant_deposit_percent)) : null;
     const [row] = await tx`
       INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address,
-        contact_phone, answers, package_label, package_amount, status, accepted_at, appointment_date, appointment_time, instant)
+        contact_phone, answers, package_label, package_amount, status, accepted_at, appointment_date, appointment_time, instant, deposit_halalas, deposit_due_at)
       VALUES (${ref}, ${req.user.id}, ${company.id}, ${b.serviceId}, ${price.service_type_id ?? b.serviceTypeId}, ${b.details}, ${b.cityId}, ${b.areaId},
         ${b.district}, ${b.address}, ${b.contactPhone}, ${tx.json(b.answerList || [])}, ${label}, ${price.amount_min},
-        'accepted', now(), ${b.date}::date, ${b.time}, true)
+        'accepted', now(), ${b.date}::date, ${b.time}, true, ${deposit}, ${deposit ? new Date(Date.now() + 60 * 60_000) : null})
       RETURNING id`;
     await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${row.id}, ${req.user.id}, 'new')`;
     await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, NULL, 'accepted', 'instant_booking')`;
@@ -610,6 +629,37 @@ r.post(
     res.json({ ok: true });
   }
 );
+
+// ——— مسودة الطلب: نحفظ اللي كتبه العميل (بدون الجوال والعنوان) ونرجّعه، ونذكّره لو ما أرسل ———
+const draftSchema = z.object({
+  serviceId: optional(zId),
+  serviceTypeId: optional(zId),
+  details: z.string().max(2000).default(''),
+  cityId: optional(zId),
+  areaId: optional(zId),
+  district: z.string().max(80).optional(),
+  preferredDate: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+  preferredTime: z.enum(['morning', 'afternoon', 'evening', 'any']).optional(),
+  budget: optional(z.coerce.number().min(0).max(10_000_000)),
+});
+const draftParams = validate({ params: z.object({ companyId: zId }) });
+r.get('/drafts/:companyId', requireAuth, draftParams, async (req, res) => {
+  const d = await one(sql`SELECT data, updated_at FROM request_drafts WHERE user_id = ${req.user.id} AND company_id = ${req.v.params.companyId} AND updated_at > now() - interval '30 days'`);
+  res.json({ draft: d ? { ...d.data, savedAt: d.updated_at } : null });
+});
+r.put('/drafts/:companyId', requireAuth, limits.drafts, validate({ params: z.object({ companyId: zId }), body: draftSchema }), async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden();
+  if (!(await one(sql`SELECT 1 FROM companies WHERE id = ${req.v.params.companyId} AND status = 'verified'`))) throw notFound();
+  const data = Object.fromEntries(Object.entries(req.v.body).filter(([, v]) => v != null && v !== ''));
+  await sql`
+    INSERT INTO request_drafts (user_id, company_id, data) VALUES (${req.user.id}, ${req.v.params.companyId}, ${sql.json(data)})
+    ON CONFLICT (user_id, company_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now(), reminded_at = NULL`;
+  res.json({ ok: true });
+});
+r.delete('/drafts/:companyId', requireAuth, draftParams, async (req, res) => {
+  await sql`DELETE FROM request_drafts WHERE user_id = ${req.user.id} AND company_id = ${req.v.params.companyId}`;
+  res.json({ ok: true });
+});
 
 // ——— طلباتي (عميل) ———
 r.get(
@@ -1016,7 +1066,8 @@ r.post(
       if (c.status === 'suspended') throw new HttpError(403, 'company_suspended');
       if (!['new', 'accepted'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
       await tx`
-        UPDATE service_requests SET quote_amount = ${amount}, quote_note = ${note}, quote_items = ${details ? tx.json(details) : null}, quoted_at = now(), updated_at = now()
+        UPDATE service_requests SET quote_amount = ${amount}, quote_note = ${note}, quote_items = ${details ? tx.json(details) : null}, quoted_at = now(), updated_at = now(),
+          counter_amount = NULL, counter_note = NULL, counter_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quoted', ${String(amount)})`;
       await tx`UPDATE companies SET last_active_at = now() WHERE id = ${row.company_id}`;
@@ -1204,6 +1255,106 @@ r.post('/:ref/release', requireAuth, limits.write, validate({ params: z.object({
   if (side !== 'customer') throw forbidden();
   if (!(await releaseRequestPayment(row.id))) throw new HttpError(409, 'invalid_transition');
   await audit(req, 'request.payment_released', { targetType: 'request', targetId: row.id });
+  res.json({ ok: true });
+});
+
+// ——— "عندي مشكلة" قبل تحويل المبلغ للشركة ———
+r.post(
+  '/:ref/pay-issue',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ reason: z.enum(ISSUE_REASONS), details: zOptText(1000) }) }),
+  async (req, res) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref);
+    if (side !== 'customer') throw forbidden();
+    if (row.pay_status !== 'held') throw new HttpError(409, 'invalid_transition');
+    const [issue] = await sql`
+      INSERT INTO payment_issues (request_id, reason, details) VALUES (${row.id}, ${req.v.body.reason}, ${req.v.body.details ? maskAbuse(req.v.body.details).text : null})
+      ON CONFLICT (request_id) DO NOTHING RETURNING id`;
+    if (!issue) throw new HttpError(409, 'pay_issue_exists');
+    await notify(row.company_owner, 'pay_issue_opened', { ref: row.ref }, `/company/requests/${row.ref}`, { email: true });
+    await audit(req, 'request.pay_issue_opened', { targetType: 'request', targetId: row.id, meta: { reason: req.v.body.reason } });
+    res.status(201).json({ ok: true });
+  }
+);
+r.post('/:ref/pay-issue/:action', requireAuth, limits.write, validate({ params: z.object({ ref: zRef, action: z.enum(['fixed', 'escalate', 'refund']) }) }), async (req, res) => {
+  const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
+  const issue = await one(sql`SELECT * FROM payment_issues WHERE request_id = ${row.id}`);
+  if (!issue || !['open', 'company_fixed', 'escalated'].includes(issue.status)) throw notFound();
+  const { action } = req.v.params;
+  if (action === 'fixed') {
+    if (side !== 'company' || staff || issue.status !== 'open') throw forbidden();
+    await sql`UPDATE payment_issues SET status = 'company_fixed', company_fixed_at = now() WHERE id = ${issue.id}`;
+    await notify(row.customer_id, 'pay_issue_fixed', { ref: row.ref, company: row.company_name }, `/account/requests/${row.ref}`, { email: true });
+  } else if (action === 'escalate') {
+    if (side !== 'customer' || issue.status !== 'company_fixed') throw forbidden();
+    await sql`UPDATE payment_issues SET status = 'escalated', escalated_at = now() WHERE id = ${issue.id}`;
+    await notifyAdmins('pay_issue_escalated', { ref: row.ref }, '/admin/market/payouts');
+  } else {
+    if (side !== 'company' || staff) throw forbidden();
+    if (!(await refundForIssue(row.id))) throw new HttpError(502, 'payment_gateway_error');
+  }
+  await audit(req, `request.pay_issue_${action}`, { targetType: 'request', targetId: row.id });
+  res.json({ ok: true });
+});
+
+// ——— الشركة تقيّم العميل بعد ما يخلص الطلب ———
+r.post(
+  '/:ref/rate-customer',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ stars: z.number().int().min(1).max(5), tags: z.array(z.enum(CUSTOMER_TAGS)).max(4).default([]) }) }),
+  async (req, res) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref);
+    if (side !== 'company') throw forbidden();
+    if (row.status !== 'completed') throw new HttpError(409, 'invalid_transition');
+    if (!(await rateCustomer(row, { stars: req.v.body.stars, tags: [...new Set(req.v.body.tags)] }))) throw new HttpError(409, 'review_edit_closed');
+    res.json({ rating: await ownCustomerRating(row.id) });
+  }
+);
+
+// ——— التفاوض على السعر ———
+r.post(
+  '/:ref/counter',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ ref: zRef }), body: z.object({ amount: z.coerce.number().min(1).max(1_000_000), note: zOptText(300) }) }),
+  async (req, res) => {
+    await sql.begin(async (tx) => {
+      const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+      if (side !== 'customer') throw forbidden();
+      if (!row.quoted_at || !['new', 'accepted'].includes(row.status) || row.pay_status !== 'none' || row.counter_amount) throw new HttpError(409, 'invalid_transition');
+      if (row.counter_count >= 3) throw new HttpError(409, 'too_many_counters');
+      if (req.v.body.amount >= Number(row.quote_amount)) throw new HttpError(422, 'validation_failed', { fields: { amount: 'too_high' } });
+      await tx`
+        UPDATE service_requests SET counter_amount = ${req.v.body.amount}, counter_note = ${req.v.body.note ? maskAbuse(req.v.body.note).text : null},
+          counter_at = now(), counter_count = counter_count + 1, updated_at = now()
+        WHERE id = ${row.id}`;
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'counter', ${String(req.v.body.amount)})`;
+      await notify(row.company_owner, 'quote_counter', { ref: row.ref, amount: req.v.body.amount }, `/company/requests/${row.ref}`, { email: true }, tx);
+    });
+    res.json({ ok: true });
+  }
+);
+r.post('/:ref/counter/:action', requireAuth, limits.write, validate({ params: z.object({ ref: zRef, action: z.enum(['accept', 'decline']) }) }), async (req, res) => {
+  await sql.begin(async (tx) => {
+    const { row, side, staff } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+    if (side !== 'company' || staff) throw forbidden();
+    if (!row.counter_amount || !['new', 'accepted'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+    if (req.v.params.action === 'accept') {
+      // السعر المتفق عليه يصير العرض (البنود القديمة ما تطابقه، ونوع الضريبة يبقى)
+      await tx`
+        UPDATE service_requests SET quote_amount = counter_amount, quoted_at = now(), updated_at = now(),
+          quote_items = (COALESCE(quote_items, '{}'::jsonb) - 'items' - 'subtotal' - 'vatAmount' - 'total') || '{"agreed": true}'::jsonb,
+          counter_amount = NULL, counter_note = NULL, counter_at = NULL
+        WHERE id = ${row.id}`;
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quoted', ${String(row.counter_amount)})`;
+      await notify(row.customer_id, 'counter_accepted', { ref: row.ref, company: row.company_name, amount: Number(row.counter_amount) }, `/account/requests/${row.ref}`, { email: true }, tx);
+    } else {
+      await tx`UPDATE service_requests SET counter_amount = NULL, counter_note = NULL, counter_at = NULL, updated_at = now() WHERE id = ${row.id}`;
+      await notify(row.customer_id, 'counter_declined', { ref: row.ref, company: row.company_name }, `/account/requests/${row.ref}`, {}, tx);
+    }
+  });
   res.json({ ok: true });
 });
 

@@ -57,7 +57,7 @@ export default function InstantBook({ company, offering, price, onClose }) {
       })
     );
     if (res?.ref) {
-      toast.success(tr('تم الحجز ⚡ موعدك متأكد', 'Booked ⚡ your visit is confirmed'));
+      toast.success(company.instantDepositPercent ? tr('حجزنا موعدك ⚡ ادفع العربون خلال ساعة عشان يتأكد', 'Slot held ⚡ pay the deposit within an hour to confirm') : tr('تم الحجز ⚡ موعدك متأكد', 'Booked ⚡ your visit is confirmed'));
       navigate(`/account/requests/${res.ref}`);
     }
   }

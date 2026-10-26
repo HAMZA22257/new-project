@@ -234,6 +234,12 @@ function InstantCapacity() {
         <p className="text-sm text-slate-600">{tr('كم حجز تقدر تستقبل في نفس الفترة (الصبح، العصر، المسا)؟ حسب عدد فنيينك.', 'How many bookings can you take in the same slot (morning, afternoon, evening)? Depends on your team size.')}</p>
       </div>
       <BlockedDays dates={data?.company?.instantBlockedDates || []} onSave={(v) => save({ instantBlockedDates: v })} />
+      <label className="flex items-center gap-2 text-sm font-semibold" title={tr('يندفع عن طريق فزعة وقت الحجز — لو العميل ألغى متأخر يصير لك', 'Paid through Fazaa at booking — yours if the customer cancels late')}>
+        {tr('العربون:', 'Deposit:')}
+        <select className="input w-24" value={data?.company?.instantDepositPercent ?? 0} onChange={(e) => save({ instantDepositPercent: Number(e.target.value) })}>
+          {[0, 10, 20, 30, 50].map((n) => <option key={n} value={n}>{n ? `${n}%` : tr('بدون', 'None')}</option>)}
+        </select>
+      </label>
       <label className="flex items-center gap-2 text-sm font-semibold">
         {tr('في الفترة:', 'Per slot:')}
         <select className="input w-20" value={value} onChange={(e) => change(e.target.value)}>

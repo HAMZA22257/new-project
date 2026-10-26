@@ -18,6 +18,7 @@ import { Picker } from '../components/Picker.jsx';
 import { ServiceAlertButton } from '../components/ServiceAlerts.jsx';
 import { CompareTray } from './Compare.jsx';
 import { useMedia } from '../lib/useMedia.js';
+import { trackStep } from '../lib/funnel.js';
 
 const PRICE_BUCKETS = {
   lt100: { priceMax: 100 },
@@ -279,6 +280,7 @@ function BottomSheet({ open, onClose, title, children, footer }) {
 }
 
 export default function SearchPage() {
+  useEffect(() => trackStep('search'), []);
   const { tr, L, locale } = useI18n();
   const [params, setParams] = useSearchParams();
   const { home } = useSite();

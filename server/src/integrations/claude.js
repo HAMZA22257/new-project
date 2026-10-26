@@ -109,3 +109,26 @@ export async function askClaude(system, history) {
     return null;
   }
 }
+
+/**
+ * طلب عام بصيغة JSON ثابتة (ترجمة، فهم صورة، فحص هوية). content = نص أو كتل (صورة + نص).
+ * يرجع الكائن، أو null لو ما فيه مفتاح أو صار خطأ (الميزة تتجاهل بهدوء).
+ */
+export async function askClaudeJson({ system, content, schema, maxTokens = 2048 }) {
+  if (!config.ai.apiKey) return null;
+  try {
+    const response = await getClient().messages.create({
+      model: config.ai.model,
+      max_tokens: maxTokens,
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content }],
+      output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    });
+    if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return null;
+    const text = response.content.find((b) => b.type === 'text')?.text;
+    return text ? JSON.parse(text) : null;
+  } catch (err) {
+    logError(err);
+    return null;
+  }
+}

@@ -7,25 +7,63 @@ import { config } from '../config.js';
 import * as gateway from '../integrations/moyasar.js';
 import { notify, notifyAdmins } from './notifications.js';
 import { pointsBalance, redeemable, returnRedeemedPoints } from './loyalty.js';
+import { getSetting, setSetting } from './settings.js';
+import { isPro } from './companies.js';
 
 /*
   "ادفع عن طريق فزعة" لطلبات الخدمات (الدفع المضمون):
     1) بعد ما تقبل الشركة الطلب، العميل يدفع مبلغ عرض السعر (أو الباقة) — المبلغ ينحجز عند فزعة
     2) بعد ما يخلص الشغل: العميل يأكد ويحوّل للشركة، أو يتحول تلقائيًا بعد 3 أيام (لو ما فيه طلب ضمان مفتوح)
     3) انلغى أو انرفض الطلب وهو مدفوع: المبلغ يرجع للعميل كامل تلقائيًا (ونقاطه ترجع)
-  الشركة تستلم قيمة الطلب ناقص رسوم بوابة الدفع بس (بدون عمولة) على حساب الآيبان الموثّق.
+  الشركة تستلم قيمة الطلب ناقص عمولة فزعة (5% للعادي، 3% لـ Pro) ورسوم بوابة الدفع، على حساب الآيبان الموثّق.
   كل شي تلقائي — الإدارة بس تسوي التحويل البنكي وتكتب مرجعه.
 */
 export const RELEASE_DAYS = 3;
+
+// ——— عمولة فزعة على الخدمات (بس على المدفوع عن طريق فزعة): 5% للعادي و 3% لـ Pro، وتتعدل من لوحة الإدارة ———
+const COMMISSION_KEY = 'services.commission';
+export const COMMISSION_DEFAULTS = { regularPercent: 5, proPercent: 3 };
+export async function serviceCommission() {
+  return { ...COMMISSION_DEFAULTS, ...((await getSetting(COMMISSION_KEY)) || {}) };
+}
+export async function saveServiceCommission(input, userId) {
+  const pct = (v) => Math.max(0, Math.min(20, Math.round(Number(v) * 10) / 10 || 0));
+  const value = { regularPercent: pct(input.regularPercent), proPercent: pct(input.proPercent) };
+  await setSetting(COMMISSION_KEY, value, userId);
+  return value;
+}
+/** نسبة العمولة لشركة (حسب باقتها الحين) */
+export async function commissionPercentFor(company) {
+  const s = await serviceCommission();
+  return isPro(company) ? s.proPercent : s.regularPercent;
+}
 const OPEN_STATUSES = ['accepted', 'in_progress'];
 const toHalalas = (sar) => Math.round(Number(sar || 0) * 100);
-export const payableHalalas = (row) => toHalalas(row.quote_amount ?? row.package_amount ?? 0);
+export const payableHalalas = (row) => (row.deposit_halalas ? Number(row.deposit_halalas) : toHalalas(row.quote_amount ?? row.package_amount ?? 0));
 export const paymentsEnabled = () => gateway.moyasarConfigured();
 
+// ——— "عندي مشكلة" قبل التحويل ———
+export const ISSUE_REASONS = ['not_done', 'poor_quality', 'no_show', 'overcharged', 'other'];
+export const ISSUE_REFUND_DAYS = 7;
+export const ISSUE_CONFIRM_DAYS = 3;
+const ACTIVE_ISSUE = ['open', 'company_fixed', 'escalated'];
+export const issueView = (i, side) =>
+  i && {
+    status: i.status,
+    reason: i.reason,
+    details: i.details,
+    createdAt: i.created_at,
+    refundBy: i.status === 'open' ? new Date(new Date(i.created_at).getTime() + ISSUE_REFUND_DAYS * DAY) : null,
+    releaseBy: i.status === 'company_fixed' && i.company_fixed_at ? new Date(new Date(i.company_fixed_at).getTime() + ISSUE_CONFIRM_DAYS * DAY) : null,
+    canEscalate: side === 'customer' && i.status === 'company_fixed',
+    canMarkFixed: side === 'company' && i.status === 'open',
+    canRefund: side === 'company' && ACTIVE_ISSUE.includes(i.status),
+  };
+
 /** قسم الدفع في صفحة الطلب */
-export function paymentView(row, side) {
+export function paymentView(row, side, issue = null, commissionPercent = null) {
   const paid = row.paid_halalas != null ? row.paid_halalas / 100 : null;
-  if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid + (row.pay_discount_halalas || 0) / 100 : null };
+  if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid + (row.pay_discount_halalas || 0) / 100 : null, commissionPercent, issue: issueView(issue, side) };
   if (side !== 'customer') return row.pay_status === 'none' ? null : { status: row.pay_status, paid };
   const amount = payableHalalas(row);
   const canPay = paymentsEnabled() && row.pay_status === 'none' && OPEN_STATUSES.includes(row.status) && amount >= 100;
@@ -36,7 +74,12 @@ export function paymentView(row, side) {
     paid,
     discount: (row.pay_discount_halalas || 0) / 100,
     canPay,
-    canRelease: row.pay_status === 'held' && row.status === 'completed',
+    canRelease: row.pay_status === 'held' && row.status === 'completed' && issue?.status !== 'escalated',
+    canIssue: row.pay_status === 'held' && !issue,
+    // عربون الحجز الفوري: يدفعه خلال ساعة وإلا الحجز ينلغي
+    deposit: !!row.deposit_halalas,
+    depositDueAt: row.deposit_halalas && row.pay_status === 'none' ? row.deposit_due_at : null,
+    issue: issueView(issue, side),
     releaseAt: row.pay_status === 'held' && row.status === 'completed' && row.completed_at ? new Date(new Date(row.completed_at).getTime() + RELEASE_DAYS * DAY) : null,
   };
 }
@@ -207,21 +250,26 @@ export async function refundCharge(chargeId) {
 }
 
 /** المبلغ يتحول للشركة (العميل أكّد، أو مرت 3 أيام من انتهاء الشغل) */
-export async function releaseRequestPayment(requestId) {
+export async function releaseRequestPayment(requestId, { force = false } = {}) {
   return sql.begin(async (tx) => {
     const [r] = await tx`
-      SELECT sr.*, c.owner_id AS company_owner FROM service_requests sr JOIN companies c ON c.id = sr.company_id
+      SELECT sr.*, c.owner_id AS company_owner, c.plan, c.plan_expires_at FROM service_requests sr JOIN companies c ON c.id = sr.company_id
       WHERE sr.id = ${requestId} FOR UPDATE OF sr`;
-    if (!r || r.pay_status !== 'held' || r.status !== 'completed') return null;
+    if (!r || r.pay_status !== 'held' || (r.status !== 'completed' && !force)) return null;
+    // العميل أكد أو الإدارة قررت: المشكلة تنقفل
+    await tx`UPDATE payment_issues SET status = 'released', resolved_at = now() WHERE request_id = ${r.id} AND status IN ('open', 'company_fixed', 'escalated')`;
     const charge = await one(tx`SELECT * FROM request_payments WHERE request_id = ${r.id} AND kind = 'charge' AND applied ORDER BY id DESC LIMIT 1`);
     if (!charge) return null;
     const fee = Number(charge.fee_halalas || 0);
-    const amount = Math.max(0, Number(charge.gross_halalas || charge.amount_halalas) - fee);
+    const gross = Number(charge.gross_halalas || charge.amount_halalas);
+    const percent = await commissionPercentFor(r);
+    const commission = Math.round((gross * percent) / 100);
+    const amount = Math.max(0, gross - fee - commission);
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${r.company_id}`);
     const ready = acct?.status === 'verified';
     await tx`
-      INSERT INTO request_payouts (request_id, company_id, amount_halalas, fee_halalas, status, hold_reason, beneficiary_name, iban_last4)
-      VALUES (${r.id}, ${r.company_id}, ${amount}, ${fee}, ${ready ? 'pending' : 'on_hold'}, ${ready ? null : 'no_payout_account'}, ${acct?.beneficiary_name ?? null}, ${acct?.iban_last4 ?? null})
+      INSERT INTO request_payouts (request_id, company_id, amount_halalas, fee_halalas, commission_halalas, commission_percent, status, hold_reason, beneficiary_name, iban_last4)
+      VALUES (${r.id}, ${r.company_id}, ${amount}, ${fee}, ${commission}, ${percent}, ${ready ? 'pending' : 'on_hold'}, ${ready ? null : 'no_payout_account'}, ${acct?.beneficiary_name ?? null}, ${acct?.iban_last4 ?? null})
       ON CONFLICT (request_id) DO NOTHING`;
     await tx`UPDATE service_requests SET pay_status = 'released', pay_released_at = now(), updated_at = now() WHERE id = ${r.id}`;
     await notify(r.company_owner, ready ? 'request_payout_ready' : 'request_payout_needs_account', { ref: r.ref, amount: amount / 100 }, ready ? `/company/requests/${r.ref}` : '/market/seller/payouts', { email: true }, tx);
@@ -236,7 +284,7 @@ export async function runRequestPaymentJobs() {
   const toRefund = await sql`
     SELECT p.id FROM request_payments p JOIN service_requests sr ON sr.id = p.request_id
     WHERE p.kind = 'charge' AND p.status = 'paid'
-      AND ((p.applied AND sr.pay_status = 'held' AND sr.status IN ('cancelled', 'rejected')) OR NOT p.applied)
+      AND ((p.applied AND sr.pay_status = 'held' AND sr.status IN ('cancelled', 'rejected') AND NOT (sr.late_cancelled AND sr.deposit_halalas IS NOT NULL)) OR NOT p.applied)
       AND NOT EXISTS (
         SELECT 1 FROM request_payments rf WHERE rf.parent_payment_id = p.id AND rf.kind = 'refund'
           AND (rf.status = 'succeeded' OR rf.updated_at > now() - interval '1 hour'))
@@ -247,8 +295,40 @@ export async function runRequestPaymentJobs() {
     SELECT sr.id FROM service_requests sr
     WHERE sr.pay_status = 'held' AND sr.status = 'completed' AND sr.completed_at < now() - ${`${RELEASE_DAYS} days`}::interval
       AND NOT EXISTS (SELECT 1 FROM warranty_claims w WHERE w.request_id = sr.id AND w.status IN ('open', 'scheduled'))
+      AND NOT EXISTS (SELECT 1 FROM payment_issues pi WHERE pi.request_id = sr.id AND pi.status IN ('open', 'company_fixed', 'escalated'))
     LIMIT 50`;
   for (const { id } of toRelease) if (await releaseRequestPayment(id).catch((err) => log.error('release failed', { id, err }))) out.requestReleases++;
+  // 2أ) عربون حجز فوري والعميل ألغى متأخر: العربون يتحول للشركة (تعويض الموعد)
+  const lateDeposits = await sql`
+    SELECT id FROM service_requests WHERE pay_status = 'held' AND status = 'cancelled' AND late_cancelled AND deposit_halalas IS NOT NULL LIMIT 50`;
+  for (const { id } of lateDeposits) if (await releaseRequestPayment(id, { force: true }).catch(() => null)) out.requestReleases++;
+  // 2ب) حجز فوري بعربون ما انْدفع خلال ساعة: الحجز ينلغي والموعد يفضى
+  const unpaid = await sql`
+    UPDATE service_requests SET status = 'cancelled', cancel_reason = 'other', updated_at = now()
+    WHERE deposit_halalas IS NOT NULL AND pay_status = 'none' AND status = 'accepted' AND deposit_due_at < now()
+      AND NOT EXISTS (SELECT 1 FROM request_payments p WHERE p.request_id = service_requests.id AND p.kind = 'charge' AND p.status = 'paid')
+    RETURNING id, ref, customer_id, company_id`;
+  for (const x of unpaid) {
+    await sql`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${x.id}, ${null}, 'cancelled', 'deposit_unpaid')`;
+    const [c] = await sql`SELECT owner_id, name FROM companies WHERE id = ${x.company_id}`;
+    await notify(x.customer_id, 'deposit_expired', { ref: x.ref, company: c?.name }, `/account/requests/${x.ref}`, {}).catch(() => {});
+    if (c) await notify(c.owner_id, 'deposit_expired_company', { ref: x.ref }, `/company/requests/${x.ref}`, {}).catch(() => {});
+  }
+  out.depositsExpired = unpaid.length;
+  // 2ج) مشاكل الدفع: الشركة ما سوت شي 7 أيام ← يرجع للعميل. "حلّيتها" والعميل ما رد 3 أيام ← تنقفل ويكمل التحويل
+  const ignored = await sql`
+    SELECT pi.id, p.id AS charge_id FROM payment_issues pi
+    JOIN request_payments p ON p.request_id = pi.request_id AND p.kind = 'charge' AND p.applied AND p.status = 'paid'
+    WHERE pi.status = 'open' AND pi.created_at < now() - ${`${ISSUE_REFUND_DAYS} days`}::interval LIMIT 20`;
+  for (const x of ignored) {
+    if (await refundCharge(x.charge_id).catch(() => false)) {
+      await sql`UPDATE payment_issues SET status = 'refunded', resolved_at = now() WHERE id = ${x.id}`;
+      out.requestRefunds++;
+    }
+  }
+  await sql`
+    UPDATE payment_issues SET status = 'released', resolved_at = now()
+    WHERE status = 'company_fixed' AND company_fixed_at < now() - ${`${ISSUE_CONFIRM_DAYS} days`}::interval`;
   // 3) المستحقات المعلقة: أول ما يتوثق حساب الآيبان تصير جاهزة للتحويل
   await sql`
     UPDATE request_payouts p SET status = 'pending', hold_reason = NULL, beneficiary_name = a.beneficiary_name, iban_last4 = a.iban_last4, updated_at = now()
@@ -269,4 +349,12 @@ export async function runRequestPaymentJobs() {
     WHERE kind = 'charge' AND status = 'pending' AND created_at < now() - interval '4 days' RETURNING *`;
   for (const p of stale) await returnRedeemedPoints(p);
   return out;
+}
+
+/** الشركة ترجّع المبلغ للعميل بنفسها (أو الإدارة تقرر) */
+export async function refundForIssue(requestId) {
+  const charge = await one(sql`SELECT id FROM request_payments WHERE request_id = ${requestId} AND kind = 'charge' AND applied AND status = 'paid' ORDER BY id DESC LIMIT 1`);
+  if (!charge || !(await refundCharge(charge.id))) return false;
+  await sql`UPDATE payment_issues SET status = 'refunded', resolved_at = now() WHERE request_id = ${requestId} AND status IN ('open', 'company_fixed', 'escalated')`;
+  return true;
 }

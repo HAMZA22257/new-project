@@ -20,6 +20,8 @@ import { audit } from '../lib/audit.js';
 import { saveSubscription, removeSubscription, pushCount, isAllowedEndpoint, sendPush } from '../services/push.js';
 import { findCity, findArea } from '../services/catalog.js';
 import { loyaltySummary, attachUserReferral } from '../services/loyalty.js';
+import { identityView, autoCheckIdentity, dropIdentityPhoto } from '../services/identity.js';
+import { log } from '../lib/logger.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -205,6 +207,27 @@ r.delete('/addresses/:id', validate({ params: z.object({ id: zId }) }), async (r
 });
 
 // ——— المفضلة ———
+// ——— توثيق الهوية (الفنيين وأصحاب الحسابات المستقلة) ———
+r.get('/identity', async (req, res) => {
+  res.json({ identity: identityView(await one(sql`SELECT * FROM identity_checks WHERE user_id = ${req.user.id}`)) });
+});
+r.post('/identity', limits.upload, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }), async (req, res) => {
+  if (!['staff', 'company'].includes(req.user.role)) throw forbidden();
+  if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
+  const cur = await one(sql`SELECT status, storage_key FROM identity_checks WHERE user_id = ${req.user.id}`);
+  if (cur?.status === 'verified') throw new HttpError(409, 'identity_already_verified');
+  const img = await saveImage(req.file.buffer, 'identity', { visibility: 'private', maxSize: 1800 });
+  await sql`
+    INSERT INTO identity_checks (user_id, status, storage_key) VALUES (${req.user.id}, 'pending', ${img.key})
+    ON CONFLICT (user_id) DO UPDATE SET status = 'pending', storage_key = EXCLUDED.storage_key, reason = NULL, method = NULL,
+      decided_at = NULL, decided_by = NULL, created_at = now()`;
+  if (cur?.storage_key) await dropIdentityPhoto(cur.storage_key);
+  await audit(req, 'user.identity_submitted');
+  // الفحص التلقائي في الخلفية (الرد ما ينتظره)
+  autoCheckIdentity(req.user.id, req.file.buffer).catch((err) => log.error('identity auto-check failed', { err }));
+  res.status(201).json({ identity: identityView(await one(sql`SELECT * FROM identity_checks WHERE user_id = ${req.user.id}`)) });
+});
+
 // نقاط فزعة ودعوة الأصدقاء (للعملاء)
 r.get('/loyalty', async (req, res) => {
   if (req.user.role !== 'customer') throw forbidden();

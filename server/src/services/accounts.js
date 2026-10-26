@@ -64,7 +64,9 @@ async function takeUserFiles(tx, userId) {
     UNION ALL SELECT voice_key FROM request_messages WHERE sender_id = ${userId} AND voice_key IS NOT NULL
     UNION ALL SELECT image_key FROM market_messages WHERE sender_id = ${userId} AND image_key IS NOT NULL
     UNION ALL SELECT rp.storage_key FROM review_photos rp JOIN reviews rv ON rv.id = rp.review_id WHERE rv.customer_id = ${userId}
-    UNION ALL SELECT ra.storage_key FROM request_attachments ra JOIN service_requests sr ON sr.id = ra.request_id WHERE sr.customer_id = ${userId}`;
+    UNION ALL SELECT ra.storage_key FROM request_attachments ra JOIN service_requests sr ON sr.id = ra.request_id WHERE sr.customer_id = ${userId}
+    UNION ALL SELECT storage_key FROM identity_checks WHERE user_id = ${userId} AND storage_key IS NOT NULL`;
+  await tx`DELETE FROM identity_checks WHERE user_id = ${userId}`;
   await tx`
     UPDATE request_messages SET image_key = NULL, lat = NULL, lng = NULL, voice_key = NULL, voice_mime = NULL, voice_seconds = NULL, body = CASE WHEN body = '' THEN ${REMOVED} ELSE body END
     WHERE sender_id = ${userId} AND (image_key IS NOT NULL OR lat IS NOT NULL OR voice_key IS NOT NULL)`;

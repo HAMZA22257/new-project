@@ -151,3 +151,6 @@ export function formatOpensAt(iso, locale = 'ar') {
   if (day === tomorrow) return `${locale === 'ar' ? 'بكرة' : 'Tomorrow'} ${time}`;
   return `${intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { timeZone: tz, weekday: 'long' }).format(d)} ${time}`;
 }
+
+/** نص مترجم تلقائيًا (وصف الشركة، الإعلان): الإنجليزي/الأردو لو موجود، وإلا النص الأصلي */
+export const localText = (obj, field, locale) => (obj ? (locale === 'en' ? obj[`${field}En`] : locale === 'ur' ? obj[`${field}Ur`] : null) || obj[field] : '');

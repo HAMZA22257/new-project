@@ -16,7 +16,9 @@ export function csrfToken() {
 }
 
 async function refreshCsrf() {
-  await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+  const res = await fetch('/api/auth/csrf', { credentials: 'same-origin' });
+  // نقرأ الرد لآخره: الرد اللي ما ينقرأ يخلي الاتصال مفتوح (والصفحة ما "تهدا" أبدًا)
+  await res.text().catch(() => {});
 }
 
 export class ApiError extends Error {

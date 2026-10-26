@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Info, Wallet } from 'lucide-react';
 import { cx } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
+import { useCatalog } from '../lib/catalog.js';
 import { get, toQuery } from '../lib/api.js';
 import { formatNumber, formatPrice } from '../lib/format.js';
 
@@ -101,5 +102,26 @@ export function AreaPriceLinks({ service, city, current, className }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** للشركة وهي تكتب عرض السعر: "أغلب الشركات في مدينتك تاخد من X لـ Y" (من عروض حقيقية) */
+export function QuotePriceHint({ r }) {
+  const { tr, L, locale } = useI18n();
+  const { cityById } = useCatalog();
+  const city = cityById(r.cityId);
+  const area = city?.areas?.find((a) => a.id === r.areaId);
+  const { data } = usePriceGuide(r.service?.slug, city?.slug, area?.slug);
+  const g = data?.guide;
+  if (!g) return null;
+  const where = g.scope === 'area' && area ? tr(`حي ${L(area)}`, L(area)) : g.scope === 'city' && city ? L(city) : tr('السعودية', 'Saudi Arabia');
+  return (
+    <p className="flex items-start gap-2 rounded-2xl bg-[var(--mist)] px-3 py-2.5 text-sm text-slate-700 ring-1 ring-[var(--line)]">
+      <Wallet className="mt-0.5 size-4 shrink-0 text-brand-600" />
+      <span>
+        {tr(`أغلب الأسعار في ${where} بين ${formatNumber(g.low, locale)} و ${formatPrice(g.high, locale)} (المتوسط ${formatPrice(g.median, locale)}).`, `Most prices in ${where} are ${formatNumber(g.low, locale)}–${formatPrice(g.high, locale)} (typical ${formatPrice(g.median, locale)}).`)}{' '}
+        <span className="text-slate-500">{tr('العرض الواضح والقريب من السوق ينقبل أسرع.', 'Clear prices close to the market get accepted faster.')}</span>
+      </span>
+    </p>
   );
 }

@@ -10,7 +10,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { get, post } from '../../lib/api.js';
-import { formatDate, formatNumber } from '../../lib/format.js';
+import { formatDate, formatNumber, localText } from '../../lib/format.js';
 import { useMarketMeta, unitLabel, conditionLabel, formatQty, money, REPORT_REASONS } from '../../lib/market.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { srcSet } from '../../lib/images.js';
@@ -310,7 +310,7 @@ export default function ListingPage() {
           <Gallery images={listing.images} title={listing.title} />
           <div>
             <div className="flex items-start justify-between gap-3">
-              <h1 className="text-2xl sm:text-3xl">{listing.title}</h1>
+              <h1 className="text-2xl sm:text-3xl">{localText(listing, 'title', locale)}</h1>
               <FavoriteButton listingId={listing.id} initial={listing.isFavorite} className="shrink-0" />
             </div>
             {listing.material && <p className="mt-1 text-slate-600">{listing.material}</p>}
@@ -344,7 +344,7 @@ export default function ListingPage() {
           {listing.description && (
             <section className="panel p-5">
               <h2 className="mb-2 font-sans text-lg font-bold">{tr('الوصف', 'Description')}</h2>
-              <p className="whitespace-pre-line text-slate-700">{listing.description}</p>
+              <p className="whitespace-pre-line text-slate-700">{localText(listing, 'description', locale)}</p>
             </section>
           )}
 

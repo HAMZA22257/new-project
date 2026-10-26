@@ -121,6 +121,73 @@ function WeekBars({ weeks, k, money }) {
   );
 }
 
+const FUNNEL_LABELS = { visit: ['زيارات', 'Visits'], search: ['بحثوا', 'Searched'], company_view: ['فتحوا صفحة شركة', 'Opened a company'], request_form: ['فتحوا نموذج الطلب', 'Opened the request form'], request_sent: ['أرسلوا طلب', 'Sent a request'] };
+/** "فين الناس بتقف": من الزيارة لين إرسال الطلب (آخر 30 يوم) */
+export function FunnelCard() {
+  const { tr, locale } = useI18n();
+  const { data } = useQuery({ queryKey: ['admin-funnel'], queryFn: () => get('/admin/funnel?days=30'), staleTime: 5 * 60_000 });
+  if (!data) return null;
+  const top = Math.max(1, data.steps[0].count);
+  return (
+    <section className="panel p-5 sm:p-6">
+      <h2 className="text-lg font-bold">{tr('فين الناس بتقف؟ (آخر 30 يوم)', 'Where do people drop off? (last 30 days)')}</h2>
+      <p className="mt-1 text-sm text-slate-500">{tr('كل خطوة ونسبة اللي كمّلوا من الخطوة اللي قبلها — أقل نسبة هي المكان اللي نخسر فيه العملاء.', 'Each step and how many continued from the previous one — the lowest % is where we lose people.')}</p>
+      <ol className="mt-4 space-y-2.5">
+        {data.steps.map((s) => (
+          <li key={s.step}>
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-semibold">{tr(...FUNNEL_LABELS[s.step])}</span>
+              <span className="tabular-nums">{formatNumber(s.count, locale)}{s.fromPrev != null && <span className={s.fromPrev < 20 ? 'ms-2 text-rose-600' : 'ms-2 text-slate-500'}>({formatNumber(s.fromPrev, locale)}%)</span>}</span>
+            </div>
+            <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[var(--mist)]"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(1, (s.count / top) * 100)}%` }} /></div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** هويات الفنيين اللي ما قدر الفحص التلقائي يتأكد منها */
+const ID_REASONS = { not_an_id: ['الصورة مو هوية', 'Not an ID'], expired: ['منتهية', 'Expired'], name_mismatch: ['الاسم ما يطابق الحساب', 'Name mismatch'], unclear: ['غير واضحة', 'Unclear'], ai_unavailable: ['الفحص التلقائي مو متاح', 'Auto-check unavailable'] };
+export function IdentityQueue() {
+  const { tr } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['admin-identity'], queryFn: () => get('/admin/identity') });
+  const [busy, setBusy] = useState(false);
+  if (!data?.pending.length) return null;
+  const act = async (userId, action) => {
+    setBusy(true);
+    try {
+      await post(`/admin/identity/${userId}`, { action });
+      qc.invalidateQueries({ queryKey: ['admin-identity'] });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel p-5 sm:p-6">
+      <h2 className="text-lg font-bold">{tr('هويات فنيين تحتاج قرارك', 'Technician IDs to review')}</h2>
+      <p className="mt-1 text-sm text-slate-500">{tr('الصورة تنحذف أول ما تقرر. كل فتح لها ينسجّل.', 'The photo is deleted once you decide. Every view is logged.')}</p>
+      <ul className="mt-4 space-y-3">
+        {data.pending.map((x) => (
+          <li key={x.userId} className="flex flex-wrap items-center gap-3 rounded-2xl bg-[var(--mist)] p-3 ring-1 ring-[var(--line)]">
+            {x.hasPhoto && <a href={`/api/admin/identity/${x.userId}/photo`} target="_blank" rel="noopener noreferrer" className="link text-sm">{tr('افتح الصورة', 'Open photo')}</a>}
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">{x.name} <span className="text-sm font-normal text-slate-500">· {x.company || x.email}</span></p>
+              {x.reason && <p className="text-xs text-amber-700">{tr(...(ID_REASONS[x.reason] || [x.reason, x.reason]))}</p>}
+            </div>
+            <Button size="sm" loading={busy} onClick={() => act(x.userId, 'verify')}>{tr('وثّق', 'Verify')}</Button>
+            <Button size="sm" variant="secondary" loading={busy} onClick={() => act(x.userId, 'reject')}>{tr('ارفض', 'Reject')}</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function WeeklyInsights() {
   const { tr, locale } = useI18n();
   const { data, isLoading } = useQuery({ queryKey: ['admin-insights'], queryFn: () => get('/admin/insights?weeks=12'), staleTime: 5 * 60_000 });

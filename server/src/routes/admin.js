@@ -43,6 +43,9 @@ import { moyasarStatus, pingGateway } from '../integrations/moyasar.js';
 import { antivirusStatus } from '../integrations/antivirus.js';
 import { googleStatus, googleRedirectUri } from '../integrations/google.js';
 import { performanceReport } from '../services/performance.js';
+import { serviceCommission, saveServiceCommission } from '../services/requestPayments.js';
+import { funnelReport } from '../services/funnel.js';
+import { decideIdentity } from '../services/identity.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -867,6 +870,39 @@ r.put(
 );
 
 // ——— النمو الأسبوعي (رسوم لوحة الإدارة) ———
+// ——— توثيق الهوية: اللي ما قدر الفحص التلقائي يتأكد منه ———
+r.get('/identity', async (_req, res) => {
+  const rows = await sql`
+    SELECT ic.*, u.name, u.email, u.role,
+      COALESCE((SELECT c.name FROM companies c WHERE c.owner_id = u.id LIMIT 1), (SELECT c.name FROM company_members m JOIN companies c ON c.id = m.company_id WHERE m.user_id = u.id LIMIT 1)) AS company
+    FROM identity_checks ic JOIN users u ON u.id = ic.user_id
+    WHERE ic.status = 'pending' ORDER BY ic.created_at LIMIT 100`;
+  res.json({ pending: rows.map((x) => ({ userId: x.user_id, name: x.name, email: x.email, role: x.role, company: x.company, reason: x.reason, idLast4: x.id_last4, expiresOn: x.expires_on, createdAt: x.created_at, hasPhoto: !!x.storage_key })) });
+});
+r.get('/identity/:userId/photo', validate({ params: z.object({ userId: zId }) }), async (req, res) => {
+  const x = await one(sql`SELECT storage_key FROM identity_checks WHERE user_id = ${req.v.params.userId} AND status = 'pending'`);
+  if (!x?.storage_key) throw notFound();
+  await audit(req, 'admin.identity_photo_viewed', { targetType: 'user', targetId: req.v.params.userId });
+  await sendPrivateFile(res, x.storage_key, { mime: 'image/webp' });
+});
+r.post(
+  '/identity/:userId',
+  requireRecentMfa,
+  validate({ params: z.object({ userId: zId }), body: z.object({ action: z.enum(['verify', 'reject']), reason: zOptText(300), idLast4: optional(z.string().regex(/^[0-9]{4}$/)) }) }),
+  async (req, res) => {
+    const b = req.v.body;
+    const done = await decideIdentity(req.v.params.userId, { status: b.action === 'verify' ? 'verified' : 'rejected', method: 'admin', reason: b.reason ?? null, idLast4: b.idLast4 ?? null, by: req.user.id });
+    if (!done) throw notFound();
+    await audit(req, `admin.identity_${b.action}`, { targetType: 'user', targetId: req.v.params.userId });
+    res.json({ ok: true });
+  }
+);
+
+// "فين الناس بتقف"
+r.get('/funnel', validate({ query: z.object({ days: z.coerce.number().int().min(1).max(90).default(30) }) }), async (req, res) => {
+  res.json({ days: req.v.query.days, steps: await funnelReport(req.v.query.days) });
+});
+
 r.get('/insights', validate({ query: z.object({ weeks: z.coerce.number().int().min(4).max(52).default(12) }) }), async (req, res) => {
   res.json({ weeks: await weeklyInsights(req.v.query.weeks) });
 });
@@ -966,6 +1002,21 @@ r.put(
     const growth = await saveGrowthSettings(req.v.body, req.user.id);
     await audit(req, 'admin.billing_growth_updated', { meta: growth });
     res.json({ growth });
+  }
+);
+
+// ——— عمولة فزعة على الخدمات المدفوعة عن طريق فزعة ———
+r.get('/billing/service-commission', async (_req, res) => {
+  res.json({ commission: await serviceCommission() });
+});
+r.put(
+  '/billing/service-commission',
+  requireRecentMfa,
+  validate({ body: z.object({ regularPercent: z.coerce.number().min(0).max(20), proPercent: z.coerce.number().min(0).max(20) }) }),
+  async (req, res) => {
+    const commission = await saveServiceCommission(req.v.body, req.user.id);
+    await audit(req, 'admin.service_commission_updated', { meta: commission });
+    res.json({ commission });
   }
 );
 

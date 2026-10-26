@@ -9,6 +9,7 @@ import { del, get, post } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { IdentityBadge } from '../../components/Identity.jsx';
 
 /** رابط الدعوة: ينسخ أو ينرسل واتساب للفني (لو الإيميل ما وصله) */
 function InviteLink({ link, name, phone }) {
@@ -134,6 +135,7 @@ export default function CompanyTeam() {
                   <span className={cx('rounded-full px-2 py-0.5 font-semibold', m.joined ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800')}>
                     {m.joined ? tr('فعّل حسابه', 'Active') : tr('ما فعّل حسابه للحين', 'Invite pending')}
                   </span>
+                  {m.identityVerified && <IdentityBadge />}
                   {m.ratingCount > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800" title={tr('متوسط تقييم العملاء للطلبات اللي اشتغلها', 'Average customer rating on their jobs')}>
                       <Star className="size-3.5 fill-current" aria-hidden="true" /> {formatNumber(m.rating, locale)} <span className="font-normal">({tr(`${formatNumber(m.ratingCount, locale)} تقييم`, `${m.ratingCount} reviews`)})</span>

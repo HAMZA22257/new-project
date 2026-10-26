@@ -219,6 +219,8 @@ export function listingCard(row, extra = {}) {
   return {
     id: row.id,
     title: row.title,
+    titleEn: row.title_en || null,
+    titleUr: row.title_ur || null,
     material: row.material,
     categoryId: row.category_id,
     condition: row.condition,

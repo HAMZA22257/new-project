@@ -33,6 +33,18 @@ const EMAIL_TEXT = {
   warranty_ignored: (d) => `${d.company} ما ردّت على طلب الضمان ${d.ref} خلال 48 ساعة — انحسبت عليها في درجة فزعة. تقدر تطلب شركة ثانية من فزعة.`,
   warranty_review: (d) => `انحلت مشكلة الضمان في الطلب ${d.ref} 👍 قيّم تجربتك — تقييمك يساعد غيرك يختار الشركة اللي تلتزم`,
   welcome_tip: (d) => d.text,
+  deposit_expired: (d) => `انلغى حجزك ${d.ref} لأن العربون ما انْدفع خلال ساعة — تقدر تحجز من جديد`,
+  deposit_expired_company: (d) => `انلغى الحجز الفوري ${d.ref} (العميل ما دفع العربون) — الموعد فضى`,
+  identity_verified: (d) => `تم توثيق هويتك ✅ شارة «هوية موثّقة» تطلع للعملاء الحين`,
+  identity_rejected: (d) => `ما قدرنا نوثّق هويتك${d.reason ? `: ${d.reason}` : ''} — ارفع صورة أوضح للهوية أو الإقامة`,
+  identity_pending: (d) => `فيه هوية فني تحتاج مراجعتك`,
+  request_draft: (d) => `ما كمّلت طلبك من ${d.company} — كل اللي كتبته محفوظ، كمّله بضغطة`,
+  quote_counter: (d) => `العميل يقترح ${d.amount} ريال على عرضك في الطلب ${d.ref} — وافق أو ارفض أو أرسل عرض جديد`,
+  counter_accepted: (d) => `${d.company} وافقت على سعرك ${d.amount} ريال 👍 (الطلب ${d.ref})`,
+  counter_declined: (d) => `${d.company} ما وافقت على السعر اللي اقترحته (الطلب ${d.ref}) — العرض الأصلي باقي`,
+  pay_issue_opened: (d) => `العميل بلّغ عن مشكلة في الطلب ${d.ref} — وقفنا تحويل المبلغ لين تنحل. كلّمه في المحادثة`,
+  pay_issue_fixed: (d) => `${d.company} تقول إنها حلّت المشكلة في الطلب ${d.ref} — أكّد لو تمام`,
+  pay_issue_escalated: (d) => `مشكلة دفع في الطلب ${d.ref} تحتاج قرارك (العميل رفض حل الشركة)`,
   market_wanted_offer: (d) => `${d.company} عرض عليك إعلان على طلبك "${d.title}"`,
   market_wanted_match: (d) => `نزل ${d.count > 1 ? `${d.count} إعلانات` : 'إعلان'} يطابق طلبك "${d.title}"`,
   request_paid: (d) => `العميل دفع ${d.amount} ريال عن طريق فزعة للطلب ${d.ref} — محفوظة عندنا وتتحول لك بعد ما يخلص الشغل`,
@@ -166,7 +178,7 @@ export async function notify(userId, type, data = {}, link = null, { email = fal
 
 // ——— اختيار وش يوصل على الجوال ———
 export const PUSH_GROUPS = ['requests', 'messages', 'market', 'reminders'];
-const REMINDER_TYPES = new Set(['upkeep_reminder', 'service_alert', 'review_reminder', 'market_alert', 'market_price_drop', 'broadcast', 'referral_reward', 'trial_started']);
+const REMINDER_TYPES = new Set(['request_draft', 'upkeep_reminder', 'service_alert', 'review_reminder', 'market_alert', 'market_price_drop', 'broadcast', 'referral_reward', 'trial_started']);
 
 /** مجموعة نوع الإشعار — null = يوصل دايمًا (الأمان، الدفع، التوثيق، أعطال الموقع) */
 export function pushGroup(type) {

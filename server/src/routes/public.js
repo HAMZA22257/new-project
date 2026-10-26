@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { sql, one } from '../db/index.js';
-import { notFound } from '../lib/errors.js';
-import { validate, z, zText, zEmail, zPhone, optional, zPage, zBool, zOptText } from '../lib/validation.js';
+import { HttpError, notFound } from '../lib/errors.js';
+import { validate, parseOrThrow, z, zText, zEmail, zPhone, optional, zPage, zBool, zOptText } from '../lib/validation.js';
 import { hmac } from '../lib/crypto.js';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
 import { getCatalog, findService, findCity, findArea } from '../services/catalog.js';
@@ -22,8 +22,11 @@ import { audit } from '../lib/audit.js';
 import { vapidKeys } from '../services/push.js';
 import { recordError } from '../services/errorLog.js';
 import { instantSlots } from '../services/instant.js';
-import { assistantReply } from '../services/assistant.js';
+import { assistantReply, assistantPhotoReply } from '../services/assistant.js';
+import { imageUpload } from '../middleware/upload.js';
 import { recordVitals, VITALS } from '../services/performance.js';
+import { countStep } from '../services/funnel.js';
+import { serviceCommission } from '../services/requestPayments.js';
 
 const r = Router();
 
@@ -57,7 +60,8 @@ r.get('/push/key', (_req, res) => {
 });
 
 r.get('/plans', async (_req, res) => {
-  res.json({ plans: (await listPlans()).map(planView) });
+  // عمولة فزعة على الخدمات المدفوعة عن طريق فزعة (تظهر في صفحة الأعمال بشفافية)
+  res.json({ plans: (await listPlans()).map(planView), serviceCommission: await serviceCommission() });
 });
 
 // ——— البحث ———
@@ -113,6 +117,12 @@ r.get('/track/:token', limits.search, validate({ params: z.object({ token: z.str
   });
 });
 
+// "فين الناس بتقف": خطوة من المتصفح (مرة بالجلسة) — رقم بس
+r.post('/funnel', limits.events, validate({ body: z.object({ step: z.enum(['visit', 'search', 'company_view', 'request_form']) }) }), async (req, res) => {
+  await countStep(req.v.body.step);
+  res.status(204).end();
+});
+
 // سرعة الموقع عند الزوار الحقيقيين (lib/vitals.js في الواجهة) — بدون أي بيانات شخصية
 const vitalsBody = z.object({
   metrics: z.array(z.object({ name: z.enum(VITALS), value: z.number().min(0).max(120000) })).min(1).max(10),
@@ -131,6 +141,13 @@ const assistantBody = z.object({
   context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish() }).optional(),
   history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(1000) })).max(10).optional(),
 });
+// صورة العطل: المساعد يفهمها (حد مستقل لأن تحليل الصور أغلى)
+r.post('/assistant/photo', limits.assistant, limits.assistantPhoto, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }), async (req, res) => {
+  if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
+  const b = parseOrThrow(z.object({ message: z.string().trim().max(300).optional(), lang: z.enum(['ar', 'en', 'ur']).default('ar'), city: z.string().max(60).optional() }), req.body || {});
+  res.json({ reply: await assistantPhotoReply({ buffer: req.file.buffer, message: b.message, lang: b.lang, city: b.city, user: req.user || null }) });
+});
+
 r.post('/assistant', limits.assistant, validate({ body: assistantBody }), async (req, res) => {
   const { message, context, history } = req.v.body;
   const input = { message, context: context || {}, history: history || [], user: req.user || null };
@@ -272,6 +289,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
   const plan = await effectivePlan(c);
   const shownGallery = plan.limits.photos == null ? gallery : gallery.slice(0, plan.limits.photos);
   const shownOfferings = plan.limits.services == null ? offerings : offerings.slice(0, plan.limits.services);
+  const ownerIdentity = c.kind === 'individual' ? await one(sql`SELECT 1 FROM identity_checks WHERE user_id = ${c.owner_id} AND status = 'verified'`) : null;
   const maintenancePlans = await sql`
     SELECT p.id, p.service_id, p.title, p.visits, p.price, p.notes FROM maintenance_plans p
     WHERE p.company_id = ${c.id} AND p.is_active AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = p.company_id AND cs.service_id = p.service_id)
@@ -301,6 +319,10 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       name: c.name,
       legalName: c.cr_verified_at ? c.cr_legal_name : null,
       kind: c.kind,
+      // عربون الحجز الفوري (لو الدفع عن طريق فزعة شغّال)
+      instantDepositPercent: moyasarStatus().configured ? c.instant_deposit_percent : 0,
+      // الفني المستقل وثّق هويته
+      identityVerified: !!ownerIdentity,
       freelanceDoc: c.freelance_doc,
       crNumber: c.cr_number,
       crVerified: !!c.cr_verified_at,
@@ -309,6 +331,9 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       contactVerified: !!c.phone_verified_at,
       verifiedReviews: c.rating_count > 0,
       description: c.description,
+      // ترجمة تلقائية (لو موجودة)
+      descriptionEn: c.description_en || null,
+      descriptionUr: c.description_ur || null,
       logo: publicUrl(c.logo),
       cityId: c.city_id,
       areaId: c.area_id,

@@ -648,9 +648,35 @@ function Payouts() {
           </>
         ) : <EmptyState icon={Wallet} title={tr('ما فيه مستحقات', 'No payouts')} />}
       </section>
+      <PayIssues />
       <ServicePayouts />
       {openId && <PayoutModal id={openId} onClose={() => setOpenId(null)} />}
     </div>
+  );
+}
+
+// ——— مشاكل الدفع اللي العميل رفض فيها حل الشركة: قرارك (يرجع للعميل أو يتحول للشركة) ———
+const ISSUE_REASON = { not_done: ['الشغل ما خلص', 'Not finished'], poor_quality: ['الشغل مو زين', 'Poor work'], no_show: ['الفني ما جا', 'No-show'], overcharged: ['مبلغ زيادة', 'Overcharged'], other: ['سبب ثاني', 'Other'] };
+function PayIssues() {
+  const { tr, locale } = useI18n();
+  const { data } = useQuery({ queryKey: ['admin-pay-issues'], queryFn: () => get('/admin/market/pay-issues') });
+  const { run, busy } = useAction();
+  if (!data?.issues.length) return null;
+  return (
+    <section className="space-y-3">
+      <h3 className="font-sans text-lg font-bold">{tr('مشاكل دفع تحتاج قرارك', 'Payment problems that need your decision')}</h3>
+      {data.issues.map((x) => (
+        <div key={x.id} className="panel flex flex-wrap items-center gap-3 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="font-bold"><span className="ltr font-mono">{x.ref}</span> · {money(x.amount, locale)}</p>
+            <p className="text-sm text-slate-600">{x.customer} ← {x.company} · {tr(...(ISSUE_REASON[x.reason] || [x.reason, x.reason]))}</p>
+            {x.details && <p className="mt-1 text-sm">{x.details}</p>}
+          </div>
+          <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => post(`/admin/market/pay-issues/${x.id}`, { decision: 'refund' }), ['admin-pay-issues'])}>{tr('رجّع للعميل', 'Refund customer')}</Button>
+          <Button size="sm" loading={busy} onClick={() => run(() => post(`/admin/market/pay-issues/${x.id}`, { decision: 'release' }), ['admin-pay-issues', 'admin-service-payouts'])}>{tr('حوّل للشركة', 'Release to company')}</Button>
+        </div>
+      ))}
+    </section>
   );
 }
 

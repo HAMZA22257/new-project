@@ -116,7 +116,7 @@ function Plans() {
     [tr('الظهور في قسم "شركات مميزة"', 'A spot in Featured companies'), !!free?.features.featured, !!pro?.features.featured],
     [tr('روابط موقعك وحساباتك الاجتماعية', 'Website & social links'), !!free?.features.websiteLink, !!pro?.features.websiteLink],
     [tr('الإحصائيات', 'Analytics'), tr(`آخر ${free?.features.analyticsDays || 30} يومًا`, `${free?.features.analyticsDays || 30} days`), tr(`آخر ${pro?.features.analyticsDays || 365} يومًا`, `${pro?.features.analyticsDays || 365} days`)],
-    [tr('عمولة على خدماتك', 'Commission on your jobs'), tr('بدون', 'None'), tr('بدون', 'None')],
+    [tr('عمولة (بس لو العميل دفع عن طريق فزعة)', 'Commission (only when the customer pays through Fazaa)'), `${data?.serviceCommission?.regularPercent ?? 5}%`, `${data?.serviceCommission?.proPercent ?? 3}%`],
   ];
   const cell = (v) =>
     v === true ? <Check className="mx-auto size-5 text-brand-600" aria-label={tr('متاح', 'Included')} /> : v === false ? <Minus className="mx-auto size-5 text-slate-300" aria-label={tr('غير متاح', 'Not included')} /> : <span className="font-semibold text-slate-800">{v}</span>;
@@ -126,7 +126,7 @@ function Plans() {
       <div className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <h2 className="h-section">{tr('الباقات والأسعار', 'Plans & pricing')}</h2>
-          <p className="lede mt-2">{tr('ابدأ مجانًا، وانتقل لـ Pro لما تبي ظهور أكبر. ما فيه عمولة على أي خدمة تقدمها.', 'Start free, move to Pro when you want more visibility. No commission on any job.')}</p>
+          <p className="lede mt-2">{tr('ابدأ مجانًا، وانتقل لـ Pro لما تبي ظهور أكبر. الطلبات اللي يدفعها العميل لك مباشرة بدون أي عمولة — العمولة بس على اللي يندفع عن طريق فزعة.', 'Start free, move to Pro when you want more visibility. No commission on jobs paid to you directly — only on payments made through Fazaa.')}</p>
         </div>
         {monthly && yearly && <PeriodToggle value={period} onChange={setPeriod} savePct={savePct} />}
       </div>

@@ -10,6 +10,7 @@ import { requireAdmin, requireRecentMfa } from '../middleware/auth.js';
 import { limits } from '../middleware/security.js';
 import { publicUrl } from '../integrations/storage.js';
 import { notify } from '../services/notifications.js';
+import { refundForIssue, releaseRequestPayment } from '../services/requestPayments.js';
 import { marketSettings, saveMarketSettings, MARKET_SETTINGS_SCHEMA } from '../services/marketSettings.js';
 import {
   CONDITIONS, categoryView, marketCategories, invalidateMarketCategories, invalidateProhibitedTerms, refreshListingSearch, marketLog,
@@ -423,6 +424,23 @@ r.get('/payouts', validate({ query: z.object({ status: optional(z.enum(['on_hold
       accountStatus: p.account_status, ibanLast4: p.iban_last4, reference: p.reference, paidAt: p.paid_at, createdAt: p.created_at,
     })),
   });
+});
+
+// ——— مشاكل الدفع اللي وصلت للإدارة (العميل رفض حل الشركة) ———
+r.get('/pay-issues', async (_req, res) => {
+  const rows = await sql`
+    SELECT pi.*, sr.ref, sr.paid_halalas, co.name AS company_name, u.name AS customer_name
+    FROM payment_issues pi JOIN service_requests sr ON sr.id = pi.request_id JOIN companies co ON co.id = sr.company_id JOIN users u ON u.id = sr.customer_id
+    WHERE pi.status = 'escalated' ORDER BY pi.escalated_at LIMIT 100`;
+  res.json({ issues: rows.map((x) => ({ id: x.id, ref: x.ref, reason: x.reason, details: x.details, company: x.company_name, customer: x.customer_name, amount: toSar(x.paid_halalas || 0), createdAt: x.created_at, escalatedAt: x.escalated_at })) });
+});
+r.post('/pay-issues/:id', requireRecentMfa, validate({ params: z.object({ id: zId }), body: z.object({ decision: z.enum(['refund', 'release']) }) }), async (req, res) => {
+  const issue = await one(sql`SELECT * FROM payment_issues WHERE id = ${req.v.params.id} AND status = 'escalated'`);
+  if (!issue) throw notFound();
+  const ok = req.v.body.decision === 'refund' ? await refundForIssue(issue.request_id) : !!(await releaseRequestPayment(issue.request_id, { force: true }));
+  if (!ok) throw new HttpError(409, 'invalid_status');
+  await audit(req, `admin.pay_issue_${req.v.body.decision}`, { targetType: 'request', targetId: issue.request_id });
+  res.json({ ok: true });
 });
 
 // ——— مستحقات الشركات من "ادفع عن طريق فزعة" (طلبات الخدمات) ———

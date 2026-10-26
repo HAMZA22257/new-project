@@ -27,6 +27,8 @@ const AdminErrors = named(loadOps, 'AdminErrors');
 const AdminBackups = named(loadOps, 'AdminBackups');
 const AdminPerformance = named(loadOps, 'AdminPerformance');
 const WeeklyInsights = named(loadOps, 'WeeklyInsights');
+const FunnelCard = named(loadOps, 'FunnelCard');
+const IdentityQueue = named(loadOps, 'IdentityQueue');
 const AdminCompanies = named(loadCompanies, 'AdminCompanies');
 const AdminCompany = named(loadCompanies, 'AdminCompany');
 const AdminCatalog = named(loadCatalog, 'AdminCatalog');
@@ -110,6 +112,8 @@ function AdminHome() {
         <Growth label={tr('نمو الطلبات', 'Request growth')} g={data.growth.requests} />
       </div>
       <WeeklyInsights />
+      <FunnelCard />
+      <IdentityQueue />
       <div className="card grid gap-6 p-5 md:grid-cols-3">
         <BarChart data={data.series.users} label={tr('تسجيلات يومية', 'Daily sign-ups')} />
         <BarChart data={data.series.companies} label={tr('شركات جديدة', 'New companies')} />

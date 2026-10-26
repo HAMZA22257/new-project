@@ -188,9 +188,30 @@ export async function runWelcomeWeek({ limit = 100 } = {}) {
   return { welcomeTips: sent, welcomeDays: WELCOME_DAYS.length };
 }
 
+/** طلب ما كمّله العميل: تذكير وحدة بعد 3 ساعات (المسودة محفوظة) */
+export async function runDraftReminders({ limit = 100 } = {}) {
+  await sql`DELETE FROM request_drafts WHERE updated_at < now() - interval '30 days'`;
+  const rows = await sql`
+    SELECT d.user_id, d.company_id, c.name, c.slug FROM request_drafts d
+    JOIN companies c ON c.id = d.company_id AND c.status = 'verified'
+    JOIN users u ON u.id = d.user_id AND u.status = 'active'
+    WHERE d.reminded_at IS NULL AND d.updated_at < now() - interval '3 hours' AND d.updated_at > now() - interval '7 days'
+      AND char_length(COALESCE(d.data->>'details', '')) >= 10
+      AND NOT EXISTS (SELECT 1 FROM service_requests sr WHERE sr.customer_id = d.user_id AND sr.company_id = d.company_id AND sr.created_at > d.updated_at - interval '1 hour')
+    LIMIT ${limit}`;
+  let sent = 0;
+  for (const d of rows) {
+    const [mine] = await sql`UPDATE request_drafts SET reminded_at = now() WHERE user_id = ${d.user_id} AND company_id = ${d.company_id} AND reminded_at IS NULL RETURNING user_id`;
+    if (!mine) continue;
+    await notify(d.user_id, 'request_draft', { company: d.name }, `/companies/${d.slug}?resume=1`, {}).catch(() => {});
+    sent++;
+  }
+  return { draftReminders: sent };
+}
+
 export async function runEngagementJobs() {
-  const [reviews, alerts, services, welcome] = [await runReviewReminders(), await runMarketAlerts(), await runServiceAlerts(), await runWelcomeWeek()];
-  return { ...reviews, ...alerts, ...services, ...welcome };
+  const [reviews, alerts, services, welcome, drafts] = [await runReviewReminders(), await runMarketAlerts(), await runServiceAlerts(), await runWelcomeWeek(), await runDraftReminders()];
+  return { ...reviews, ...alerts, ...services, ...welcome, ...drafts };
 }
 
 export { DAY };

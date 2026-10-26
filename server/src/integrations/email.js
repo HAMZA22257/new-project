@@ -301,3 +301,36 @@ const EN = {
 
 /** قوالب البريد بلغة المستخدم (الرسايل المهمة لها نسخة إنجليزية، والباقي بالعربي) */
 export const emailsFor = (locale) => (locale === 'en' || locale === 'ur' ? { ...emails, ...EN } : emails);
+
+// ——— التقرير الأسبوعي لصاحب الموقع ———
+emails.adminWeekly = (name, s, link) => {
+  const sar = (h) => `${Math.round(Number(h || 0) / 100).toLocaleString('en')} ريال`;
+  const trend = (a, b) => (b ? ` <span style="color:${a >= b ? MAIL.brand : '#c0392b'}">(${a >= b ? '▲' : '▼'} من ${b})</span>` : '');
+  const row = (label, value) => `<tr><td style="padding:6px 0;color:${MAIL.muted}">${label}</td><td style="padding:6px 0;font-weight:bold;text-align:left">${value}</td></tr>`;
+  const steps = { visit: 'زيارات', search: 'بحث', company_view: 'فتحوا صفحة شركة', request_form: 'فتحوا نموذج الطلب', request_sent: 'أرسلوا طلب' };
+  const n = s.now;
+  const b = s.before;
+  const todo = [
+    s.todo.payouts ? `💸 ${s.todo.payouts} مستحق جاهز للتحويل (${sar(s.todo.payouts_amount)})` : null,
+    s.todo.issues ? `⚠️ ${s.todo.issues} مشكلة دفع تحتاج قرارك` : null,
+    s.todo.reports ? `🚩 ${s.todo.reports} بلاغ مفتوح` : null,
+    s.todo.errors ? `🐞 ${s.todo.errors} خطأ في الموقع ما انحل` : null,
+  ].filter(Boolean);
+  const html = layout(
+    'تقرير الأسبوع',
+    `<p>هلا ${escapeHtml(name)}، هذا ملخص أسبوعك في فزعة:</p>
+<table role="presentation" width="100%" style="font-size:15px">
+${row('عملاء جدد', n.customers + trend(n.customers, b.customers))}
+${row('شركات جديدة توثّقت', n.companies + trend(n.companies, b.companies))}
+${row('طلبات جديدة', n.requests + trend(n.requests, b.requests))}
+${row('طلبات خلصت', n.completed + trend(n.completed, b.completed))}
+${row('مدفوع عن طريق فزعة', sar(n.paid))}
+${row('عمولة فزعة', sar(n.commission))}
+</table>
+<p style="margin-top:18px;font-weight:bold">فين الناس بتقف (آخر 7 أيام):</p>
+<p style="font-size:14px">${s.funnel.map((f) => `${steps[f.step]}: <b>${f.count}</b>${f.fromPrev != null ? ` (${f.fromPrev}%)` : ''}`).join(' ← ')}</p>
+${todo.length ? `<p style="margin-top:18px;font-weight:bold">يحتاجك:</p><p>${todo.join('<br>')}</p>` : '<p style="margin-top:18px">ما فيه شي يحتاجك هالأسبوع 👌</p>'}
+${button(link, 'افتح لوحة الإدارة')}`
+  );
+  return { subject: `تقرير أسبوعك في فزعة — ${n.requests} طلب جديد`, html, text: `ملخص الأسبوع: ${n.requests} طلب جديد، ${n.completed} خلص، ${n.customers} عميل جديد. ${link}` };
+};

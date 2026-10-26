@@ -124,6 +124,7 @@ async function ownView(c) {
     acceptsRequests: c.accepts_requests,
     weeklyReport: c.weekly_report,
     instantCapacity: c.instant_capacity,
+    instantDepositPercent: c.instant_deposit_percent,
     warrantyDays: c.warranty_days,
     instantBlockedDates: (c.instant_blocked_dates || []).map((d) => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10)),
     autoReplyId: c.auto_reply_id,
@@ -314,6 +315,7 @@ const patchSchema = z
     weeklyReport: z.boolean(),
     // كم حجز فوري في نفس الفترة
     instantCapacity: z.coerce.number().int().min(1).max(20),
+    instantDepositPercent: z.coerce.number().int().refine((v) => [0, 10, 20, 30, 50].includes(v)),
     // ضمان فزعة على الشغل (بالأيام، 0 = بدون)
     warrantyDays: z.coerce.number().int().refine((v) => WARRANTY_CHOICES.includes(v), { message: 'invalid_warranty' }),
     // أيام بدون حجز فوري (لين 60 يوم)
@@ -346,6 +348,7 @@ r.patch('/', limits.write, validate({ body: patchSchema }), async (req, res) => 
   if (b.description !== undefined) fields.description = b.description;
   if (b.weeklyReport !== undefined) fields.weekly_report = b.weeklyReport;
   if (b.instantCapacity !== undefined) fields.instant_capacity = b.instantCapacity;
+  if (b.instantDepositPercent !== undefined) fields.instant_deposit_percent = b.instantDepositPercent;
   if (b.warrantyDays !== undefined) fields.warranty_days = b.warrantyDays;
   if (b.instantBlockedDates !== undefined) {
     const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
