@@ -10,7 +10,9 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:4199', locale: 'ar-SA', timezoneId: 'Asia/Riyadh', trace: 'retain-on-failure', colorScheme: 'light' },
-  projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'] } }],
+  // على جهاز صاحب الموقع: كروم المثبّت (حماية ويندوز أحيانًا تقفل متصفح الاختبار وقت الفحص وتطلع "Executable doesn't exist").
+  // في CI: المتصفح اللي ينزّله Playwright.
+  projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], ...(process.env.CI ? {} : { channel: 'chrome' }) } }],
   webServer: {
     command: 'node ../scripts/e2e-server.mjs',
     url: 'http://127.0.0.1:4199/api/settings',
