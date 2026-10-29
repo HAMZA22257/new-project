@@ -122,6 +122,13 @@ export default function QuotePrint() {
             <p className="mb-8">{tr('توقيع الشركة', 'Company signature')}</p>
             <p className="w-48 border-t border-slate-300" />
           </div>
+          {r.quoteSigned && (
+            <div>
+              <p className="mb-1">{tr('اعتماد العميل', 'Customer approval')}</p>
+              <img src={r.quoteSigned.url} alt={tr('توقيع العميل', 'Customer signature')} className="h-14 w-48 object-contain" />
+              <p className="mt-1">{formatDate(r.quoteSigned.at, locale)}</p>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <span>{tr('صادر عن طريق', 'Issued via')}</span>
             <Wordmark className="h-6 text-ink-700" title="فزعة" />

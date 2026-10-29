@@ -17,7 +17,7 @@ import { config } from '../config.js';
  */
 
 // -t = النسخة الصغيرة من الصورة (للكروت والشبكات). البصمات (webm/ogg/m4a) خاصة فقط
-const KEY_RE = /^(?:(public|private)\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}(-t)?\.(webp|avif|pdf)|private\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}\.(webm|ogg|m4a))$/;
+const KEY_RE = /^(?:(public|private)\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}(-t)?\.(webp|avif|pdf)|private\/[a-z0-9_-]{1,30}\/[a-f0-9]{32}\.(webm|ogg|m4a|mp4|mov))$/;
 
 export function isValidKey(key) {
   return KEY_RE.test(String(key ?? ''));

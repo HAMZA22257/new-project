@@ -21,12 +21,18 @@ import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
 import { vapidKeys } from '../services/push.js';
 import { recordError } from '../services/errorLog.js';
-import { instantSlots } from '../services/instant.js';
-import { assistantReply, assistantPhotoReply } from '../services/assistant.js';
+import { instantSlots, earliestSlots } from '../services/instant.js';
+import { assistantReply, assistantPhotoReply, helpTopics, searchHelp, recordFeedback } from '../services/assistant.js';
 import { imageUpload } from '../middleware/upload.js';
 import { recordVitals, VITALS } from '../services/performance.js';
 import { countStep } from '../services/funnel.js';
 import { serviceCommission } from '../services/requestPayments.js';
+import { bestOffers, companyOffers, featuredOffers, offerView } from '../services/offers.js';
+import { publicHistory } from '../services/history.js';
+import { activeSpecialHours } from '../services/companies.js';
+import { feedIcs } from '../services/calendar.js';
+import { summaryView } from '../services/reviewSummary.js';
+import { campaignPayload, livePage } from '../services/campaignPages.js';
 
 const r = Router();
 
@@ -79,6 +85,7 @@ const searchQuery = z.object({
   kind: optional(z.enum(['business', 'individual'])),
   instant: zBool.optional(),
   warranty: zBool.optional(),
+  femaleTeam: zBool.optional(),
   contactVerified: zBool.optional(),
   accepting: zBool.optional(),
   openNow: zBool.optional(),
@@ -148,6 +155,20 @@ r.post('/assistant/photo', limits.assistant, limits.assistantPhoto, imageUpload(
   res.json({ reply: await assistantPhotoReply({ buffer: req.file.buffer, message: b.message, lang: b.lang, city: b.city, user: req.user || null }) });
 });
 
+// مركز المساعدة: كل المواضيع بالأقسام، والبحث فيها
+r.get('/assistant/topics', validate({ query: z.object({ lang: z.enum(['ar', 'en', 'ur']).default('ar') }) }), async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.json({ categories: await helpTopics(req.v.query.lang === 'en' ? 'en' : 'ar') });
+});
+r.get('/assistant/search', limits.search, validate({ query: z.object({ q: z.string().trim().min(2).max(200), lang: z.enum(['ar', 'en', 'ur']).default('ar') }) }), async (req, res) => {
+  res.json({ results: await searchHelp(req.v.query.q, req.v.query.lang === 'en' ? 'en' : 'ar', req.user?.role || null) });
+});
+// "أفادك؟" تحت جواب المساعد
+r.post('/assistant/feedback', limits.assistant, validate({ body: z.object({ topic: z.string().regex(/^[a-z_]{2,40}$/), helpful: z.boolean() }) }), async (req, res) => {
+  await recordFeedback(req.v.body.topic, req.v.body.helpful);
+  res.json({ ok: true });
+});
+
 r.post('/assistant', limits.assistant, validate({ body: assistantBody }), async (req, res) => {
   const { message, context, history } = req.v.body;
   const input = { message, context: context || {}, history: history || [], user: req.user || null };
@@ -169,7 +190,44 @@ r.post('/assistant', limits.assistant, validate({ body: assistantBody }), async 
 });
 
 r.get('/search', limits.search, validate({ query: searchQuery }), async (req, res) => {
-  res.json(await searchCompanies(req.v.query, { userId: req.user?.id ?? null }));
+  const out = await searchCompanies(req.v.query, { userId: req.user?.id ?? null });
+  // علامة "عرض" على البطاقات (نسخة جديدة — نتيجة البحث ممكن تكون من الكاش)
+  const offers = await bestOffers(out.results.map((x) => x.id));
+  // "أقرب موعد" للشركات اللي تقبل حجز فوري
+  const earliest = await earliestSlots(out.results.filter((x) => x.instant).map((x) => x.id));
+  res.json({ ...out, results: out.results.map((x) => ({ ...x, offer: offers.get(x.id) || null, earliest: earliest.get(x.id) || null })) });
+});
+
+// تقويم الشركة أو الفني (الرابط السري) — تطبيقات التقويم تسحبه كل شوي
+r.get('/calendar/:file', limits.search, async (req, res) => {
+  const token = String(req.params.file).replace(/\.ics$/, '');
+  const ics = await feedIcs(token);
+  if (!ics) return res.status(404).type('text/plain').send('not found');
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Cache-Control', 'private, max-age=900');
+  res.send(ics);
+});
+
+// صفحة حملة موسمية (/c/اسم-الحملة)
+r.get('/campaigns/:slug', limits.search, async (req, res) => {
+  const p = await livePage(String(req.params.slug).toLowerCase());
+  if (!p) throw notFound();
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  res.json(await campaignPayload(p));
+});
+
+// "سجل الصيانة": الرابط العام (بدون بيانات العميل)
+r.get('/history/:token', limits.search, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.json(await publicHistory(String(req.params.token)));
+});
+
+// عروض الأسبوع (الصفحة الرئيسية)
+r.get('/offers', limits.search, validate({ query: z.object({ city: z.string().max(60).optional() }) }), async (req, res) => {
+  const city = req.v.query.city ? await findCity(req.v.query.city) : null;
+  const rows = await featuredOffers({ cityId: city?.id ?? null });
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  res.json({ offers: rows.map((o) => ({ ...offerView(o), company: { name: o.company_name, slug: o.company_slug, logo: publicUrl(o.company_logo) } })) });
 });
 
 // ——— دليل الأسعار وصفحات المدن و"أفضل الشركات" (services/discovery.js) ———
@@ -389,11 +447,16 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
     })),
     // تنبيه دائم: الأسعار المعروضة تقديرية وقد يختلف السعر النهائي حسب العمل
     pricesNote: 'final_price_may_vary',
+    // عروض الشركة الشغّالة
+    offers: await companyOffers(c.id),
+    // "وش يقول العملاء" (ملخص بالذكاء الاصطناعي)
+    reviewsSummary: summaryView(c.reviews_summary),
     // باقات الصيانة السنوية
     plans: maintenancePlans.map((p) => ({ id: p.id, serviceId: p.service_id, title: p.title, visits: p.visits, price: Number(p.price), notes: p.notes })),
     gallery: shownGallery.map((g) => ({ id: g.id, url: publicUrl(g.storage_key), thumb: thumbUrl(g.storage_key), caption: g.caption, kind: g.kind, width: g.width, height: g.height, pairOf: g.pair_of })),
     hours: hours.map((h) => ({ day: h.day, opens: h.opens, closes: h.closes, isClosed: h.is_closed })),
     openNow: isOpenAt(hours, riyadhNow()),
+    specialHours: activeSpecialHours(c.special_hours),
     isFavorite: fav.length > 0,
     isOwner,
     // معاينة للمالك/الإدارة فقط: غير موثقة بعد، أو مخفية عن العامة لأنها لا تقدم أي خدمة

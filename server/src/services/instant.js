@@ -63,6 +63,23 @@ export async function instantSlots(company, { now = Date.now(), days = BOOKING_D
   return out;
 }
 
+/** أقرب موعد فاضي لكل شركة (لبطاقات البحث): Map(id → { date, time }) — نشوف الأيام الأربعة الجاية بس */
+export async function earliestSlots(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const rows = await sql`SELECT * FROM companies WHERE id IN ${sql(ids)}`;
+  for (const c of rows) {
+    for (const d of await instantSlots(c, { days: 4 })) {
+      const s = d.slots.find((x) => x.available);
+      if (s) {
+        out.set(c.id, { date: d.date, time: s.time });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /** هل الفترة لسه متاحة؟ (يُستدعى داخل معاملة مع قفل الشركة، عشان ما ينحجز نفس المكان مرتين) */
 export async function slotStillFree(tx, company, date, time) {
   const days = await instantSlots(company, { days: BOOKING_DAYS });

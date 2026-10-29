@@ -3,7 +3,10 @@ import { WARRANTY_CHOICES } from '../services/warranty.js';
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { HttpError, notFound, badRequest, conflict } from '../lib/errors.js';
-import { validate, parseOrThrow, z, zText, zOptText, zPhone, zMobile, zEmail, zUrl, optional, zId, zPage } from '../lib/validation.js';
+import { validate, parseOrThrow, z, zText, zOptText, zPhone, zMobile, zEmail, zUrl, optional, zId, zRef, zPage } from '../lib/validation.js';
+import { companyAiWrite } from '../services/companyAi.js';
+import { detectContactInfo } from '../lib/contactGuard.js';
+import { audienceIds, monthlyLimit, notifyFollowers, sendCampaign, sentThisMonth } from '../services/campaigns.js';
 import { randomDigits, randomSlug, hmac, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
 import { hashPassword } from '../lib/password.js';
 import { destroyAllSessions } from '../services/sessions.js';
@@ -33,8 +36,10 @@ import { maskAbuse } from '../services/moderation.js';
 import { requireRole, requireVerifiedEmail } from '../middleware/auth.js';
 import { imageUpload, documentUpload } from '../middleware/upload.js';
 import { limits } from '../middleware/security.js';
-import { technicianStats } from '../services/technicians.js';
+import { technicianStats, teamStatement, monthOf } from '../services/technicians.js';
 import { PLAN_VISITS } from '../services/schedules.js';
+import { offerView, liveWhere, maxActiveFor } from '../services/offers.js';
+import { buildWorkbook, sendWorkbook } from '../lib/xlsx.js';
 
 const r = Router();
 r.use(requireRole('company'));
@@ -120,8 +125,10 @@ async function ownView(c) {
     lat: c.lat,
     lng: c.lng,
     foundedYear: c.founded_year,
+    specialHours: c.special_hours || null,
     paymentMethods: c.payment_methods || [],
     acceptsRequests: c.accepts_requests,
+    femaleTeam: c.female_team,
     weeklyReport: c.weekly_report,
     instantCapacity: c.instant_capacity,
     instantDepositPercent: c.instant_deposit_percent,
@@ -312,6 +319,7 @@ const patchSchema = z
     foundedYear: z.coerce.number().int().min(1900).max(year).nullable(),
     paymentMethods: z.array(z.enum(PAYMENT_METHODS)).max(PAYMENT_METHODS.length),
     acceptsRequests: z.boolean(),
+    femaleTeam: z.boolean(),
     weeklyReport: z.boolean(),
     // كم حجز فوري في نفس الفترة
     instantCapacity: z.coerce.number().int().min(1).max(20),
@@ -383,6 +391,7 @@ r.patch('/', limits.write, validate({ body: patchSchema }), async (req, res) => 
   if (b.foundedYear !== undefined) fields.founded_year = b.foundedYear;
   if (b.paymentMethods !== undefined) fields.payment_methods = sql.json([...new Set(b.paymentMethods)]);
   if (b.acceptsRequests !== undefined) fields.accepts_requests = b.acceptsRequests;
+  if (b.femaleTeam !== undefined) fields.female_team = b.femaleTeam;
   if (b.vacationUntil !== undefined) {
     if (b.vacationUntil) {
       const today = riyadhNow().date;
@@ -615,6 +624,56 @@ r.patch('/offerings/:id', limits.write, validate({ params: z.object({ id: zId })
     await refreshCompanySearch(c.id, tx);
   });
   res.json({ offerings: await listOfferings(c.id) });
+});
+
+// ——— عروض الشركة: خصم محدود المدة (العادي عرض واحد شغّال، و Pro لين 3) ———
+const offerSchema = z.object({
+  serviceId: zId,
+  title: zText(3, 80),
+  details: zOptText(300),
+  discountPercent: optional(z.coerce.number().int().min(5).max(70)),
+  offerPrice: optional(z.coerce.number().positive().max(100000)),
+  endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  maxUses: optional(z.coerce.number().int().min(1).max(10000)),
+});
+async function liveOffersCount(companyId) {
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM company_offers o WHERE o.company_id = ${companyId} AND ${liveWhere()}`;
+  return n;
+}
+r.get('/offers', async (req, res) => {
+  const c = await getOwnCompany(req);
+  const rows = await sql`SELECT o.*, (${liveWhere()}) AS live FROM company_offers o WHERE o.company_id = ${c.id} ORDER BY o.created_at DESC LIMIT 30`;
+  res.json({ offers: rows.map((o) => ({ ...offerView(o), live: o.live })), live: await liveOffersCount(c.id), max: maxActiveFor(c) });
+});
+r.post('/offers', limits.write, validate({ body: offerSchema }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const b = req.v.body;
+  if ((b.discountPercent == null) === (b.offerPrice == null)) throw new HttpError(422, 'validation_failed', { fields: { discountPercent: 'one_required' } });
+  if (!(await one(sql`SELECT 1 FROM company_services WHERE company_id = ${c.id} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
+  if ((await liveOffersCount(c.id)) >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  const max = new Date(Date.now() + 3 * 3600_000 + 31 * 86_400_000).toISOString().slice(0, 10);
+  if (b.endsOn < today || b.endsOn > max) throw new HttpError(422, 'validation_failed', { fields: { endsOn: 'invalid_date' } });
+  const [o] = await sql`
+    INSERT INTO company_offers (company_id, service_id, title, details, discount_percent, offer_price, ends_on, max_uses)
+    VALUES (${c.id}, ${b.serviceId}, ${b.title}, ${b.details ?? null}, ${b.discountPercent}, ${b.offerPrice}, ${b.endsOn}, ${b.maxUses})
+    RETURNING *`;
+  await audit(req, 'company.offer_created', { targetType: 'company', targetId: c.id });
+  notifyFollowers(c, { title: o.title, link: `/companies/${c.slug}` }).catch(() => {});
+  res.status(201).json({ offer: offerView(o) });
+});
+r.patch('/offers/:id', limits.write, validate({ params: z.object({ id: zId }), body: z.object({ active: z.boolean() }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  if (req.v.body.active && (await liveOffersCount(c.id)) >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
+  const [o] = await sql`UPDATE company_offers SET is_active = ${req.v.body.active} WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING *`;
+  if (!o) throw notFound();
+  res.json({ offer: offerView(o) });
+});
+r.delete('/offers/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const del = await sql`DELETE FROM company_offers WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING id`;
+  if (!del.count) throw notFound();
+  res.status(204).end();
 });
 
 // ——— باقات الصيانة السنوية: زيارات دورية بسعر واحد (العميل يشترك من صفحة الشركة) ———
@@ -1294,6 +1353,12 @@ r.get('/growth', async (req, res) => {
     pageUrl: `${config.appUrl}/companies/${c.slug}`,
     qrUrl: `${config.appUrl}/companies/${c.slug}?src=qr`,
     embedUrl: `${config.appUrl}/embed/company/${c.slug}`,
+    // موقعك الخاص: /s/اسم-الشركة، والرابط الفرعي لما يكون الدومين حقيقي (مو localhost)
+    miniUrl: `${config.appUrl}/s/${c.slug}`,
+    // "جيب عملاءك": اللي يسجّل من هالرابط ياخذ نقاط ترحيب ويتابع الشركة
+    customerInviteUrl: `${config.appUrl}/companies/${c.slug}?invite=1`,
+    invitedCustomers: (await one(sql`SELECT COUNT(*)::int AS n FROM users WHERE invited_by_company = ${c.id}`)).n,
+    subdomainUrl: config.siteRootDomain && config.siteRootDomain.includes('.') ? `https://${c.slug}.${config.siteRootDomain}` : null,
     referral: { code, link: `${config.appUrl}/business?ref=${code}`, days: s.referralDays, invited, rewarded },
     stats: { qr, widget },
   });
@@ -1345,6 +1410,34 @@ async function inviteLink(userId, q = sql) {
   await q`INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) VALUES (${userId}, 'reset_password', ${sha256(token)}, ${addMs(INVITE_TTL)})`;
   return `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}&invite=1`;
 }
+// "دوام رمضان والعيد": دوام خاص لفترة (لين 60 يوم)
+r.put('/special-hours', limits.write, validate({ body: z.object({ label: z.enum(['ramadan', 'eid', 'national', 'other']), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), text: zText(3, 100) }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const b = req.v.body;
+  const days = (new Date(b.to) - new Date(b.from)) / 86_400_000;
+  if (days < 0 || days > 60) throw new HttpError(422, 'validation_failed', { fields: { to: 'invalid_date' } });
+  if (detectContactInfo(b.text).found) throw new HttpError(422, 'contact_info_blocked', { fields: { text: 'contact_info' } });
+  const value = { label: b.label, from: b.from, to: b.to, text: b.text };
+  await sql`UPDATE companies SET special_hours = ${sql.json(value)}, updated_at = now() WHERE id = ${c.id}`;
+  res.json({ specialHours: value });
+});
+r.delete('/special-hours', async (req, res) => {
+  const c = await getOwnCompany(req);
+  await sql`UPDATE companies SET special_hours = NULL, updated_at = now() WHERE id = ${c.id}`;
+  res.json({ specialHours: null });
+});
+
+// كشف الفنيين الشهري (لصاحب الشركة)
+r.get('/team/statement', validate({ query: z.object({ month: z.string().max(7).optional() }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  res.json(await teamStatement(c.id, monthOf(req.v.query.month)));
+});
+r.patch('/team/:userId/pay', limits.write, validate({ params: z.object({ userId: zId }), body: z.object({ payPercent: z.coerce.number().int().min(0).max(100), payFixed: z.coerce.number().min(0).max(10000) }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const [m] = await sql`UPDATE company_members SET pay_percent = ${req.v.body.payPercent}, pay_fixed = ${req.v.body.payFixed} WHERE company_id = ${c.id} AND user_id = ${req.v.params.userId} RETURNING user_id`;
+  if (!m) throw notFound();
+  res.json({ ok: true });
+});
 r.get('/team', async (req, res) => {
   const c = await getOwnCompany(req);
   res.json({ team: await teamOf(c.id), max: teamMax(await effectivePlan(c)) });
@@ -1518,6 +1611,109 @@ r.post('/reviews/:id/reply', limits.write, validate({ params: z.object({ id: zId
   await notify(review.customer_id, 'review_reply', { company: c.name }, `/companies/${c.slug}`);
   await audit(req, 'review.replied', { targetType: 'review', targetId: review.id });
   res.status(204).end();
+});
+
+
+// ——— مساعد الكتابة بالذكاء الاصطناعي (وصف الشركة، رد على العميل، بنود عرض السعر) ———
+r.post('/ai/write', limits.write, validate({ body: z.object({ kind: z.enum(['description', 'reply', 'quote']), ref: optional(zRef), hint: zOptText(500) }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  assertEditable(c);
+  const out = await companyAiWrite(c, req.v.body);
+  await audit(req, 'company.ai_write', { targetType: 'company', targetId: c.id, meta: { kind: req.v.body.kind } });
+  res.json(out);
+});
+
+
+// ——— "تصدير للمحاسب": طلبات الشهر (المكتملة) بالقيمة والضريبة وطريقة الدفع — ملف Excel ———
+const STATUS_AR = { completed: 'مكتمل', in_progress: 'قيد التنفيذ', accepted: 'مقبول', cancelled: 'ملغي', rejected: 'مرفوض', new: 'جديد' };
+const PAY_AR = { none: 'دفع للشركة مباشرة', held: 'محفوظ عند فزعة', released: 'تحوّل لك', refunded: 'رجع للعميل' };
+r.get('/export/month', validate({ query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const { month } = req.v.query;
+  const rows = await sql`
+    SELECT sr.ref, sr.completed_at, sr.status, s.name_ar, u.name AS customer, sr.quote_amount, sr.package_amount, sr.quote_items, sr.pay_status, sr.tip_halalas,
+           p.commission_halalas, t.name AS tech
+    FROM service_requests sr JOIN services s ON s.id = sr.service_id JOIN users u ON u.id = sr.customer_id
+    LEFT JOIN users t ON t.id = sr.assigned_to
+    LEFT JOIN request_payouts p ON p.request_id = sr.id
+    WHERE sr.company_id = ${c.id} AND sr.status = 'completed'
+      AND to_char(sr.completed_at AT TIME ZONE 'Asia/Riyadh', 'YYYY-MM') = ${month}
+    ORDER BY sr.completed_at LIMIT 5000`;
+  const num = (v) => (v == null ? null : Math.round(Number(v) * 100) / 100);
+  const data = rows.map((x) => {
+    const total = num(x.quote_amount ?? x.package_amount);
+    const vat = x.quote_items?.vatAmount != null ? num(x.quote_items.vatAmount) : null;
+    return [x.ref, x.completed_at, x.name_ar, x.customer, x.tech || '', total, vat, PAY_AR[x.pay_status] || x.pay_status, x.commission_halalas != null ? num(x.commission_halalas / 100) : null, x.tip_halalas ? num(x.tip_halalas / 100) : null, STATUS_AR[x.status] || x.status];
+  });
+  const sum = (i) => Math.round(data.reduce((a, r) => a + (Number(r[i]) || 0), 0) * 100) / 100;
+  const buffer = buildWorkbook({
+    title: `${c.name} — ${month}`,
+    sheets: [{
+      name: 'الطلبات',
+      title: `${c.name} — طلبات ${month}`,
+      subtitle: `${data.length} طلب مكتمل · المجموع ${sum(5)} ريال · الضريبة ${sum(6)} ريال · عمولة فزعة ${sum(8)} ريال · الإكراميات ${sum(9)} ريال`,
+      columns: [
+        { header: 'رقم الطلب', width: 14 }, { header: 'تاريخ الإنجاز', width: 14, type: 'date' }, { header: 'الخدمة', width: 22 }, { header: 'العميل', width: 20 },
+        { header: 'الفني', width: 18 }, { header: 'القيمة (ريال)', width: 13, type: 'number' }, { header: 'منها ضريبة', width: 12, type: 'number' },
+        { header: 'الدفع', width: 18 }, { header: 'عمولة فزعة', width: 12, type: 'number' }, { header: 'إكرامية', width: 10, type: 'number' }, { header: 'الحالة', width: 10 },
+      ],
+      rows: data,
+      zebra: true,
+      filter: true,
+    }],
+  });
+  await audit(req, 'company.exported', { targetType: 'company', targetId: c.id, meta: { month, count: data.length } });
+  sendWorkbook(res, `فزعة-${month}.xlsx`, buffer);
+});
+
+// ——— "فرص لشركتك": خدمات عليها طلب عالي في مدينتك وشركاتها قليلة (آخر 30 يوم) ———
+r.get('/opportunities', async (req, res) => {
+  const c = await getOwnCompany(req);
+  const rows = await sql`
+    WITH demand AS (
+      SELECT service_id, COUNT(*)::int AS n FROM (
+        SELECT service_id FROM service_requests WHERE city_id = ${c.city_id} AND created_at > now() - interval '30 days'
+        UNION ALL SELECT service_id FROM open_jobs WHERE city_id = ${c.city_id} AND created_at > now() - interval '30 days'
+      ) x GROUP BY service_id
+    ), supply AS (
+      SELECT cs.service_id, COUNT(DISTINCT co.id)::int AS n FROM company_services cs JOIN companies co ON co.id = cs.company_id AND co.status = 'verified'
+      WHERE co.city_id = ${c.city_id} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = co.id AND sa.city_id = ${c.city_id})
+      GROUP BY cs.service_id
+    )
+    SELECT d.service_id, d.n AS requests, COALESCE(s.n, 0) AS companies,
+           EXISTS (SELECT 1 FROM company_services m WHERE m.company_id = ${c.id} AND m.service_id = d.service_id) AS mine
+    FROM demand d LEFT JOIN supply s ON s.service_id = d.service_id
+    WHERE d.n >= 2
+    ORDER BY d.n::float / GREATEST(COALESCE(s.n, 0), 1) DESC, d.n DESC
+    LIMIT 10`;
+  res.json({ cityId: c.city_id, items: rows.map((x) => ({ serviceId: x.service_id, requests: x.requests, companies: x.companies, mine: x.mine })) });
+});
+
+// ——— "ذكّر عملاءك": رسالة لعملاء الشركة السابقين ———
+const campaignQuery = z.object({ audience: z.enum(['all', 'inactive']).default('all'), serviceId: optional(zId) });
+r.get('/campaigns', validate({ query: campaignQuery }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const rows = await sql`SELECT * FROM company_campaigns WHERE company_id = ${c.id} ORDER BY created_at DESC LIMIT 20`;
+  res.json({
+    campaigns: rows.map((x) => ({ id: x.id, title: x.title, body: x.body, audience: x.audience, serviceId: x.service_id, recipients: x.recipients, createdAt: x.created_at })),
+    audience: (await audienceIds(c, req.v.query)).length,
+    used: await sentThisMonth(c.id),
+    limit: monthlyLimit(c),
+  });
+});
+r.post('/campaigns', limits.write, validate({ body: z.object({ title: zText(3, 80), body: zText(10, 500), audience: z.enum(['all', 'inactive']).default('all'), serviceId: optional(zId) }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  assertEditable(c);
+  if (c.status !== 'verified') throw new HttpError(403, 'jobs_company_unverified');
+  const b = req.v.body;
+  for (const [field, text] of [['title', b.title], ['body', b.body]]) {
+    if (detectContactInfo(text).found) throw new HttpError(422, 'contact_info_blocked', { fields: { [field]: 'contact_info' } });
+  }
+  if ((await sentThisMonth(c.id)) >= monthlyLimit(c)) throw new HttpError(409, 'campaign_limit');
+  const sent = await sendCampaign(c, { title: maskAbuse(b.title).text, body: maskAbuse(b.body).text, audience: b.audience, serviceId: b.serviceId });
+  if (!sent.recipients) throw new HttpError(409, 'campaign_no_audience');
+  await audit(req, 'company.campaign_sent', { targetType: 'company', targetId: c.id, meta: { recipients: sent.recipients } });
+  res.status(201).json({ recipients: sent.recipients });
 });
 
 export default r;

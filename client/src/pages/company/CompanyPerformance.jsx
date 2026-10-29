@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Gauge, Star, Timer, TrendingDown, TrendingUp, Users, Reply, Lightbulb } from 'lucide-react';
-import { EmptyState, ErrorAlert, PageLoader, cx } from '../../components/ui.jsx';
+import { EmptyState, ErrorAlert, PageLoader, TextField, cx } from '../../components/ui.jsx';
+import { AccountantExport } from '../../components/TeamPay.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { get } from '../../lib/api.js';
 import { formatNumber } from '../../lib/format.js';
@@ -47,6 +49,21 @@ function Metric({ icon: IconC, tone, label, mine, peers, better, show, hint }) {
   );
 }
 
+/** "تصدير للمحاسب": اختار الشهر ونزّل ملف Excel */
+function MonthExport() {
+  const { tr } = useI18n();
+  const [month, setMonth] = useState(() => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 7));
+  return (
+    <section className="panel flex flex-wrap items-end justify-between gap-3 p-4">
+      <p className="text-sm text-slate-600">{tr('ملف Excel لطلبات الشهر المكتملة (القيمة، الضريبة، الدفع، العمولة، الإكرامية) — جاهز للمحاسب.', 'An Excel file of the month’s completed requests — ready for your accountant.')}</p>
+      <div className="flex items-end gap-2">
+        <TextField className="w-44" type="month" label={tr('الشهر', 'Month')} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <AccountantExport month={month} />
+      </div>
+    </section>
+  );
+}
+
 export default function CompanyPerformance() {
   const { tr, locale } = useI18n();
   usePageTitle(tr('أداء شركتك', 'Your performance'));
@@ -60,6 +77,7 @@ export default function CompanyPerformance() {
   const p = peers || {};
   return (
     <div className="space-y-5">
+      <MonthExport />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">{tr(`أداؤك في آخر ${data.periodDays} يوم`, `Your last ${data.periodDays} days`)}</h2>

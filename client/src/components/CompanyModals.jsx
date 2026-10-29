@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Lock } from 'lucide-react';
-import { Alert, Button, ErrorAlert, Modal, SelectField, TextArea, TextField, useForm } from './ui.jsx';
+import { Lock, Video } from 'lucide-react';
+import { Alert, Button, Checkbox, ErrorAlert, Modal, SelectField, TextArea, TextField, useForm } from './ui.jsx';
 import PhotoPicker from './PhotoPicker.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -14,6 +14,7 @@ import PhoneField from './PhoneField.jsx';
 import ServiceQuestions, { appendAnswers } from './ServiceQuestions.jsx';
 import { AddressChips, SaveAddressOption, saveRequestAddress, useAddresses } from './AddressBook.jsx';
 import { trackStep } from '../lib/funnel.js';
+import { videoProblem } from '../lib/video.js';
 
 function LoginPrompt({ onClose, reason }) {
   const { tr } = useI18n();
@@ -100,6 +101,68 @@ export function useCanRequest() {
   return !!user && user.role === 'customer' && user.emailVerified;
 }
 
+/** "سلة خدمات": خدمات ثانية من نفس الشركة في نفس الزيارة */
+function ExtraServices({ options, value, onChange, className }) {
+  const { tr, L } = useI18n();
+  const { serviceById } = useCatalog();
+  const set = (i, patch) => onChange(value.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  return (
+    <div className={className}>
+      {value.map((x, i) => (
+        <div key={i} className="mb-2 flex flex-wrap items-end gap-2 rounded-2xl bg-[var(--mist)] p-3">
+          <SelectField className="min-w-40 flex-1" label={tr(`خدمة إضافية ${i + 1}`, `Extra service ${i + 1}`)} value={x.serviceId} onChange={(e) => set(i, { serviceId: e.target.value })}>
+            {options.map((id) => <option key={id} value={id}>{L(serviceById(id))}</option>)}
+          </SelectField>
+          <TextField className="min-w-40 flex-[2]" label={tr('وش تحتاج فيها؟ (اختياري)', 'What do you need? (optional)')} value={x.note} maxLength={200} onChange={(e) => set(i, { note: e.target.value })} />
+          <button type="button" onClick={() => onChange(value.filter((_, j) => j !== i))} className="mb-2 text-sm font-semibold text-red-600 hover:underline">{tr('شيلها', 'Remove')}</button>
+        </div>
+      ))}
+      {value.length < 4 && (
+        <button type="button" onClick={() => onChange([...value, { serviceId: String(options[0]), note: '' }])} className="text-sm font-semibold text-brand-700 hover:underline">
+          + {tr('أضف خدمة ثانية بنفس الزيارة (من نفس الشركة)', 'Add another service in the same visit')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** فيديو قصير للمشكلة (اختياري، لحد 30 ثانية): الشركة تشوف المشكلة وتسعّر أدق بدون زيارة */
+function VideoPick({ video, onChange }) {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const ref = useRef(null);
+  return (
+    <div className="sm:col-span-2">
+      <input
+        ref={ref}
+        type="file"
+        accept="video/mp4,video/webm,video/quicktime"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          const problem = await videoProblem(file, tr);
+          if (problem) return toast.error(problem);
+          onChange(file);
+        }}
+      />
+      {video ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-3.5 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
+          <Video className="size-4.5" /> {tr('الفيديو جاهز — ينرسل مع الطلب', 'Video ready — sent with the request')}
+          <button type="button" onClick={() => onChange(null)} className="ms-auto text-red-600 hover:underline">{tr('شيله', 'Remove')}</button>
+        </p>
+      ) : (
+        <button type="button" onClick={() => ref.current?.click()} className="flex w-full items-center gap-2 rounded-2xl border-2 border-dashed border-[var(--line)] px-3.5 py-3 text-sm font-semibold text-slate-600 transition hover:border-brand-300 hover:text-brand-700">
+          <Video className="size-5" /> {tr('صوّر المشكلة فيديو (لحد 30 ثانية) — السعر يطلع أدق', 'Film the problem (up to 30s) — get a more accurate price')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function RequestModal({ open, onClose, company, offerings, initial }) {
   useEffect(() => trackStep('request_form'), []);
   const { tr, L } = useI18n();
@@ -112,6 +175,10 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
   const [photos, setPhotos] = useState([]);
   const [answers, setAnswers] = useState({});
   const [saveAddress, setSaveAddress] = useState(false);
+  const [autoForward, setAutoForward] = useState(true);
+  const [video, setVideo] = useState(null);
+  const [extras, setExtras] = useState([]);
+  const [onSite, setOnSite] = useState(null);
   const { data: book } = useAddresses();
 
   const serviceIds = useMemo(() => [...new Set(offerings.map((o) => o.serviceId))], [offerings]);
@@ -180,11 +247,25 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
       appendAnswers(form, service, answers);
       if (again?.priceId && String(again.serviceId) === v.serviceId) form.append('priceId', String(again.priceId));
       if (again?.planId && String(again.serviceId) === v.serviceId) form.append('planId', String(again.planId));
+      if (again?.offerId && String(again.serviceId) === v.serviceId) form.append('offerId', String(again.offerId));
+      if (again?.sameTechFrom) form.append('sameTechFrom', again.sameTechFrom);
+      if (!again?.sameTechFrom) form.append('autoForward', autoForward ? 'true' : 'false');
+      const extraList = extras.filter((x) => x.serviceId && x.serviceId !== v.serviceId).map((x) => ({ serviceId: Number(x.serviceId), note: x.note.trim() || undefined }));
+      if (extraList.length) form.append('extraServices', JSON.stringify(extraList));
+      if (onSite?.name.trim() && onSite?.phone) {
+        form.append('onSiteName', onSite.name.trim());
+        form.append('onSitePhone', onSite.phone);
+      }
       photos.forEach((p) => form.append('photos', p));
       return upload('/requests', form);
     });
     if (res?.ref) {
       if (saveAddress && !f.values.addressId) await saveRequestAddress(qc, f.values);
+      if (video) {
+        const vf = new FormData();
+        vf.append('video', video);
+        await upload(`/requests/${res.ref}/messages`, vf).catch(() => toast.error(tr('الطلب انرسل، بس الفيديو ما ارتفع — ارفعه من محادثة الطلب', 'Request sent, but the video failed — add it from the request chat')));
+      }
       toast.success(tr('أرسلنا طلبك! بيوصلك إشعار لما ترد الشركة.', 'Request sent! You will be notified when the company responds.'));
       onClose();
       navigate(`/account/requests/${res.ref}`);
@@ -212,6 +293,7 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
         <form id="request-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
           <ErrorAlert error={f.error} className="sm:col-span-2" />
           {restored && <p className="rounded-2xl bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100 sm:col-span-2">{tr('رجّعنا لك اللي كتبته المرة اللي فاتت 👍', 'We restored what you wrote last time 👍')}</p>}
+          {again?.techName && <p className="rounded-2xl bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100 sm:col-span-2">{tr(`بنطلب نفس الفني: ${again.techName} 👷`, `We’ll request the same technician: ${again.techName} 👷`)}</p>}
           {again?.packageLabel && String(again.serviceId) === f.values.serviceId && (
             <p className="flex flex-wrap items-center gap-2 rounded-[20px] bg-brand-50 px-4 py-3 text-[15px] ring-1 ring-brand-100 sm:col-span-2">
               <span className="font-bold text-brand-900">{tr('الباقة:', 'Package:')}</span> {again.packageLabel}
@@ -223,6 +305,9 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
               <option key={id} value={id}>{L(serviceById(id))}</option>
             ))}
           </SelectField>
+          {serviceIds.length > 1 && (
+            <ExtraServices className="sm:col-span-2" options={serviceIds.filter((id) => String(id) !== f.values.serviceId)} value={extras} onChange={setExtras} />
+          )}
           <SelectField label={tr('نوع الخدمة', 'Type')} value={f.values.serviceTypeId} onChange={f.set('serviceTypeId')} error={f.errors.serviceTypeId}>
             <option value="">{tr('غير محدد', 'Not specified')}</option>
             {service?.types.map((t) => (
@@ -258,6 +343,18 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
             <TextField label={tr('الحي', 'District')} value={f.values.district} onChange={f.set('district')} error={f.errors.district} placeholder={tr('مثلًا: حي الشاطئ', 'e.g. Al Shati')} maxLength={80} />
           )}
           <RequestContactFields f={f} photos={photos} setPhotos={setPhotos} saveAddress={saveAddress} setSaveAddress={book ? setSaveAddress : null} />
+          <div className="sm:col-span-2">
+            <Checkbox checked={!!onSite} onChange={(e) => setOnSite(e.target.checked ? { name: '', phone: '' } : null)} label={tr('الطلب لشخص ثاني (أهلي مثلًا) في عنوان ثاني', 'This is for someone else (e.g. my parents) at another address')} />
+            {onSite && (
+              <div className="mt-3 grid gap-3 rounded-2xl bg-[var(--mist)] p-3 sm:grid-cols-2">
+                <TextField label={tr('اسم اللي في الموقع', 'Name of the person on site')} value={onSite.name} maxLength={60} onChange={(e) => setOnSite((s) => ({ ...s, name: e.target.value }))} />
+                <PhoneField label={tr('جواله', 'Their mobile')} value={onSite.phone} onChange={(e) => setOnSite((s) => ({ ...s, phone: e.target.value }))} />
+                <p className="text-xs text-slate-500 sm:col-span-2">{tr('الشركة تتواصل معه وقت الزيارة، والطلب يبقى في حسابك وتتابعه أنت.', 'The company contacts them for the visit; you keep following the request.')}</p>
+              </div>
+            )}
+          </div>
+          <VideoPick video={video} onChange={setVideo} />
+          {!again?.sameTechFrom && <Checkbox className="sm:col-span-2" checked={autoForward} onChange={(e) => setAutoForward(e.target.checked)} label={tr('ما تستناش: لو الشركة ما ردت خلال 3 ساعات، ابعت طلبي لأحسن شركتين ثانيين', 'Don’t wait: if they don’t reply in 3 hours, send my request to the 2 best other companies')} />}
         </form>
       )}
     </Modal>

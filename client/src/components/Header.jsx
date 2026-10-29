@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Bell, LogOut, User, LayoutDashboard, Languages, Building2, ShieldCheck, Store, ClipboardList, MessagesSquare, Moon, Sun, ChevronDown, Home, Wrench, Search, HelpCircle, Info, Mail, Lightbulb, Briefcase, Siren, BookOpen, HardHat } from 'lucide-react';
+import { Menu, X, Bell, LogOut, User, LayoutDashboard, Languages, Building2, ShieldCheck, Store, ClipboardList, MessagesSquare, Moon, Sun, ChevronDown, Home, Wrench, Search, HelpCircle, Info, Mail, Lightbulb, Briefcase, Siren, BookOpen, HardHat, Calculator, Users, Gift, LifeBuoy } from 'lucide-react';
 import Logo from './Logo.jsx';
 import InstallApp from './InstallApp.jsx';
 import { Button, cx } from './ui.jsx';
@@ -29,6 +29,11 @@ function useNav() {
     end: [{ to: '/faq', label: tr('الأسئلة الشائعة', 'FAQ'), icon: HelpCircle }],
     more: [
       { to: '/now', label: tr('فزعة الآن (طوارئ)', 'Fazaa Now (emergency)'), icon: Siren },
+      { to: '/help', label: tr('مركز المساعدة', 'Help center'), icon: LifeBuoy },
+      { to: '/deals', label: tr('عروض الحي', 'Neighborhood deals'), icon: Users },
+      { to: '/gift', label: tr('أهدِ خدمة 🎁', 'Gift a service 🎁'), icon: Gift },
+      { to: '/ask', label: tr('اسأل فني', 'Ask a pro'), icon: MessagesSquare },
+      { to: '/price-calculator', label: tr('حاسبة السعر', 'Price calculator'), icon: Calculator },
       { to: '/tips', label: tr('نصائح فزعة', 'Fazaa tips'), icon: BookOpen },
       { to: '/about', label: tr('عن المنصة', 'About'), icon: Info },
       { to: '/how-it-works', label: tr('كيف تعمل فزعة؟', 'How it works'), icon: Lightbulb },

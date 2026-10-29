@@ -4,7 +4,7 @@
 //   - بدون اتصال: تفتح آخر نسخة محفوظة من الواجهة بدل صفحة خطأ المتصفح.
 //   - إشعارات الجوال (Web Push): يعرض الإشعار حتى والموقع مقفول، والضغط عليه يفتح الصفحة المعنية.
 // في التطوير يُسجَّل بـ ?mode=push للإشعارات بس (بدون أي تخزين، حتى ما يتعارض مع التحديث الفوري للملفات).
-const VERSION = 'fazaa-v4';
+const VERSION = 'fazaa-v5';
 const PUSH_ONLY = new URL(self.location.href).searchParams.get('mode') === 'push';
 const SHELL = ['/', '/offline.html', '/offline.css', '/offline.js', '/manifest.webmanifest', '/favicon.svg', '/brand/fazaa-logo.webp', '/brand/fazaa-logo-dark.webp', '/theme-init.js', '/splash.css'];
 
@@ -57,8 +57,8 @@ self.addEventListener('fetch', (event) => {
           if (res.ok) caches.open(VERSION).then((c) => c.put('/', res.clone()));
           return res;
         })
-        // بدون اتصال: صفحة "مفيش إنترنت" بالشكل الجديد (وإذا ما انحفظت، آخر نسخة من الواجهة)
-        .catch(async () => (await caches.match('/offline.html')) || caches.match('/'))
+        // بدون اتصال: الواجهة نفسها من آخر نسخة (وتعرض البيانات المحفوظة في الجهاز)، وإذا ما انحفظت صفحة "مفيش إنترنت"
+        .catch(async () => (await caches.match('/')) || caches.match('/offline.html'))
     );
     return;
   }

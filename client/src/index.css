@@ -1893,3 +1893,14 @@ html[lang="ur"] {
 html[lang="ur"] body {
   line-height: 1.85;
 }
+
+/* التحميل: هيكل رمادي بلمعة تمشي عليه (بدل دائرة التحميل) */
+.skeleton {
+  background: linear-gradient(90deg, var(--mist) 0%, color-mix(in oklab, var(--line) 70%, var(--surface)) 50%, var(--mist) 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shine 1.3s ease-in-out infinite;
+}
+@keyframes skeleton-shine {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}

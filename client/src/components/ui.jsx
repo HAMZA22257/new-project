@@ -228,11 +228,24 @@ export function Spinner({ className = 'size-6' }) {
   return <Loader2 className={cx('animate-spin text-brand-600', className)} aria-hidden="true" />;
 }
 
+/** التحميل: هيكل رمادي متحرك بشكل الصفحة (عنوان وبطاقات) بدل الدائرة — الصفحة تبان أسرع وما تنط لما تجهز */
 export function PageLoader() {
   const { tr } = useI18n();
   return (
-    <div className="flex min-h-[40vh] items-center justify-center" role="status">
-      <Spinner className="size-8" />
+    <div className="min-h-[40vh] space-y-4 py-2" role="status" aria-busy="true">
+      <div className="skeleton h-7 w-1/3 rounded-xl" />
+      <div className="skeleton h-4 w-2/3 rounded-lg" />
+      <div className="grid gap-3 pt-2 sm:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="panel flex items-center gap-3 p-4">
+            <div className="skeleton size-12 shrink-0 rounded-2xl" />
+            <div className="flex-1 space-y-2">
+              <div className="skeleton h-4 w-3/4 rounded-lg" />
+              <div className="skeleton h-3 w-1/2 rounded-lg" />
+            </div>
+          </div>
+        ))}
+      </div>
       <span className="sr-only">{tr('لحظات...', 'Loading...')}</span>
     </div>
   );

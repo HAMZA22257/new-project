@@ -34,3 +34,28 @@ export function forgetReferral() {
     // عادي
   }
 }
+
+// "جيب عملاءك": رابط صفحة الشركة مع ?invite=1 ← نحفظ اسم الشركة (30 يوم) ونربطه أول ما يسجّل كعميل
+const CO_KEY = 'fazaa.company-invite';
+export function rememberCompanyInvite(slug) {
+  try {
+    localStorage.setItem(CO_KEY, JSON.stringify({ slug, at: Date.now() }));
+  } catch {
+    // عادي
+  }
+}
+export function storedCompanyInvite() {
+  try {
+    const v = JSON.parse(localStorage.getItem(CO_KEY) || 'null');
+    return v && Date.now() - v.at < TTL ? v.slug : null;
+  } catch {
+    return null;
+  }
+}
+export function forgetCompanyInvite() {
+  try {
+    localStorage.removeItem(CO_KEY);
+  } catch {
+    // عادي
+  }
+}

@@ -125,3 +125,27 @@ export function QuotePriceHint({ r }) {
     </p>
   );
 }
+
+/** للعميل: عرض السعر مقارنة بأسعار السوق الحقيقية — "ضمن السوق" / "أعلى من السوق" / "أقل من السوق" */
+export function FairPrice({ amount, serviceSlug, cityId, areaId, className }) {
+  const { tr, locale } = useI18n();
+  const { cityById } = useCatalog();
+  const city = cityById(cityId);
+  const area = city?.areas?.find((a) => a.id === areaId);
+  const { data } = usePriceGuide(serviceSlug, city?.slug, area?.slug);
+  const g = data?.guide;
+  const n = Number(amount);
+  if (!g || !(n > 0)) return null;
+  const level = n < g.low * 0.85 ? 'low' : n > g.high * 1.15 ? 'high' : 'fair';
+  const look = {
+    fair: ['bg-emerald-50 text-emerald-800 ring-emerald-100', tr('✓ ضمن سعر السوق', '✓ Within the market price')],
+    high: ['bg-amber-50 text-amber-900 ring-amber-100', tr('أعلى من السوق — تقدر تقترح سعر', 'Above the market — you can suggest a price')],
+    low: ['bg-sky-50 text-sky-900 ring-sky-100', tr('أقل من السوق — تأكد وش يشمل', 'Below the market — check what’s included')],
+  }[level];
+  return (
+    <p className={cx('inline-flex flex-wrap items-center gap-x-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1', look[0], className)} title={tr('من عروض أسعار حقيقية في فزعة', 'From real quotes on Fazaa')}>
+      {look[1]}
+      <span className="font-normal opacity-80">· {tr(`السوق ${formatNumber(g.low, locale)}–${formatPrice(g.high, locale)}`, `market ${formatNumber(g.low, locale)}–${formatPrice(g.high, locale)}`)}</span>
+    </p>
+  );
+}

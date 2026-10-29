@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles,
+  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
 import RouteMap from '../components/RouteMap.jsx';
@@ -10,15 +10,18 @@ import { CountUp } from '../components/Motion.jsx';
 import CompanyCard from '../components/CompanyCard.jsx';
 import Icon from '../components/Icon.jsx';
 import ServiceTile, { ServiceGrid, typesHint } from '../components/ServiceTile.jsx';
-import { Button, cx } from '../components/ui.jsx';
+import { Avatar, Button, cx } from '../components/ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useSite, useContent } from '../lib/site.jsx';
 import { get } from '../lib/api.js';
-import { arCount, formatPrice, readTime } from '../lib/format.js';
+import { arCount, formatNumber, formatPrice, readTime } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { openAssistant } from '../lib/assistant.js';
 import { useOffscreenPause } from '../lib/useOffscreenPause.js';
+import { OffersStrip } from '../components/Offers.jsx';
+import { recentCompanies } from '../lib/share.js';
+import { DealsStrip } from './Deals.jsx';
 
 // نفس الترتيب الافتراضي في الخادم (HOME_SECTIONS) — الأقسام التي لم يحفظها المالك بعد تظهر في مكانها
 const DEFAULT_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
@@ -202,7 +205,10 @@ function Categories() {
             {tr('اختر الخدمة، ونطلع لك الشركات المناسبة في مدينتك.', 'Pick a service and we’ll show you the right companies in your city.')}
           </p>
         </div>
-        <Button variant="secondary" to="/services">{tr('تصفح كل الخدمات', 'Browse all services')}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" to="/services">{tr('تصفح كل الخدمات', 'Browse all services')}</Button>
+          <Button variant="soft" to="/account/jobs?new=1">{tr('أو انشر شغلك وخذ عروض من الكل', 'Or post your job and get offers')}</Button>
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
@@ -489,7 +495,39 @@ function CompaniesCta() {
   );
 }
 
-const SECTIONS = { trust: Trust, categories: Categories, urgent: Urgent, featured: Featured, how: How, cities: Cities, tips: Tips, companiesCta: CompaniesCta };
+/** "شفتها مؤخرًا": آخر الشركات اللي فتحها الزائر (من جهازه) — يرجع لها بضغطة */
+function RecentlyViewed() {
+  const { tr, locale } = useI18n();
+  const [list] = useState(recentCompanies);
+  if (list.length < 2) return null;
+  return (
+    <section className="container-page pt-10" data-reveal>
+      <h2 className="flex items-center gap-2 text-xl font-extrabold"><History className="size-5 text-brand-600" /> {tr('شفتها مؤخرًا', 'Recently viewed')}</h2>
+      <div className="no-scrollbar -mx-4 mt-4 flex gap-3 overflow-x-auto px-4 pb-2">
+        {list.map((c) => (
+          <Link key={c.slug} to={`/companies/${c.slug}`} className="panel lift flex w-56 shrink-0 items-center gap-3 p-3 hover:border-brand-300">
+            <Avatar src={c.logo} name={c.name} size="size-10" className="rounded-xl" />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold">{c.name}</span>
+              {c.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Star className="size-3.5 fill-accent-400 text-accent-400" /> {formatNumber(c.rating, locale)}</span>}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// عروض الأسبوع تطلع قبل الشركات المميزة
+const FeaturedWithOffers = () => (
+  <>
+    <RecentlyViewed />
+    <DealsStrip />
+    <OffersStrip />
+    <Featured />
+  </>
+);
+const SECTIONS = { trust: Trust, categories: Categories, urgent: Urgent, featured: FeaturedWithOffers, how: How, cities: Cities, tips: Tips, companiesCta: CompaniesCta };
 
 export default function Home() {
   const { home } = useSite();

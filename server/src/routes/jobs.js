@@ -1,0 +1,212 @@
+import { Router } from 'express';
+import { sql, one } from '../db/index.js';
+import { HttpError, notFound, forbidden } from '../lib/errors.js';
+import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zPage } from '../lib/validation.js';
+import { randomRef } from '../lib/crypto.js';
+import { audit } from '../lib/audit.js';
+import { detectContactInfo } from '../lib/contactGuard.js';
+import { requireAuth, requireVerifiedEmail } from '../middleware/auth.js';
+import { limits } from '../middleware/security.js';
+import { maskAbuse } from '../services/moderation.js';
+import { companyCard } from '../services/companies.js';
+import { findCity, findArea } from '../services/catalog.js';
+import { notify } from '../services/notifications.js';
+import { countStep } from '../services/funnel.js';
+
+/*
+  "انشر شغلك": العميل يكتب شغله مرة وحدة، وكل شركة موثّقة تقدم الخدمة في مدينته تقدر تقدّم سعر.
+  العميل يقارن العروض (السعر، التقييم، درجة فزعة) ويختار — ويصير طلب عادي مقبول بالسعر المتفق عليه.
+  الشركات تشوف الشغل بدون اسم العميل ولا جواله ولا عنوانه. كله تلقائي، والشغل ينتهي بعد 7 أيام.
+*/
+const r = Router();
+const MAX_OPEN_JOBS = 3;
+const MAX_BIDS = 12;
+const NOTIFY_LIMIT = 40;
+
+const servesJob = (alias = 'c') => sql`
+  (${sql(alias)}.city_id = j.city_id OR EXISTS (
+    SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${sql(alias)}.id AND sa.city_id = j.city_id
+      AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))`;
+
+const jobView = (j, { mine = false } = {}) => ({
+  id: j.id,
+  serviceId: j.service_id,
+  serviceTypeId: j.service_type_id,
+  cityId: j.city_id,
+  areaId: j.area_id,
+  district: j.district,
+  details: j.details,
+  budget: j.budget != null ? Number(j.budget) : null,
+  preferredDate: j.preferred_date ? new Date(j.preferred_date).toISOString().slice(0, 10) : null,
+  preferredTime: j.preferred_time,
+  status: j.status === 'open' && new Date(j.expires_at) < new Date() ? 'expired' : j.status,
+  bids: j.bids ?? 0,
+  expiresAt: j.expires_at,
+  createdAt: j.created_at,
+  ...(mine ? { requestRef: j.request_ref || null } : {}),
+});
+const bidView = (b) => ({ id: b.id, amount: Number(b.amount), note: b.note, earliestDate: b.earliest_date ? new Date(b.earliest_date).toISOString().slice(0, 10) : null, status: b.status, createdAt: b.created_at });
+
+function noContacts(text, field) {
+  if (text && detectContactInfo(text).found) throw new HttpError(422, 'contact_info_blocked', { fields: { [field]: 'contact_info' } });
+}
+
+const jobSchema = z.object({
+  serviceId: zId,
+  serviceTypeId: optional(zId),
+  details: zText(10, 2000),
+  cityId: zId,
+  areaId: optional(zId),
+  district: zOptText(80),
+  address: zOptText(300),
+  budget: optional(z.coerce.number().min(0).max(1_000_000)),
+  preferredDate: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+  preferredTime: z.enum(['morning', 'afternoon', 'evening', 'any']).default('any'),
+  contactPhone: zMobile,
+});
+
+// ——— العميل ينشر شغله ———
+r.post('/', requireAuth, requireVerifiedEmail, limits.write, async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden();
+  const b = parseOrThrow(jobSchema, req.body || {});
+  noContacts(b.details, 'details');
+  if (!(await one(sql`SELECT 1 FROM services WHERE id = ${b.serviceId} AND is_active`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
+  if (b.serviceTypeId && !(await one(sql`SELECT 1 FROM service_types WHERE id = ${b.serviceTypeId} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceTypeId: 'invalid' } });
+  if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
+  if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM open_jobs WHERE customer_id = ${req.user.id} AND status = 'open' AND expires_at > now()`;
+  if (n >= MAX_OPEN_JOBS) throw new HttpError(409, 'too_many_open_jobs');
+  const [job] = await sql`
+    INSERT INTO open_jobs (customer_id, service_id, service_type_id, city_id, area_id, district, details, budget, preferred_date, preferred_time, contact_phone, address)
+    VALUES (${req.user.id}, ${b.serviceId}, ${b.serviceTypeId}, ${b.cityId}, ${b.areaId}, ${b.district ?? null}, ${maskAbuse(b.details).text}, ${b.budget},
+            ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone}, ${b.address ?? null})
+    RETURNING *`;
+  // نبلّغ الشركات اللي تقدم الخدمة في المدينة (الأعلى درجة أول)
+  const companies = await sql`
+    SELECT c.id, c.owner_id FROM companies c, (SELECT ${job.city_id}::int AS city_id, ${job.area_id}::int AS area_id) j
+    WHERE c.status = 'verified' AND c.accepts_requests AND (c.vacation_until IS NULL OR c.vacation_until < current_date)
+      AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id AND cs.service_id = ${job.service_id})
+      AND ${servesJob()} AND c.owner_id <> ${req.user.id}
+    ORDER BY c.fazaa_score DESC NULLS LAST LIMIT ${NOTIFY_LIMIT}`;
+  for (const c of companies) await notify(c.owner_id, 'open_job_new', { id: job.id }, `/company/jobs/${job.id}`, {}).catch(() => {});
+  await audit(req, 'job.posted', { targetType: 'open_job', targetId: job.id, meta: { companies: companies.length } });
+  res.status(201).json({ job: jobView(job, { mine: true }), notified: companies.length });
+});
+
+r.get('/mine', requireAuth, async (req, res) => {
+  const rows = await sql`
+    SELECT j.*, (SELECT COUNT(*)::int FROM job_bids b WHERE b.job_id = j.id AND b.status <> 'withdrawn') AS bids, sr.ref AS request_ref
+    FROM open_jobs j LEFT JOIN service_requests sr ON sr.id = j.request_id
+    WHERE j.customer_id = ${req.user.id} ORDER BY j.created_at DESC LIMIT 50`;
+  res.json({ jobs: rows.map((j) => jobView(j, { mine: true })) });
+});
+
+// ——— الشركات: سوق الطلبات (الشغلات المفتوحة في خدماتها ومدنها) ———
+async function myCompany(req) {
+  if (req.user.role !== 'company') throw forbidden();
+  const c = await one(sql`SELECT * FROM companies WHERE owner_id = ${req.user.id}`);
+  if (!c || c.status !== 'verified') throw new HttpError(403, 'jobs_company_unverified');
+  return c;
+}
+r.get('/board', requireAuth, validate({ query: z.object({ page: zPage }) }), async (req, res) => {
+  const c = await myCompany(req);
+  const size = 20;
+  const where = sql`
+    j.status = 'open' AND j.expires_at > now() AND j.customer_id <> ${req.user.id}
+    AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)
+    AND ${sql`(${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))`}`;
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM open_jobs j WHERE ${where}`;
+  const rows = await sql`
+    SELECT j.*, (SELECT COUNT(*)::int FROM job_bids b WHERE b.job_id = j.id AND b.status <> 'withdrawn') AS bids,
+           (SELECT row_to_json(b) FROM job_bids b WHERE b.job_id = j.id AND b.company_id = ${c.id}) AS my_bid
+    FROM open_jobs j WHERE ${where} ORDER BY j.created_at DESC LIMIT ${size} OFFSET ${(req.v.query.page - 1) * size}`;
+  res.json({ total: n, page: req.v.query.page, pageSize: size, jobs: rows.map((j) => ({ ...jobView(j), myBid: j.my_bid ? bidView(j.my_bid) : null })) });
+});
+
+r.get('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const j = await one(sql`
+    SELECT j.*, (SELECT COUNT(*)::int FROM job_bids b WHERE b.job_id = j.id AND b.status <> 'withdrawn') AS bids, sr.ref AS request_ref
+    FROM open_jobs j LEFT JOIN service_requests sr ON sr.id = j.request_id WHERE j.id = ${req.v.params.id}`);
+  if (!j) throw notFound();
+  if (j.customer_id === req.user.id) {
+    const bids = await sql`
+      SELECT b.*, row_to_json(c) AS company FROM job_bids b JOIN companies c ON c.id = b.company_id
+      WHERE b.job_id = ${j.id} AND b.status <> 'withdrawn' ORDER BY b.amount, b.created_at`;
+    return res.json({ job: jobView(j, { mine: true }), bids: bids.map((b) => ({ ...bidView(b), company: companyCard(b.company) })) });
+  }
+  // شركة: الشغل بدون بيانات العميل + عرضها هي
+  const c = await myCompany(req);
+  const mine = await one(sql`SELECT * FROM job_bids WHERE job_id = ${j.id} AND company_id = ${c.id}`);
+  res.json({ job: jobView(j), myBid: mine ? bidView(mine) : null });
+});
+
+r.post('/:id/close', requireAuth, limits.write, validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const [j] = await sql`UPDATE open_jobs SET status = 'closed', updated_at = now() WHERE id = ${req.v.params.id} AND customer_id = ${req.user.id} AND status = 'open' RETURNING id`;
+  if (!j) throw notFound();
+  await sql`UPDATE job_bids SET status = 'lost', updated_at = now() WHERE job_id = ${j.id} AND status = 'active'`;
+  res.json({ ok: true });
+});
+
+// ——— الشركة تقدّم سعر ———
+r.post(
+  '/:id/bids',
+  requireAuth,
+  limits.write,
+  validate({ params: z.object({ id: zId }), body: z.object({ amount: z.coerce.number().positive().max(1_000_000), note: zOptText(500), earliestDate: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)) }) }),
+  async (req, res) => {
+    const c = await myCompany(req);
+    const b = req.v.body;
+    noContacts(b.note, 'note');
+    const j = await one(sql`
+      SELECT j.* FROM open_jobs j WHERE j.id = ${req.v.params.id} AND j.status = 'open' AND j.expires_at > now()
+        AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)
+        AND (${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id))`);
+    if (!j) throw notFound();
+    if (j.customer_id === req.user.id) throw forbidden();
+    const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM job_bids WHERE job_id = ${j.id} AND status <> 'withdrawn' AND company_id <> ${c.id}`;
+    if (n >= MAX_BIDS) throw new HttpError(409, 'job_full');
+    const [bid] = await sql`
+      INSERT INTO job_bids (job_id, company_id, amount, note, earliest_date)
+      VALUES (${j.id}, ${c.id}, ${b.amount}, ${b.note ? maskAbuse(b.note).text : null}, ${b.earliestDate})
+      ON CONFLICT (job_id, company_id) DO UPDATE SET amount = EXCLUDED.amount, note = EXCLUDED.note, earliest_date = EXCLUDED.earliest_date, status = 'active', updated_at = now()
+      RETURNING *, (xmax = 0) AS inserted`;
+    if (bid.inserted) await notify(j.customer_id, 'open_job_bid', { company: c.name, amount: Number(b.amount) }, `/account/jobs/${j.id}`, { email: true });
+    res.status(201).json({ bid: bidView(bid) });
+  }
+);
+r.delete('/:id/bids', requireAuth, validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const c = await myCompany(req);
+  await sql`UPDATE job_bids SET status = 'withdrawn', updated_at = now() WHERE job_id = ${req.v.params.id} AND company_id = ${c.id} AND status = 'active'`;
+  res.json({ ok: true });
+});
+
+// ——— العميل يختار عرض ← طلب مقبول بالسعر المتفق عليه ———
+r.post('/:id/choose', requireAuth, limits.write, validate({ params: z.object({ id: zId }), body: z.object({ bidId: zId }) }), async (req, res) => {
+  const ref = `SL-${randomRef(8)}`;
+  const out = await sql.begin(async (tx) => {
+    const [j] = await tx`SELECT * FROM open_jobs WHERE id = ${req.v.params.id} AND customer_id = ${req.user.id} FOR UPDATE`;
+    if (!j) throw notFound();
+    if (j.status !== 'open' || new Date(j.expires_at) < new Date()) throw new HttpError(409, 'job_closed');
+    const bid = await one(tx`SELECT b.*, c.name AS company_name, c.owner_id, c.status AS company_status FROM job_bids b JOIN companies c ON c.id = b.company_id WHERE b.id = ${req.v.body.bidId} AND b.job_id = ${j.id} AND b.status = 'active'`);
+    if (!bid || bid.company_status !== 'verified') throw new HttpError(409, 'bid_unavailable');
+    const [row] = await tx`
+      INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address, budget,
+        preferred_date, preferred_time, contact_phone, status, accepted_at, quote_amount, quote_note, quoted_at, appointment_date)
+      VALUES (${ref}, ${j.customer_id}, ${bid.company_id}, ${j.service_id}, ${j.service_type_id}, ${j.details}, ${j.city_id}, ${j.area_id}, ${j.district}, ${j.address}, ${j.budget},
+        ${j.preferred_date}, ${j.preferred_time}, ${j.contact_phone}, 'accepted', now(), ${bid.amount}, ${bid.note}, now(), ${bid.earliest_date})
+      RETURNING id`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'new', 'open_job')`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${row.id}, ${req.user.id}, 'accepted')`;
+    await tx`UPDATE open_jobs SET status = 'chosen', request_id = ${row.id}, updated_at = now() WHERE id = ${j.id}`;
+    await tx`UPDATE job_bids SET status = CASE WHEN id = ${bid.id} THEN 'chosen' ELSE 'lost' END, updated_at = now() WHERE job_id = ${j.id} AND status = 'active'`;
+    await notify(bid.owner_id, 'open_job_won', { ref, amount: Number(bid.amount) }, `/company/requests/${ref}`, { email: true }, tx);
+    const losers = await tx`SELECT c.owner_id FROM job_bids b JOIN companies c ON c.id = b.company_id WHERE b.job_id = ${j.id} AND b.status = 'lost'`;
+    for (const l of losers) await notify(l.owner_id, 'open_job_lost', {}, '/company/jobs', {}, tx);
+    return { ref, requestId: row.id };
+  });
+  await countStep('request_sent').catch(() => {});
+  await audit(req, 'job.chosen', { targetType: 'request', targetId: out.requestId });
+  res.status(201).json({ ref: out.ref });
+});
+
+export default r;

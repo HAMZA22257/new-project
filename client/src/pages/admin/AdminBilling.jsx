@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Wallet, CalendarClock, Receipt, Landmark, Check, X, Gift, TicketPercent, Plus } from 'lucide-react';
-import { Badge, Button, Checkbox, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, StatCard, TextArea, TextField, useForm } from '../../components/ui.jsx';
+import { Badge, Button, Checkbox, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, SelectField, StatCard, TextArea, TextField, useForm } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { get, patch, post, put } from '../../lib/api.js';
@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/messages.js';
 import { formatDate, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { ExportButton } from './AdminOps.jsx';
+import { useCatalog } from '../../lib/catalog.js';
 
 const PSTATUS = {
   pending: ['ينتظر الدفع', 'Pending', 'amber'],
@@ -419,6 +420,42 @@ function GrowthForm({ growth, onSaved }) {
   );
 }
 
+/** "فزعة بلس" للعملاء: الأسعار والمزايا */
+function PlusSettings() {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const { data, isLoading } = useQuery({ queryKey: ['admin-plus'], queryFn: () => get('/admin/billing/plus') });
+  if (isLoading) return <PageLoader />;
+  return <PlusForm p={data.plus} subscribers={data.subscribers} onSaved={() => toast.success(tr('انحفظ', 'Saved'))} />;
+}
+function PlusForm({ p, subscribers, onSaved }) {
+  const { tr } = useI18n();
+  const f = useForm({ enabled: p.enabled, monthly: String(p.monthly), yearly: String(p.yearly), pointsMultiplier: String(p.pointsMultiplier), payDiscountPercent: String(p.payDiscountPercent) });
+  async function submit(e) {
+    e.preventDefault();
+    const v = f.values;
+    const res = await f.submit(() => put('/admin/billing/plus', { enabled: v.enabled, monthly: Number(v.monthly), yearly: Number(v.yearly), pointsMultiplier: Number(v.pointsMultiplier), payDiscountPercent: Number(v.payDiscountPercent) }));
+    if (res?.plus) onSaved();
+  }
+  return (
+    <section className="panel space-y-4 p-5 sm:p-6">
+      <div>
+        <h2 className="font-sans text-lg font-bold">{tr(`فزعة بلس للعملاء (${subscribers} مشترك)`, `Fazaa Plus for customers (${subscribers} subscribers)`)}</h2>
+        <p className="mt-1 text-sm text-slate-500">{tr('الخصم الإضافي على الدفع تتحمله فزعة من عمولتها.', 'The extra payment discount is funded by Fazaa.')}</p>
+      </div>
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-3 sm:items-end" noValidate>
+        <ErrorAlert error={f.error} className="sm:col-span-3" />
+        <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-3"><input type="checkbox" checked={f.values.enabled} onChange={f.set('enabled')} className="size-4.5 accent-brand-600" /> {tr('الاشتراك متاح للعملاء', 'Open to customers')}</label>
+        <TextField type="number" min="1" label={tr('شهري (ريال)', 'Monthly (SAR)')} value={f.values.monthly} onChange={f.set('monthly')} />
+        <TextField type="number" min="1" label={tr('سنوي (ريال)', 'Yearly (SAR)')} value={f.values.yearly} onChange={f.set('yearly')} />
+        <TextField type="number" min="1" max="5" label={tr('مضاعفة النقاط', 'Points multiplier')} value={f.values.pointsMultiplier} onChange={f.set('pointsMultiplier')} />
+        <TextField type="number" min="0" max="20" label={tr('خصم الدفع (%)', 'Payment discount (%)')} value={f.values.payDiscountPercent} onChange={f.set('payDiscountPercent')} />
+        <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
+      </form>
+    </section>
+  );
+}
+
 /** عمولة فزعة على الخدمات (بس على اللي العميل يدفعه عن طريق فزعة) */
 function ServiceCommission() {
   const { tr } = useI18n();
@@ -452,6 +489,94 @@ function ServiceCommissionForm({ c, onSaved }) {
 }
 
 /** أكواد الخصم على اشتراك Pro */
+/** أكواد خصم العملاء: على الدفع عن طريق فزعة (الخصم على فزعة، والشركة تاخذ حقها كامل) */
+function CustomerCoupons() {
+  const { tr, L, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { cities, services } = useCatalog();
+  const { data, isLoading } = useQuery({ queryKey: ['admin-customer-coupons'], queryFn: () => get('/admin/customer-coupons') });
+  const [adding, setAdding] = useState(false);
+  const blank = { code: '', kind: 'percent', value: '', maxDiscount: '', minAmount: '', maxUses: '', expiresAt: '', cityId: '', serviceId: '', firstOrderOnly: false, note: '' };
+  const f = useForm(blank);
+  async function create(e) {
+    e.preventDefault();
+    const v = f.values;
+    const n = (x) => (x ? Number(x) : undefined);
+    const res = await f.submit(() =>
+      post('/admin/customer-coupons', {
+        code: v.code.trim(),
+        ...(v.kind === 'percent' ? { percentOff: Number(v.value) } : { amountOff: Number(v.value) }),
+        maxDiscount: n(v.maxDiscount), minAmount: n(v.minAmount), maxUses: n(v.maxUses), expiresAt: v.expiresAt || undefined,
+        cityId: n(v.cityId), serviceId: n(v.serviceId), firstOrderOnly: v.firstOrderOnly, note: v.note.trim() || null,
+      })
+    );
+    if (res?.coupons) {
+      qc.setQueryData(['admin-customer-coupons'], res);
+      setAdding(false);
+      f.setValues(blank);
+      toast.success(tr('انضاف الكود', 'Code added'));
+    }
+  }
+  async function toggle(c) {
+    try {
+      qc.setQueryData(['admin-customer-coupons'], await patch(`/admin/customer-coupons/${c.id}`, { isActive: !c.isActive }));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  if (isLoading) return <PageLoader />;
+  const list = data?.coupons || [];
+  return (
+    <section className="panel space-y-4 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><TicketPercent className="size-5 text-rose-600" /> {tr('أكواد خصم العملاء', 'Customer discount codes')}</h2>
+          <p className="mt-1 text-sm text-slate-500">{tr('العميل يكتب الكود وهو يدفع عن طريق فزعة. الخصم عليكم، والشركة تاخذ حقها كامل.', 'Customers enter the code when paying via Fazaa. Fazaa funds the discount.')}</p>
+        </div>
+        <Button variant="secondary" onClick={() => setAdding((x) => !x)}><Plus className="size-4" /> {tr('كود جديد', 'New code')}</Button>
+      </div>
+      {adding && (
+        <form onSubmit={create} className="grid gap-3 rounded-2xl bg-[var(--mist)] p-4 sm:grid-cols-3" noValidate>
+          <ErrorAlert error={f.error} className="sm:col-span-3" />
+          <TextField label={tr('الكود', 'Code')} dir="ltr" maxLength={30} value={f.values.code} onChange={(e) => f.setValues((s) => ({ ...s, code: e.target.value.toUpperCase() }))} placeholder="WELCOME20" error={f.errors.code && tr('حروف إنجليزية وأرقام، أو مستخدم', 'Letters & digits, or taken')} />
+          <div>
+            <p className="label">{tr('نوع الخصم', 'Type')}</p>
+            <Segmented value={f.values.kind} onChange={(kind) => f.setValues((s) => ({ ...s, kind }))} options={[{ value: 'percent', label: '%' }, { value: 'amount', label: tr('ريال', 'SAR') }]} />
+          </div>
+          <TextField type="number" min="1" label={f.values.kind === 'percent' ? tr('النسبة', 'Percent') : tr('المبلغ', 'Amount')} value={f.values.value} onChange={f.set('value')} />
+          {f.values.kind === 'percent' && <TextField type="number" min="1" label={tr('أقصى خصم (ريال، اختياري)', 'Max discount (optional)')} value={f.values.maxDiscount} onChange={f.set('maxDiscount')} />}
+          <TextField type="number" min="1" label={tr('أقل مبلغ للطلب (اختياري)', 'Min order (optional)')} value={f.values.minAmount} onChange={f.set('minAmount')} />
+          <TextField type="number" min="1" label={tr('عدد الاستخدام (اختياري)', 'Max uses (optional)')} value={f.values.maxUses} onChange={f.set('maxUses')} />
+          <TextField type="date" label={tr('ينتهي (اختياري)', 'Expires (optional)')} value={f.values.expiresAt} onChange={f.set('expiresAt')} />
+          <SelectField label={tr('المدينة', 'City')} value={f.values.cityId} onChange={f.set('cityId')}>
+            <option value="">{tr('كل المدن', 'All cities')}</option>
+            {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
+          </SelectField>
+          <SelectField label={tr('الخدمة', 'Service')} value={f.values.serviceId} onChange={f.set('serviceId')}>
+            <option value="">{tr('كل الخدمات', 'All services')}</option>
+            {services.map((s) => <option key={s.id} value={s.id}>{L(s)}</option>)}
+          </SelectField>
+          <Checkbox className="sm:col-span-3" label={tr('لأول طلب بس (عملاء جدد)', 'First order only (new customers)')} checked={f.values.firstOrderOnly} onChange={(e) => f.setValues((s) => ({ ...s, firstOrderOnly: e.target.checked }))} />
+          <Button type="submit" loading={f.submitting} disabled={!f.values.code.trim() || !Number(f.values.value)} className="sm:col-span-3 sm:justify-self-start">{tr('أضف الكود', 'Add code')}</Button>
+        </form>
+      )}
+      {list.length > 0 && (
+        <ul className="divide-y divide-[var(--line)] rounded-2xl ring-1 ring-[var(--line)]">
+          {list.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <bdi className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-sm font-bold tracking-wider">{c.code}</bdi>
+              <span className="font-bold text-rose-700">{c.percentOff ? `${formatNumber(c.percentOff, locale)}%` : formatPrice(c.amountOff, locale)}</span>
+              <span className="text-sm text-slate-500">{tr(`استُخدم ${formatNumber(c.usedCount, locale)}${c.maxUses ? ` من ${formatNumber(c.maxUses, locale)}` : ''}`, `Used ${c.usedCount}${c.maxUses ? ` of ${c.maxUses}` : ''}`)}{c.firstOrderOnly && tr(' · أول طلب', ' · first order')}{c.expiresAt && tr(` · ينتهي ${formatDate(c.expiresAt, locale)}`, ` · expires ${formatDate(c.expiresAt, locale)}`)}</span>
+              <button type="button" className="link ms-auto text-sm" onClick={() => toggle(c)}>{c.isActive ? tr('وقّفه', 'Pause') : tr('شغّله', 'Resume')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Coupons() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
@@ -547,6 +672,8 @@ export default function AdminBilling() {
       <Coupons />
       <GrowthSettings />
       <ServiceCommission />
+      <PlusSettings />
+      <CustomerCoupons />
       <Subscriptions />
     </div>
   );

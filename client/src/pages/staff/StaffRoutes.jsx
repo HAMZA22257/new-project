@@ -1,8 +1,10 @@
 import { Link, Route, Routes } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, CalendarClock, ClipboardList, HardHat, ShieldCheck, Siren, Truck } from 'lucide-react';
+import { Bell, CalendarClock, ClipboardList, HardHat, MapPinned, Route as RouteIcon, ShieldCheck, Siren, Truck, Wallet } from 'lucide-react';
 import { DashboardShell, RequestStatus } from '../../components/Dashboard.jsx';
 import RequestDetail from '../../components/RequestDetail.jsx';
+import { MyEarnings } from '../../components/TeamPay.jsx';
+import CalendarFeedButton from '../../components/CalendarFeedButton.jsx';
 import Icon from '../../components/Icon.jsx';
 import { PushPrompt } from '../../components/PushCard.jsx';
 import { EmptyState, PageLoader, Segmented, cx } from '../../components/ui.jsx';
@@ -18,6 +20,45 @@ import { formatDate } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { useState } from 'react';
 
+const SLOT_ORDER = { morning: 0, afternoon: 1, evening: 2, any: 3 };
+const todayRiyadh = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+
+/** مسار اليوم: مواعيد اليوم بالترتيب، وزر يفتح المسار كامل في خرائط قوقل */
+function DayRoute({ jobs }) {
+  const { tr, L } = useI18n();
+  const { cityById } = useCatalog();
+  const today = todayRiyadh();
+  const stops = jobs
+    .filter((j) => ['accepted', 'in_progress'].includes(j.status) && String(j.appointmentDate || '').slice(0, 10) === today)
+    .sort((a, b) => (SLOT_ORDER[a.appointmentTime] ?? 3) - (SLOT_ORDER[b.appointmentTime] ?? 3))
+    .map((j) => {
+      const city = cityById(j.cityId);
+      const area = city?.areas?.find((a) => a.id === j.areaId);
+      const place = j.loc ? `${j.loc.lat},${j.loc.lng}` : [j.address, area ? area.nameAr : j.district, city?.nameAr].filter(Boolean).join('، ');
+      return { j, place, label: [area ? L(area) : j.district, L(city)].filter(Boolean).join(' — ') };
+    })
+    .filter((x) => x.place);
+  if (!stops.length) return null;
+  const last = stops[stops.length - 1];
+  const url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(last.place)}${stops.length > 1 ? `&waypoints=${encodeURIComponent(stops.slice(0, -1).map((s) => s.place).join('|'))}` : ''}`;
+  return (
+    <section className="panel p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex items-center gap-2 font-bold"><RouteIcon className="size-5 text-brand-600" /> {tr(`مسار اليوم (${stops.length})`, `Today’s route (${stops.length})`)}</p>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-600 px-3.5 text-sm font-semibold text-white transition hover:bg-brand-700"><MapPinned className="size-4" /> {tr('افتح المسار في الخرائط', 'Open route in Maps')}</a>
+      </div>
+      <ol className="mt-3 space-y-1.5 text-sm">
+        {stops.map((s, i) => (
+          <li key={s.j.ref} className="flex items-center gap-2">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-brand-700">{i + 1}</span>
+            <Link to={`/team/jobs/${s.j.ref}`} className="truncate hover:underline">{L({ nameAr: s.j.serviceAr, nameEn: s.j.serviceEn })} · {s.label}</Link>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /** مهامي: الطلبات اللي وزّعها صاحب الشركة على الفني، الأقرب موعدًا أول */
 function Jobs() {
   const { tr, L, locale } = useI18n();
@@ -28,6 +69,7 @@ function Jobs() {
   return (
     <div className="space-y-4">
       <PushPrompt text={tr('فعّل الإشعارات عشان يوصلك كل طلب يتوزع عليك على جوالك.', 'Turn on notifications to get every new job on your phone.')} />
+      <div className="flex justify-end"><CalendarFeedButton /></div>
       <Segmented
         value={status}
         onChange={setStatus}
@@ -37,6 +79,7 @@ function Jobs() {
           { value: 'all', label: tr('الكل', 'All') },
         ]}
       />
+      {status === 'open' && data?.jobs && <DayRoute jobs={data.jobs} />}
       {isLoading ? (
         <PageLoader />
       ) : data?.jobs.length ? (
@@ -79,6 +122,7 @@ export default function StaffRoutes() {
   const { user } = useAuth();
   const nav = [
     { to: '/team', end: true, label: tr('مهامي', 'My jobs'), icon: ClipboardList },
+    { to: '/team/earnings', label: tr('أرباحي', 'My earnings'), icon: Wallet },
     { to: '/team/notifications', label: tr('الإشعارات', 'Notifications'), icon: Bell, badge: user.unreadNotifications },
     { to: '/team/security', label: tr('الأمان', 'Security'), icon: ShieldCheck },
   ];
@@ -97,6 +141,7 @@ export default function StaffRoutes() {
       <Routes>
         <Route index element={<Jobs />} />
         <Route path="jobs/:ref" element={<RequestDetail side="company" />} />
+        <Route path="earnings" element={<MyEarnings />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="security" element={<Security />} />
         <Route path="*" element={<NotFound />} />

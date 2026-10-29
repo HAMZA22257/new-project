@@ -40,7 +40,8 @@ export function chatUpload({ maxSizeMb = 8 } = {}) {
     fileFilter: (_req, file, cb) => {
       if (file.fieldname === 'photo' && /^image\/(jpeg|png|webp|gif|avif|heic|heif)$/.test(file.mimetype)) return cb(null, true);
       if (file.fieldname === 'voice' && /^audio\/(webm|ogg|mp4|x-m4a|aac)(;.*)?$/.test(file.mimetype)) return cb(null, true);
-      cb(new HttpError(400, file.fieldname === 'voice' ? 'invalid_audio' : 'invalid_image'));
+      if (file.fieldname === 'video' && /^video\/(mp4|webm|quicktime)$/.test(file.mimetype)) return cb(null, true);
+      cb(new HttpError(400, file.fieldname === 'voice' ? 'invalid_audio' : file.fieldname === 'video' ? 'invalid_video' : 'invalid_image'));
     },
-  }).fields([{ name: 'photo', maxCount: 1 }, { name: 'voice', maxCount: 1 }]);
+  }).fields([{ name: 'photo', maxCount: 1 }, { name: 'voice', maxCount: 1 }, { name: 'video', maxCount: 1 }]);
 }

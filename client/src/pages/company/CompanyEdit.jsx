@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Upload, Trash2, LocateFixed, BadgeCheck, PhoneCall, RefreshCw, Clock3, CheckCircle2, FileText, MessageCircle, Palmtree, MapPin , Wrench } from 'lucide-react';
-import { Alert, Avatar, Badge, Button, Checkbox, ErrorAlert, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
+import { Alert, Avatar, Badge, Button, Checkbox, ErrorAlert, SelectField, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
+import { AiWriteButton } from '../../components/AiWrite.jsx';
 import { Picker } from '../../components/Picker.jsx';
 import PhoneField from '../../components/PhoneField.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -153,6 +154,7 @@ export function CompanyProfile({ company: c }) {
     foundedYear: c.foundedYear ?? '',
     paymentMethods: c.paymentMethods || [],
     acceptsRequests: c.acceptsRequests,
+    femaleTeam: !!c.femaleTeam,
     weeklyReport: c.weeklyReport ?? true,
     vatNumber: c.vatNumber || '',
   });
@@ -177,6 +179,7 @@ export function CompanyProfile({ company: c }) {
       foundedYear: v.foundedYear === '' ? null : Number(v.foundedYear),
       paymentMethods: v.paymentMethods,
       acceptsRequests: v.acceptsRequests,
+      femaleTeam: v.femaleTeam,
       weeklyReport: v.weeklyReport,
       vatNumber: v.vatNumber.trim() || null,
     };
@@ -213,6 +216,7 @@ export function CompanyProfile({ company: c }) {
         <TextField label={tr('اسم الشركة', 'Company name')} value={v.name} onChange={f.set('name')} error={f.errors.name} disabled={nameLocked} hint={nameLocked ? tr('عشان تغيّر الاسم بعد الإرسال للمراجعة كلّم الإدارة.', 'Contact support to rename after submission.') : undefined} />
         <TextField label={tr('رابط صفحتك', 'Your page link')} dir="ltr" value={v.slug} onChange={f.set('slug')} error={f.errors.slug} hint={`${window.location.origin}/companies/${v.slug || '...'}`} />
         <TextArea label={tr('عن الشركة', 'About the company')} rows={5} maxLength={3000} value={v.description} onChange={f.set('description')} error={f.errors.description} hint={tr(`${v.description.length} حرف — اكتب وش يميزك، خبرتك، والضمان اللي تقدمه.`, `${v.description.length} characters — describe your strengths, experience and warranty.`)} />
+        {c?.id && <AiWriteButton kind="description" label={v.description ? tr('حسّن الوصف', 'Improve it') : tr('اكتب الوصف لي', 'Write it for me')} onResult={(res) => f.setValues((s) => ({ ...s, description: res.text }))} />}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField type="number" label={tr('سنة التأسيس (اختياري)', 'Year founded (optional)')} min="1950" max={new Date().getFullYear()} value={v.foundedYear} onChange={f.set('foundedYear')} error={f.errors.foundedYear} />
           <TextField
@@ -279,6 +283,12 @@ export function CompanyProfile({ company: c }) {
           onChange={f.set('acceptsRequests')}
         />
         <Checkbox
+          label={tr('عندنا فريق نسائي (فنيات)', 'We have a female team')}
+          description={tr('يطلع لك شارة «فريق نسائي» وتظهر لمن يدور على فنيات — كثير بيوت تفضّلها.', 'Shows a “Female team” badge and appears for customers filtering for it.')}
+          checked={v.femaleTeam}
+          onChange={f.set('femaleTeam')}
+        />
+        <Checkbox
           label={tr('أرسل لي تقرير أسبوعي بالإيميل', 'Email me a weekly report')}
           description={tr('ملخص كل أسبوع: الزيارات والاتصالات والطلبات، ونصيحة وحدة ترفع ترتيبك.', 'A weekly summary of views, calls and requests, plus one tip to rank higher.')}
           checked={v.weeklyReport}
@@ -294,6 +304,50 @@ export function CompanyProfile({ company: c }) {
     {/* الردود الجاهزة لها نموذجها الخاص (برا نموذج بيانات الشركة) */}
     <SavedRepliesManager />
     </div>
+  );
+}
+
+const SPECIAL_LABELS = { ramadan: ['دوام رمضان', 'Ramadan hours'], eid: ['دوام العيد', 'Eid hours'], national: ['دوام اليوم الوطني', 'National Day hours'], other: ['دوام خاص', 'Special hours'] };
+export const specialLabel = (sh, tr) => tr(...(SPECIAL_LABELS[sh?.label] || SPECIAL_LABELS.other));
+
+/** "دوام رمضان والعيد": يطلع على بطاقتك وصفحتك قبل الفترة بأسبوع لين تخلص */
+function SpecialHours({ company: c }) {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const refresh = useRefreshCompany();
+  const sh = c.specialHours;
+  const f = useForm({ label: sh?.label || 'ramadan', from: sh?.from || '', to: sh?.to || '', text: sh?.text || '' });
+  async function save(e) {
+    e.preventDefault();
+    const res = await f.submit(() => put('/company/special-hours', f.values));
+    if (res) {
+      refresh();
+      toast.success(tr('انحفظ الدوام الخاص', 'Special hours saved'));
+    }
+  }
+  async function clear() {
+    await del('/company/special-hours').catch(() => {});
+    f.setValues({ label: 'ramadan', from: '', to: '', text: '' });
+    refresh();
+  }
+  return (
+    <section className="panel space-y-3 p-5 sm:p-6">
+      <h2 className="text-lg font-bold">{tr('دوام رمضان والعيد', 'Ramadan & Eid hours')}</h2>
+      <p className="text-sm text-slate-600">{tr('دوامك يتغير في رمضان أو العيد؟ اكتبه هنا ويطلع للعملاء على بطاقتك وصفحتك لحاله.', 'Different hours in Ramadan or Eid? Write them here and customers see them automatically.')}</p>
+      <form onSubmit={save} className="grid gap-3 sm:grid-cols-2" noValidate>
+        <ErrorAlert error={f.error} className="sm:col-span-2" />
+        <SelectField label={tr('المناسبة', 'Occasion')} value={f.values.label} onChange={f.set('label')}>
+          {Object.entries(SPECIAL_LABELS).map(([k, [ar, en]]) => <option key={k} value={k}>{tr(ar, en)}</option>)}
+        </SelectField>
+        <TextField label={tr('الدوام', 'Hours')} value={f.values.text} onChange={f.set('text')} maxLength={100} placeholder={tr('مثلًا: من 9 مساءً لين 3 الفجر', 'e.g. 9 PM to 3 AM')} />
+        <TextField type="date" label={tr('من', 'From')} value={f.values.from} onChange={f.set('from')} />
+        <TextField type="date" label={tr('لين', 'Until')} value={f.values.to} onChange={f.set('to')} />
+        <div className="flex gap-2 sm:col-span-2">
+          <Button type="submit" loading={f.submitting} disabled={!f.values.from || !f.values.to || f.values.text.trim().length < 3}>{tr('احفظ', 'Save')}</Button>
+          {sh && <Button variant="ghost" onClick={clear}>{tr('شيل الدوام الخاص', 'Remove')}</Button>}
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -358,6 +412,7 @@ export function HoursAreas({ company: c }) {
 
   return (
     <div className="space-y-6">
+      <SpecialHours company={c} />
       <section className="card p-5 sm:p-6">
         <h2 className="text-lg font-bold">{tr('ساعات العمل', 'Working hours')}</h2>
         <p className="text-sm text-slate-500">{tr('بتوقيت الرياض. تقدر تحدد دوام بعد نص الليل (مثلًا: 4 م – 2 ص).', 'Riyadh time. Overnight shifts are supported.')}</p>

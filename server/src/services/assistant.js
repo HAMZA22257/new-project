@@ -8,6 +8,12 @@ import { FREE_CANCEL_HOURS, LATE_CANCEL_LIMIT } from './instant.js';
 import sharp from 'sharp';
 import { askClaude, streamClaude, aiStatus, askClaudeJson } from '../integrations/claude.js';
 import { badRequest } from '../lib/errors.js';
+import { CATEGORIES, knowledge } from './assistantKnowledge.js';
+import { CONFIDENT, MAYBE, matchTopic, prepare } from './assistantMatch.js';
+import { plusSettings, plusStatus } from './plus.js';
+import { RELEASE_DAYS, serviceCommission } from './requestPayments.js';
+import { pointsBalance } from './loyalty.js';
+import { walletBalance } from './gifts.js';
 
 /*
   "مساعد فزعة" — يفهم المشكلة بكلام العميل ("المكيف ما يبرد في جدة") ويطلّع له أفضل 3 شركات،
@@ -72,102 +78,136 @@ export function matchCity(text, cities) {
   return cities.find((c) => c.keys.some((k) => norm.includes(` ${k} `) || norm.includes(` ال${k} `) || norm.includes(` ب${k} `) || norm.includes(` في${k} `))) || null;
 }
 
-// ——— الأسئلة الشائعة: أسئلة الإدارة (تتعدل من لوحة التحكم) + مواضيع ثابتة عن مزايا فزعة ———
-function builtInTopics(t) {
-  return [
-    {
-      id: 'instant',
-      keys: ['فوري', 'فوريه', 'احجز', 'حجز', 'instant', 'book'],
-      answer: t(
-        '⚡ الحجز الفوري: تختار الباقة والموعد (صباح، ظهر، مساء) والحجز يتأكد على طول بدون انتظار رد الشركة. دوّر على علامة ⚡ في نتائج البحث.',
-        '⚡ Instant booking: pick a package and a slot (morning, afternoon, evening) and it’s confirmed right away. Look for ⚡ in search results.'
-      ),
-      links: [{ label: t('شركات فيها حجز فوري', 'Companies with instant booking'), to: '/search?instant=1' }],
-    },
-    {
-      id: 'cancel',
-      boost: 1,
-      keys: ['الغي', 'الغاء', 'كنسل', 'اكنسل', 'cancel', 'cancellation'],
-      answer: t(
-        `تقدر تلغي طلبك من صفحة الطلب. الإلغاء مجاني لين ${FREE_CANCEL_HOURS} ساعة قبل الموعد، وبعدها ينحسب "إلغاء متأخر" وتشوفه الشركة. ${LATE_CANCEL_LIMIT} إلغاءات متأخرة خلال 60 يوم توقف الحجز الفوري عندك 30 يوم.`,
-        `You can cancel from the request page. It’s free until ${FREE_CANCEL_HOURS} hours before the visit; after that it counts as a late cancellation. ${LATE_CANCEL_LIMIT} late cancellations in 60 days pause instant booking for 30 days.`
-      ),
-      links: [{ label: t('طلباتي', 'My requests'), to: '/account/requests' }],
-    },
-    {
-      id: 'score',
-      keys: ['درجه', 'score', 'ترتيب', 'نقاط'],
-      answer: t(
-        'درجة فزعة رقم من 100 يلخص جودة الشركة: التقييمات، الالتزام بالطلبات، سرعة الرد، التوثيق، الخبرة، واكتمال الملف. تتحدث كل ساعة من بيانات حقيقية، والبحث يرتّب عليها.',
-        'The Fazaa score (0–100) sums up a company’s quality: ratings, reliability, reply speed, verification, experience and profile. It updates hourly from real data and drives search ranking.'
-      ),
-      links: [{ label: t('كيف تنحسب الدرجة', 'How the score works'), to: '/fazaa-score' }],
-    },
-    {
-      id: 'warranty',
-      boost: 1,
-      keys: ['ضمان', 'كفاله', 'رجعت', 'رجع', 'warranty', 'guarantee'],
-      answer: t(
-        '🛡️ ضمان فزعة: الشركات اللي عليها علامة "ضمان" تضمن شغلها مدة محددة (مثلًا 30 يوم). لو المشكلة رجعت، افتح الطلب واضغط "اطلب الضمان" — الشركة لازم ترد خلال 48 ساعة وتحدد زيارة مجانية.',
-        '🛡️ Fazaa guarantee: companies with a "guarantee" badge cover their work for a set period (e.g. 30 days). If the problem comes back, open the request and tap "Claim guarantee" — the company must reply within 48 hours with a free visit.'
-      ),
-      links: [{ label: t('شركات تقدم ضمان', 'Companies with a guarantee'), to: '/search?warranty=1' }],
-    },
-    {
-      id: 'quotes',
-      keys: ['عروض', 'عرض', 'قارن', 'مقارنه', 'quote', 'quotes', 'compare'],
-      answer: t(
-        'تقدر تطلب عروض أسعار من 3 شركات مرة وحدة: دوّر على الخدمة، اختار حتى 3 شركات واضغط "اطلب عروض"، وكل شركة ترد بسعرها وتقارن بينهم.',
-        'Request quotes from up to 3 companies at once: search for the service, pick up to 3 companies and tap "Request quotes" — each replies with its price.'
-      ),
-      links: [{ label: t('ابدأ البحث', 'Start searching'), to: '/search' }],
-    },
-    {
-      id: 'technician',
-      keys: ['مستقل', 'كفني', 'freelancer'],
-      answer: t(
-        'تقدر تسجّل كفني مستقل بدون سجل تجاري — توثّق جوالك بس، وتطلع للعملاء مع درجة فزعة وتستقبل طلبات مثل الشركات.',
-        'You can join as an independent technician without a commercial registration — just verify your mobile and start receiving requests.'
-      ),
-      links: [{ label: t('سجّل كفني', 'Join as a technician'), to: '/register?type=technician' }],
-    },
-    {
-      id: 'delete',
-      boost: 1,
-      keys: ['احذف', 'حذف', 'امسح', 'delete'],
-      answer: t(
-        'تقدر تحذف حسابك نهائيًا من ملفك الشخصي ← "حذف الحساب". وقبلها تقدر تنزّل نسخة من بياناتك.',
-        'You can permanently delete your account from your profile → "Delete account". You can download a copy of your data first.'
-      ),
-      links: [{ label: t('ملفي', 'My profile'), to: '/account/profile' }],
-    },
-    {
-      id: 'market',
-      keys: ['ماركت', 'market', 'ابيع', 'معدات', 'قطع'],
-      answer: t(
-        'فزعة ماركت: سوق لبيع وشراء المعدات وقطع الغيار، والدفع فيه عن طريق المنصة وفلوسك محفوظة لين يوصلك الطلب.',
-        'Fazaa Market: buy and sell equipment and parts, with payment held safely by the platform until delivery.'
-      ),
-      links: [{ label: t('افتح الماركت', 'Open the market'), to: '/market' }],
-    },
-  ];
+// ——— المعرفة: كل مزايا المنصة (assistantKnowledge) + أسئلة الإدارة الشائعة (تتعدل من لوحة التحكم) ———
+let kb = null;
+/** الأرقام اللي تتغير من لوحة الإدارة (أسعار بلس، العمولة) — والمعرفة المجهّزة للمطابقة */
+async function knowledgeBase() {
+  if (kb && Date.now() - kb.at < INDEX_TTL) return kb;
+  const [plus, commission] = await Promise.all([plusSettings().catch(() => ({})), serviceCommission().catch(() => ({}))]);
+  const facts = {
+    plusMonthly: plus.monthly, plusYearly: plus.yearly, plusPoints: plus.pointsMultiplier, plusDiscount: plus.payDiscountPercent,
+    commissionRegular: commission.regularPercent, commissionPro: commission.proPercent,
+    freeCancelHours: FREE_CANCEL_HOURS, lateCancelLimit: LATE_CANCEL_LIMIT, releaseDays: RELEASE_DAYS,
+  };
+  const topics = knowledge(facts);
+  kb = { at: Date.now(), topics, byId: new Map(topics.map((t) => [t.id, t])), prepared: prepare(topics) };
+  return kb;
 }
 
-function faqMatch(tokens, norm, topics, faqItems, t) {
+/** أسئلة الإدارة الشائعة (من لوحة التحكم) */
+function faqMatch(tokens, faqItems, t) {
   let best = null;
-  for (const topic of topics) {
-    // الأفعال (ألغي، أحذف، الضمان) تغلب الأسماء (حجز): "كيف ألغي الحجز" سؤال إلغاء
-    const hits = topic.keys.filter((k) => tokens.includes(k) || norm.includes(k)).length;
-    const score = hits ? hits * 3 + (topic.boost || 0) : 0;
-    if (score > (best?.score ?? 0)) best = { score, answer: topic.answer, links: topic.links, action: !!topic.boost };
-  }
   for (const it of faqItems) {
     const q = new Set(searchTokens(`${it.qAr} ${it.qEn || ''}`, 30));
     const hits = tokens.filter((tok) => q.has(tok)).length;
     const score = hits >= 2 || (hits === 1 && tokens.length === 1) ? hits * 2 + 1 : 0;
     if (score > (best?.score ?? 0)) best = { score, answer: t(it.aAr, it.aEn || it.aAr), links: [{ label: t('كل الأسئلة الشائعة', 'All FAQs'), to: '/faq' }] };
   }
-  return best && best.score >= 3 ? best : null;
+  return best && best.score >= 5 ? best : null;
+}
+
+// مواضيع "قريبة من الخدمة": لو العميل ذكر خدمة، طلب الخدمة نفسها أنفع من الشرح العام
+const SERVICE_SOFT = new Set(['price', 'how_request', 'quotes', 'instant', 'cart', 'video', 'fair_price', 'plans', 'myhome', 'female', 'now', 'offers', 'before_visit', 'open_job', 'ask_pro']);
+const firstQ = (topic, en) => (en && topic.qEn?.length ? topic.qEn[0] : topic.q[0]);
+
+/** رد موضوع من المعرفة: الجواب + روابطه + أسئلة قريبة (أزرار) + جواب شخصي لو داخل */
+async function topicReply(topic, { t, en, user, base }) {
+  const lines = [];
+  if (user && topic.personal) {
+    try {
+      if (topic.personal === 'points') {
+        const pts = await pointsBalance(user.id);
+        lines.push(t(`رصيد نقاطك الحين: ${pts} نقطة (= ${Math.floor(pts / 100) * 5} ريال خصم).`, `Your points now: ${pts} (= ${Math.floor(pts / 100) * 5} SAR off).`));
+      } else if (topic.personal === 'wallet') {
+        const b = (await walletBalance(user.id)) / 100;
+        lines.push(t(`رصيدك في فزعة الحين: ${b} ريال.`, `Your Fazaa balance: ${b} SAR.`));
+      } else if (topic.personal === 'plus') {
+        const st = await plusStatus(user.id);
+        if (st.active) lines.push(t(`أنت مشترك في فزعة بلس لين ${new Date(st.until).toISOString().slice(0, 10)} 👑`, `You’re on Fazaa Plus until ${new Date(st.until).toISOString().slice(0, 10)} 👑`));
+      }
+    } catch {
+      // الجواب العام يكفي
+    }
+  }
+  lines.push(t(topic.a[0], topic.a[1]));
+  const { byId } = await knowledgeBase();
+  const chips = (topic.rel || []).map((id) => byId.get(id)).filter(Boolean).slice(0, 3).map((r) => ({ label: firstQ(r, en), send: firstQ(r, en) }));
+  return {
+    ...base,
+    text: lines.join('\n'),
+    links: (topic.links || []).map((l) => ({ label: t(l.l[0], l.l[1]), to: l.to })),
+    chips,
+    topic: topic.id,
+    related: true,
+  };
+}
+
+/** قائمة "اسألني عن" للترحيب: لكل قسم 3 أسئلة (حسب نوع الحساب) */
+async function welcomeMenu(en, role) {
+  const { topics } = await knowledgeBase();
+  const fits = (tp) => tp.aud === 'all' || (role === 'company' ? tp.aud === 'company' : role === 'staff' ? tp.aud === 'staff' : tp.aud === 'customer');
+  return CATEGORIES.map((c) => ({
+    id: c.id,
+    icon: c.icon,
+    label: en ? c.en : c.ar,
+    questions: topics.filter((tp) => tp.cat === c.id && fits(tp)).slice(0, 4).map((tp) => firstQ(tp, en)),
+  })).filter((c) => c.questions.length);
+}
+
+/** مركز المساعدة: كل المواضيع بالأقسام */
+export async function helpTopics(lang = 'ar') {
+  const en = lang === 'en';
+  const { topics } = await knowledgeBase();
+  return CATEGORIES.map((c) => ({
+    id: c.id,
+    icon: c.icon,
+    label: en ? c.en : c.ar,
+    topics: topics.filter((tp) => tp.cat === c.id).map((tp) => ({
+      id: tp.id,
+      q: firstQ(tp, en),
+      a: en ? tp.a[1] : tp.a[0],
+      links: (tp.links || []).map((l) => ({ label: en ? l.l[1] : l.l[0], to: l.to })),
+      aud: tp.aud,
+    })),
+  }));
+}
+
+/** مركز المساعدة: البحث (أقرب المواضيع للكلام) */
+export async function searchHelp(q, lang = 'ar', role = null) {
+  const en = lang === 'en';
+  const { prepared } = await knowledgeBase();
+  const { ranked } = matchTopic(prepared, q, { role });
+  return ranked.filter((r) => r.score >= 0.3).slice(0, 6).map((r) => ({
+    id: r.topic.id,
+    q: firstQ(r.topic, en),
+    a: en ? r.topic.a[1] : r.topic.a[0],
+    links: (r.topic.links || []).map((l) => ({ label: en ? l.l[1] : l.l[0], to: l.to })),
+    score: Math.round(r.score * 100) / 100,
+  }));
+}
+
+/** "أفادك؟": نعدّ كم مرة كل جواب أفاد أو لا (تشوفها الإدارة) */
+export async function recordFeedback(topic, helpful) {
+  // مواضيع المعرفة بس — ما نخلي أحد يعبّي الجدول بأسماء من عنده
+  if (!(await knowledgeBase()).byId.has(topic)) return;
+  await sql`
+    INSERT INTO assistant_feedback (topic, helpful, unhelpful) VALUES (${topic}, ${helpful ? 1 : 0}, ${helpful ? 0 : 1})
+    ON CONFLICT (topic) DO UPDATE SET helpful = assistant_feedback.helpful + EXCLUDED.helpful, unhelpful = assistant_feedback.unhelpful + EXCLUDED.unhelpful, updated_at = now()`;
+}
+
+/** لما ما نفهم: أسئلة "اسأل فني" ومقالات قريبة من الكلام (روابط) */
+async function relatedContent(tokens, t) {
+  const words = tokens.filter((w) => w.length >= 3).slice(0, 4);
+  if (!words.length) return [];
+  const like = words.map((w) => `%${w.replace(/[%_\\]/g, '')}%`);
+  const [qs, arts] = await Promise.all([
+    sql`SELECT id, title FROM questions WHERE status = 'visible' AND answers_count > 0 AND title ILIKE ANY (${like}) ORDER BY answers_count DESC LIMIT 2`.catch(() => []),
+    sql`SELECT slug, title_ar FROM articles WHERE status = 'published' AND title_ar ILIKE ANY (${like}) ORDER BY id DESC LIMIT 2`.catch(() => []),
+  ]);
+  return [
+    ...qs.map((q) => ({ label: t(`💬 ${q.title}`, `💬 ${q.title}`), to: `/ask/${q.id}` })),
+    ...arts.map((a) => ({ label: t(`📖 ${a.title_ar}`, `📖 ${a.title_ar}`), to: `/tips/${a.slug}` })),
+  ];
 }
 
 const STATUS = {
@@ -200,12 +240,13 @@ function systemPrompt(idx, topics, faqItems) {
   // ثابت (بدون تاريخ أو أرقام متغيرة) عشان ينحفظ في كاش Claude
   const services = idx.services.map((s) => `${s.slug}: ${s.nameAr} / ${s.nameEn}`).join('\n');
   const cities = idx.cities.map((c) => `${c.slug}: ${c.nameAr} / ${c.nameEn}`).join('\n');
-  const facts = [...faqItems.map((it) => `س: ${it.qAr}\nج: ${it.aAr}`), ...topics.map((tp) => tp.answer)].join('\n\n');
+  const facts = [...faqItems.map((it) => `س: ${it.qAr}\nج: ${it.aAr}`), ...topics.map((tp) => `س: ${tp.q[0]}\nج: ${tp.a[0]}`)].join('\n\n');
   return `You are «مساعد فزعة», the assistant of Fazaa (فزعة), a Saudi marketplace that connects customers with verified service companies and independent technicians.
 
 Rules:
 - Reply in the customer's language: Arabic in Saudi dialect (never Egyptian dialect), or English if they write in English.
-- Keep replies short (1–3 sentences), warm and practical. Plain text, no markdown.
+- Answer ANY question about using the platform (requests, payments, refunds, points, balance, Fazaa Plus, gift cards, deals, guarantee, companies, technicians, accounts) from the facts below, even if it is phrased loosely or with typos.
+- Keep replies short (1–4 sentences), warm and practical. Plain text, no markdown.
 - Never invent prices, companies, policies or promises. Use only the facts below; if you don't know, suggest contacting Fazaa support from the contact page.
 - If the customer describes a need or problem that one of the services below covers, set serviceSlug to that slug (the site will show the best companies). Otherwise set it to "".
 - If they mention one of the cities below, set citySlug to its slug, otherwise "".
@@ -282,30 +323,25 @@ export async function assistantReply({ message, context = {}, history = [], user
   const en = isEnglish(text);
   const t = (ar, enText) => (en ? enText : ar);
   const idx = await serviceIndex();
+  const kbase = await knowledgeBase();
   const faqItems = ((await siteSetting('faq')).items || []).filter((it) => it.qAr && it.aAr);
-  const topics = builtInTopics(t);
   const norm = normalizeArabic(text);
   const words = norm.split(' ').filter(Boolean);
   const tokens = searchTokens(text, 12);
+  const role = user?.role || null;
   const base = { chips: [], links: [], companies: [], context: { service: context.service || null, city: context.city || null }, ai: false };
   const reply = (r) => ({ ...base, ...r, context: { ...base.context, ...(r.context || {}) } });
 
   if (!text || (words.length <= 3 && has(words, GREET))) {
     return reply({
-      text: t('هلا والله 👋 أنا مساعد فزعة. اكتب لي وش المشكلة بكلامك — مثلًا «المكيف ما يبرد في الرياض» — وأطلّع لك أفضل الشركات.', 'Hi 👋 I’m the Fazaa assistant. Tell me what you need — e.g. "AC not cooling in Riyadh" — and I’ll find the best companies.'),
+      text: t('هلا والله 👋 أنا مساعد فزعة. اسألني عن أي شي في المنصة — الطلبات، الدفع، النقاط، الضمان، أو اكتب مشكلتك بكلامك مثل «المكيف ما يبرد في الرياض» وأطلّع لك أفضل الشركات.', 'Hi 👋 I’m the Fazaa assistant. Ask me anything about the platform — requests, payments, points, guarantee — or describe your problem, e.g. "AC not cooling in Riyadh".'),
       chips: popularChips(idx, t),
+      menu: await welcomeMenu(en, role),
     });
   }
   if (words.length <= 4 && has(words, THANKS)) {
     return reply({ text: t('العفو، بالخدمة دايمًا 🌿 تبي شي ثاني؟', 'You’re welcome 🌿 Anything else?'), chips: popularChips(idx, t) });
   }
-  if (has(words, HUMAN)) {
-    const contact = await siteSetting('contact');
-    const links = [{ label: t('تواصل معنا', 'Contact us'), to: '/contact' }];
-    if (contact.whatsapp) links.push({ label: t('واتساب فريق فزعة', 'Fazaa on WhatsApp'), href: `https://wa.me/${String(contact.whatsapp).replace(/\D/g, '')}` });
-    return reply({ text: t('أكيد، فريق فزعة يرد عليك بأسرع وقت 🙋 اختر الطريقة اللي تناسبك:', 'Sure — the Fazaa team will get back to you quickly 🙋 Pick how to reach us:'), links });
-  }
-
   if (user && has(words, TRACK) && (words.includes('طلبي') || words.includes('طلب') || norm.includes('my request') || words.includes('track'))) {
     const [last] = await sql`
       SELECT sr.ref, sr.status, c.name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
@@ -323,23 +359,35 @@ export async function assistantReply({ message, context = {}, history = [], user
   // اسم المدينة ما يدخل في فهم الخدمة ("الرياض" ≠ "رياضة")
   const cityWords = new Set(named ? searchTokens(`${named.nameAr} ${named.nameEn}`, 10) : []);
   const svc = matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services);
-  const faq = faqMatch(tokens, norm, topics, faqItems, t);
+  const km = matchTopic(kbase.prepared, text, { role });
+  const top = km.best;
+  const faq = faqMatch(tokens, faqItems, t);
   const wantsPrice = has(words, PRICE);
   const urgent = has(words, URGENT);
 
-  // سؤال عام أقوى من ذكر الخدمة ("كيف ألغي حجز التكييف" = سؤال إلغاء)
-  if (faq && (!svc || faq.score + (faq.action ? 0.5 : 0) > svc.score)) return reply({ text: faq.answer, links: faq.links });
+  // سؤال عن المنصة (إلغاء، ضمان، نقاط، دفع...): أقوى من ذكر الخدمة إلا لو الموضوع نفسه "اطلب الخدمة"
+  const topicWins = top && top.score >= CONFIDENT && (!svc || (!SERVICE_SOFT.has(top.topic.id) && (top.topic.action || (top.keyHits >= 1 && top.score >= 0.75))));
+  if (topicWins) return reply(await topicReply(top.topic, { t, en, user, base: {} }));
+  if (has(words, HUMAN)) {
+    const contact = await siteSetting('contact');
+    const links = [{ label: t('الدعم من حسابي', 'Support from my account'), to: '/account/support' }, { label: t('تواصل معنا', 'Contact us'), to: '/contact' }];
+    if (contact.whatsapp) links.push({ label: t('واتساب فريق فزعة', 'Fazaa on WhatsApp'), href: `https://wa.me/${String(contact.whatsapp).replace(/\D/g, '')}` });
+    return reply({ text: t('أكيد، فريق فزعة يرد عليك بأسرع وقت 🙋 اختر الطريقة اللي تناسبك:', 'Sure — the Fazaa team will get back to you quickly 🙋 Pick how to reach us:'), links, topic: 'support' });
+  }
+
+  if (faq && !svc) return reply({ text: faq.answer, links: faq.links });
   if (svc) return reply(await serviceAnswer({ service: svc.service, city, wantsPrice, urgent, t, userId: user?.id }));
   // رد على "في أي مدينة؟" بكتابة المدينة بس
   if (city && context.service) {
     const prev = idx.services.find((s) => s.slug === context.service);
     if (prev) return reply(await serviceAnswer({ service: prev, city, wantsPrice, urgent, t, userId: user?.id }));
   }
+  if (top && top.score >= CONFIDENT) return reply(await topicReply(top.topic, { t, en, user, base: {} }));
 
-  // القواعد ما فهمت: نسأل Claude (لو فيه مفتاح)، وإلا نطلب صياغة ثانية
+  // ما فهمنا بثقة: Claude (لو فيه مفتاح) يجاوب من معرفة المنصة كاملة
   await recordMiss(text);
   if (aiStatus().configured && aiAllowed()) {
-    if (!idx.system) idx.system = systemPrompt(idx, builtInTopics((ar) => ar), faqItems);
+    if (!idx.system) idx.system = systemPrompt(idx, kbase.topics, faqItems);
     const turns = [...history, { role: 'user', text }]
       .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
       .slice(-8)
@@ -353,10 +401,23 @@ export async function assistantReply({ message, context = {}, history = [], user
       return reply({ text: ai.reply, ai: true, chips: popularChips(idx, t) });
     }
   }
+  // قريب من مواضيع معيّنة: "تقصد وحدة من هذي؟" بدل ما نقول ما فهمت
+  const maybe = km.ranked.filter((r) => r.score >= MAYBE && (r.keyHits >= 1 || r.score >= 0.42)).slice(0, 3);
+  if (maybe.length) {
+    return reply({
+      text: t('عشان أجاوبك صح، تقصد وحدة من هذي؟ 👇', 'To get it right — do you mean one of these? 👇'),
+      chips: maybe.map((r) => ({ label: firstQ(r.topic, en), send: firstQ(r.topic, en) })),
+      suggest: true,
+    });
+  }
+  const related = await relatedContent(tokens, t);
   return reply({
-    text: t('ما فهمت عليك تمام 🙏 اكتبها بكلمات ثانية، مثل «أبي سباك» أو «المكيف يسرّب ماء» — أو اختر من هنا:', 'Sorry, I didn’t quite get that 🙏 Try other words, like "I need a plumber" — or pick one:'),
+    text: related.length
+      ? t('ما لقيت جواب مباشر، بس هذي أشياء قريبة من سؤالك 👇 وتقدر تكتبه بكلمات ثانية أو تختار موضوع:', 'No direct answer, but these look related 👇 You can rephrase or pick a topic:')
+      : t('ما فهمت عليك تمام 🙏 اكتبها بكلمات ثانية، مثل «أبي سباك» أو «كيف أسترجع فلوسي» — أو اختر موضوع من هنا:', 'Sorry, I didn’t quite get that 🙏 Try other words, like "I need a plumber" or "how do I get a refund" — or pick a topic:'),
     chips: popularChips(idx, t),
-    links: [{ label: t('كلّم فريق فزعة', 'Talk to the Fazaa team'), to: '/contact' }],
+    menu: await welcomeMenu(en, role),
+    links: [...related, { label: t('مركز المساعدة', 'Help center'), to: '/help' }, { label: t('كلّم فريق فزعة', 'Talk to the Fazaa team'), to: '/contact' }],
   });
 }
 

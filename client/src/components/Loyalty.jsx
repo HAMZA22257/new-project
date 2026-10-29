@@ -12,6 +12,8 @@ const REASONS = {
   review: ['تقييم', 'Review'],
   referral_inviter: ['صديق دعوته', 'Friend you invited'],
   referral_invitee: ['أول طلب (دعوة صديق)', 'First request (invite)'],
+  missed_appointment: ['تعويض: الشركة ما وصلت في موعدها', 'Compensation: missed appointment'],
+  company_invite: ['ترحيب: جيت عن طريق شركة', 'Welcome: joined via a company'],
   redeem: ['خصم على دفعة', 'Used on a payment'],
   redeem_refund: ['رجعت النقاط', 'Points returned'],
 };

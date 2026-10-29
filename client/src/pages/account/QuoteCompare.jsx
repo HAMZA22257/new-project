@@ -12,13 +12,14 @@ import { get, post } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { formatDate, formatNumber, formatPrice, telHref, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { FairPrice } from '../../components/PriceGuide.jsx';
 import { OpensAtNotice } from '../../components/RequestExtras.jsx';
 
 /** مقارنة عروض الأسعار جنبًا إلى جنب: الأرخص أولًا، والعميل يختار عرضًا واحدًا */
 export default function QuoteCompare() {
   const { group } = useParams();
   const { tr, L, locale } = useI18n();
-  const { cityById } = useCatalog();
+  const { cityById, serviceById } = useCatalog();
   const qc = useQueryClient();
   const toast = useToast();
   const [choosing, setChoosing] = useState(null);
@@ -100,6 +101,7 @@ export default function QuoteCompare() {
                 {q.amount != null ? (
                   <>
                     <p className="text-3xl font-extrabold tabular-nums text-ink-700">{formatPrice(q.amount, locale)}</p>
+                    <FairPrice className="mt-1" amount={q.amount} serviceSlug={serviceById(data.service.id)?.slug} cityId={data.cityId} />
                     {priced.length > 1 && (
                       <>
                         <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">

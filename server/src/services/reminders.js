@@ -146,5 +146,19 @@ export async function runReminderJobs() {
     upkeep: await runUpkeepReminders(),
     opening: await runOpeningNotices(),
     priceDrops: await runPriceDropAlerts(),
+    quoteExpiry: await runQuoteExpiryReminders(),
   };
+}
+
+/** عرض السعر بمدة (validDays) وبينتهي بكرة والعميل ما رد: نذكّره مرة وحدة */
+export async function runQuoteExpiryReminders() {
+  const rows = await sql`
+    UPDATE service_requests sr SET quote_expiry_reminded_at = now()
+    FROM companies c
+    WHERE c.id = sr.company_id AND sr.status = 'new' AND sr.quote_amount IS NOT NULL AND sr.quote_expiry_reminded_at IS NULL
+      AND (sr.quote_items->>'validDays') IS NOT NULL
+      AND sr.quoted_at + make_interval(days => (sr.quote_items->>'validDays')::int) BETWEEN now() AND now() + interval '1 day'
+    RETURNING sr.ref, sr.customer_id, c.name AS company_name`;
+  for (const r of rows) await notify(r.customer_id, 'quote_expiring', { ref: r.ref, company: r.company_name }, `/account/requests/${r.ref}`, { email: true }).catch(() => {});
+  return rows.length;
 }

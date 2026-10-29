@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, ArrowRight, ArrowLeft, ShieldCheck, Lock, Mail, Pencil } from 'lucide-react';
 import { RequestStatus, CompanyStatus } from '../../components/Dashboard.jsx';
 import ReviewPhotos from '../../components/ReviewPhotos.jsx';
-import { Alert, Badge, Button, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
+import { Alert, Badge, Button, cx, EmptyState, ErrorAlert, Modal, PageLoader, Pagination, Segmented, Stars, TextArea, TextField, useForm } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
@@ -492,12 +492,40 @@ export function AdminRequests() {
   );
 }
 
+/** محادثة رسالة الدعم + الرد (يوصل للعميل في حسابه وبالإيميل) */
+function AdminThread({ id, onDone }) {
+  const { tr, locale } = useI18n();
+  const { data } = useQuery({ queryKey: ['admin-thread', id], queryFn: () => get(`/admin/messages/${id}/thread`) });
+  const f = useForm({ body: '' });
+  async function send(e) {
+    e.preventDefault();
+    const res = await f.submit(() => post(`/admin/messages/${id}/reply`, { body: f.values.body }));
+    if (res) onDone();
+  }
+  return (
+    <div className="mt-3 space-y-2 rounded-2xl bg-slate-50 p-3">
+      {data?.replies.map((r) => (
+        <div key={r.id} className={r.fromAdmin ? 'rounded-xl bg-brand-50 p-2.5' : 'rounded-xl bg-white p-2.5'}>
+          <p className="text-xs font-bold text-slate-500">{r.fromAdmin ? tr('ردّنا', 'Our reply') : tr('العميل', 'Customer')} · {formatDateTime(r.createdAt, locale)}</p>
+          <p className="whitespace-pre-line text-sm">{r.body}</p>
+        </div>
+      ))}
+      <form onSubmit={send} className="space-y-2" noValidate>
+        <ErrorAlert error={f.error} />
+        <TextArea label={tr('ردّك (يوصله في حسابه وبالإيميل)', 'Your reply (in-app and email)')} rows={3} maxLength={3000} value={f.values.body} onChange={f.set('body')} />
+        <Button size="sm" type="submit" loading={f.submitting} disabled={!f.values.body.trim()}>{tr('أرسل الرد', 'Send reply')}</Button>
+      </form>
+    </div>
+  );
+}
+
 // ——— رسائل تواصل معنا ———
 export function AdminMessages() {
   const { tr, locale } = useI18n();
   usePageTitle(tr('رسائل التواصل', 'Messages'));
   const qc = useQueryClient();
   const [status, setStatus] = useState('new');
+  const [open, setOpen] = useState(null);
   const { data, isLoading, page, setPage } = usePaged('admin-messages', `/admin/messages?status=${status}`, [status]);
   async function setMsg(id, next) {
     await post(`/admin/messages/${id}`, { status: next });
@@ -509,6 +537,7 @@ export function AdminMessages() {
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[
         { value: 'new', label: tr('جديدة', 'New') },
         { value: 'read', label: tr('مقروءة', 'Read') },
+        { value: 'answered', label: tr('ردّينا', 'Answered') },
         { value: 'archived', label: tr('مؤرشفة', 'Archived') },
         { value: 'all', label: tr('الكل', 'All') },
       ]} />
@@ -522,9 +551,11 @@ export function AdminMessages() {
                   <span className="text-sm text-slate-500">{formatDateTime(m.createdAt, locale)}</span>
                 </div>
                 <p className="text-sm text-slate-600">{m.name} · <bdi>{m.email}</bdi>{m.phone && <> · <bdi dir="ltr">{displayPhone(m.phone)}</bdi></>}</p>
+                {(m.category || m.requestRef) && <p className="mt-1 text-xs text-slate-500">{[m.category, m.requestRef].filter(Boolean).join(' · ')}{m.hasAccount ? ` · ${tr('عنده حساب', 'has an account')}` : ''}</p>}
                 <p className="mt-2 whitespace-pre-line text-slate-700">{m.message}</p>
+                {open === m.id && <AdminThread id={m.id} onDone={() => { setOpen(null); qc.invalidateQueries({ queryKey: ['admin-messages'] }); qc.invalidateQueries({ queryKey: ['admin-stats'] }); }} />}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button size="sm" href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`} onClick={() => m.status === 'new' && setMsg(m.id, 'read')}><Mail className="size-4" /> {tr('رد بالإيميل', 'Reply')}</Button>
+                  {open !== m.id && <Button size="sm" onClick={() => setOpen(m.id)}><Mail className="size-4" /> {m.replies ? tr(`المحادثة (${m.replies}) ورد`, `Thread (${m.replies}) & reply`) : tr('رد', 'Reply')}</Button>}
                   {m.status !== 'read' && <Button size="sm" variant="secondary" onClick={() => setMsg(m.id, 'read')}>{tr('خلّها مقروءة', 'Mark read')}</Button>}
                   {m.status !== 'archived' && <Button size="sm" variant="ghost" onClick={() => setMsg(m.id, 'archived')}>{tr('أرشفها', 'Archive')}</Button>}
                 </div>

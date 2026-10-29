@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { MailWarning, Megaphone } from 'lucide-react';
+import { MailWarning, Megaphone, WifiOff } from 'lucide-react';
 import Header from './Header.jsx';
 import Footer from './Footer.jsx';
 import WhatsAppFab from './WhatsAppFab.jsx';
@@ -13,7 +13,21 @@ import { useSite } from '../lib/site.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { patch, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
-import { forgetReferral, storedReferral } from '../lib/referral.js';
+import { forgetCompanyInvite, forgetReferral, storedCompanyInvite, storedReferral } from '../lib/referral.js';
+import { useOnline } from '../lib/offline.js';
+
+/** بدون إنترنت: الصفحات تطلع بآخر نسخة محفوظة، والإرسال يرجع يشتغل أول ما يرجع النت */
+function OfflineBanner() {
+  const { tr } = useI18n();
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <div role="status" className="relative z-40 bg-slate-800 px-4 py-2 text-center text-sm font-semibold text-white">
+      <WifiOff className="me-1.5 inline size-4 align-[-3px]" aria-hidden="true" />
+      {tr('أنت بدون إنترنت — تشوف آخر نسخة محفوظة، وكل شي يتحدث لحاله أول ما يرجع النت.', 'You’re offline — showing the last saved copy. Everything updates when you’re back online.')}
+    </div>
+  );
+}
 
 function VerifyEmailBanner() {
   const { user } = useAuth();
@@ -132,10 +146,31 @@ function useAttachReferral() {
   }, [user]);
 }
 
+/** "جيب عملاءك": عميل سجّل بعد ما فتح رابط شركة ← يتابعها وياخذ نقاط ترحيب */
+function useAttachCompanyInvite() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const { tr } = useI18n();
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current || user?.role !== 'customer') return;
+    const slug = storedCompanyInvite();
+    if (!slug) return;
+    tried.current = true;
+    post('/me/company-invite', { slug })
+      .then((res) => {
+        forgetCompanyInvite();
+        if (res?.joined) toast.success(tr(`أهلًا فيك! ${res.company} أهدتك ${res.points} نقطة وصرت تتابعها 🎁`, `Welcome! ${res.company} gave you ${res.points} points 🎁`));
+      })
+      .catch(() => {});
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export default function Layout() {
   const { tr } = useI18n();
   useSaveLocale();
   useAttachReferral();
+  useAttachCompanyInvite();
   const { pathname } = useLocation();
   const section = pathname.split('/')[1] || 'home';
   const transitionKey = SHELLS.has(section) ? section : pathname;
@@ -146,6 +181,7 @@ export default function Layout() {
         {tr('روح للمحتوى', 'Skip to content')}
       </a>
       {/* الشرائط فوق الهيدر: أول قسم في الصفحة يمتد خلف الهيدر (بدون خلفية)، فلا يغطي الهيدر أي شريط */}
+      <OfflineBanner />
       <Announcement />
       <VerifyEmailBanner />
       <Header />

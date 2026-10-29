@@ -33,6 +33,32 @@ const EMAIL_TEXT = {
   warranty_ignored: (d) => `${d.company} ما ردّت على طلب الضمان ${d.ref} خلال 48 ساعة — انحسبت عليها في درجة فزعة. تقدر تطلب شركة ثانية من فزعة.`,
   warranty_review: (d) => `انحلت مشكلة الضمان في الطلب ${d.ref} 👍 قيّم تجربتك — تقييمك يساعد غيرك يختار الشركة اللي تلتزم`,
   welcome_tip: (d) => d.text,
+  quote_signed: (d) => `العميل وقّع على عرض سعرك (${d.amount} ريال) للطلب ${d.ref} ✍️`,
+  request_referred: (d) => `${d.from} ما تقدر على طلبك، فحوّلته لـ ${d.to} (شركة موثّقة) — تابع الطلب الجديد ${d.ref}`,
+  request_arrived: (d) => `فني ${d.company} وصل وبدأ الشغل ✅ (الطلب ${d.ref})`,
+  quote_expiring: (d) => `عرض سعر ${d.company} على طلبك ${d.ref} ينتهي بكرة ⏳ — وافق أو فاوض قبل لا ينتهي`,
+  company_invite_joined: (d) => `${d.name} سجّل في فزعة من رابطك وصار يتابع شركتك 🎉`,
+  support_reply: (d) => `ردّ عليك دعم فزعة على «${d.subject}» 💬`,
+  request_tip: (d) => `وصلتك إكرامية ${d.amount} ريال من العميل على الطلب ${d.ref} 💚 شغلك مقدّر`,
+  gift_paid: (d) => `هديتك لـ ${d.name} جاهزة 🎁 رصيد ${d.amount} ريال — الكود: ${d.code}`,
+  gift_redeemed: (d) => `${d.name} استخدم هديتك 💚`,
+  appointment_missed: (d) => `${d.company} ما وصلت في موعدها — عوضناك بـ ${d.points} نقطة تخصمها من دفعتك الجاية 💚 (الطلب ${d.ref})`,
+  appointment_missed_company: (d) => `فاتك موعد الطلب ${d.ref} بدون "في الطريق" — انحسب عليك في درجة فزعة. كلّم العميل وحدد موعد جديد.`,
+  company_followed_offer: (d) => `${d.company} ${d.kind === 'deal' ? 'فتحت عرض حي جديد' : 'نزّلت عرض جديد'}: ${d.title} 🏷️`,
+  company_campaign: (d) => `${d.company}: ${d.title} — ${d.body}`,
+  deal_reached: (d) => `اكتمل عدد الجيران في «${d.title}» 🎉 انفتح طلبك ${d.ref} بالسعر المخفّض`,
+  deal_company_reached: (d) => `${d.first ? 'اكتمل عرض الحي' : 'جار جديد انضم لعرض الحي'} «${d.title}» — عندك ${d.count} طلب جديد`,
+  deal_failed: (d) => `عرض الحي «${d.title}» ${d.cancelled ? 'انلغى' : 'ما اكتمل عدده'} — ما انفتحت طلبات وما عليك شي`,
+  request_forwarded: (d) => `${d.company} ما ردت خلال 3 ساعات — بعتنا طلبك لـ ${d.count} شركات ثانية عشان ما تستنى`,
+  request_work_photos: (d) => `${d.company} رفعت صور الشغل بعد ما خلص 📸 — شوف النتيجة في طلبك ${d.ref}`,
+  question_new: (d) => `عميل سأل سؤال في خدماتك — جوابك يعرّف الناس عليك`,
+  question_answered: (d) => `${d.company} جاوبت على سؤالك 💬`,
+  plus_active: (d) => `اشتراكك في فزعة بلس شغّال ${d.period === 'yearly' ? 'لسنة' : 'لشهر'} 👑 استمتع بالمزايا`,
+  asset_due: (d) => `موعد صيانة «${d.label}» قرّب (${d.date}) — اطلبها بضغطة من «بيتي»`,
+  open_job_new: (d) => `عميل نشر شغل في خدماتك ومدينتك — قدّم سعرك قبل غيرك`,
+  open_job_bid: (d) => `${d.company} قدّمت سعر ${d.amount} ريال على شغلك — قارن واختار`,
+  open_job_won: (d) => `العميل اختار عرضك (${d.amount} ريال) 🎉 صار طلب مقبول ${d.ref} — تواصل معه وحدد الموعد`,
+  open_job_lost: (d) => `العميل اختار عرض ثاني هالمرة — في سوق الطلبات شغلات ثانية تنتظرك`,
   deposit_expired: (d) => `انلغى حجزك ${d.ref} لأن العربون ما انْدفع خلال ساعة — تقدر تحجز من جديد`,
   deposit_expired_company: (d) => `انلغى الحجز الفوري ${d.ref} (العميل ما دفع العربون) — الموعد فضى`,
   identity_verified: (d) => `تم توثيق هويتك ✅ شارة «هوية موثّقة» تطلع للعملاء الحين`,
@@ -77,7 +103,7 @@ const EMAIL_TEXT = {
   request_on_the_way: (d) => `${d.company}: الفني في الطريق لك${d.eta ? ` ويوصل خلال ${d.eta} دقيقة تقريبًا` : ''} (${d.ref})`,
   upkeep_reminder: (d) => `صار لك ${d.months} شهور من ${d.service} مع ${d.company} — تبي تطلبها مرة ثانية؟`,
   urgent_request_waiting: (d) => `طلب عاجل ينتظرك من وقت ما كنت مسكّر (${d.ref}) — رد عليه الحين`,
-  request_assigned: (d) => `وزّع عليك صاحب الشركة الطلب ${d.ref}${d.service ? ` (${d.service})` : ''}`,
+  request_assigned: (d) => (d.sameTech ? `عميل طلبك بالاسم مرة ثانية 👏 الطلب ${d.ref} صار عندك` : `وزّع عليك صاحب الشركة الطلب ${d.ref}${d.service ? ` (${d.service})` : ''}`),
   trial_started: (d) => `هديّة الترحيب: فزعة Pro مجانًا ${d.days} يوم (لين ${d.until}) — جرّب كل المزايا`,
   referral_reward: (d) => (d.side === 'referrer' ? `${d.company} انضمت بدعوتك — أخذت ${d.days} يوم Pro مجانًا 🎁` : `أخذت ${d.days} يوم Pro مجانًا لأنك سجلت بدعوة من ${d.company} 🎁`),
   staff_update: (d) => `${d.staff} ${d.status === 'completed' ? 'خلّص' : 'بدأ'} الطلب ${d.ref}`,
@@ -178,14 +204,14 @@ export async function notify(userId, type, data = {}, link = null, { email = fal
 
 // ——— اختيار وش يوصل على الجوال ———
 export const PUSH_GROUPS = ['requests', 'messages', 'market', 'reminders'];
-const REMINDER_TYPES = new Set(['request_draft', 'upkeep_reminder', 'service_alert', 'review_reminder', 'market_alert', 'market_price_drop', 'broadcast', 'referral_reward', 'trial_started']);
+const REMINDER_TYPES = new Set(['asset_due', 'request_draft', 'upkeep_reminder', 'service_alert', 'review_reminder', 'market_alert', 'market_price_drop', 'broadcast', 'referral_reward', 'trial_started']);
 
 /** مجموعة نوع الإشعار — null = يوصل دايمًا (الأمان، الدفع، التوثيق، أعطال الموقع) */
 export function pushGroup(type) {
   if (type === 'request_message' || type === 'market_message') return 'messages';
   if (REMINDER_TYPES.has(type)) return 'reminders';
   if (type.startsWith('market_')) return 'market';
-  if (/^(request_(?!payout)|quote_|urgent_|appointment_|reschedule_|warranty_|schedule_|review_new$|review_reply$|staff_update$)/.test(type)) return 'requests';
+  if (/^(request_(?!payout)|open_job_|question_|deal_|quote_|urgent_|appointment_|reschedule_|warranty_|schedule_|review_new$|review_reply$|staff_update$)/.test(type)) return 'requests';
   return null;
 }
 

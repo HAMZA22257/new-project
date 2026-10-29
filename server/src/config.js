@@ -185,6 +185,19 @@ export const config = {
   },
 
   // "مساعد فزعة": يشتغل بدون مفتاح (فهم الكلمات + الأسئلة الشائعة)، ومع مفتاح Claude يفهم أي صياغة
+  // موقع كل شركة برابط فرعي (اسم-الشركة.fazaaapp.com) — يتحول لصفحتها الخاصة. يحتاج سجل DNS عام (*.الدومين)
+  siteRootDomain: (env.SITE_ROOT_DOMAIN || (() => {
+    try {
+      return new URL(appUrl).hostname.replace(/^www\./, '');
+    } catch {
+      return '';
+    }
+  })()).toLowerCase(),
+  // تطبيق أندرويد (Google Play عن طريق PWABuilder): اسم الحزمة وبصمة التوقيع — يربط التطبيق بالموقع (يفتح بدون شريط المتصفح)
+  androidApp: {
+    package: (env.ANDROID_APP_PACKAGE || '').trim(),
+    sha256: (env.ANDROID_APP_SHA256 || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(s)),
+  },
   ai: {
     apiKey: isTest ? env.AI_TEST_KEY || '' : env.ANTHROPIC_API_KEY || '',
     model: env.AI_MODEL || 'claude-opus-5-5',

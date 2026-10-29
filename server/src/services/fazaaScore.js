@@ -22,7 +22,7 @@ export function scoreParts(c) {
 
   // الالتزام: الطلبات اللي خلصت مقابل اللي لغاها مقدم الخدمة بعد ما قبلها أو تجاهل ضمانها (آخر 6 شهور) — بداية افتراضية 80%
   const done = Number(c.done) || 0;
-  const dropped = (Number(c.dropped) || 0) + (Number(c.warranty_ignored) || 0);
+  const dropped = (Number(c.dropped) || 0) + (Number(c.warranty_ignored) || 0) + 0.5 * (Number(c.ignored) || 0) + (Number(c.missed) || 0);
   const reliability = clamp(((done + 4) / (done + dropped + 5)) * 20, 20);
 
   // سرعة الرد (الوسيط من شارة "يرد خلال ساعة")
@@ -64,7 +64,9 @@ export async function refreshFazaaScores() {
                AND EXISTS (SELECT 1 FROM request_events e WHERE e.request_id = sr.id AND e.status = 'accepted')
                AND EXISTS (SELECT 1 FROM request_events e WHERE e.request_id = sr.id AND e.status = 'cancelled' AND e.actor_id IS DISTINCT FROM sr.customer_id))::int AS dropped,
            (SELECT COUNT(*) FROM warranty_claims w JOIN service_requests sr ON sr.id = w.request_id
-             WHERE sr.company_id = c.id AND w.status = 'ignored' AND w.updated_at > now() - interval '180 days')::int AS warranty_ignored
+             WHERE sr.company_id = c.id AND w.status = 'ignored' AND w.updated_at > now() - interval '180 days')::int AS warranty_ignored,
+           (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.forwarded_at > now() - interval '180 days' AND sr.accepted_at IS NULL)::int AS ignored,
+           (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.missed_at > now() - interval '180 days')::int AS missed
     FROM companies c WHERE c.status = 'verified'`;
   let alerted = 0;
   for (const c of rows) {

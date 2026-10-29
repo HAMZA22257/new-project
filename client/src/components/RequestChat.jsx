@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, CalendarClock, Camera, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
 import { SavedReplyChips } from './SavedReplies.jsx';
+import { AiWriteButton } from './AiWrite.jsx';
 import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
 import { Picker } from './Picker.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -11,6 +12,7 @@ import { errorMessage } from '../lib/messages.js';
 import { formatDate, timeAgo, intl } from '../lib/format.js';
 import { UserAvatar } from './ProfileCard.jsx';
 import { VoiceNote, VOICE_MAX_SECONDS, canRecordVoice, formatSeconds, useVoiceRecorder } from './VoiceNote.jsx';
+import { videoProblem } from '../lib/video.js';
 
 /** المحادثة داخل الطلب: العميل والشركة يتراسلون هنا بدل ما يطلعون برا المنصة */
 export function RequestChat({ r, side }) {
@@ -36,7 +38,37 @@ export function RequestChat({ r, side }) {
     return () => URL.revokeObjectURL(url);
   }, [photo]);
   const key = ['request-messages', r.ref];
-  const { data } = useQuery({ queryKey: key, queryFn: () => get(`/requests/${r.ref}/messages`), refetchInterval: 15_000 });
+  // لحظيًا: الرسايل و"يكتب..." وتحديثات الطلب توصل على طول (والتحديث كل شوي يبقى احتياط)
+  const [live, setLive] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const lastTypingSent = useRef(0);
+  useEffect(() => {
+    if (typeof EventSource === 'undefined') return undefined;
+    const es = new EventSource(`/api/requests/${r.ref}/live`);
+    let t;
+    es.onopen = () => setLive(true);
+    es.onerror = () => setLive(false);
+    es.addEventListener('message', () => {
+      setTyping(false);
+      qc.invalidateQueries({ queryKey: ['request-messages', r.ref] });
+    });
+    es.addEventListener('typing', () => {
+      setTyping(true);
+      clearTimeout(t);
+      t = setTimeout(() => setTyping(false), 4000);
+    });
+    es.addEventListener('request', () => qc.invalidateQueries({ queryKey: ['request', r.ref] }));
+    return () => {
+      clearTimeout(t);
+      es.close();
+    };
+  }, [r.ref, qc]);
+  const sendTyping = () => {
+    if (Date.now() - lastTypingSent.current < 3000) return;
+    lastTypingSent.current = Date.now();
+    post(`/requests/${r.ref}/typing`).catch(() => {});
+  };
+  const { data } = useQuery({ queryKey: key, queryFn: () => get(`/requests/${r.ref}/messages`), refetchInterval: live ? 60_000 : 15_000 });
   const messages = data?.messages || [];
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
@@ -70,7 +102,7 @@ export function RequestChat({ r, side }) {
       if (photo || voice.clip) {
         const form = new FormData();
         form.append('body', body);
-        if (photo) form.append('photo', photo);
+        if (photo) form.append(photo.type.startsWith('video/') ? 'video' : 'photo', photo);
         else {
           form.append('voice', voice.clip.file);
           form.append('voiceSeconds', String(voice.clip.seconds));
@@ -138,6 +170,7 @@ export function RequestChat({ r, side }) {
                 </a>
               )}
               {m.voice && <VoiceNote voice={m.voice} mine={m.mine} />}
+              {m.video && <video src={m.video} controls playsInline preload="metadata" className="-mx-1 mb-1 max-h-72 w-[calc(100%+0.5rem)] rounded-2xl bg-black" />}
               {m.body && <p className="whitespace-pre-line">{m.body}</p>}
               <span className={cx('mt-0.5 block text-[11px]', m.mine ? 'text-white/70' : 'text-slate-500')}>{timeAgo(m.createdAt, locale)}</span>
             </div>
@@ -146,7 +179,9 @@ export function RequestChat({ r, side }) {
       </ol>
       {data?.canSend ? (
         <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
+          {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب...`, `${other} is typing...`)}</p>}
           {side === 'company' && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
+          {side === 'company' && !r.staff && <AiWriteButton kind="reply" requestRef={r.ref} hint={text.trim() || undefined} label={text.trim() ? tr('رتّب ردي', 'Polish my reply') : tr('اقترح رد', 'Suggest a reply')} onResult={(res) => setText(res.text.slice(0, 1000))} />}
           {location && (
             <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
               <MapPin className="size-4.5" />
@@ -178,7 +213,11 @@ export function RequestChat({ r, side }) {
           )}
           {preview && (
             <div className="relative inline-block">
-              <img src={preview} alt={tr('الصورة اللي بترسلها', 'Photo to send')} className="h-24 rounded-2xl object-cover ring-1 ring-[var(--line)]" />
+              {photo?.type?.startsWith('video/') ? (
+                <video src={preview} muted playsInline className="h-24 rounded-2xl bg-black object-cover ring-1 ring-[var(--line)]" />
+              ) : (
+                <img src={preview} alt={tr('الصورة اللي بترسلها', 'Photo to send')} className="h-24 rounded-2xl object-cover ring-1 ring-[var(--line)]" />
+              )}
               <button type="button" onClick={() => setPhoto(null)} className="absolute -end-2 -top-2 flex size-7 items-center justify-center rounded-full bg-slate-900/80 text-white" aria-label={tr('شيل الصورة', 'Remove photo')}>
                 <X className="size-4" />
               </button>
@@ -188,18 +227,21 @@ export function RequestChat({ r, side }) {
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/*,video/mp4,video/webm,video/quicktime"
               className="sr-only"
               tabIndex={-1}
-              onChange={(e) => {
+              onChange={async (e) => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
-                if (file.size > 8 * 1024 * 1024) return toast.error(tr('الصورة كبيرة — الحد 8 ميجا', 'Photo too large — max 8 MB'));
+                if (file.type.startsWith('video/')) {
+                  const problem = await videoProblem(file, tr);
+                  if (problem) return toast.error(problem);
+                } else if (file.size > 8 * 1024 * 1024) return toast.error(tr('الصورة كبيرة — الحد 8 ميجا', 'Photo too large — max 8 MB'));
                 setPhoto(file);
               }}
             />
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة', 'Attach a photo')}>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة أو فيديو', 'Attach a photo or video')}>
               <Camera className="size-5" />
             </button>
             <button type="button" onClick={shareLocation} disabled={locating} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300 disabled:opacity-60" aria-label={tr('ابعت موقعي', 'Send my location')}>
@@ -221,7 +263,10 @@ export function RequestChat({ r, side }) {
                 rows={1}
                 maxLength={1000}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  if (e.target.value) sendTyping();
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) send(e);
                 }}
@@ -249,11 +294,21 @@ export const TIME_SLOTS = (tr) => [
 ];
 
 /** موعد الزيارة كنص قصير: "الأحد 21 أكتوبر — العصر" */
+/** التاريخ الهجري (أم القرى) مثل "14 رجب" — السعوديين يستخدمونه كثير */
+export function hijriDate(date) {
+  try {
+    return intl('DateTimeFormat', 'ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00+03:00`));
+  } catch {
+    return '';
+  }
+}
+
 export function appointmentText(a, tr, locale) {
   if (!a?.date) return '';
   const slot = TIME_SLOTS(tr).find((s) => s.value === a.time);
   const day = intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB', { weekday: 'long' }).format(new Date(`${String(a.date).slice(0, 10)}T12:00:00`));
-  return `${day} ${formatDate(String(a.date).slice(0, 10), locale, { year: undefined })}${slot && a.time !== 'any' ? ` — ${slot.label}` : ''}`;
+  const hijri = locale === 'ar' ? ` (${hijriDate(String(a.date).slice(0, 10))})` : '';
+  return `${day} ${formatDate(String(a.date).slice(0, 10), locale, { year: undefined })}${hijri}${slot && a.time !== 'any' ? ` — ${slot.label}` : ''}`;
 }
 
 /** نموذج الموعد (للشركة): عند قبول الطلب أو تغيير الموعد لاحقًا */

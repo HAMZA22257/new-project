@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { topMisses } from '../services/assistant.js';
 import { aiStatus } from '../integrations/claude.js';
 import { sql, one } from '../db/index.js';
+import { config } from '../config.js';
 import { HttpError, notFound, badRequest, conflict, forbidden } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zId, zPage, zMobile, zEmail, zPhone, zUrl, optional } from '../lib/validation.js';
 import { escapeLike } from '../lib/text.js';
 import { hashPassword } from '../lib/password.js';
-import { randomRef, randomDigits, randomSlug, safeEqual } from '../lib/crypto.js';
+import { randomRef, randomDigits, randomSlug, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
 import { listArticles, findArticle, articleFull } from '../services/articles.js';
 import { pendingWhatsappRequest, whatsappRequestHash, completeWhatsappRequest } from '../services/phoneCode.js';
 import { whatsappLinkStatus, startWhatsappLinking, unlinkWhatsapp, sendWhatsappLinkTest } from '../integrations/whatsappLink.js';
@@ -46,10 +47,16 @@ import { performanceReport } from '../services/performance.js';
 import { serviceCommission, saveServiceCommission } from '../services/requestPayments.js';
 import { funnelReport } from '../services/funnel.js';
 import { decideIdentity } from '../services/identity.js';
+import { plusSettings, savePlusSettings } from '../services/plus.js';
+import { adminReply, thread } from '../services/support.js';
+import { couponView as customerCouponView } from '../services/customerCoupons.js';
+import { pageView as campaignPageView } from '../services/campaignPages.js';
+import { ADMIN_SCOPES, requireAdminScope, requireOwner } from '../middleware/adminScopes.js';
 
 const r = Router();
 r.use(requireAdmin);
 r.use(limits.admin);
+r.use(requireAdminScope);
 
 const SIZE = 25;
 const like = (q) => `%${escapeLike(q)}%`;
@@ -1005,6 +1012,17 @@ r.put(
   }
 );
 
+// ——— "فزعة بلس" للعملاء ———
+r.get('/billing/plus', async (_req, res) => {
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM users WHERE plus_until > now()`;
+  res.json({ plus: await plusSettings(), subscribers: n });
+});
+r.put('/billing/plus', requireRecentMfa, validate({ body: z.object({ enabled: z.boolean(), monthly: z.coerce.number().min(1).max(1000), yearly: z.coerce.number().min(1).max(10000), pointsMultiplier: z.coerce.number().int().min(1).max(5), payDiscountPercent: z.coerce.number().int().min(0).max(20) }) }), async (req, res) => {
+  const plus = await savePlusSettings(req.v.body, req.user.id);
+  await audit(req, 'admin.plus_updated', { meta: plus });
+  res.json({ plus });
+});
+
 // ——— عمولة فزعة على الخدمات المدفوعة عن طريق فزعة ———
 r.get('/billing/service-commission', async (_req, res) => {
   res.json({ commission: await serviceCommission() });
@@ -1019,6 +1037,137 @@ r.put(
     res.json({ commission });
   }
 );
+
+// ——— مساعدين الإدارة (للصاحب بس): يضيفهم بصلاحيات محدودة ويرسل لهم رابط تفعيل ———
+r.get('/assistants', requireOwner, async (_req, res) => {
+  const rows = await sql`SELECT id, name, email, status, admin_scopes, last_login_at, totp_enabled FROM users WHERE role = 'admin' AND admin_scopes IS NOT NULL ORDER BY created_at`;
+  res.json({ assistants: rows.map((u) => ({ id: u.id, name: u.name, email: u.email, status: u.status, scopes: u.admin_scopes, lastLoginAt: u.last_login_at, mfa: u.totp_enabled })) });
+});
+r.post('/assistants', requireOwner, requireRecentMfa, validate({ body: z.object({ name: zText(2, 80), email: z.string().trim().toLowerCase().email().max(120), scopes: z.array(z.enum(ADMIN_SCOPES)).min(1) }) }), async (req, res) => {
+  const b = req.v.body;
+  if (await one(sql`SELECT 1 FROM users WHERE email = ${b.email}`)) throw new HttpError(422, 'validation_failed', { fields: { email: 'email_taken' } });
+  const placeholder = await hashPassword(randomToken(32));
+  const token = randomToken(32);
+  await sql.begin(async (tx) => {
+    const [u] = await tx`
+      INSERT INTO users (name, email, password_hash, role, locale, admin_scopes, email_verified_at) VALUES (${b.name}, ${b.email}, ${placeholder}, 'admin', 'ar', ${b.scopes}, now())
+      RETURNING id`;
+    await tx`INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) VALUES (${u.id}, 'reset_password', ${sha256(token)}, now() + interval '7 days')`;
+    await audit(req, 'admin.assistant_added', { targetType: 'user', targetId: u.id, meta: { scopes: b.scopes } }, tx);
+  });
+  const link = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}&invite=1`;
+  sendMail({ to: b.email, ...emails.teamInvite(b.name, 'إدارة فزعة', link) }).catch(() => {});
+  res.status(201).json({ inviteLink: link });
+});
+r.patch('/assistants/:id', requireOwner, requireRecentMfa, validate({ params: z.object({ id: zId }), body: z.object({ scopes: z.array(z.enum(ADMIN_SCOPES)).min(1).optional(), active: z.boolean().optional() }) }), async (req, res) => {
+  const { scopes, active } = req.v.body;
+  const [u] = await sql`
+    UPDATE users SET admin_scopes = COALESCE(${scopes ?? null}::text[], admin_scopes),
+      status = CASE WHEN ${active ?? null}::boolean IS NULL THEN status WHEN ${active ?? null}::boolean THEN 'active' ELSE 'suspended' END
+    WHERE id = ${req.v.params.id} AND role = 'admin' AND admin_scopes IS NOT NULL RETURNING id, status`;
+  if (!u) throw notFound();
+  if (u.status !== 'active') await sql`DELETE FROM sessions WHERE user_id = ${u.id}`;
+  await audit(req, 'admin.assistant_updated', { targetType: 'user', targetId: u.id, meta: { scopes, active } });
+  res.json({ ok: true });
+});
+
+// ——— صفحات الحملات الموسمية ———
+const campaignSchema = z.object({
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/),
+  title: zText(3, 80),
+  subtitle: zOptText(200),
+  body: zOptText(2000),
+  emoji: zOptText(8),
+  serviceIds: z.array(zId).max(12).default([]),
+  cityId: optional(zId),
+  couponCode: optional(z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/)),
+  startsOn: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+  endsOn: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+});
+const listCampaignPages = async () => (await sql`SELECT * FROM campaign_pages ORDER BY created_at DESC LIMIT 100`).map(campaignPageView);
+r.get('/campaign-pages', async (_req, res) => {
+  res.json({ pages: await listCampaignPages() });
+});
+r.post('/campaign-pages', validate({ body: campaignSchema }), async (req, res) => {
+  const b = req.v.body;
+  try {
+    await sql`
+      INSERT INTO campaign_pages (slug, title, subtitle, body, emoji, service_ids, city_id, coupon_code, starts_on, ends_on)
+      VALUES (${b.slug}, ${b.title}, ${b.subtitle}, ${b.body}, ${b.emoji}, ${b.serviceIds}, ${b.cityId ?? null}, ${b.couponCode ?? null}, ${b.startsOn ?? null}, ${b.endsOn ?? null})`;
+  } catch (err) {
+    if (err.code === '23505') throw new HttpError(422, 'validation_failed', { fields: { slug: 'taken' } });
+    throw err;
+  }
+  await audit(req, 'admin.campaign_page_created', { meta: { slug: b.slug } });
+  res.status(201).json({ pages: await listCampaignPages() });
+});
+r.patch('/campaign-pages/:id', validate({ params: z.object({ id: zId }), body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
+  const rows = await sql`UPDATE campaign_pages SET is_active = ${req.v.body.isActive} WHERE id = ${req.v.params.id} RETURNING id`;
+  if (!rows.count) throw notFound();
+  res.json({ pages: await listCampaignPages() });
+});
+
+// ——— "تغطية الخدمات": وين الطلب أكثر من الشركات (آخر 30 يوم) — لتعرف أي شركات تجيب وفين ———
+r.get('/coverage', async (_req, res) => {
+  const rows = await sql`
+    WITH demand AS (
+      SELECT city_id, service_id, COUNT(*)::int AS n FROM (
+        SELECT city_id, service_id FROM service_requests WHERE created_at > now() - interval '30 days'
+        UNION ALL SELECT city_id, service_id FROM open_jobs WHERE created_at > now() - interval '30 days'
+        UNION ALL SELECT NULL::int, service_id FROM questions WHERE created_at > now() - interval '30 days' AND service_id IS NOT NULL
+      ) x WHERE city_id IS NOT NULL GROUP BY city_id, service_id
+    )
+    SELECT d.city_id, d.service_id, d.n AS demand,
+      (SELECT COUNT(DISTINCT c.id)::int FROM companies c JOIN company_services cs ON cs.company_id = c.id AND cs.service_id = d.service_id
+        WHERE c.status = 'verified' AND (c.city_id = d.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = d.city_id))) AS companies,
+      (SELECT COUNT(*)::int FROM service_requests sr WHERE sr.city_id = d.city_id AND sr.service_id = d.service_id AND sr.created_at > now() - interval '30 days' AND sr.status IN ('rejected', 'cancelled')) AS lost
+    FROM demand d
+    ORDER BY d.n::float / GREATEST((SELECT COUNT(DISTINCT c.id) FROM companies c JOIN company_services cs ON cs.company_id = c.id AND cs.service_id = d.service_id
+        WHERE c.status = 'verified' AND (c.city_id = d.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = d.city_id))), 1) DESC, d.n DESC
+    LIMIT 25`;
+  res.json({ items: rows.map((x) => ({ cityId: x.city_id, serviceId: x.service_id, demand: x.demand, companies: x.companies, lost: x.lost })) });
+});
+
+// ——— أكواد خصم العملاء (على الدفع عن طريق فزعة) ———
+const customerCouponSchema = z
+  .object({
+    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/),
+    percentOff: optional(z.coerce.number().int().min(1).max(90)),
+    amountOff: optional(z.coerce.number().min(1).max(10_000)),
+    maxDiscount: optional(z.coerce.number().min(1).max(10_000)),
+    minAmount: optional(z.coerce.number().min(1).max(100_000)),
+    maxUses: optional(z.coerce.number().int().min(1).max(100_000)),
+    firstOrderOnly: z.boolean().default(false),
+    cityId: optional(zId),
+    serviceId: optional(zId),
+    expiresAt: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+    note: zOptText(200),
+  })
+  .refine((b) => (b.percentOff == null) !== (b.amountOff == null), { message: 'one_discount', path: ['percentOff'] });
+const listCustomerCoupons = async () => (await sql`SELECT * FROM customer_coupons ORDER BY created_at DESC LIMIT 200`).map(customerCouponView);
+r.get('/customer-coupons', async (_req, res) => {
+  res.json({ coupons: await listCustomerCoupons() });
+});
+r.post('/customer-coupons', requireRecentMfa, validate({ body: customerCouponSchema }), async (req, res) => {
+  const b = req.v.body;
+  const h = (v) => (v == null ? null : Math.round(v * 100));
+  try {
+    await sql`
+      INSERT INTO customer_coupons (code, percent_off, amount_off, max_discount, min_amount, max_uses, first_order_only, city_id, service_id, expires_at, note, created_by)
+      VALUES (${b.code}, ${b.percentOff ?? null}, ${h(b.amountOff)}, ${h(b.maxDiscount)}, ${h(b.minAmount)}, ${b.maxUses ?? null}, ${b.firstOrderOnly},
+              ${b.cityId ?? null}, ${b.serviceId ?? null}, ${b.expiresAt ? `${b.expiresAt}T23:59:59+03:00` : null}, ${b.note}, ${req.user.id})`;
+  } catch (err) {
+    if (err.code === '23505') throw new HttpError(422, 'validation_failed', { fields: { code: 'coupon_exists' } });
+    throw err;
+  }
+  await audit(req, 'admin.customer_coupon_created', { meta: { code: b.code } });
+  res.status(201).json({ coupons: await listCustomerCoupons() });
+});
+r.patch('/customer-coupons/:id', requireRecentMfa, validate({ params: z.object({ id: zId }), body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
+  const rows = await sql`UPDATE customer_coupons SET is_active = ${req.v.body.isActive} WHERE id = ${req.v.params.id} RETURNING code`;
+  if (!rows.count) throw notFound();
+  res.json({ coupons: await listCustomerCoupons() });
+});
 
 // ——— أكواد الخصم على اشتراك Pro ———
 const couponSchema = z
@@ -1602,12 +1751,12 @@ r.get(
 // ——— رسائل تواصل معنا ———
 r.get(
   '/messages',
-  validate({ query: z.object({ status: z.enum(['new', 'read', 'archived', 'all']).default('new'), page: zPage }) }),
+  validate({ query: z.object({ status: z.enum(['new', 'read', 'answered', 'archived', 'all']).default('new'), page: zPage }) }),
   async (req, res) => {
     const { status, page } = req.v.query;
     const w = () => (status === 'all' ? sql`TRUE` : sql`status = ${status}`);
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM contact_messages WHERE ${w()}`;
-    const rows = await sql`SELECT * FROM contact_messages WHERE ${w()} ORDER BY created_at DESC LIMIT ${SIZE} OFFSET ${offset(page)}`;
+    const rows = await sql`SELECT m.*, (SELECT COUNT(*)::int FROM support_replies r WHERE r.message_id = m.id) AS replies FROM contact_messages m WHERE ${w()} ORDER BY m.updated_at DESC LIMIT ${SIZE} OFFSET ${offset(page)}`;
     res.json({
       total,
       page,
@@ -1620,13 +1769,26 @@ r.get(
         subject: m.subject,
         message: m.message,
         status: m.status,
+        category: m.category,
+        requestRef: m.request_ref,
+        hasAccount: !!m.user_id,
+        replies: m.replies,
         createdAt: m.created_at,
       })),
     });
   }
 );
 
-r.post('/messages/:id', validate({ params: z.object({ id: zId }), body: z.object({ status: z.enum(['new', 'read', 'archived']) }) }), async (req, res) => {
+r.get('/messages/:id/thread', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  res.json({ replies: await thread(req.v.params.id) });
+});
+r.post('/messages/:id/reply', validate({ params: z.object({ id: zId }), body: z.object({ body: zText(1, 3000) }) }), async (req, res) => {
+  await adminReply(req.user.id, req.v.params.id, req.v.body.body);
+  await audit(req, 'admin.support_replied', { targetType: 'message', targetId: req.v.params.id });
+  res.status(201).json({ ok: true });
+});
+
+r.post('/messages/:id', validate({ params: z.object({ id: zId }), body: z.object({ status: z.enum(['new', 'read', 'answered', 'archived']) }) }), async (req, res) => {
   const updated = await sql`UPDATE contact_messages SET status = ${req.v.body.status} WHERE id = ${req.v.params.id} RETURNING id`;
   if (!updated.count) throw notFound();
   res.json({ ok: true });
@@ -1992,7 +2154,8 @@ r.get('/performance', async (_req, res) => {
 // "مساعد فزعة": هل Claude مفعّل، وأكثر الأسئلة اللي ما فهمها (تساعد تضيف كلمات للخدمات)
 r.get('/assistant', async (_req, res) => {
   const { configured } = aiStatus();
-  res.json({ ai: configured, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })) });
+  const feedback = await sql`SELECT topic, helpful, unhelpful FROM assistant_feedback ORDER BY unhelpful DESC, helpful DESC LIMIT 20`;
+  res.json({ ai: configured, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })), feedback });
 });
 
 export default r;

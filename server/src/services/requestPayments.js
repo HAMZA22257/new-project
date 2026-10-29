@@ -9,6 +9,9 @@ import { notify, notifyAdmins } from './notifications.js';
 import { pointsBalance, redeemable, returnRedeemedPoints } from './loyalty.js';
 import { getSetting, setSetting } from './settings.js';
 import { isPro } from './companies.js';
+import { isPlus, plusSettings } from './plus.js';
+import { walletBalance } from './gifts.js';
+import { checkCoupon } from './customerCoupons.js';
 
 /*
   "ادفع عن طريق فزعة" لطلبات الخدمات (الدفع المضمون):
@@ -63,7 +66,7 @@ export const issueView = (i, side) =>
 /** قسم الدفع في صفحة الطلب */
 export function paymentView(row, side, issue = null, commissionPercent = null) {
   const paid = row.paid_halalas != null ? row.paid_halalas / 100 : null;
-  if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid + (row.pay_discount_halalas || 0) / 100 : null, commissionPercent, issue: issueView(issue, side) };
+  if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid - (row.tip_halalas || 0) / 100 + (row.pay_discount_halalas || 0) / 100 : null, tip: (row.tip_halalas || 0) / 100, commissionPercent, issue: issueView(issue, side) };
   if (side !== 'customer') return row.pay_status === 'none' ? null : { status: row.pay_status, paid };
   const amount = payableHalalas(row);
   const canPay = paymentsEnabled() && row.pay_status === 'none' && OPEN_STATUSES.includes(row.status) && amount >= 100;
@@ -73,6 +76,7 @@ export function paymentView(row, side, issue = null, commissionPercent = null) {
     amount: amount / 100,
     paid,
     discount: (row.pay_discount_halalas || 0) / 100,
+    tip: (row.tip_halalas || 0) / 100,
     canPay,
     canRelease: row.pay_status === 'held' && row.status === 'completed' && issue?.status !== 'escalated',
     canIssue: row.pay_status === 'held' && !issue,
@@ -85,7 +89,7 @@ export function paymentView(row, side, issue = null, commissionPercent = null) {
 }
 
 /** العميل يبدأ الدفع: فاتورة ميسّر (مع خصم النقاط لو اختار) */
-export async function createRequestCheckout(user, requestId, { usePoints = false } = {}) {
+export async function createRequestCheckout(user, requestId, { usePoints = false, useWallet = false, tipHalalas = 0, couponCode = null } = {}) {
   if (!paymentsEnabled()) throw new HttpError(503, 'payments_not_configured');
   const testMode = !!gateway.moyasarStatus().testMode;
   const prep = await sql.begin(async (tx) => {
@@ -94,24 +98,50 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     if (r.pay_status !== 'none' || !OPEN_STATUSES.includes(r.status)) throw new HttpError(409, 'invalid_transition');
     const gross = payableHalalas(r);
     if (gross < 100) throw new HttpError(409, 'nothing_to_pay');
+    // إكرامية للفني (اختيارية، لين 500 ريال وما تزيد على سعر الطلب)
+    const tip = Math.max(0, Math.min(Math.round(tipHalalas) || 0, 50000, gross));
     // فاتورة معلقة حديثة بنفس المبلغ: نرجّعها بدل ما ننشئ ثانية
     const recent = await one(tx`
       SELECT ref, checkout_url FROM request_payments
-      WHERE request_id = ${r.id} AND kind = 'charge' AND status = 'pending' AND gross_halalas = ${gross}
+      WHERE request_id = ${r.id} AND kind = 'charge' AND status = 'pending' AND gross_halalas = ${gross} AND tip_halalas = ${tip}
         AND checkout_url IS NOT NULL AND created_at > now() - interval '30 minutes'
       ORDER BY id DESC LIMIT 1`);
-    if (recent) return { reused: recent };
+    if (recent && !couponCode) return { reused: recent };
     let points = 0;
     let discount = 0;
+    // فزعة بلس: خصم إضافي (تتحمله فزعة)
+    const [cu] = await tx`SELECT plus_until FROM users WHERE id = ${user.id}`;
+    if (isPlus(cu)) discount += Math.floor((gross * (await plusSettings()).payDiscountPercent) / 100);
     if (usePoints) {
       // قفل لكل عميل: ما تنصرف نفس النقاط على دفعتين بنفس اللحظة
       await tx`SELECT pg_advisory_xact_lock(73215400, ${user.id})`;
-      ({ points, discountHalalas: discount } = redeemable(await pointsBalance(user.id, tx), gross));
+      const r = redeemable(await pointsBalance(user.id, tx), gross);
+      points = r.points;
+      discount += r.discountHalalas;
+    }
+    // رصيد فزعة (بطاقات الهدايا): ينخصم من الباقي، ويبقى ريال واحد على الأقل يندفع بالبطاقة
+    // كود خصم (من الإدارة)
+    let coupon = null;
+    if (couponCode) {
+      const checked = await checkCoupon(couponCode, { user, request: r, gross, q: tx, lock: true });
+      coupon = { id: checked.coupon.id, discount: Math.max(0, Math.min(checked.discount, gross - discount - 100)) };
+      discount += coupon.discount;
+    }
+    let wallet = 0;
+    if (useWallet) {
+      await tx`SELECT pg_advisory_xact_lock(73215401, ${user.id})`;
+      wallet = Math.max(0, Math.min(await walletBalance(user.id, tx), gross - discount - 100));
+      discount += wallet;
     }
     const [p] = await tx`
-      INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, gross_halalas, points_used, status, test_mode)
-      VALUES (${`RP-${randomRef(10)}`}, ${r.id}, ${user.id}, 'charge', ${gross - discount}, ${gross}, ${points}, 'pending', ${testMode})
+      INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, gross_halalas, points_used, wallet_used_halalas, tip_halalas, coupon_id, status, test_mode)
+      VALUES (${`RP-${randomRef(10)}`}, ${r.id}, ${user.id}, 'charge', ${gross - discount + tip}, ${gross}, ${points}, ${wallet}, ${tip}, ${coupon?.id ?? null}, 'pending', ${testMode})
       RETURNING *`;
+    if (coupon) {
+      await tx`INSERT INTO customer_coupon_uses (coupon_id, user_id, payment_id, discount) VALUES (${coupon.id}, ${user.id}, ${p.id}, ${coupon.discount})`;
+      await tx`UPDATE customer_coupons SET used_count = used_count + 1 WHERE id = ${coupon.id}`;
+    }
+    if (wallet) await tx`INSERT INTO wallet_ledger (user_id, amount_halalas, reason, payment_id) VALUES (${user.id}, ${-wallet}, 'payment', ${p.id})`;
     if (points) await tx`INSERT INTO loyalty_ledger (user_id, points, reason, request_id, payment_id) VALUES (${user.id}, ${-points}, 'redeem', ${r.id}, ${p.id})`;
     return { r, p };
   });
@@ -157,11 +187,15 @@ export async function activateRequestPayment(paymentId, { providerPaymentId = nu
       WHERE id = ${p.id}`;
     if (!apply) return { status: 'paid', orphan: p.id };
     await tx`
-      UPDATE service_requests SET pay_status = 'held', paid_halalas = ${p.amount_halalas}, pay_discount_halalas = ${p.gross_halalas - p.amount_halalas}, updated_at = now()
+      UPDATE service_requests SET pay_status = 'held', paid_halalas = ${p.amount_halalas}, pay_discount_halalas = ${p.gross_halalas - (p.amount_halalas - Number(p.tip_halalas || 0))}, tip_halalas = ${p.tip_halalas || 0}, updated_at = now()
       WHERE id = ${r.id}`;
     await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${r.id}, ${p.user_id}, 'paid')`;
     await notify(r.company_owner, 'request_paid', { ref: r.ref, amount: p.gross_halalas / 100 }, `/company/requests/${r.ref}`, { email: true }, tx);
     await notify(r.customer_id, 'request_payment_received', { ref: r.ref, amount: p.amount_halalas / 100, company: r.company_name }, `/account/requests/${r.ref}`, {}, tx);
+    if (Number(p.tip_halalas) > 0) {
+      const to = r.assigned_to || r.company_owner;
+      await notify(to, 'request_tip', { ref: r.ref, amount: Number(p.tip_halalas) / 100 }, to === r.company_owner ? `/company/requests/${r.ref}` : `/team/jobs/${r.ref}`, {}, tx);
+    }
     return { status: 'paid' };
   });
   if (res.orphan) await refundCharge(res.orphan).catch((err) => log.error('orphan request payment refund failed', { err }));
@@ -264,12 +298,14 @@ export async function releaseRequestPayment(requestId, { force = false } = {}) {
     const gross = Number(charge.gross_halalas || charge.amount_halalas);
     const percent = await commissionPercentFor(r);
     const commission = Math.round((gross * percent) / 100);
-    const amount = Math.max(0, gross - fee - commission);
+    // الإكرامية توصل كاملة (بدون عمولة)
+    const tip = Number(charge.tip_halalas || 0);
+    const amount = Math.max(0, gross - fee - commission) + tip;
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${r.company_id}`);
     const ready = acct?.status === 'verified';
     await tx`
-      INSERT INTO request_payouts (request_id, company_id, amount_halalas, fee_halalas, commission_halalas, commission_percent, status, hold_reason, beneficiary_name, iban_last4)
-      VALUES (${r.id}, ${r.company_id}, ${amount}, ${fee}, ${commission}, ${percent}, ${ready ? 'pending' : 'on_hold'}, ${ready ? null : 'no_payout_account'}, ${acct?.beneficiary_name ?? null}, ${acct?.iban_last4 ?? null})
+      INSERT INTO request_payouts (request_id, company_id, amount_halalas, fee_halalas, commission_halalas, commission_percent, tip_halalas, status, hold_reason, beneficiary_name, iban_last4)
+      VALUES (${r.id}, ${r.company_id}, ${amount}, ${fee}, ${commission}, ${percent}, ${tip}, ${ready ? 'pending' : 'on_hold'}, ${ready ? null : 'no_payout_account'}, ${acct?.beneficiary_name ?? null}, ${acct?.iban_last4 ?? null})
       ON CONFLICT (request_id) DO NOTHING`;
     await tx`UPDATE service_requests SET pay_status = 'released', pay_released_at = now(), updated_at = now() WHERE id = ${r.id}`;
     await notify(r.company_owner, ready ? 'request_payout_ready' : 'request_payout_needs_account', { ref: r.ref, amount: amount / 100 }, ready ? `/company/requests/${r.ref}` : '/market/seller/payouts', { email: true }, tx);

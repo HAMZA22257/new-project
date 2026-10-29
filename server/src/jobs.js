@@ -6,6 +6,9 @@ import { runMarketJobs } from './services/marketOrders.js';
 import { runCrJobs } from './services/crAuto.js';
 import { runEngagementJobs, runWeeklyReports } from './services/engagement.js';
 import { runReminderJobs } from './services/reminders.js';
+import { runAutoForward } from './services/autoForward.js';
+import { runDealJobs } from './services/deals.js';
+import { runMissedAppointments } from './services/guarantee.js';
 import { refreshResponseTimes } from './services/companyStats.js';
 import { refreshFazaaScores } from './services/fazaaScore.js';
 import { runInstantTips } from './services/instant.js';
@@ -20,7 +23,10 @@ import { runRequestPaymentJobs } from './services/requestPayments.js';
 import { runLoyaltyJobs } from './services/loyalty.js';
 import { runWantedJobs } from './routes/marketWanted.js';
 import { runTranslationJobs } from './services/translate.js';
+import { runReviewSummaries } from './services/reviewSummary.js';
+import { runCustomerMonthlyReports } from './services/customerReport.js';
 import { runAdminWeeklyReport } from './services/adminReport.js';
+import { runAssetJobs } from './services/homeAssets.js';
 
 // المهام الدورية. كل مهمة تعمل من نسخة واحدة فقط في نفس الوقت (قفل PostgreSQL advisory)
 // حتى عند تشغيل عدة نسخ من الخادم خلف موازن أحمال.
@@ -40,11 +46,11 @@ const JOBS = [
   // التوثيق التلقائي بالسجل التجاري: الشركات المنتظرة تُطابق مع واثق وتُنشر أو ترجع لأصحابها بالسبب
   { name: 'cr-auto', key: 73215104, everyMs: 30 * 60_000, run: () => runCrJobs() },
   // تذكير التقييم بعد يومين + تنبيهات البحث المحفوظ في الماركت
-  { name: 'engagement', key: 73215105, everyMs: 30 * 60_000, run: async () => ({ ...((await runEngagementJobs()) || {}), ...(await runTranslationJobs()) }) },
+  { name: 'engagement', key: 73215105, everyMs: 30 * 60_000, run: async () => ({ ...((await runEngagementJobs()) || {}), ...(await runTranslationJobs()), ...(await runReviewSummaries()) }) },
   // تقرير أسبوعي لكل شركة (كل شركة بعد 7 أيام من آخر تقرير)
-  { name: 'weekly-reports', key: 73215106, everyMs: 60 * 60_000, run: () => runWeeklyReports() },
+  { name: 'weekly-reports', key: 73215106, everyMs: 60 * 60_000, run: async () => ({ ...((await runWeeklyReports()) || {}), ...(await runCustomerMonthlyReports()) }) },
   // تذكير المواعيد (قبلها بيوم وبساعتين) + الصيانة الدورية + الطلبات العاجلة المنتظرة لين تفتح الشركة + مهلة رد الضمان
-  { name: 'reminders', key: 73215107, everyMs: 10 * 60_000, run: async () => ({ ...((await runReminderJobs()) || {}), ...(await runWarrantyJobs()), ...(await runScheduleJobs()) }) },
+  { name: 'reminders', key: 73215107, everyMs: 10 * 60_000, run: async () => ({ ...((await runReminderJobs()) || {}), ...(await runWarrantyJobs()), ...(await runScheduleJobs()), ...(await runAssetJobs()), ...(await runAutoForward()), ...(await runDealJobs()), ...(await runMissedAppointments()) }) },
   // سرعة رد كل شركة (شارة "يرد خلال ساعة")
   { name: 'company-stats', key: 73215108, everyMs: 60 * 60_000, run: async () => ({ responseTimes: await refreshResponseTimes(), ...(await refreshFazaaScores()), ...(await runInstantTips()) }) },
 ];

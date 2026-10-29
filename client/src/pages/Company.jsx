@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
+  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Share2, Sparkles, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
   Crown,
   Wrench,
 } from 'lucide-react';
@@ -16,7 +16,9 @@ import NotFound from './NotFound.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog, describeAreas } from '../lib/catalog.js';
 import { useSite } from '../lib/site.jsx';
-import { get } from '../lib/api.js';
+import { get, put } from '../lib/api.js';
+import { errorMessage } from '../lib/messages.js';
+import { useAuth } from '../lib/auth.jsx';
 import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatPrice, formatTime, localText, priceLabel, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import BeforeAfter, { splitGallery } from '../components/BeforeAfter.jsx';
@@ -28,6 +30,10 @@ import PhotoViewer from '../components/PhotoViewer.jsx';
 import { PlanCards } from '../components/MaintenancePlans.jsx';
 import { trackStep } from '../lib/funnel.js';
 import { IdentityBadge } from '../components/Identity.jsx';
+import { OffersBanner } from '../components/Offers.jsx';
+import { rememberCompany, shareLink } from '../lib/share.js';
+import { rememberCompanyInvite } from '../lib/referral.js';
+import { useToast } from '../lib/toast.jsx';
 
 // الخريطة تُحمّل فقط إذا كان للشركة موقع (مكتبة الخرائط ثقيلة)
 const LocationMap = lazy(() => import('../components/LocationMap.jsx'));
@@ -107,7 +113,26 @@ function ScoreBar({ value, max = 5, tone = 'bg-accent-400' }) {
   );
 }
 
-function Reviews({ slug, company, onReport }) {
+/** "وش يقول العملاء": ملخص التقييمات بالذكاء الاصطناعي (مميزات وملاحظات) */
+function ReviewsSummary({ s }) {
+  const { tr, isAr, locale } = useI18n();
+  const v = isAr ? s.ar : s.en;
+  return (
+    <div className="mt-4 rounded-[22px] bg-[var(--mist)] p-4 ring-1 ring-[var(--line)]">
+      <p className="flex items-center gap-1.5 text-sm font-bold text-brand-800"><Sparkles className="size-4 text-amber-500" /> {tr('وش يقول العملاء', 'What customers say')}</p>
+      <p className="mt-1.5 leading-7 text-slate-700">{v.text}</p>
+      {(v.pros?.length > 0 || v.cons?.length > 0) && (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+          {v.pros?.map((x) => <span key={x} className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">✓ {x}</span>)}
+          {v.cons?.map((x) => <span key={x} className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">• {x}</span>)}
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-slate-500">{tr(`ملخص تلقائي من ${formatNumber(s.count, locale)} تقييم حقيقي`, `Auto-summary of ${s.count} real reviews`)}</p>
+    </div>
+  );
+}
+
+function Reviews({ slug, company, summary, onReport }) {
   const { tr, L, locale } = useI18n();
   const { brandName } = useSite();
   const [page, setPage] = useState(1);
@@ -127,6 +152,7 @@ function Reviews({ slug, company, onReport }) {
         <h2 className="text-xl font-bold">{tr('تقييمات العملاء', 'Customer reviews')}</h2>
         {company.ratingCount > 0 && <span className="flex items-center gap-1.5 text-sm text-emerald-700"><ShieldCheck className="size-4" /> {tr('كلها من طلبات مكتملة', 'All from completed requests')}</span>}
       </div>
+      {summary && <ReviewsSummary s={summary} />}
       {company.ratingCount === 0 ? (
         <p className="mt-3 text-slate-600">{tr(`ما فيه تقييمات للحين. التقييمات تطلع بس من عملاء خلّصوا طلب عن طريق ${brandName}.`, `No reviews yet. Only customers who complete a job through ${brandName} can leave one.`)}</p>
       ) : (
@@ -283,7 +309,32 @@ function WarrantyHonored() {
   );
 }
 
-export default function CompanyPage() {
+/** جا من رسالة "ذكّر عملاءك": يقدر يوقف رسايل هالشركة */
+function CampaignMute({ companyId }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const { user } = useAuth();
+  const { data, refetch } = useQuery({ queryKey: ['company-mute', companyId], queryFn: () => get(`/me/company-mute/${companyId}`), enabled: user?.role === 'customer' });
+  if (!data || user?.role !== 'customer') return null;
+  async function toggle() {
+    try {
+      await put(`/me/company-mute/${companyId}`, { muted: !data.muted });
+      refetch();
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  return (
+    <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--mist)] px-4 py-2.5 text-sm">
+      {data.muted ? tr('وقّفت رسايل العروض من هالشركة.', 'You turned off offers from this company.') : tr('وصلتك رسالة من هالشركة لأنك تعاملت معها قبل.', 'You got this message because you used this company before.')}
+      <button type="button" onClick={toggle} className="link font-semibold">{data.muted ? tr('رجّعها', 'Turn back on') : tr('ما أبي رسايلها', 'Stop these messages')}</button>
+    </p>
+  );
+}
+
+export default function CompanyPage({ mini = false }) {
+  const toast = useToast();
+  const { user } = useAuth();
   useEffect(() => trackStep('company_view'), []);
   const { slug } = useParams();
   const { tr, L, locale } = useI18n();
@@ -326,6 +377,8 @@ export default function CompanyPage() {
       trackEvent(slug, 'view');
       // زيارة جت من الـ QR المطبوع (بوستر المحل أو ستيكر السيارة)
       if (params.get('src') === 'qr') trackEvent(slug, 'qr');
+      rememberCompany(data.company);
+      if (params.get('invite') === '1') rememberCompanyInvite(slug);
     }
   }, [slug, !!data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -357,6 +410,11 @@ export default function CompanyPage() {
   // اشتراك في باقة صيانة سنوية: نفس نموذج الطلب، معبّى بالباقة
   const orderPlan = (p) => {
     setPackageOrder({ serviceId: p.serviceId, planId: p.id, packageLabel: tr(`${p.title} (${formatNumber(p.visits, locale)} زيارات في السنة)`, `${p.title} (${p.visits} visits a year)`), packagePrice: formatPrice(p.price, locale) });
+    setRequestOpen(true);
+  };
+  // طلب بعرض من عروض الشركة: نفس النموذج، معبّى بالعرض
+  const orderOffer = (o) => {
+    setPackageOrder({ serviceId: o.serviceId, offerId: o.id, packageLabel: o.title, packagePrice: o.percent ? tr(`خصم ${o.percent}%`, `${o.percent}% off`) : formatPrice(o.price, locale) });
     setRequestOpen(true);
   };
   const sections = [
@@ -435,12 +493,14 @@ export default function CompanyPage() {
                     {data.openNow ? <span className="live-dot bg-emerald-500! after:bg-emerald-500!" aria-hidden="true" /> : <Clock className="size-4" />}
                     {data.openNow ? tr('فاتحين الحين', 'Open now') : tr('مسكّرين الحين', 'Closed now')}
                   </span>
+                  {data.specialHours && <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-800">🌙 {tr(`${data.specialHours.label === 'ramadan' ? 'دوام رمضان' : data.specialHours.label === 'eid' ? 'دوام العيد' : 'دوام خاص'}: ${data.specialHours.text} (${formatDate(data.specialHours.from, locale)} – ${formatDate(data.specialHours.to, locale)})`, `Special hours: ${data.specialHours.text}`)}</span>}
                   {c.pro && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1 text-sm font-bold text-white">
                       <Crown className="size-4" aria-hidden="true" /> {tr('شركة Pro', 'Pro company')}
                     </span>
                   )}
                   <WarrantyBadge days={c.warrantyDays} large />
+                  {c.femaleTeam && <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-3 py-1 text-sm font-bold text-pink-800">👩‍🔧 {tr('فريق نسائي', 'Female team')}</span>}
                   {c.fastReply && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--sun)_22%,var(--surface))] px-3 py-1 text-sm font-bold text-ink-700 ring-1 ring-[color-mix(in_oklab,var(--sun)_55%,transparent)]">
                       <Zap className="size-4 fill-[var(--sun)] text-amber-600" /> {tr('يرد خلال ساعة', 'Replies within an hour')}
@@ -472,13 +532,25 @@ export default function CompanyPage() {
                     if (next !== null) setFav(next);
                   }}
                   aria-pressed={isFav}
-                  aria-label={isFav ? tr('محفوظة', 'Saved') : tr('حفظ', 'Save')}
-                  title={isFav ? tr('محفوظة', 'Saved') : tr('حفظ', 'Save')}
+                  aria-label={isFav ? tr('محفوظة — يوصلك عروضها', 'Saved — you get its offers') : tr('احفظ وتابع عروضها', 'Save and follow offers')}
+                  title={isFav ? tr('محفوظة — يوصلك عروضها', 'Saved — you get its offers') : tr('احفظ وتابع عروضها', 'Save and follow offers')}
                 >
                   <Heart className={cx('size-4.5', isFav && 'fill-current')} />
                 </Button>
               )}
-              {features?.reports !== false && (
+              <Button
+                variant="secondary"
+                size="icon"
+                onClick={async () => {
+                  const done = await shareLink({ title: c.name, text: tr(`${c.name} على فزعة`, `${c.name} on Fazaa`), url: `/companies/${c.slug}` });
+                  if (done === 'copied') toast.success(tr('نسخنا الرابط — الصقه لمن تبي', 'Link copied — paste it anywhere'));
+                }}
+                aria-label={tr('شارك', 'Share')}
+                title={tr('شارك', 'Share')}
+              >
+                <Share2 className="size-4.5" />
+              </Button>
+              {features?.reports !== false && !mini && (
                 <Button variant="ghost" size="icon" onClick={() => setReport({ targetType: 'company' })} className="text-slate-500" aria-label={tr('بلّغ', 'Report')} title={tr('بلّغ', 'Report')}>
                   <Flag className="size-4.5" />
                 </Button>
@@ -486,6 +558,13 @@ export default function CompanyPage() {
             </div>
           </div>
 
+          {params.get('from') === 'campaign' && <CampaignMute companyId={c.id} />}
+          {params.get('invite') === '1' && !user && (
+            <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-[15px] font-semibold text-brand-800 ring-1 ring-brand-100">
+              🎁 {tr(`${c.name} عازمتك على فزعة — سجّل الحين وخذ 50 نقطة هدية`, `${c.name} invited you to Fazaa — sign up and get 50 points`)}
+              <Link to={`/register?next=${encodeURIComponent(`/companies/${c.slug}`)}`} className="link">{tr('سجّل', 'Sign up')}</Link>
+            </p>
+          )}
           {stats.length > 0 && (
             <dl className={cx('animate-rise mt-7 grid gap-px overflow-hidden rounded-[20px] bg-[var(--line)] ring-1 ring-[var(--line)]', stats.length === 1 ? 'grid-cols-1' : 'grid-cols-2', { 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4' }[stats.length])} style={{ '--delay': '150ms' }}>
               {stats.map(([value, label], i) => (
@@ -588,11 +667,12 @@ export default function CompanyPage() {
             </section>
           )}
 
+          {data.offers?.length > 0 && <OffersBanner offers={data.offers} onOrder={canRequest ? orderOffer : null} />}
           {data.plans?.length > 0 && <PlanCards plans={data.plans} onSubscribe={canRequest ? orderPlan : null} />}
 
           {data.gallery.length > 0 && <Gallery items={data.gallery} onOpen={setLightbox} />}
 
-          <Reviews slug={slug} company={c} onReport={setReport} />
+          <Reviews slug={slug} company={c} summary={data.reviewsSummary} onReport={setReport} />
         </div>
 
         <aside className="space-y-5 lg:sticky lg:top-[calc(var(--header-h)+4.5rem)] lg:self-start">

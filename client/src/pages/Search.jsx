@@ -28,7 +28,7 @@ const PRICE_BUCKETS = {
 };
 // مكتبة الخريطة تُحمّل فقط عند فتح عرض الخريطة (حتى يبقى البحث خفيفًا)
 const CompaniesMap = lazy(() => import('../components/CompaniesMap.jsx'));
-const FILTER_KEYS = ['type', 'area', 'priceMin', 'priceMax', 'rating', 'kind', 'instant', 'warranty', 'verified', 'contactVerified', 'accepting', 'openNow', 'distance'];
+const FILTER_KEYS = ['type', 'area', 'priceMin', 'priceMax', 'rating', 'kind', 'instant', 'warranty', 'femaleTeam', 'verified', 'contactVerified', 'accepting', 'openNow', 'distance'];
 const DEFAULT_QUICK = ['ac', 'plumbing', 'electricity', 'cleaning', 'towing', 'car-maintenance', 'moving', 'pest-control'];
 
 function bucketFrom(params) {
@@ -185,6 +185,7 @@ function Filters({ params, update, origin }) {
         <legend className="sr-only">{tr('حالة الشركة', 'Company status')}</legend>
         <Toggle label={tr('⚡ حجز فوري (موعد متأكد على طول)', '⚡ Instant booking')} checked={params.get('instant') === '1'} onChange={(on) => update({ instant: on ? '1' : '' })} />
         <Toggle label={tr('🛡️ يضمن شغله (ضمان فزعة)', '🛡️ Guarantees the work')} checked={params.get('warranty') === '1'} onChange={(on) => update({ warranty: on ? '1' : '' })} />
+        <Toggle label={tr('👩‍🔧 فريق نسائي (فنيات)', '👩‍🔧 Female team')} checked={params.get('femaleTeam') === '1'} onChange={(on) => update({ femaleTeam: on ? '1' : '' })} />
         <Toggle label={tr('سجل تجاري موثّق', 'Verified CR')} checked={params.get('verified') === '1'} onChange={(on) => update({ verified: on ? '1' : '' })} />
         <Toggle label={tr('جوال/تواصل موثّق (يشمل الفنيين)', 'Verified contact (incl. technicians)')} checked={params.get('contactVerified') === '1'} onChange={(on) => update({ contactVerified: on ? '1' : '' })} />
         <Toggle label={tr('تستقبل الطلبات من المنصة', 'Accepting requests')} checked={params.get('accepting') === '1'} onChange={(on) => update({ accepting: on ? '1' : '' })} />
@@ -346,6 +347,7 @@ export default function SearchPage() {
     params.get('distance') && ['distance', tr(`أقل من ${params.get('distance')} كم`, `< ${params.get('distance')} km`), { distance: '' }],
     params.get('instant') && ['instant', tr('⚡ حجز فوري', '⚡ Instant'), { instant: '' }],
     params.get('warranty') && ['warranty', tr('🛡️ بضمان', '🛡️ Guarantee'), { warranty: '' }],
+    params.get('femaleTeam') && ['femaleTeam', tr('👩‍🔧 فريق نسائي', '👩‍🔧 Female team'), { femaleTeam: '' }],
     params.get('kind') && ['kind', params.get('kind') === 'individual' ? tr('فنيين مستقلين', 'Technicians') : tr('شركات', 'Companies'), { kind: '' }],
     params.get('verified') && ['verified', tr('سجل موثّق', 'Verified CR'), { verified: '' }],
     params.get('contactVerified') && ['contactVerified', tr('تواصل موثّق', 'Verified contact'), { contactVerified: '' }],

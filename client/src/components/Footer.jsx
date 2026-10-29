@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Building2 } from 'lucide-react';
 import Logo from './Logo.jsx';
@@ -6,6 +7,7 @@ import PaymentMethods from './PaymentMethods.jsx';
 import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
+import { savedTextSize, setTextSize } from '../lib/textSize.js';
 
 const SOCIALS = [
   ['x', 'X'],
@@ -14,6 +16,24 @@ const SOCIALS = [
   ['tiktok', 'TikTok'],
   ['linkedin', 'LinkedIn'],
 ];
+
+/** حجم الخط: أ / أ+ / أ++ (لكبار السن وضعاف النظر) */
+function TextSize() {
+  const { tr } = useI18n();
+  const [size, setSize] = useState(savedTextSize);
+  const pick = (s) => {
+    setSize(s);
+    setTextSize(s);
+  };
+  return (
+    <div className="flex items-center gap-1" role="group" aria-label={tr('حجم الخط', 'Text size')}>
+      <span className="me-1 text-xs">{tr('حجم الخط', 'Text size')}</span>
+      {[['normal', 'أ', 'text-xs'], ['large', 'أ', 'text-sm'], ['xlarge', 'أ', 'text-base']].map(([k, label, cls]) => (
+        <button key={k} type="button" onClick={() => pick(k)} aria-pressed={size === k} className={`flex size-8 items-center justify-center rounded-full font-bold ring-1 transition ${cls} ${size === k ? 'bg-white text-ink-700 ring-white' : 'text-white/80 ring-white/25 hover:ring-white/60'}`}>{label}</button>
+      ))}
+    </div>
+  );
+}
 
 export default function Footer() {
   const { tr, isAr } = useI18n();
@@ -37,6 +57,11 @@ export default function Footer() {
         ['/search', tr('تصفح الشركات', 'Browse companies')],
         ['/cities', tr('الخدمات حسب المدينة', 'Services by city')],
         ['/now', tr('فزعة الآن (طوارئ)', 'Fazaa Now (emergency)')],
+        ['/help', tr('مركز المساعدة', 'Help center')],
+        ['/deals', tr('عروض الحي', 'Neighborhood deals')],
+        ['/gift', tr('أهدِ خدمة', 'Gift a service')],
+        ['/ask', tr('اسأل فني', 'Ask a pro')],
+        ['/price-calculator', tr('حاسبة السعر', 'Price calculator')],
         ['/tips', tr('نصائح فزعة', 'Fazaa tips')],
         registration?.customers !== false && ['/register', tr('إنشاء حساب', 'Create account')],
       ].filter(Boolean),
@@ -105,6 +130,7 @@ export default function Footer() {
 
         <div className="flex flex-col gap-4 border-t border-white/10 py-6 text-sm text-white/55 lg:flex-row lg:items-center lg:justify-between">
           <p>© {year} {brandName}. {tr('جميع الحقوق محفوظة.', 'All rights reserved.')} {tr('الترتيب بدرجة فزعة، ومشتركين Pro ياخذون دفعة صغيرة بس.', 'Rankings follow the Fazaa score; Pro adds only a small boost.')}</p>
+          <TextSize />
           {(payments?.enabled || payments?.bank) && <PaymentMethods card={!!payments.enabled} bank={!!payments.bank} className="opacity-90" />}
         </div>
       </div>

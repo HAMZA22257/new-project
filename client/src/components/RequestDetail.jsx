@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PhoneCall, MessageCircle, MapPin, Calendar, Clock, Lock, ArrowRight, ArrowLeft, BadgeCheck, MessageSquareQuote, Lightbulb, RotateCcw, CalendarClock, Siren, Navigation, CalendarX2, Printer, HardHat, ReceiptText, Star } from 'lucide-react';
+import { PhoneCall, MessageCircle, MapPin, Calendar, Clock, Lock, ArrowRight, ArrowLeft, BadgeCheck, MessageSquareQuote, Lightbulb, RotateCcw, CalendarClock, Siren, Navigation, CalendarX2, Printer, HardHat, ReceiptText, Share2, ShieldCheck, Star } from 'lucide-react';
 import Icon from './Icon.jsx';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { RequestChat, AppointmentFields, AppointmentModal, appointmentText } from './RequestChat.jsx';
+import WorkPhotos from './WorkPhotos.jsx';
+import { AiWriteButton } from './AiWrite.jsx';
 import { AnswersList, AssignBox, CancelReasons, LiveLocationShare, ShareTracking, OnTheWayBanner, OnTheWayModal, OpensAtNotice, PackageBox, QuoteItemsEditor, QuoteItemsTable, RescheduleBanner, RescheduleModal, cancelReasonLabel, quoteTotals } from './RequestExtras.jsx';
 import { PushPrompt } from './PushCard.jsx';
 import { Alert, Avatar, Button, ConfirmModal, ErrorAlert, Modal, PageLoader, Segmented, StarInput, Stars, TextArea, TextField, useForm, cx } from './ui.jsx';
@@ -17,7 +19,7 @@ import { get, post, put, upload } from '../lib/api.js';
 import PhotoPicker from './PhotoPicker.jsx';
 import ReviewPhotos from './ReviewPhotos.jsx';
 import { errorMessage } from '../lib/messages.js';
-import { displayPhone, formatDate, formatDateTime, formatNumber, formatPrice, telHref, whatsappHref } from '../lib/format.js';
+import { displayPhone, formatDate, formatDateTime, formatNumber, formatPrice, telHref, timeAgo, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { UserAvatar } from './ProfileCard.jsx';
 import { WarrantyBox } from './Warranty.jsx';
@@ -25,8 +27,11 @@ import { ScheduleBox } from './MaintenancePlans.jsx';
 import { PayBox } from './PayBox.jsx';
 import { CustomerProfile, RateCustomer } from './CustomerRating.jsx';
 import { CounterBox } from './Negotiation.jsx';
-import { QuotePriceHint } from './PriceGuide.jsx';
+import { FairPrice, QuotePriceHint } from './PriceGuide.jsx';
 import { IdentityBadge } from './Identity.jsx';
+import { shareLink } from '../lib/share.js';
+import { prepTips } from '../lib/prepTips.js';
+import SignQuote from './SignaturePad.jsx';
 
 const TIME = { morning: ['صباحًا', 'Morning'], afternoon: ['بعد الظهر', 'Afternoon'], evening: ['مساءً', 'Evening'], any: ['أي وقت', 'Any time'] };
 
@@ -128,6 +133,8 @@ function QuoteBox({ r, side, onUpdated }) {
               <div>
                 <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
                 {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
+                {r.quoteSigned && <p className="mt-1 text-sm font-semibold text-emerald-700">{tr('✍️ العميل وقّع على العرض', '✍️ The customer signed the quote')}</p>}
+                <p className="mt-1 text-xs font-semibold text-slate-500">{r.quoteSeenAt ? tr(`✓✓ العميل شاف عرضك ${timeAgo(r.quoteSeenAt, locale)}`, `✓✓ Seen by the customer ${timeAgo(r.quoteSeenAt, locale)}`) : tr('✓ وصل للعميل — ما فتحه للحين', '✓ Delivered — not opened yet')}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" href={`/print/quote/${r.ref}`} target="_blank" rel="noopener"><Printer className="size-4" /> {tr('اطبع / PDF', 'Print / PDF')}</Button>
@@ -150,6 +157,18 @@ function QuoteBox({ r, side, onUpdated }) {
                   { value: 'items', label: tr('بالبنود والضريبة', 'Itemized with VAT') },
                 ]}
               />
+              {!r.staff && (
+                <AiWriteButton
+                  kind="quote"
+                  requestRef={r.ref}
+                  label={tr('اقترح البنود والأسعار', 'Suggest items & prices')}
+                  onResult={(res) => {
+                    setMode('items');
+                    setLines((l) => ({ ...l, items: res.items.map((it) => ({ label: it.label, qty: String(it.qty), price: String(it.price) })) }));
+                    if (res.note) f.setValues((s) => ({ ...s, note: res.note }));
+                  }}
+                />
+              )}
               {mode === 'items' ? (
                 <QuoteItemsEditor value={lines} onChange={setLines} />
               ) : (
@@ -176,6 +195,8 @@ function QuoteBox({ r, side, onUpdated }) {
             <p className="text-sm text-slate-600">{tr('عرض سعر الشركة', 'The company’s quote')}</p>
             <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
             {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
+            <FairPrice className="mt-1.5" amount={r.quote.amount} serviceSlug={r.service?.slug} cityId={r.cityId} areaId={r.areaId} />
+            {r.quoteSigned ? <p className="mt-1.5 text-sm font-semibold text-emerald-700">{tr('✍️ اعتمدت العرض بتوقيعك', '✍️ You signed this quote')}</p> : r.canSignQuote && <div className="mt-2"><SignQuote r={r} onDone={onUpdated} /></div>}
           </div>
         ) : (
           <p className="text-slate-700">{tr('ننتظر عرض سعر الشركة.', 'Waiting for the company’s quote.')}</p>
@@ -205,6 +226,75 @@ function eventNote(e, tr, locale) {
 
 
 /** بيانات "اطلبها تاني": نموذج الطلب في صفحة الشركة يفتح معبّى بها */
+/** "حوّل لشركة شريكة": قائمة الشركات الموثّقة اللي تقدم نفس الخدمة في المنطقة */
+function ReferModal({ r, onClose, onDone }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [picked, setPicked] = useState(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { data } = useQuery({ queryKey: ['partners', r.ref], queryFn: () => get(`/requests/${r.ref}/partners`) });
+  async function send() {
+    setBusy(true);
+    try {
+      onDone(await post(`/requests/${r.ref}/refer`, { companyId: picked, note: note.trim() || undefined }));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open onClose={onClose} title={tr('حوّل الطلب لشركة ثانية', 'Pass the request on')}>
+      <div className="space-y-3">
+        <p className="text-sm text-slate-600">{tr('بدل ما ترفض، حوّله لشركة موثّقة تقدر عليه — العميل يوصله إشعار، وطلبك ينقفل.', 'Instead of rejecting, pass it to a verified company — the customer is notified and your copy closes.')}</p>
+        {!data ? <PageLoader /> : data.partners.length ? (
+          <ul className="max-h-72 space-y-2 overflow-auto">
+            {data.partners.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => setPicked(c.id)} className={cx('flex w-full items-center gap-3 rounded-2xl p-3 text-start ring-1 transition', picked === c.id ? 'bg-brand-50 ring-brand-300' : 'ring-[var(--line)] hover:ring-brand-200')}>
+                  <Avatar src={c.logo} name={c.name} size="size-9" className="rounded-xl" />
+                  <span className="flex-1 font-semibold">{c.name}</span>
+                  {c.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm text-slate-600"><Star className="size-3.5 fill-amber-400 text-amber-400" /> {formatNumber(c.rating, locale)}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-sm text-slate-500">{tr('ما فيه شركات ثانية تقدم هالخدمة في المنطقة للحين.', 'No other companies offer this here yet.')}</p>}
+        <TextField label={tr('ملاحظة للشركة (اختياري)', 'Note for them (optional)')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
+          <Button onClick={send} loading={busy} disabled={!picked}>{tr('حوّله', 'Pass it on')}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** الفني يدخل رمز العميل لما يوصل */
+function ArrivalCodeInput({ r, onDone }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function send(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      onDone(await post(`/requests/${r.ref}/arrive`, { code }));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={send} className="flex items-center gap-2">
+      <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" dir="ltr" placeholder={tr('رمز العميل', 'Code')} aria-label={tr('رمز الوصول من العميل', 'Customer arrival code')} className="h-11 w-28 rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 text-center text-lg tracking-[0.3em]" />
+      <Button type="submit" variant="secondary" loading={busy} disabled={code.length !== 4}>{tr('وصلت', 'Arrived')}</Button>
+    </form>
+  );
+}
+
 export const reorderState = (r) => ({ serviceId: r.service?.id, serviceTypeId: r.serviceType?.id, details: r.details, cityId: r.cityId, areaId: r.areaId, district: r.district, budget: r.budget });
 
 export default function RequestDetail({ side }) {
@@ -223,6 +313,7 @@ export default function RequestDetail({ side }) {
   const [apptOpen, setApptOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [onWayOpen, setOnWayOpen] = useState(false);
+  const [referring, setReferring] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const navigate = useNavigate();
   const Back = isRtl ? ArrowRight : ArrowLeft;
@@ -237,6 +328,8 @@ export default function RequestDetail({ side }) {
   // "اطلبها تاني": نفس الطلب لنفس الشركة بضغطة (نموذج الطلب يفتح معبّى ببيانات الطلب القديم)
   const canReorder = side === 'customer' && ['completed', 'rejected', 'cancelled'].includes(r.status) && r.company?.slug;
   const reorder = () => navigate(`/companies/${r.company.slug}`, { state: { reorder: reorderState(r) } });
+  // "اطلب نفس الفني": الطلب الجديد ينوزّع على نفس الفني لو لسه في الشركة
+  const sameTech = () => navigate(`/companies/${r.company.slug}`, { state: { reorder: { ...reorderState(r), sameTechFrom: r.ref, techName: r.technician.name } } });
 
   async function runAction() {
     setBusy(true);
@@ -298,11 +391,21 @@ export default function RequestDetail({ side }) {
                 {r.serviceType && <span className="font-semibold text-slate-500"> — {L(r.serviceType)}</span>}
               </h2>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
-                <span>{tr('رقم الطلب', 'Request')} <bdi className="font-mono font-semibold text-slate-700">{r.ref}</bdi></span>
+                <span>{tr('رقم الطلب', 'Request')} <bdi className="font-mono font-semibold text-slate-700">{r.ref}</bdi> <button type="button" onClick={() => navigator.clipboard?.writeText(r.ref).then(() => toast.success(tr('نسخنا رقم الطلب', 'Request number copied'))).catch(() => {})} className="link text-xs">{tr('انسخ', 'Copy')}</button></span>
                 <span>{formatDateTime(r.createdAt, locale)}</span>
                 {r.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-coral-50 px-2.5 py-0.5 text-xs font-bold text-coral-700 ring-1 ring-coral-200"><Siren className="size-3.5" />{tr('طلب عاجل', 'Urgent')}</span>}
               </p>
               {side === 'customer' && <OpensAtNotice at={r.opensAt} className="mt-2.5" />}
+              {r.missed && r.status === 'accepted' && <p className="mt-2.5 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-sm font-semibold text-amber-900 ring-1 ring-amber-100">{side === 'customer' ? tr('ضمان الموعد: الشركة ما وصلت في موعدها، فعوضناك بـ 100 نقطة. تقدر تحدد موعد جديد أو تلغي بدون ما ينحسب عليك.', 'Appointment guarantee: the company missed it, so we added 100 points. Reschedule or cancel at no cost.') : tr('فات موعد هالطلب بدون «في الطريق» — حدّد موعد جديد مع العميل.', 'This appointment was missed — set a new one with the customer.')}</p>}
+              {side === 'customer' && r.arrivalCode && (
+                <p className="mt-2.5 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-3.5 py-2.5 text-sm ring-1 ring-brand-100">
+                  <ShieldCheck className="size-4.5 text-brand-700" />
+                  <span className="font-semibold text-brand-900">{tr('رمز الوصول:', 'Arrival code:')}</span>
+                  <b dir="ltr" className="rounded-lg bg-white px-2 py-0.5 text-lg tracking-[0.3em] text-brand-800">{r.arrivalCode}</b>
+                  <span className="text-slate-600">{tr('عطه للفني لما يوصل — كذا تتأكد إنه من الشركة.', 'Give it to the technician on arrival.')}</span>
+                </p>
+              )}
+              {side === 'customer' && r.forwarded && r.status === 'new' && <p className="mt-2.5 rounded-2xl bg-brand-50 px-3.5 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">{tr('الشركة ما ردت خلال 3 ساعات، فبعتنا طلبك لشركات ثانية — تلاقيها في «طلباتي». لو ردت هالشركة يوصلك إشعار.', 'This company didn’t reply in 3 hours, so we sent your request to other companies — see My requests.')}</p>}
               {(r.appointment || r.canSetAppointment) && (
                 <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[15px]">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 font-semibold text-brand-800 ring-1 ring-brand-100">
@@ -358,7 +461,10 @@ export default function RequestDetail({ side }) {
                   </Button>
                 ))}
                 {r.canMarkOnTheWay && <Button variant="secondary" onClick={() => setOnWayOpen(true)}><Navigation className="size-4.5" /> {tr('في الطريق', 'On my way')}</Button>}
+                {side === 'company' && !r.staff && r.status === 'new' && <Button variant="ghost" onClick={() => setReferring(true)}>{tr('ما أقدر عليه؟ حوّله لشركة ثانية', 'Can’t do it? Pass it on')}</Button>}
+                {r.canEnterArrival && <ArrivalCodeInput r={r} onDone={(res) => { qc.setQueryData(['request', ref], res); toast.success(tr('تمام! بدأ الشغل ووصل العميل إشعار', 'Started — the customer was notified')); }} />}
                 {canReorder && <Button variant={r.status === 'completed' ? 'secondary' : 'primary'} onClick={reorder}><RotateCcw className="size-4.5" /> {tr('اطلبها تاني', 'Order again')}</Button>}
+                {canReorder && r.status === 'completed' && r.technician && <Button variant="secondary" onClick={sameTech}><HardHat className="size-4.5" /> {tr(`اطلب ${r.technician.name.split(' ')[0]} مرة ثانية`, `Request ${r.technician.name.split(' ')[0]} again`)}</Button>}
               </div>
             )}
           </div>
@@ -385,7 +491,7 @@ export default function RequestDetail({ side }) {
       {side !== 'admin' && <RequestChat r={r} side={side} />}
 
       {r.warranty && <WarrantyBox r={r} side={side} onUpdated={(res) => qc.setQueryData(['request', ref], res)} />}
-      {r.canReview && <ReviewForm refCode={r.ref} onDone={() => { qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr('شكرًا! نشرنا تقييمك.', 'Thanks! Your review is live.')); }} />}
+      {r.canReview && <ReviewForm refCode={r.ref} onDone={() => { qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr('شكرًا! نشرنا تقييمك 💚 وبتنضاف لك 10 نقاط خلال دقايق — تقدر تخصمها من دفعتك الجاية.', 'Thanks! Your review is live 💚 10 points will be added shortly — use them on your next payment.')); }} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <section className="panel p-5 sm:p-6">
@@ -395,6 +501,14 @@ export default function RequestDetail({ side }) {
           <PackageBox pkg={r.package} />
           <ScheduleBox r={r} />
           <AnswersList answers={r.answers} />
+          {r.extraServices?.length > 0 && (
+            <div className="mt-3 rounded-2xl bg-brand-50/60 p-3.5 ring-1 ring-brand-100">
+              <p className="text-sm font-bold text-brand-800">{tr('خدمات إضافية في نفس الزيارة', 'Extra services in the same visit')}</p>
+              <ul className="mt-1.5 space-y-1 text-[15px]">
+                {r.extraServices.map((x) => <li key={x.serviceId}>• {L({ nameAr: x.nameAr, nameEn: x.nameEn })}{x.note && <span className="text-slate-600"> — {x.note}</span>}</li>)}
+              </ul>
+            </div>
+          )}
           {r.status === 'cancelled' && r.cancelReason && (
             <p className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 p-3 text-[15px] font-semibold text-rose-800 ring-1 ring-rose-100">
               <CalendarX2 className="size-4.5" /> {tr(`سبب الإلغاء: ${cancelReasonLabel(r.cancelReason, tr)}`, `Cancelled because: ${cancelReasonLabel(r.cancelReason, tr)}`)}
@@ -442,6 +556,17 @@ export default function RequestDetail({ side }) {
                   {r.customer?.name}
                 </p>
                 <CustomerProfile p={r.customerProfile} />
+                {r.onSite && (
+                  <div className="mt-3 rounded-2xl bg-amber-50 p-3 text-sm ring-1 ring-amber-100">
+                    <p className="font-bold text-amber-900">{tr(`الطلب لـ ${r.onSite.name} (في الموقع)`, `For ${r.onSite.name} (on site)`)}</p>
+                    {r.onSite.phone ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" href={telHref(r.onSite.phone)} variant="secondary"><PhoneCall className="size-4" /> <bdi dir="ltr">{displayPhone(r.onSite.phone)}</bdi></Button>
+                        <Button size="sm" href={whatsappHref(r.onSite.phone, tr(`السلام عليكم، بخصوص زيارة فزعة (طلب ${r.ref})`, `Hello, about the Fazaa visit (${r.ref})`))} target="_blank" rel="noopener noreferrer" variant="whatsapp"><MessageCircle className="size-4" /> {tr('واتساب', 'WhatsApp')}</Button>
+                      </div>
+                    ) : <p className="mt-1 text-amber-800">{tr('جواله يطلع بعد ما تقبل الطلب.', 'Their phone appears after you accept.')}</p>}
+                  </div>
+                )}
                 {r.contactPhone ? (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button href={telHref(r.contactPhone)} variant="secondary"><PhoneCall className="size-4.5" /> <bdi dir="ltr">{displayPhone(r.contactPhone)}</bdi></Button>
@@ -496,6 +621,18 @@ export default function RequestDetail({ side }) {
         </div>
       </div>
 
+      {side === 'customer' && ['accepted', 'in_progress'].includes(r.status) && (
+        <section className="panel p-5 sm:p-6">
+          <h3 className="flex items-center gap-2 font-bold"><Lightbulb className="size-5 text-amber-500" /> {tr('جهّز قبل الزيارة', 'Before the visit')}</h3>
+          <ul className="mt-2 space-y-1.5 text-[15px] text-slate-700">
+            {prepTips(r.service?.slug).map(([ar, en]) => <li key={ar} className="flex gap-2"><span className="text-brand-600">✓</span> {tr(ar, en)}</li>)}
+          </ul>
+        </section>
+      )}
+
+      {referring && <ReferModal r={r} onClose={() => setReferring(false)} onDone={(res) => { setReferring(false); qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr(`حوّلناه لـ ${res.partner} — شكرًا إنك ما خليت العميل بدون حل 🤝`, `Passed to ${res.partner} 🤝`)); }} />}
+      <WorkPhotos r={r} side={side} />
+
       {r.review && editingReview ? (
         <ReviewForm
           refCode={r.ref}
@@ -514,6 +651,24 @@ export default function RequestDetail({ side }) {
           {r.review.comment && <p className="mt-2 leading-relaxed text-slate-700">{r.review.comment}</p>}
           <ReviewPhotos photos={r.review.photos} />
           {r.review.reply && <p className="mt-3 rounded-2xl bg-brand-50 p-3.5 text-[15px] ring-1 ring-brand-100"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.review.reply}</p>}
+          {side === 'customer' && r.review.rating >= 4 && r.company?.slug && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--mist)] p-3.5">
+              <p className="text-sm font-semibold">{tr('عجبتك الخدمة؟ شارك تجربتك مع أهلك وربعك 💚', 'Liked the service? Share it with family and friends 💚')}</p>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  const done = await shareLink({
+                    title: r.company.name,
+                    text: tr(`جرّبت ${r.company.name} عن طريق فزعة وكانت تجربتي ${'⭐'.repeat(Math.round(r.review.rating))} — أنصحكم فيها`, `I used ${r.company.name} through Fazaa — ${'⭐'.repeat(Math.round(r.review.rating))} recommended`),
+                    url: `/companies/${r.company.slug}`,
+                  });
+                  if (done === 'copied') toast.success(tr('نسخنا الرسالة والرابط — الصقها في واتساب', 'Message and link copied — paste it in WhatsApp'));
+                }}
+              >
+                <Share2 className="size-4" /> {tr('شارك تجربتك', 'Share your experience')}
+              </Button>
+            </div>
+          )}
           {r.review.canEdit && (
             <Button variant="ghost" size="sm" className="mt-3" onClick={() => setEditingReview(true)}>
               {tr('الشركة صلّحت المشكلة؟ عدّل تقييمك', 'Did the company fix it? Edit your review')}

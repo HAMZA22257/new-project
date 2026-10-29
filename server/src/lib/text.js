@@ -28,7 +28,7 @@ const STOP_WORDS = new Set([
 ]);
 
 /** تجذير خفيف: إزالة "ال" وبعض اللواحق الشائعة حتى تتطابق المفرد والجمع تقريبًا */
-function lightStem(word) {
+export function lightStem(word) {
   let w = word;
   for (const p of ['وال', 'بال', 'فال', 'كال', 'لل', 'ال']) {
     if (w.startsWith(p) && w.length - p.length >= 3) {

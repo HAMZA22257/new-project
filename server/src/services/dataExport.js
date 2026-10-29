@@ -20,7 +20,7 @@ export async function exportUserData(userId) {
                sr.budget, sr.quote_amount, sr.appointment_date, sr.appointment_time, sr.created_at, sr.completed_at
         FROM service_requests sr JOIN services s ON s.id = sr.service_id JOIN companies c ON c.id = sr.company_id LEFT JOIN cities ci ON ci.id = sr.city_id
         WHERE sr.customer_id = ${userId} ORDER BY sr.created_at`,
-    sql`SELECT sr.ref, m.body, (m.image_key IS NOT NULL) AS photo, (m.lat IS NOT NULL) AS location, (m.voice_key IS NOT NULL) AS voice, m.created_at
+    sql`SELECT sr.ref, m.body, (m.image_key IS NOT NULL) AS photo, (m.lat IS NOT NULL) AS location, (m.voice_key IS NOT NULL) AS voice, (m.video_key IS NOT NULL) AS video, m.created_at
         FROM request_messages m JOIN service_requests sr ON sr.id = m.request_id WHERE m.sender_id = ${userId} ORDER BY m.created_at`,
     sql`SELECT c.name AS company, rv.rating, rv.quality, rv.punctuality, rv.conduct, rv.value, rv.comment, rv.reply, rv.created_at
         FROM reviews rv JOIN companies c ON c.id = rv.company_id WHERE rv.customer_id = ${userId} ORDER BY rv.created_at`,

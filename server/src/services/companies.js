@@ -92,6 +92,15 @@ export function fastReply(row) {
   return row.response_minutes != null && row.response_sample >= 3 && row.response_minutes <= FAST_REPLY_MINUTES;
 }
 
+/** الدوام الخاص (رمضان، العيد...) يطلع من قبل بدايته بأسبوع لين نهايته */
+export function activeSpecialHours(sh, now = Date.now()) {
+  if (!sh?.from || !sh?.to || !sh?.text) return null;
+  const today = new Date(now + 3 * 3600_000).toISOString().slice(0, 10);
+  const soon = new Date(now + 3 * 3600_000 + 7 * 86_400_000).toISOString().slice(0, 10);
+  if (today > sh.to || soon < sh.from) return null;
+  return { label: sh.label, from: sh.from, to: sh.to, text: sh.text, current: today >= sh.from };
+}
+
 export function companyCard(row, extra = {}) {
   return {
     id: row.id,
@@ -125,6 +134,9 @@ export function companyCard(row, extra = {}) {
     // 🛡️ ضمان فزعة: كم يوم تضمن الشركة شغلها (0 = بدون)
     warrantyDays: row.warranty_days || 0,
     vacationUntil: vacationUntil(row),
+    specialHours: activeSpecialHours(row.special_hours),
+    // "فريق نسائي": عندها فنيات
+    femaleTeam: !!row.female_team,
     ...extra,
   };
 }

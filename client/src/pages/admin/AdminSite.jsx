@@ -8,7 +8,7 @@ import { loadAllFonts } from '../../lib/fonts.js';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
-import { get, put, del, upload } from '../../lib/api.js';
+import { get, put, del, patch, post, upload } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 
@@ -351,6 +351,86 @@ function ContactEditor({ data }) {
   );
 }
 
+/** صفحات الحملات الموسمية: رابط خاص (/c/...) فيه خدمات وشركات وعروض وكود خصم */
+function CampaignPages() {
+  const { tr, L } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { services, cities } = useCatalog();
+  const { data } = useQuery({ queryKey: ['admin-campaign-pages'], queryFn: () => get('/admin/campaign-pages') });
+  const [adding, setAdding] = useState(false);
+  const blank = { slug: '', title: '', subtitle: '', body: '', emoji: '', serviceIds: [], cityId: '', couponCode: '', startsOn: '', endsOn: '' };
+  const f = useForm(blank);
+  async function create(e) {
+    e.preventDefault();
+    const v = f.values;
+    const res = await f.submit(() =>
+      post('/admin/campaign-pages', {
+        slug: v.slug.trim(), title: v.title, subtitle: v.subtitle || null, body: v.body || null, emoji: v.emoji || null, serviceIds: v.serviceIds.map(Number),
+        cityId: v.cityId ? Number(v.cityId) : undefined, couponCode: v.couponCode.trim() || undefined, startsOn: v.startsOn || undefined, endsOn: v.endsOn || undefined,
+      })
+    );
+    if (res?.pages) {
+      qc.setQueryData(['admin-campaign-pages'], res);
+      f.setValues(blank);
+      setAdding(false);
+      toast.success(tr('انعملت الصفحة', 'Page created'));
+    }
+  }
+  const pages = data?.pages || [];
+  return (
+    <Section icon={Megaphone} title={tr('صفحات الحملات الموسمية', 'Seasonal campaign pages')} description={tr('صفحة برابط خاص (مثلًا /c/summer) فيها خدمات الحملة وأفضل الشركات والعروض الشغّالة وكود خصم — للإعلانات والسوشال.', 'A page with its own link (e.g. /c/summer) with services, top companies, live offers and a discount code — for ads and social.')}>
+      {pages.length > 0 && (
+        <ul className="mb-3 space-y-2">
+          {pages.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[var(--mist)] px-4 py-2.5 text-sm">
+              <span className="font-semibold">{p.emoji} {p.title}</span>
+              <a href={`/c/${p.slug}`} target="_blank" rel="noopener noreferrer" className="link" dir="ltr">/c/{p.slug}</a>
+              {p.couponCode && <bdi className="rounded bg-white px-2 font-mono text-xs">{p.couponCode}</bdi>}
+              <button type="button" className="link ms-auto" onClick={async () => qc.setQueryData(['admin-campaign-pages'], await patch(`/admin/campaign-pages/${p.id}`, { isActive: !p.isActive }))}>{p.isActive ? tr('وقّفها', 'Pause') : tr('شغّلها', 'Resume')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <form onSubmit={create} className="grid gap-3 sm:grid-cols-2" noValidate>
+          <ErrorAlert error={f.error} className="sm:col-span-2" />
+          <TextField label={tr('الرابط (إنجليزي)', 'Link (English)')} dir="ltr" value={f.values.slug} onChange={(e) => f.setValues((s) => ({ ...s, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') }))} placeholder="summer-ac" error={f.errors.slug && tr('حروف إنجليزية صغيرة وأرقام وشرطة، أو مستخدم', 'Lowercase letters, digits, dashes — or taken')} />
+          <TextField label={tr('العنوان', 'Title')} value={f.values.title} onChange={f.set('title')} maxLength={80} placeholder={tr('جهّز مكيفاتك قبل الصيف ☀️', 'Get your ACs ready for summer ☀️')} />
+          <TextField label={tr('سطر تحت العنوان (اختياري)', 'Subtitle (optional)')} value={f.values.subtitle} onChange={f.set('subtitle')} maxLength={200} />
+          <TextField label={tr('رمز تعبيري (اختياري)', 'Emoji (optional)')} value={f.values.emoji} onChange={f.set('emoji')} maxLength={8} placeholder="☀️" />
+          <TextArea className="sm:col-span-2" label={tr('نص الصفحة (اختياري)', 'Body (optional)')} rows={3} maxLength={2000} value={f.values.body} onChange={f.set('body')} />
+          <div className="sm:col-span-2">
+            <p className="label">{tr('خدمات الحملة', 'Campaign services')}</p>
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-auto">
+              {services.map((s) => {
+                const on = f.values.serviceIds.includes(String(s.id));
+                return <button key={s.id} type="button" onClick={() => f.setValues((v) => ({ ...v, serviceIds: on ? v.serviceIds.filter((x) => x !== String(s.id)) : [...v.serviceIds, String(s.id)] }))} className={on ? 'rounded-full bg-brand-600 px-3 py-1 text-sm font-semibold text-white' : 'rounded-full bg-[var(--surface)] px-3 py-1 text-sm ring-1 ring-[var(--line)]'}>{L(s)}</button>;
+              })}
+            </div>
+          </div>
+          <label className="block text-sm font-semibold">
+            {tr('المدينة (اختياري)', 'City (optional)')}
+            <select className="mt-1.5 h-11 w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3" value={f.values.cityId} onChange={f.set('cityId')}>
+              <option value="">{tr('كل المدن', 'All cities')}</option>
+              {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
+            </select>
+          </label>
+          <TextField dir="ltr" label={tr('كود خصم العملاء (اختياري)', 'Customer discount code (optional)')} value={f.values.couponCode} onChange={(e) => f.setValues((s) => ({ ...s, couponCode: e.target.value.toUpperCase() }))} placeholder="SUMMER20" />
+          <TextField type="date" label={tr('تبدأ (اختياري)', 'Starts (optional)')} value={f.values.startsOn} onChange={f.set('startsOn')} />
+          <TextField type="date" label={tr('تنتهي (اختياري)', 'Ends (optional)')} value={f.values.endsOn} onChange={f.set('endsOn')} />
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" loading={f.submitting} disabled={!f.values.slug || f.values.title.trim().length < 3}>{tr('اعمل الصفحة', 'Create page')}</Button>
+            <Button variant="ghost" onClick={() => setAdding(false)}>{tr('إلغاء', 'Cancel')}</Button>
+          </div>
+        </form>
+      ) : (
+        <Button variant="secondary" onClick={() => setAdding(true)}>{tr('صفحة حملة جديدة', 'New campaign page')}</Button>
+      )}
+    </Section>
+  );
+}
+
 function AnnouncementEditor({ data }) {
   const { tr } = useI18n();
   const f = useSectionForm('announcement', data);
@@ -514,6 +594,7 @@ export default function AdminSite() {
       <ContentEditor data={data.content} />
       <FeaturesEditor data={data.features} />
       <AnnouncementEditor data={data.announcement} />
+      <CampaignPages />
       <ContactEditor data={data.contact} />
       <FaqEditor data={data.faq} />
       <AssistantInsights />

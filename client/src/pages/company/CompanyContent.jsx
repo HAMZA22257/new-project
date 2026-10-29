@@ -13,6 +13,8 @@ import { usePageTitle } from '../../lib/usePageTitle.js';
 import BeforeAfter, { splitGallery } from '../../components/BeforeAfter.jsx';
 import { WarrantySetting } from '../../components/Warranty.jsx';
 import { PlansEditor } from '../../components/MaintenancePlans.jsx';
+import { OffersEditor } from '../../components/Offers.jsx';
+import DealsEditor from '../../components/DealsEditor.jsx';
 
 const emptyPrice = () => ({ label: '', priceType: 'fixed', min: '', max: '', unit: '', includes: '', instant: false });
 
@@ -266,6 +268,7 @@ export function Offerings() {
     qc.invalidateQueries({ queryKey: ['my-company'] });
   };
 
+  const { data: mine } = useQuery({ queryKey: ['my-company'], queryFn: () => get('/company') });
   if (isLoading) return <PageLoader />;
   const list = data?.offerings || [];
   const hasInstant = list.some((o) => o.prices.some((p) => p.instant));
@@ -275,6 +278,8 @@ export function Offerings() {
     <div className="space-y-4">
       <WarrantySetting />
       <PlansEditor offerings={list} />
+      <OffersEditor offerings={list} />
+      <DealsEditor offerings={list} cityId={mine?.company?.cityId} />
       {hasInstant && <InstantCapacity />}
       {!hasInstant && firstFixed && <InstantHint onEdit={() => setEditing(firstFixed)} />}
       <div className="flex flex-wrap items-center justify-between gap-3">

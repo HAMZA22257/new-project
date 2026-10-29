@@ -163,6 +163,54 @@ export async function saveVoice(buffer, folder = 'voice') {
   return { key, mime: type.mime };
 }
 
+// فيديو المشكلة: نتأكد من نوعه من أول بايتات الملف (مو من اسمه)
+const VIDEO_TYPES = [
+  { mime: 'video/webm', ext: 'webm', test: (b) => b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3 },
+  { mime: 'video/quicktime', ext: 'mov', test: (b) => b.subarray(4, 8).toString('latin1') === 'ftyp' && b.subarray(8, 10).toString('latin1') === 'qt' },
+  { mime: 'video/mp4', ext: 'mp4', test: (b) => b.subarray(4, 8).toString('latin1') === 'ftyp' },
+];
+export const VIDEO_MAX_BYTES = 25 * 1024 * 1024;
+export async function saveVideo(buffer, folder = 'video') {
+  if (buffer.length > VIDEO_MAX_BYTES) throw new HttpError(413, 'video_too_large');
+  const type = buffer.length > 16 && VIDEO_TYPES.find((t) => t.test(buffer));
+  if (!type) throw badRequest('invalid_video');
+  await scanOrReject(buffer);
+  const key = `private/${folder}/${randomName()}.${type.ext}`;
+  await storage.put(key, buffer, { contentType: type.mime });
+  return { key, mime: type.mime };
+}
+/** الفيديو الخاص: يدعم طلب جزء من الملف (Range) — بدونه الآيفون ما يشغّل الفيديو */
+export async function sendPrivateVideo(req, res, key, mime) {
+  const file = await storage.get(key);
+  if (!file) throw new HttpError(404, 'not_found');
+  const chunks = [];
+  for await (const chunk of file.stream) chunks.push(chunk);
+  const buf = Buffer.concat(chunks);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; sandbox");
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Content-Disposition', 'inline');
+  res.setHeader('Accept-Ranges', 'bytes');
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (!m || (!m[1] && !m[2])) {
+    res.setHeader('Content-Length', String(buf.length));
+    return res.end(buf);
+  }
+  let start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
+  let end = m[1] && m[2] ? Number(m[2]) : buf.length - 1;
+  end = Math.min(end, buf.length - 1);
+  if (start > end || start >= buf.length) {
+    res.setHeader('Content-Range', `bytes */${buf.length}`);
+    return res.status(416).end();
+  }
+  res.status(206);
+  res.setHeader('Content-Range', `bytes ${start}-${end}/${buf.length}`);
+  res.setHeader('Content-Length', String(end - start + 1));
+  res.end(buf.subarray(start, end + 1));
+}
+
 /** إرسال ملف خاص بأمان بعد التحقق من الصلاحية: الصور تُعرض، وملفات PDF تُنزَّل فقط */
 export async function sendPrivateFile(res, key, { mime, downloadName }) {
   const file = await storage.get(key);

@@ -62,7 +62,17 @@ export async function pruneOldChatPhotos({ limit = 200 } = {}) {
     await sql`UPDATE request_messages SET voice_key = NULL, voice_mime = NULL, voice_seconds = NULL, body = CASE WHEN body = '' AND lat IS NULL AND image_key IS NULL THEN ${REMOVED} ELSE body END WHERE id IN ${sql(voiceRows.map((r) => r.id))}`;
     await dropFiles(voiceRows.map((r) => r.voice_key));
   }
-  const n = requestRows.length + marketRows.length + voiceRows.length;
+  // الفيديوهات القديمة (نفس المدة)
+  const videoRows = await sql`
+    SELECT m.id, m.video_key FROM request_messages m JOIN service_requests sr ON sr.id = m.request_id
+    WHERE m.video_key IS NOT NULL AND sr.status IN ('completed', 'cancelled', 'rejected')
+      AND COALESCE(sr.completed_at, sr.updated_at) < now() - make_interval(months => ${chatPhotoMonths})
+    ORDER BY m.id LIMIT ${limit}`;
+  if (videoRows.length) {
+    await sql`UPDATE request_messages SET video_key = NULL, video_mime = NULL, body = CASE WHEN body = '' AND lat IS NULL AND image_key IS NULL AND voice_key IS NULL THEN ${REMOVED} ELSE body END WHERE id IN ${sql(videoRows.map((r) => r.id))}`;
+    await dropFiles(videoRows.map((r) => r.video_key));
+  }
+  const n = requestRows.length + marketRows.length + voiceRows.length + videoRows.length;
   if (n) log.info('old chat photos removed', { count: n, months: chatPhotoMonths });
   return n;
 }

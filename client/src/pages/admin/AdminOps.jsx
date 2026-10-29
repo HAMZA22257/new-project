@@ -8,6 +8,7 @@ import { api, downloadFile, get, post } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { formatDate, formatDateTime, formatNumber, formatPrice, timeAgo } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { useCatalog } from '../../lib/catalog.js';
 
 // ——— أدوات مشتركة للوحة الإدارة ———
 
@@ -143,6 +144,40 @@ export function FunnelCard() {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+/** "تغطية الخدمات": وين الطلب أعلى من الشركات — فرص تجيب فيها شركات جديدة */
+export function CoverageCard() {
+  const { tr, L, locale } = useI18n();
+  const { serviceById, cityById } = useCatalog();
+  const { data } = useQuery({ queryKey: ['admin-coverage'], queryFn: () => get('/admin/coverage'), staleTime: 10 * 60_000 });
+  if (!data?.items.length) return null;
+  return (
+    <section className="panel p-5 sm:p-6">
+      <h2 className="text-lg font-bold">{tr('تغطية الخدمات (آخر 30 يوم)', 'Service coverage (last 30 days)')}</h2>
+      <p className="mt-1 text-sm text-slate-500">{tr('خدمات عليها طلب في مدن ما فيها شركات كفاية — هنا تجيب شركات جديدة (ادعهم من رابط «للشركات»).', 'Where demand outpaces companies — recruit here.')}</p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[480px] text-sm">
+          <thead className="text-slate-500"><tr className="border-b border-[var(--line)]"><th className="py-2 text-start font-semibold">{tr('الخدمة', 'Service')}</th><th className="py-2 text-start font-semibold">{tr('المدينة', 'City')}</th><th className="py-2 text-start font-semibold">{tr('طلبات', 'Demand')}</th><th className="py-2 text-start font-semibold">{tr('شركات', 'Companies')}</th><th className="py-2 text-start font-semibold">{tr('ضاعت', 'Lost')}</th></tr></thead>
+          <tbody>
+            {data.items.map((x) => {
+              const s = serviceById(x.serviceId);
+              const c = cityById(x.cityId);
+              return (
+                <tr key={`${x.cityId}-${x.serviceId}`} className="border-b border-[var(--line)] last:border-0">
+                  <td className="py-2 font-semibold">{s ? L(s) : x.serviceId}</td>
+                  <td className="py-2">{c ? L(c) : '—'}</td>
+                  <td className="py-2 tabular-nums">{formatNumber(x.demand, locale)}</td>
+                  <td className={x.companies === 0 ? 'py-2 font-bold text-rose-600 tabular-nums' : 'py-2 tabular-nums'}>{formatNumber(x.companies, locale)}</td>
+                  <td className="py-2 tabular-nums text-slate-500">{formatNumber(x.lost, locale)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

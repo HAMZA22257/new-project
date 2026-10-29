@@ -21,6 +21,8 @@ import { initSpotlight } from './lib/spotlight.js';
 import { initReveal } from './lib/reveal.js';
 import './index.css';
 import { trackStep } from './lib/funnel.js';
+import { initOfflineCache } from './lib/offline.js';
+import { applyTextSize } from './lib/textSize.js';
 
 // يلتقط عرض "تثبيت التطبيق" من المتصفح مبكرًا (قبل رسم الواجهة)
 initInstall();
@@ -36,6 +38,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+initOfflineCache(queryClient);
+applyTextSize();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -224,6 +224,29 @@ export const emails = {
       text: `فيه تسجيل دخول لحسابك في فزعة من جهاز جديد. الوقت: ${time} — IP: ${ip} — الجهاز: ${device}. إذا مو أنت غيّر كلمة المرور على طول.`,
     };
   },
+  supportReply({ name, subject, body, link }) {
+    return {
+      subject: `رد دعم فزعة: ${subject}`,
+      html: layout(
+        'رد من الدعم',
+        `<p>هلا ${escapeHtml(name)}،</p><p>رد فريق فزعة على رسالتك <strong>«${escapeHtml(subject)}»</strong>:</p>
+<p style="background:#f8f6f0;border-radius:12px;padding:12px 16px;white-space:pre-line">${escapeHtml(body)}</p>${button(link, 'شوف المحادثة')}`
+      ),
+      text: `رد فريق فزعة على رسالتك «${subject}»:\n\n${body}\n\n${link}`,
+    };
+  },
+  giftCard({ from, to, amount, code, message, link }) {
+    return {
+      subject: `${from} أهداك رصيد ${amount} ريال في فزعة 🎁`,
+      html: layout(
+        'وصلتك هدية',
+        `<p>هلا ${escapeHtml(to)}،</p><p><strong>${escapeHtml(from)}</strong> أهداك رصيد <strong>${amount} ريال</strong> تستخدمه في أي خدمة عن طريق فزعة (صيانة، تنظيف، سيارات...).</p>
+${message ? `<p style="background:#f8f6f0;border-radius:12px;padding:12px 16px">${escapeHtml(message)}</p>` : ''}
+<p>الكود: <strong dir="ltr" style="font-size:18px;letter-spacing:2px">${escapeHtml(code)}</strong></p>${button(link, 'استخدم الهدية')}<p style="font-size:13px;color:#667">صالحة سنة من اليوم.</p>`
+      ),
+      text: `${from} أهداك رصيد ${amount} ريال في فزعة. الكود: ${code} — استخدمه من: ${link}`,
+    };
+  },
   teamInvite(name, company, link) {
     return {
       subject: `${company} أضافتك لفريقها في فزعة`,
@@ -333,4 +356,23 @@ ${todo.length ? `<p style="margin-top:18px;font-weight:bold">يحتاجك:</p><p
 ${button(link, 'افتح لوحة الإدارة')}`
   );
   return { subject: `تقرير أسبوعك في فزعة — ${n.requests} طلب جديد`, html, text: `ملخص الأسبوع: ${n.requests} طلب جديد، ${n.completed} خلص، ${n.customers} عميل جديد. ${link}` };
+};
+
+emails.customerMonthly = ({ name, month, completed, spent, saved, points, wallet, assets, link, homeLink, profileLink }) => {
+  const row = (label, value) => `<tr><td style="padding:6px 0;color:${MAIL.muted}">${label}</td><td style="padding:6px 0;font-weight:bold;text-align:left">${value}</td></tr>`;
+  const sar = (n) => `${Math.round(Number(n || 0)).toLocaleString('en')} ريال`;
+  const html = layout(
+    'شهرك في فزعة',
+    `<p>هلا ${escapeHtml(name.split(' ')[0])}، هذا ملخص شهر <span dir="ltr">${month}</span>:</p>
+<table role="presentation" width="100%" style="font-size:15px">
+${row('خدمات خلصت', completed)}
+${completed ? row('قيمتها', sar(spent)) : ''}
+${saved > 0 ? row('وفّرت (خصومات ونقاط)', sar(saved)) : ''}
+${row('نقاطك', `${points} نقطة`)}
+${wallet > 0 ? row('رصيدك', sar(wallet)) : ''}
+</table>
+${assets.length ? `<p style="margin-top:18px;font-weight:bold">صيانات قرّب موعدها:</p><p>${assets.map((a) => `• ${escapeHtml(a.label)} — ${a.dueInDays <= 0 ? 'موعدها جا' : `بعد ${a.dueInDays} يوم`}`).join('<br>')}</p>${button(homeLink, 'اطلبها من «بيتي»')}` : button(link, 'افتح حسابي')}
+<p style="font-size:12px;color:${MAIL.muted};margin-top:18px">ما تبي هالتقرير؟ توقفه من <a href="${profileLink}">ملفك</a>.</p>`
+  );
+  return { subject: `شهرك في فزعة${completed ? ` — ${completed} خدمة خلصت` : ''}`, html, text: `ملخص شهرك في فزعة: ${completed} خدمة خلصت، نقاطك ${points}. ${link}` };
 };

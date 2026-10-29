@@ -19,9 +19,15 @@ export function PayBox({ r, side }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [usePoints, setUsePoints] = useState(true);
+  const [useWallet, setUseWallet] = useState(true);
+  const [tip, setTip] = useState(0);
+  const [coupon, setCoupon] = useState(null);
+  const [codeText, setCodeText] = useState('');
+  const [codeBusy, setCodeBusy] = useState(false);
   const p = r.payment;
   const synced = useRef(false);
   const { data: loyalty } = useQuery({ queryKey: ['loyalty'], queryFn: () => get('/me/loyalty'), enabled: side === 'customer' && !!p?.canPay, staleTime: 60_000 });
+  const { data: wallet } = useQuery({ queryKey: ['wallet'], queryFn: () => get('/me/wallet'), enabled: side === 'customer' && !!p?.canPay, staleTime: 60_000 });
 
   // رجع من صفحة الدفع (?payment=RP-...): نتأكد من ميسّر ونحدّث الصفحة
   useEffect(() => {
@@ -38,7 +44,7 @@ export function PayBox({ r, side }) {
   async function pay() {
     setBusy(true);
     try {
-      const res = await post(`/requests/${r.ref}/pay`, { usePoints: usePoints && points > 0 });
+      const res = await post(`/requests/${r.ref}/pay`, { usePoints: usePoints && points > 0, useWallet: useWallet && walletUse > 0, tip, couponCode: coupon?.code });
       window.location.assign(res.url);
     } catch (err) {
       toast.error(errorMessage(err, locale));
@@ -63,6 +69,10 @@ export function PayBox({ r, side }) {
   const blocks = rules ? Math.min(Math.floor((loyalty.balance || 0) / rules.block), Math.floor((p.amount * rules.maxShare) / rules.sarPerBlock)) : 0;
   const points = blocks * (rules?.block || 0);
   const discount = blocks * (rules?.sarPerBlock || 0);
+  // رصيد فزعة (الهدايا): ينخصم من الباقي، ويبقى ريال واحد بالبطاقة
+  const afterPoints = Math.max(1, (usePoints && points > 0 ? p.amount - discount : p.amount) - (coupon?.discount || 0));
+  const walletUse = Math.max(0, Math.min(wallet?.balance || 0, afterPoints - 1));
+  const total = afterPoints - (useWallet ? walletUse : 0) + tip;
 
   if (side === 'customer' && p.canPay) {
     return (
@@ -85,10 +95,50 @@ export function PayBox({ r, side }) {
             <span>{tr(`استخدم ${formatNumber(points, locale)} نقطة — خصم ${formatPrice(discount, locale)}`, `Use ${points} points — ${formatPrice(discount, locale)} off`)}</span>
           </label>
         )}
+        <div className="mt-3">
+          {coupon ? (
+            <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-50 px-3 py-2.5 text-[15px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
+              🏷️ {tr(`كود ${coupon.code}: خصم ${formatPrice(coupon.discount, locale)}`, `Code ${coupon.code}: ${formatPrice(coupon.discount, locale)} off`)}
+              <button type="button" onClick={() => setCoupon(null)} className="ms-auto text-sm text-slate-500 hover:underline">{tr('شيله', 'Remove')}</button>
+            </p>
+          ) : (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setCodeBusy(true);
+                try {
+                  setCoupon(await post(`/requests/${r.ref}/coupon`, { code: codeText.trim() }));
+                } catch (err) {
+                  toast.error(errorMessage(err, locale));
+                } finally {
+                  setCodeBusy(false);
+                }
+              }}
+            >
+              <input value={codeText} onChange={(e) => setCodeText(e.target.value.toUpperCase())} dir="ltr" maxLength={30} placeholder={tr('عندك كود خصم؟', 'Discount code?')} aria-label={tr('كود الخصم', 'Discount code')} className="h-10 min-w-0 flex-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 text-sm" />
+              <Button type="submit" size="sm" variant="secondary" loading={codeBusy} disabled={codeText.trim().length < 3}>{tr('طبّق', 'Apply')}</Button>
+            </form>
+          )}
+        </div>
+        {walletUse > 0 && (
+          <label className="mt-3 flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3 py-2.5 text-[15px] ring-1 ring-brand-100">
+            <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} className="size-4.5 accent-brand-600" />
+            <span>{tr(`استخدم رصيدك في فزعة — ${formatPrice(walletUse, locale)}`, `Use your Fazaa balance — ${formatPrice(walletUse, locale)}`)}</span>
+          </label>
+        )}
+        {!p.deposit && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold text-slate-700">{tr('إكرامية للفني (اختياري):', 'Tip for the technician (optional):')}</span>
+            {[0, 10, 20, 50].map((v) => (
+              <button key={v} type="button" onClick={() => setTip(v)} className={cx('rounded-full px-3 py-1 font-semibold ring-1 transition', tip === v ? 'bg-brand-600 text-white ring-brand-600' : 'bg-[var(--surface)] ring-[var(--line)] hover:ring-brand-300')}>{v ? formatPrice(v, locale) : tr('بدون', 'None')}</button>
+            ))}
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p>
-            <b className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(usePoints && points > 0 ? p.amount - discount : p.amount, locale)}</b>
-            {usePoints && points > 0 && <s className="ms-2 text-slate-400 tabular-nums">{formatPrice(p.amount, locale)}</s>}
+            <b className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(total, locale)}</b>
+            {total - tip !== p.amount && <s className="ms-2 text-slate-400 tabular-nums">{formatPrice(p.amount, locale)}</s>}
           </p>
           <Button onClick={pay} loading={busy}><CreditCard className="size-4.5" /> {tr('ادفع الحين', 'Pay now')}</Button>
         </div>
@@ -116,6 +166,7 @@ export function PayBox({ r, side }) {
               }[p.status]}
         </span>
       </p>
+      {p.tip > 0 && p.status !== 'refunded' && <p className="mt-1 text-sm font-semibold text-brand-800">{tr(`+ إكرامية ${formatPrice(p.tip, locale)} للفني 💚 (توصل كاملة بدون عمولة)`, `+ ${formatPrice(p.tip, locale)} tip for the technician 💚 (no commission)`)}</p>}
       {side === 'company' && p.status !== 'refunded' && (
         <p className="mt-1 text-sm text-slate-600">
           {tr('المبالغ توصلك على حساب الآيبان الموثّق.', 'Payouts go to your verified IBAN.')} <a href="/market/seller/payouts" className="link">{tr('حساب الاستلام', 'Payout account')}</a>

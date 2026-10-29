@@ -2,6 +2,7 @@ import { createContext, useContext, useCallback, useEffect, useMemo } from 'reac
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, post } from './api.js';
 import { refreshPush, unlinkPush } from './push.js';
+import { clearOfflineCache } from './offline.js';
 
 const AuthContext = createContext(null);
 
@@ -54,6 +55,7 @@ export function AuthProvider({ children }) {
     const request = unlinkPush().then(() => post('/auth/logout').catch(() => post('/auth/logout')));
     await qc.cancelQueries({ predicate: (q) => !PUBLIC_QUERIES.has(q.queryKey[0]) });
     setUser(null);
+    clearOfflineCache();
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && !PUBLIC_QUERIES.has(q.queryKey[0]) });
     await request.catch(() => {});
   }, [qc, setUser]);

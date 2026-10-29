@@ -32,7 +32,9 @@ async function book(customer, date, time) {
 }
 async function freeSlot(skip = 2) {
   const days = (await ctx.client().get(`/api/companies/${a.slug}/instant-slots`)).body.days;
-  const d = days[skip];
+  // بالليل يكون اليوم خلص والجمعة إجازة ← القائمة أقصر؛ ناخذ آخر يوم فيه موعد فاضي
+  const open = days.filter((d) => d.slots.some((s) => s.available));
+  const d = open[Math.min(skip, open.length - 1)];
   return { date: d.date, time: d.slots.find((s) => s.available).time, days };
 }
 

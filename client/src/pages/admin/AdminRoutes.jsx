@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge } from 'lucide-react';
+import { UserCog, LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge } from 'lucide-react';
 
 import { BarChart, DashboardShell } from '../../components/Dashboard.jsx';
 import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../components/ui.jsx';
@@ -28,6 +28,8 @@ const AdminBackups = named(loadOps, 'AdminBackups');
 const AdminPerformance = named(loadOps, 'AdminPerformance');
 const WeeklyInsights = named(loadOps, 'WeeklyInsights');
 const FunnelCard = named(loadOps, 'FunnelCard');
+const CoverageCard = named(loadOps, 'CoverageCard');
+const AdminAssistants = page(() => import('./AdminAssistants.jsx'));
 const IdentityQueue = named(loadOps, 'IdentityQueue');
 const AdminCompanies = named(loadCompanies, 'AdminCompanies');
 const AdminCompany = named(loadCompanies, 'AdminCompany');
@@ -113,6 +115,7 @@ function AdminHome() {
       </div>
       <WeeklyInsights />
       <FunnelCard />
+      <CoverageCard />
       <IdentityQueue />
       <div className="card grid gap-6 p-5 md:grid-cols-3">
         <BarChart data={data.series.users} label={tr('تسجيلات يومية', 'Daily sign-ups')} />
@@ -140,26 +143,29 @@ export default function AdminRoutes() {
     );
   }
 
+  const scopes = user.adminScopes;
+  const allowed = (item) => !scopes || (item.scope !== 'owner' && (!item.scope || [].concat(item.scope).some((x) => scopes.includes(x))));
   const nav = [
     { to: '/admin', end: true, label: tr('الإحصائيات', 'Overview'), icon: LayoutDashboard },
-    { to: '/admin/companies', label: tr('الشركات', 'Companies'), icon: Building2 },
-    { to: '/admin/users', label: tr('المستخدمون', 'Users'), icon: Users },
-    { to: '/admin/reports', label: tr('البلاغات', 'Reports'), icon: Flag },
-    { to: '/admin/reviews', label: tr('التقييمات', 'Reviews'), icon: Star },
-    { to: '/admin/requests', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
-    { to: '/admin/market', label: tr('إدارة فزعة ماركت', 'Fazaa Market'), icon: Store },
-    { to: '/admin/catalog', label: tr('التصنيفات والخدمات', 'Categories & services'), icon: Tags },
-    { to: '/admin/cities', label: tr('المدن', 'Cities'), icon: MapPin },
-    { to: '/admin/billing', label: tr('الباقات والمدفوعات', 'Plans & payments'), icon: CreditCard },
-    { to: '/admin/site', label: tr('محتوى الموقع والمظهر', 'Site content & theme'), icon: Palette },
-    { to: '/admin/articles', label: tr('نصائح فزعة (المقالات)', 'Tips (articles)'), icon: BookOpen },
-    { to: '/admin/messages', label: tr('رسائل التواصل', 'Messages'), icon: Mail },
-    { to: '/admin/system', label: tr('التكاملات والإشعارات', 'Integrations & notices'), icon: PlugZap },
-    { to: '/admin/audit', label: tr('سجل العمليات', 'Audit log'), icon: History },
-    { to: '/admin/errors', label: tr('سجل الأخطاء', 'Error log'), icon: AlertOctagon },
-    { to: '/admin/backups', label: tr('النسخ الاحتياطي', 'Backups'), icon: DatabaseBackup },
+    { to: '/admin/companies', scope: 'companies', label: tr('الشركات', 'Companies'), icon: Building2 },
+    { to: '/admin/users', scope: 'owner', label: tr('المستخدمون', 'Users'), icon: Users },
+    { to: '/admin/reports', scope: 'moderation', label: tr('البلاغات', 'Reports'), icon: Flag },
+    { to: '/admin/reviews', scope: 'moderation', label: tr('التقييمات', 'Reviews'), icon: Star },
+    { to: '/admin/requests', scope: 'support', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
+    { to: '/admin/market', scope: ['finance', 'moderation'], label: tr('إدارة فزعة ماركت', 'Fazaa Market'), icon: Store },
+    { to: '/admin/catalog', scope: 'content', label: tr('التصنيفات والخدمات', 'Categories & services'), icon: Tags },
+    { to: '/admin/cities', scope: 'content', label: tr('المدن', 'Cities'), icon: MapPin },
+    { to: '/admin/billing', scope: 'finance', label: tr('الباقات والمدفوعات', 'Plans & payments'), icon: CreditCard },
+    { to: '/admin/site', scope: 'content', label: tr('محتوى الموقع والمظهر', 'Site content & theme'), icon: Palette },
+    { to: '/admin/articles', scope: 'content', label: tr('نصائح فزعة (المقالات)', 'Tips (articles)'), icon: BookOpen },
+    { to: '/admin/messages', scope: 'support', label: tr('رسائل التواصل', 'Messages'), icon: Mail },
+    { to: '/admin/system', scope: 'owner', label: tr('التكاملات والإشعارات', 'Integrations & notices'), icon: PlugZap },
+    { to: '/admin/audit', scope: 'owner', label: tr('سجل العمليات', 'Audit log'), icon: History },
+    { to: '/admin/errors', scope: 'owner', label: tr('سجل الأخطاء', 'Error log'), icon: AlertOctagon },
+    { to: '/admin/backups', scope: 'owner', label: tr('النسخ الاحتياطي', 'Backups'), icon: DatabaseBackup },
     { to: '/admin/performance', label: tr('السرعة', 'Speed'), icon: Gauge },
-  ];
+    { to: '/admin/assistants', scope: 'owner', label: tr('مساعدين الإدارة', 'Admin assistants'), icon: UserCog },
+  ].filter(allowed);
 
   return (
     <DashboardShell
@@ -190,6 +196,7 @@ export default function AdminRoutes() {
         <Route path="errors" element={<AdminErrors />} />
         <Route path="backups" element={<AdminBackups />} />
         <Route path="performance" element={<AdminPerformance />} />
+        <Route path="assistants" element={<AdminAssistants />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>

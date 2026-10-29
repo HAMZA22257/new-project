@@ -21,12 +21,14 @@ import {
 } from '../services/marketOrders.js';
 import { adminDisputeAction, disputeView } from '../services/marketDisputes.js';
 import { loadThreadFor, threadView } from '../services/marketMessages.js';
+import { requireMarketScope } from '../middleware/adminScopes.js';
 
 // إدارة فزعة ماركت — كل إجراء هنا يُسجل في audit_logs العام وفي market_audit_logs.
 // العمليات المالية (استرداد، تسجيل تحويل، صرف مستحقات، اعتماد حساب بنكي، حسم نزاع، العمولة) تتطلب تأكيد هوية حديث (requireRecentMfa).
 const r = Router();
 r.use(requireAdmin);
 r.use(limits.admin);
+r.use(requireMarketScope);
 
 const SIZE = 25;
 const like = (q) => `%${escapeLike(q)}%`;

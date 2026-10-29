@@ -17,6 +17,9 @@ import authRoutes from './routes/auth.js';
 import meRoutes from './routes/me.js';
 import requestRoutes from './routes/requests.js';
 import orgRoutes from './routes/orgs.js';
+import jobRoutes from './routes/jobs.js';
+import questionRoutes from './routes/questions.js';
+import dealRoutes from './routes/deals.js';
 import companyRoutes from './routes/company.js';
 import reportRoutes from './routes/reports.js';
 import adminRoutes from './routes/admin.js';
@@ -58,6 +61,27 @@ export function createApp() {
   app.use('/uploads', fileRoutes);
 
   // ——— محركات البحث ومعاينات الروابط ———
+  // ربط تطبيق أندرويد بالموقع (Digital Asset Links) — فاضي لين يتعبّى اسم الحزمة والبصمة
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    const { package: pkg, sha256 } = config.androidApp;
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.json(pkg && sha256.length ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: sha256 } }] : []);
+  });
+  // اسم-الشركة.الدومين ← /s/اسم-الشركة (على الدومين الرئيسي، عشان الدخول والطلبات تبقى بنفس المكان)
+  const SUB_RESERVED = new Set(['www', 'api', 'app', 'admin', 'mail', 'static', 'cdn', 'm']);
+  app.use(async (req, res, next) => {
+    const root = config.siteRootDomain;
+    const host = (req.hostname || '').toLowerCase();
+    if (!root || host === root || !host.endsWith(`.${root}`)) return next();
+    const sub = host.slice(0, -root.length - 1);
+    if (SUB_RESERVED.has(sub) || !/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(sub)) return next();
+    try {
+      const c = await one(sql`SELECT slug FROM companies WHERE slug = ${sub} AND status = 'verified'`);
+      res.redirect(302, c ? `${config.appUrl}/s/${c.slug}` : config.appUrl || '/');
+    } catch (err) {
+      next(err);
+    }
+  });
   app.get('/robots.txt', (_req, res) => res.type('text/plain; charset=utf-8').send(robotsTxt()));
   app.get('/sitemap.xml', async (_req, res, next) => {
     try {
@@ -136,6 +160,9 @@ export function createApp() {
   api.use('/me', meRoutes);
   api.use('/requests', requestRoutes);
   api.use('/orgs', orgRoutes);
+  api.use('/jobs', jobRoutes);
+  api.use('/questions', questionRoutes);
+  api.use('/deals', dealRoutes);
   api.use('/company', companyRoutes);
   api.use('/staff', staffRoutes);
   api.use('/reports', reportRoutes);
@@ -196,7 +223,7 @@ export function createApp() {
       // عنوان ووصف ومعاينة كل صفحة تُكتب في الصفحة من الخادم (محركات البحث وواتساب لا تشغّل JavaScript)
       try {
         const meta = await pageMeta(req.path);
-        res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: req.path }));
+        res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: meta.canonical || req.path }));
       } catch (err) {
         log.error('page meta failed', { path: req.path, err });
         res.sendFile(indexHtml);

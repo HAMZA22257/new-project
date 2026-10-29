@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpLeft, ArrowUpRight, Camera, RotateCcw, SendHorizontal, ShieldCheck, Sparkles, Star, X } from 'lucide-react';
+import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, UserRound, Wallet, X } from 'lucide-react';
 import { Avatar, cx } from './ui.jsx';
 import { ScoreBadge } from './FazaaScore.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog } from '../lib/catalog.js';
-import { api } from '../lib/api.js';
+import { api, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
+import { useVoiceInput } from '../lib/voice.js';
 
 const STORE = 'fazaa-assistant';
 const load = () => {
@@ -23,6 +24,19 @@ const save = (state) => {
     /* التخزين مقفول (تصفح خاص) — المحادثة تبقى لين تقفل الصفحة */
   }
 };
+export const CATEGORY_ICONS = { clipboard: ClipboardList, wallet: Wallet, gift: Gift, search: Search, shield: ShieldCheck, user: UserRound, briefcase: Briefcase };
+
+/** نص الجواب: كل سطر فقرة، و**كذا** يصير عريض */
+function RichText({ text }) {
+  return String(text || '')
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line, i) => (
+      <span key={i} className={cx('block', i > 0 && 'mt-1.5')}>
+        {line.split(/(\*\*[^*]+\*\*)/g).map((part, j) => (part.startsWith('**') && part.endsWith('**') ? <b key={j}>{part.slice(2, -2)}</b> : <Fragment key={j}>{part}</Fragment>))}
+      </span>
+    ));
+}
 
 /** بطاقة شركة صغيرة داخل المحادثة */
 function MiniCompany({ c, onNavigate }) {
@@ -51,7 +65,60 @@ function MiniCompany({ c, onNavigate }) {
   );
 }
 
-/** "مساعد فزعة": محادثة سريعة تفهم المشكلة وتطلّع أفضل الشركات — نافذة على الكمبيوتر، وورقة من تحت على الجوال */
+/** "اسألني عن": أقسام المنصة، كل قسم يفتح أسئلته */
+function TopicMenu({ menu, onAsk }) {
+  const { tr } = useI18n();
+  const [open, setOpen] = useState(null);
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2">
+      <p className="px-2 pb-1.5 pt-1 text-xs font-bold text-slate-500">{tr('اسألني عن:', 'Ask me about:')}</p>
+      <ul className="space-y-1">
+        {menu.map((c) => {
+          const IconC = CATEGORY_ICONS[c.icon] || Sparkles;
+          const isOpen = open === c.id;
+          return (
+            <li key={c.id}>
+              <button type="button" onClick={() => setOpen(isOpen ? null : c.id)} aria-expanded={isOpen} className={cx('flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-sm font-semibold transition', isOpen ? 'bg-brand-50 text-brand-800' : 'hover:bg-[var(--mist)]')}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><IconC className="size-4" aria-hidden="true" /></span>
+                <span className="flex-1">{c.label}</span>
+                <ChevronDown className={cx('size-4 text-slate-400 transition', isOpen && 'rotate-180')} aria-hidden="true" />
+              </button>
+              {isOpen && (
+                <div className="flex flex-wrap gap-1.5 px-2 pb-2 pt-1">
+                  {c.questions.map((q) => (
+                    <button key={q} type="button" onClick={() => onAsk(q)} className="rounded-full bg-[var(--mist)] px-3 py-1.5 text-start text-[13px] font-semibold text-slate-700 ring-1 ring-[var(--line)] transition hover:bg-brand-50 hover:text-brand-800 hover:ring-brand-200">
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** "أفادك؟" تحت الجواب */
+function Feedback({ topic }) {
+  const { tr } = useI18n();
+  const [sent, setSent] = useState(null);
+  async function vote(helpful) {
+    setSent(helpful);
+    post('/assistant/feedback', { topic, helpful }).catch(() => {});
+  }
+  if (sent !== null) return <p className="text-xs text-slate-500">{sent ? tr('شكرًا 🌿', 'Thanks 🌿') : tr('شكرًا — بنحسّن الجواب. تقدر تكتب سؤالك بكلمات ثانية أو تكلّم الدعم.', 'Thanks — we’ll improve it. Try rephrasing or contact support.')}</p>;
+  return (
+    <p className="flex items-center gap-1 text-xs text-slate-500">
+      {tr('أفادك؟', 'Helpful?')}
+      <button type="button" onClick={() => vote(true)} className="rounded-full p-1.5 hover:bg-emerald-50 hover:text-emerald-700" aria-label={tr('أفادني', 'Helpful')}><ThumbsUp className="size-3.5" /></button>
+      <button type="button" onClick={() => vote(false)} className="rounded-full p-1.5 hover:bg-rose-50 hover:text-rose-700" aria-label={tr('ما أفادني', 'Not helpful')}><ThumbsDown className="size-3.5" /></button>
+    </p>
+  );
+}
+
+/** "مساعد فزعة": يجاوب أي سؤال عن المنصة، ويفهم المشكلة ويطلّع أفضل الشركات — نافذة على الكمبيوتر (تتكبّر)، وورقة من تحت على الجوال */
 export default function Assistant({ open, onClose, initialMessage }) {
   const { tr, isRtl, locale, L } = useI18n();
   const { cities } = useCatalog();
@@ -60,10 +127,16 @@ export default function Assistant({ open, onClose, initialMessage }) {
   const [context, setContext] = useState(saved?.context || {});
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [wide, setWide] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const started = useRef(false);
   const Arrow = isRtl ? ArrowUpLeft : ArrowUpRight;
+  const voice = useVoiceInput({
+    lang: locale === 'en' ? 'en-US' : 'ar-SA',
+    onText: (t) => setText(t),
+    onEnd: (said) => said && send(said),
+  });
 
   useEffect(() => save({ messages: messages.slice(-30), context }), [messages, context]);
   useEffect(() => {
@@ -144,21 +217,32 @@ export default function Assistant({ open, onClose, initialMessage }) {
 
   if (!open) return null;
   const last = messages[messages.length - 1];
+  const closeOnMobile = () => window.innerWidth < 640 && onClose();
   return (
     <div
       role="dialog"
       aria-modal="false"
       aria-label={tr('مساعد فزعة', 'Fazaa assistant')}
-      className="assistant-pop fixed inset-x-0 bottom-0 z-50 flex h-[85dvh] flex-col overflow-hidden rounded-t-[28px] border border-[var(--line)] bg-[var(--surface)] shadow-2xl sm:inset-x-auto sm:bottom-24 sm:start-6 sm:h-[600px] sm:max-h-[calc(100dvh-8rem)] sm:w-[400px] sm:rounded-[28px]"
+      className={cx(
+        'assistant-pop fixed inset-x-0 bottom-0 z-50 flex h-[88dvh] flex-col overflow-hidden rounded-t-[28px] border border-[var(--line)] bg-[var(--surface)] shadow-2xl sm:inset-x-auto sm:bottom-24 sm:start-6 sm:max-h-[calc(100dvh-8rem)] sm:rounded-[28px]',
+        wide ? 'sm:h-[calc(100dvh-8rem)] sm:w-[min(760px,calc(100vw-3rem))]' : 'sm:h-[620px] sm:w-[420px]'
+      )}
     >
-      <header className="flex items-center gap-3 border-b border-[var(--line)] bg-brand-50 px-4 py-3">
-        <span className="flex size-10 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden="true">
+      <header className="flex items-center gap-3 border-b border-[var(--line)] bg-[linear-gradient(135deg,var(--color-brand-50),var(--surface))] px-4 py-3">
+        <span className="relative flex size-10 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden="true">
           <Sparkles className="size-5" />
+          <span className="absolute -bottom-0.5 -end-0.5 size-3 rounded-full bg-emerald-400 ring-2 ring-white" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-bold">{tr('مساعد فزعة', 'Fazaa assistant')}</p>
-          <p className="text-xs text-slate-600">{tr('يرد على طول، ويطلّع لك أفضل الشركات', 'Replies instantly with the best companies')}</p>
+          <p className="truncate text-xs text-slate-600">{tr('اسألني عن أي شي في المنصة — أرد على طول', 'Ask me anything about Fazaa — instant answers')}</p>
         </div>
+        <Link to="/help" onClick={closeOnMobile} className="hidden rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800 sm:block" aria-label={tr('مركز المساعدة', 'Help center')} title={tr('مركز المساعدة', 'Help center')}>
+          <LifeBuoy className="size-4.5" />
+        </Link>
+        <button type="button" onClick={() => setWide((w) => !w)} className="hidden rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800 sm:block" aria-label={wide ? tr('صغّر', 'Smaller') : tr('كبّر', 'Bigger')} title={wide ? tr('صغّر', 'Smaller') : tr('كبّر', 'Bigger')}>
+          {wide ? <Minimize2 className="size-4.5" /> : <Maximize2 className="size-4.5" />}
+        </button>
         <button type="button" onClick={reset} className="rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800" aria-label={tr('محادثة جديدة', 'New chat')} title={tr('محادثة جديدة', 'New chat')}>
           <RotateCcw className="size-4.5" />
         </button>
@@ -175,28 +259,32 @@ export default function Assistant({ open, onClose, initialMessage }) {
               {m.text}
             </p>
           ) : (
-            <div key={m.id} className="max-w-[92%] space-y-2">
-              <p className={cx('w-fit whitespace-pre-line rounded-2xl rounded-es-md px-3.5 py-2 text-[15px]', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>{m.text}</p>
+            <div key={m.id} className={cx('space-y-2', wide ? 'max-w-[80%]' : 'max-w-[94%]')}>
+              <p className={cx('w-fit rounded-2xl rounded-es-md px-3.5 py-2.5 text-[15px] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
+                <RichText text={m.text} />
+              </p>
               {m.reply?.companies?.length > 0 && (
-                <div className="space-y-2">
-                  {m.reply.companies.map((c) => <MiniCompany key={c.id} c={c} onNavigate={() => window.innerWidth < 640 && onClose()} />)}
+                <div className={cx('gap-2', wide ? 'grid sm:grid-cols-2' : 'space-y-2')}>
+                  {m.reply.companies.map((c) => <MiniCompany key={c.id} c={c} onNavigate={closeOnMobile} />)}
                 </div>
               )}
               {m.reply?.links?.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {m.reply.links.map((l) =>
                     l.href ? (
-                      <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-brand-200 px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+                      <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-[var(--surface)] px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
                         {l.label} <Arrow className="size-3.5" aria-hidden="true" />
                       </a>
                     ) : (
-                      <Link key={l.label} to={l.to} onClick={() => window.innerWidth < 640 && onClose()} className="inline-flex items-center gap-1 rounded-full border border-brand-200 px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
+                      <Link key={l.label} to={l.to} onClick={closeOnMobile} className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-[var(--surface)] px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">
                         {l.label} <Arrow className="size-3.5" aria-hidden="true" />
                       </Link>
                     )
                   )}
                 </div>
               )}
+              {m.reply?.menu?.length > 0 && m.id === last?.id && <TopicMenu menu={m.reply.menu} onAsk={(q) => send(q)} />}
+              {m.reply?.topic && !m.error && <Feedback topic={m.reply.topic} />}
             </div>
           )
         )}
@@ -205,14 +293,25 @@ export default function Assistant({ open, onClose, initialMessage }) {
             {[0, 1, 2].map((i) => <span key={i} className="typing-dot size-2 rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}
           </p>
         )}
-        {/* أزرار سريعة: مدن (لما يسأل "أي مدينة؟") أو خدمات شائعة */}
+        {/* أزرار سريعة: مدن (لما يسأل "أي مدينة؟")، أو "تقصد...؟"، أو أسئلة قريبة، أو خدمات شائعة */}
         {!busy && last?.role === 'bot' && (last.reply?.cityPicker || last.reply?.chips?.length > 0) && (
-          <div className="flex flex-wrap gap-2 pt-1">
-            {(last.reply.cityPicker ? cities.slice(0, 8).map((c) => ({ label: L(c), send: L(c) })) : last.reply.chips).map((chip) => (
-              <button key={chip.label} type="button" onClick={() => send(chip.send)} className="rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100">
-                {chip.label}
-              </button>
-            ))}
+          <div className="pt-1">
+            {last.reply.related && <p className="mb-1.5 text-xs font-bold text-slate-500">{tr('أسئلة قريبة:', 'Related questions:')}</p>}
+            <div className="flex flex-wrap gap-2">
+              {(last.reply.cityPicker ? cities.slice(0, 8).map((c) => ({ label: L(c), send: L(c) })) : last.reply.chips).map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => send(chip.send)}
+                  className={cx(
+                    'rounded-full px-3 py-1.5 text-start text-sm font-semibold ring-1 transition',
+                    last.reply.suggest ? 'bg-amber-50 text-amber-900 ring-amber-200 hover:bg-amber-100' : 'bg-brand-50 text-brand-800 ring-brand-200 hover:bg-brand-100'
+                  )}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -254,12 +353,18 @@ export default function Assistant({ open, onClose, initialMessage }) {
               if (text.trim()) send();
             }
           }}
-          placeholder={tr('اكتب وش تحتاج... مثلًا: سباك في جدة', 'What do you need? e.g. plumber in Jeddah')}
+          placeholder={voice.listening ? tr('تكلّم الحين...', 'Speak now...') : tr('اسأل أي شي عن فزعة...', 'Ask anything about Fazaa...')}
           className="input max-h-28 min-h-11 flex-1 resize-none py-2.5"
         />
-        <button type="submit" disabled={busy || !text.trim()} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition hover:bg-brand-700 disabled:opacity-50" aria-label={tr('أرسل', 'Send')}>
-          <SendHorizontal className={cx('size-5', isRtl && '-scale-x-100')} />
-        </button>
+        {voice.supported && !text.trim() ? (
+          <button type="button" onClick={voice.listening ? voice.stop : voice.start} disabled={busy} aria-pressed={voice.listening} className={cx('flex size-11 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50', voice.listening ? 'mic-live bg-coral-600 text-white' : 'bg-brand-600 text-white hover:bg-brand-700')} aria-label={voice.listening ? tr('وقّف التسجيل', 'Stop listening') : tr('اسأل بصوتك', 'Ask by voice')}>
+            <Mic className="size-5" />
+          </button>
+        ) : (
+          <button type="submit" disabled={busy || !text.trim()} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition hover:bg-brand-700 disabled:opacity-50" aria-label={tr('أرسل', 'Send')}>
+            <SendHorizontal className={cx('size-5', isRtl && '-scale-x-100')} />
+          </button>
+        )}
       </form>
     </div>
   );

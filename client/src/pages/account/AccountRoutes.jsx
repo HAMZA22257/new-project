@@ -12,7 +12,7 @@ import ReviewPhotos from '../../components/ReviewPhotos.jsx';
 import { ServiceAlertsList } from '../../components/ServiceAlerts.jsx';
 import Icon from '../../components/Icon.jsx';
 import { CountUp } from '../../components/Motion.jsx';
-import { Alert, Avatar, Badge, Button, EmptyState, ErrorAlert, PageLoader, Pagination, Segmented, SelectField, Stars, TextField, useForm, cx } from '../../components/ui.jsx';
+import { Alert, Avatar, Badge, Button, Checkbox, EmptyState, ErrorAlert, PageLoader, Pagination, Segmented, SelectField, Stars, TextField, useForm, cx } from '../../components/ui.jsx';
 import PhoneField from '../../components/PhoneField.jsx';
 import Security from './Security.jsx';
 import NotFound from '../NotFound.jsx';
@@ -20,7 +20,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth, homeFor } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { errorMessage } from '../../lib/messages.js';
-import { downloadFile, get, post, patch } from '../../lib/api.js';
+import { downloadFile, get, post, patch, put } from '../../lib/api.js';
 import { formatDate, formatPrice, timeAgo, intl } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { PushCard } from '../../components/PushCard.jsx';
@@ -28,6 +28,13 @@ import { AddressBook } from '../../components/AddressBook.jsx';
 import { LoyaltyCard } from '../../components/Loyalty.jsx';
 import { Organization, JoinOrganization } from './Organization.jsx';
 import { IdentityCard } from '../../components/Identity.jsx';
+import { MyJobs, MyJobPage } from './Jobs.jsx';
+import { MyHome } from './MyHome.jsx';
+import { Crown, Home as HomeIcon, LifeBuoy, ScrollText, Wallet as WalletIcon } from 'lucide-react';
+import { SupportList, SupportThread } from './Support.jsx';
+import { WalletPage } from './Wallet.jsx';
+import { MaintenanceHistory } from './History.jsx';
+import { PlusBadge, PlusPage } from './Plus.jsx';
 
 // مكان الطلب على مساره (لشريط التقدم الصغير في البطاقة)
 const PROGRESS = { new: 1, quoted: 1, accepted: 2, in_progress: 3, completed: 4 };
@@ -177,7 +184,7 @@ function Overview() {
             <div className="deep-lines" aria-hidden="true" />
             <div className="relative flex flex-wrap items-center justify-between gap-5">
               <div>
-                <h2 className="text-xl font-bold sm:text-2xl">{tr('وش تحتاج اليوم؟', 'What do you need today?')}</h2>
+                <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold sm:text-2xl">{tr('وش تحتاج اليوم؟', 'What do you need today?')} {user.plusUntil && <PlusBadge />}</h2>
                 <p className="mt-1 text-white/75">{tr('دوّر على خدمة وقارن الشركات الموثّقة في مدينتك.', 'Find a service and compare verified companies in your city.')}</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -489,11 +496,33 @@ function Profile() {
       </form>
 
       {user.role === 'customer' && <AddressBook />}
+      {user.role === 'customer' && <MonthlyReportToggle />}
       {['staff', 'company'].includes(user.role) && <IdentityCard />}
 
       <DownloadMyData />
       <DeleteAccount />
     </div>
+  );
+}
+
+/** تقرير الشهر بالإيميل: صرفت كم ووفّرت كم وصيانات قادمة */
+function MonthlyReportToggle() {
+  const { tr } = useI18n();
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['monthly-report'], queryFn: () => get('/me/monthly-report') });
+  if (!data) return null;
+  return (
+    <section className="panel p-5 sm:p-6">
+      <Checkbox
+        checked={data.enabled}
+        onChange={async (e) => {
+          await put('/me/monthly-report', { enabled: e.target.checked }).catch(() => {});
+          qc.invalidateQueries({ queryKey: ['monthly-report'] });
+        }}
+        label={tr('أرسل لي ملخص شهري بالإيميل', 'Email me a monthly summary')}
+        description={tr('كم خدمة خلصت، كم وفّرت، نقاطك، والصيانات اللي قرّب موعدها.', 'Services done, savings, points and upcoming maintenance.')}
+      />
+    </section>
   );
 }
 
@@ -507,10 +536,16 @@ export default function AccountRoutes() {
     user.role === 'company' && { to: '/company', label: tr('لوحة الشركة', 'Company dashboard'), icon: Building2 },
     user.role === 'admin' && { to: '/admin', label: tr('لوحة الإدارة', 'Admin panel'), icon: ShieldCheck },
     isCustomer && { to: '/account/requests', label: tr('طلباتي', 'My requests'), icon: ClipboardList },
+    isCustomer && { to: '/account/jobs', label: tr('انشر شغلك', 'Post a job'), icon: Megaphone },
+    isCustomer && { to: '/account/home', label: tr('بيتي', 'My home'), icon: HomeIcon },
+    isCustomer && { to: '/account/history', label: tr('سجل الصيانة', 'Maintenance history'), icon: ScrollText },
+    isCustomer && { to: '/account/wallet', label: tr('رصيدي', 'My balance'), icon: WalletIcon },
+    isCustomer && { to: '/account/plus', label: tr('فزعة بلس', 'Fazaa Plus'), icon: Crown },
     isCustomer && { to: '/account/favorites', label: tr('المحفوظة', 'Saved'), icon: Heart },
     isCustomer && { to: '/account/reviews', label: tr('تقييماتي', 'My reviews'), icon: Star },
     isCustomer && { to: '/account/org', label: tr('حساب المنشأة', 'Organization'), icon: Building2 },
     { to: '/account/notifications', label: tr('الإشعارات', 'Notifications'), icon: Bell, badge: user.unreadNotifications },
+    { to: '/account/support', label: tr('الدعم', 'Support'), icon: LifeBuoy },
     { to: '/account/profile', label: tr('الملف الشخصي', 'Profile'), icon: User },
     { to: '/account/security', label: tr('الأمان', 'Security'), icon: ShieldCheck },
   ];
@@ -525,6 +560,14 @@ export default function AccountRoutes() {
         <Route path="favorites" element={customerOnly(<Favorites />)} />
         <Route path="reviews" element={customerOnly(<MyReviews />)} />
         <Route path="org" element={customerOnly(<Organization />)} />
+        <Route path="jobs" element={customerOnly(<MyJobs />)} />
+        <Route path="home" element={customerOnly(<MyHome />)} />
+        <Route path="plus" element={customerOnly(<PlusPage />)} />
+        <Route path="history" element={customerOnly(<MaintenanceHistory />)} />
+        <Route path="wallet" element={customerOnly(<WalletPage />)} />
+        <Route path="support" element={<SupportList />} />
+        <Route path="support/:id" element={<SupportThread />} />
+        <Route path="jobs/:id" element={customerOnly(<MyJobPage />)} />
         <Route path="org/join/:token" element={customerOnly(<JoinOrganization />)} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />

@@ -27,6 +27,10 @@ const STATIC = {
   '/about': ['عن فزعة', 'فزعة حلقة وصل موثوقة ومنظمة بين العميل ومقدم الخدمة في السعودية.'],
   '/how-it-works': ['كيف تشتغل فزعة؟', 'دوّر، قارن، وبعدين كلّم الشركة المناسبة. وللشركات: سجّل وتجيك العملاء.'],
   '/fazaa-score': ['كيف تنحسب درجة فزعة؟', 'درجة فزعة رقم من 100 لكل شركة وفني من بيانات حقيقية: التقييمات والالتزام وسرعة الرد والتوثيق والخبرة. ما تنشرى ولا تتعدل يدويًا.'],
+  '/help': ['مركز المساعدة', 'كل أجوبة أسئلتك عن فزعة: الطلبات، الدفع والاسترداد، النقاط والرصيد، الضمان، وللشركات — ابحث بأي كلام أو اسأل المساعد.'],
+  '/deals': ['عروض الحي: خصم جماعي مع جيرانك', 'شركات موثّقة تعطي خصم جماعي لما يشترك عدد من الجيران في نفس الحي — انضم وشارك الرابط.'],
+  '/price-calculator': ['حاسبة السعر: كم تكلّف الخدمة؟', 'احسب السعر التقريبي لأي خدمة (تكييف، سباكة، تنظيف، سيارات...) في مدينتك من أسعار حقيقية قدّمتها الشركات في فزعة.'],
+  '/ask': ['اسأل فني: أسئلة وأجوبة من فنيين موثّقين', 'اسأل عن مكيفك أو سيارتك أو بيتك، ويجاوبك فنيين من شركات موثّقة في فزعة — ببلاش.'],
   '/faq': ['الأسئلة الشائعة', 'إجابات سريعة لأكثر الأسئلة اللي توصلنا من العملاء والشركات في فزعة.'],
   '/contact': ['تواصل معنا', 'عندك سؤال أو اقتراح أو مشكلة؟ كلّم فريق فزعة.'],
   '/tips': ['نصائح فزعة', 'نصائح قصيرة ومفيدة عن الصيانة والسيارات والبيت واختيار الشركة المناسبة.'],
@@ -61,6 +65,12 @@ export async function pageMeta(pathname) {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
 
   if (!parts.length) return site;
+  if (parts[0] === 's' && parts.length === 2) return { ...(await pageMeta(`/companies/${parts[1]}`)), canonical: `/companies/${encodeURIComponent(parts[1])}` };
+  if (parts[0] === 'c' && parts.length === 2 && /^[a-z0-9-]{3,50}$/.test(parts[1])) {
+    const c = await one(sql`SELECT title, subtitle FROM campaign_pages WHERE slug = ${parts[1]} AND is_active`);
+    if (c) return page(c.title, c.subtitle || c.title);
+  }
+  if (parts[0] === 'history') return page('سجل صيانة', 'سجل خدمات موثّق من فزعة', { noindex: true });
   if (parts[0] === 'track') return page('متابعة طلب', 'حالة الطلب على فزعة', { noindex: true });
   if (parts[0] === 'faq' && parts.length === 1) {
     const faq = await siteSetting('faq');
@@ -192,6 +202,22 @@ export async function pageMeta(pathname) {
     }
   }
 
+  if (parts[0] === 'ask' && parts.length === 2 && /^\d{1,9}$/.test(parts[1])) {
+    const q = await one(sql`SELECT id, title, body, created_at FROM questions WHERE id = ${Number(parts[1])} AND status = 'visible'`);
+    if (q) {
+      const answers = await sql`
+        SELECT a.body, a.helpful_count, a.created_at, c.name FROM question_answers a JOIN companies c ON c.id = a.company_id AND c.status = 'verified'
+        WHERE a.question_id = ${q.id} AND a.status = 'visible' ORDER BY a.helpful_count DESC, a.created_at LIMIT 5`;
+      const answer = (a) => ({ '@type': 'Answer', text: a.body, upvoteCount: a.helpful_count, dateCreated: new Date(a.created_at).toISOString(), author: { '@type': 'Organization', name: a.name } });
+      return page(q.title, answers[0]?.body || q.body || q.title, {
+        type: 'article',
+        noindex: !answers.length,
+        jsonLd: answers.length
+          ? { '@context': 'https://schema.org', '@type': 'QAPage', mainEntity: { '@type': 'Question', name: q.title, text: q.body || q.title, answerCount: answers.length, dateCreated: new Date(q.created_at).toISOString(), acceptedAnswer: answer(answers[0]), suggestedAnswer: answers.slice(1).map(answer) } }
+          : undefined,
+      });
+    }
+  }
   if (parts[0] === 'tips' && parts.length === 2) {
     const a = await one(sql`SELECT title_ar, excerpt_ar, body_ar FROM articles WHERE slug = ${parts[1]} AND status = 'published'`);
     if (a) return page(a.title_ar, a.excerpt_ar || a.body_ar, { type: 'article' });
@@ -240,7 +266,7 @@ export async function sitemapXml() {
   const { categories } = await getCatalog();
   const services = categories.flatMap((c) => c.services);
   const { cities } = await getCatalog();
-  const [companies, combos, articles, best, cityRows, areaPrices] = await Promise.all([
+  const [companies, combos, articles, best, cityRows, areaPrices, questions] = await Promise.all([
     sql`SELECT slug, updated_at FROM companies c WHERE status = 'verified' AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`,
     // صفحات "خدمة في مدينة" التي فيها شركات فعلًا فقط (الفارغة لا تُفهرس)
     sql`
@@ -257,6 +283,8 @@ export async function sitemapXml() {
       WHERE ci.is_active`,
     // أسعار الأحياء اللي فيها عروض حقيقية كفاية
     areaPriceCombos(),
+    // "اسأل فني": الأسئلة اللي لها أجوبة بس
+    sql`SELECT id, answered_at FROM questions WHERE status = 'visible' AND answers_count > 0 ORDER BY answered_at DESC LIMIT 5000`,
   ]);
   const url = (p, lastmod) => `<url><loc>${escapeHtml(abs(p))}</loc>${lastmod ? `<lastmod>${new Date(lastmod).toISOString().slice(0, 10)}</lastmod>` : ''}</url>`;
   const urls = [
@@ -270,6 +298,7 @@ export async function sitemapXml() {
     ...cityRows.map((c) => url(`/cities/${c.slug}`)),
     ...best.map((x) => url(`/best/${x.service}/${x.city}`)),
     ...areaPrices.map((x) => url(`/prices/${x.service}/${x.city}/${x.area}`)),
+    ...questions.map((q) => url(`/ask/${q.id}`, q.answered_at)),
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
   sitemapCache = { at: Date.now(), xml };

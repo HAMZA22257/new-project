@@ -6,8 +6,8 @@ import { useI18n } from '../lib/i18n.jsx';
 // نافذة المحادثة تتحمّل بس لما يفتحها الزائر (ما تثقّل أول تحميل للموقع)
 const Assistant = lazy(() => import('./Assistant.jsx'));
 
-// لوحات التحكم والمحادثات وصفحات الطباعة — ما نغطيها بالزر
-const HIDDEN_ON = [/^\/admin/, /^\/company(\/|$)/, /^\/team/, /^\/market\/messages/, /^\/market\/seller/, /^\/account\/requests\/./, /^\/print/];
+// لوحة الإدارة والمحادثات وصفحات الطباعة — ما نغطيها بالزر (لوحة الشركة والفني فيها الزر: يسألون عن المنصة كمان)
+const HIDDEN_ON = [/^\/admin/, /^\/company\/requests\/./, /^\/team\/jobs\/./, /^\/market\/messages/, /^\/market\/seller/, /^\/account\/requests\/./, /^\/account\/support\/./, /^\/print/];
 
 export default function AssistantLauncher() {
   const { tr } = useI18n();

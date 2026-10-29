@@ -6,7 +6,7 @@ import { publicUrl } from '../integrations/storage.js';
 /** بيانات المستخدم التي تُرسل للواجهة (بدون أي بيانات سرية) */
 export async function userPayload(userId) {
   const u = await one(sql`
-    SELECT id, name, email, phone, role, email_verified_at, totp_enabled, locale, created_at, avatar, google_sub, last_login_at, business_kind FROM users WHERE id = ${userId}`);
+    SELECT id, name, email, phone, role, email_verified_at, totp_enabled, locale, created_at, avatar, google_sub, last_login_at, business_kind, plus_until, admin_scopes FROM users WHERE id = ${userId}`);
   if (!u) return null;
   const company =
     u.role === 'company' ? await one(sql`SELECT id, slug, name, status, logo, cr_number, city_id FROM companies WHERE owner_id = ${u.id}`) : null;
@@ -52,5 +52,8 @@ export async function userPayload(userId) {
     company: company ? { id: company.id, slug: company.slug, name: company.name, status: company.status, kind: company.kind, crNumber: company.cr_number, cityId: company.city_id } : null,
     team: team ? { id: team.id, slug: team.slug, name: team.name, title: team.title } : null,
     unreadNotifications: unread,
+    // "فزعة بلس" (للعملاء)
+    plusUntil: u.plus_until && u.plus_until > new Date() ? u.plus_until : null,
+    adminScopes: u.role === 'admin' ? u.admin_scopes || null : null,
   };
 }

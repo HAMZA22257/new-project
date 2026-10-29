@@ -11,15 +11,86 @@
   "orientation": "any",
   "background_color": "#f5fbf8",
   "theme_color": "#12b76a",
-  "categories": ["business", "lifestyle", "utilities"],
+  "categories": [
+    "business",
+    "lifestyle",
+    "utilities"
+  ],
   "icons": [
-    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "الخدمات", "short_name": "الخدمات", "url": "/services?source=app", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
-    { "name": "الشركات", "short_name": "الشركات", "url": "/search?source=app", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] },
-    { "name": "فزعة ماركت", "short_name": "الماركت", "url": "/market?source=app", "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192" }] }
-  ]
+    {
+      "name": "انشر شغلك وخذ أسعار",
+      "short_name": "انشر شغلك",
+      "url": "/account/jobs?new=1&source=app",
+      "icons": [
+        {
+          "src": "/brand/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "طلباتي",
+      "short_name": "طلباتي",
+      "url": "/account/requests?source=app",
+      "icons": [
+        {
+          "src": "/brand/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "فزعة الآن (طوارئ)",
+      "short_name": "فزعة الآن",
+      "url": "/now?source=app",
+      "icons": [
+        {
+          "src": "/brand/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "فزعة ماركت",
+      "short_name": "الماركت",
+      "url": "/market?source=app",
+      "icons": [
+        {
+          "src": "/brand/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": [
+      "navigate-existing",
+      "auto"
+    ]
+  }
 }

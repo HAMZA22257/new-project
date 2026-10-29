@@ -4,8 +4,9 @@ import { HttpError, notFound, forbidden, badRequest } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zRef, zPage, zBool, cleanText } from '../lib/validation.js';
 import { randomRef, randomToken } from '../lib/crypto.js';
 import { DAY, isOpenAt, nextOpenAt, riyadhNow } from '../lib/time.js';
-import { saveImage, saveVoice, sendPrivateFile } from '../services/media.js';
+import { saveImage, saveVoice, saveVideo, sendPrivateFile, sendPrivateVideo } from '../services/media.js';
 import { storage, publicUrl, thumbKey } from '../integrations/storage.js';
+import { effectivePlan, limitFor } from '../services/billing.js';
 import { notify } from '../services/notifications.js';
 import { refreshCompanyRating, reviewPhotos, isPro } from '../services/companies.js';
 import { findCity, findArea, findService } from '../services/catalog.js';
@@ -22,10 +23,15 @@ import { dedupe } from '../middleware/dedupe.js';
 import { technicianStats } from '../services/technicians.js';
 import { EVERY_CHOICES, createSchedule, scheduleForRequest, scheduleView } from '../services/schedules.js';
 import { invoiceEligible, issueInvoice, invoiceView } from '../services/invoices.js';
-import { paymentsEnabled, paymentView, createRequestCheckout, syncRequestPayments, releaseRequestPayment, refundForIssue, ISSUE_REASONS, commissionPercentFor } from '../services/requestPayments.js';
+import { paymentsEnabled, paymentView, createRequestCheckout, syncRequestPayments, releaseRequestPayment, refundForIssue, ISSUE_REASONS, commissionPercentFor, payableHalalas } from '../services/requestPayments.js';
 import { notifyAdmins } from '../services/notifications.js';
 import { CUSTOMER_TAGS, customerSummary, ownCustomerRating, rateCustomer } from '../services/customerRatings.js';
 import { countStep } from '../services/funnel.js';
+import { applyOffer } from '../services/offers.js';
+import { isPlus } from '../services/plus.js';
+import { publishRequest, subscribeRequest, typingAllowed } from '../services/live.js';
+import { detectContactInfo } from '../lib/contactGuard.js';
+import { checkCoupon } from '../services/customerCoupons.js';
 
 const r = Router();
 
@@ -97,11 +103,12 @@ async function requestView(row, side, staff = false) {
     side === 'admin'
       ? [{ unread: 0 }]
       : await sql`SELECT COUNT(*)::int AS unread FROM request_messages WHERE request_id = ${row.id} AND sender_side <> ${side} AND read_at IS NULL`;
-  const [events, attachments, review, claim] = await Promise.all([
+  const [events, attachments, review, claim, workPhotos] = await Promise.all([
     sql`SELECT status, note, created_at FROM request_events WHERE request_id = ${row.id} ORDER BY id`,
     sql`SELECT id FROM request_attachments WHERE request_id = ${row.id} ORDER BY id`,
     one(sql`SELECT * FROM reviews WHERE request_id = ${row.id}`),
     one(sql`SELECT * FROM warranty_claims WHERE request_id = ${row.id}`),
+    sql`SELECT id, kind FROM request_work_photos WHERE request_id = ${row.id} ORDER BY id`,
   ]);
   const f = await features();
   const photos = review ? await reviewPhotos([review.id]) : new Map();
@@ -130,6 +137,7 @@ async function requestView(row, side, staff = false) {
     preferredDate: row.preferred_date,
     preferredTime: row.preferred_time,
     contactPhone: revealContact ? row.contact_phone : null,
+    onSite: row.on_site_name ? { name: row.on_site_name, phone: revealContact ? row.on_site_phone : null } : null,
     contactHidden: !revealContact,
     company: {
       name: row.company_name,
@@ -145,6 +153,24 @@ async function requestView(row, side, staff = false) {
     // صورة الحساب تطلع للطرف الثاني (العميل للشركة، والفني للعميل)
     customer: side !== 'customer' ? { name: row.customer_name, avatar: publicUrl(row.customer_avatar) } : undefined,
     attachments: attachments.map((a) => `/api/requests/${row.ref}/attachments/${a.id}`),
+    // صور قبل وبعد الشغل (خاصة لطرفي الطلب)، وموافقة العميل على نشرها في معرض الشركة
+    workPhotos: workPhotos.map((p) => ({ id: p.id, kind: p.kind, src: `/api/requests/${row.ref}/work-photos/${p.id}`, thumb: `/api/requests/${row.ref}/work-photos/${p.id}?size=thumb` })),
+    workPhotosConsent: row.work_photos_consent,
+    // "ما تستناش": الطلب انبعت لشركات ثانية لأن الشركة ما ردت
+    autoForward: row.auto_forward,
+    forwarded: !!row.forwarded_at,
+    // "ضمان الموعد": الشركة ما وصلت في موعدها (العميل تعوّض بنقاط)
+    missed: !!row.missed_at,
+    // توقيع العميل على العرض (يسقط لو تغيّر السعر)
+    quoteSigned: row.quote_signed_at && row.quote_amount != null && Number(row.quote_signed_amount) === Number(row.quote_amount) ? { at: row.quote_signed_at, url: `/api/requests/${row.ref}/quote/signature` } : null,
+    canSignQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) >= SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status),
+    // "رمز الوصول": للعميل الرمز نفسه، وللشركة إنه لازم تدخله
+    arrivalCode: side === 'customer' && row.status === 'accepted' ? row.arrival_code : undefined,
+    arrivedAt: row.arrived_at,
+    canEnterArrival: side === 'company' && row.status === 'accepted' && !!row.arrival_code,
+    // للشركة: العميل شاف عرض السعر؟
+    quoteSeenAt: side !== 'customer' && row.quote_seen_at && row.quoted_at && row.quote_seen_at >= row.quoted_at ? row.quote_seen_at : null,
+    workPhotosPublished: !!row.work_photos_published_at,
     events: events.map((e) => ({ status: e.status, note: e.note, createdAt: e.created_at })),
     review: review
       ? {
@@ -196,6 +222,7 @@ async function requestView(row, side, staff = false) {
     canMessage: side !== 'admin' && MESSAGE_OPEN.includes(row.status),
     unreadMessages: unread,
     answers: Array.isArray(row.answers) ? row.answers : [],
+    extraServices: Array.isArray(row.extra_services) ? row.extra_services : [],
     cancelReason: row.cancel_reason,
     // العميل يطلب موعد ثاني (الشركة توافق أو تعتذر)
     reschedule: row.reschedule_requested_at
@@ -269,6 +296,17 @@ const createSchema = z.object({
   priceId: optional(zId),
   // اشتراك في باقة صيانة سنوية من صفحة الشركة
   planId: optional(zId),
+  // عرض من عروض الشركة (خصم محدود المدة)
+  offerId: optional(zId),
+  // "اطلب نفس الفني": رقم طلب سابق مكتمل مع نفس الشركة — الطلب الجديد ينوزّع على نفس الفني
+  sameTechFrom: optional(zRef),
+  // "ما تستناش": لو الشركة ما ردت خلال 3 ساعات، الطلب يروح لأحسن شركتين بعدها
+  autoForward: optional(zBool),
+  // "سلة خدمات": خدمات ثانية من نفس الشركة في نفس الزيارة — JSON: [{ serviceId, note }]
+  extraServices: optional(z.string().max(2000)),
+  // "الطلب لشخص ثاني": اسم وجوال اللي في الموقع (أهله مثلًا)
+  onSiteName: zOptText(60),
+  onSitePhone: optional(zMobile),
 });
 
 const MAX_QUOTE_COMPANIES = 3;
@@ -277,6 +315,45 @@ const quoteSchema = createSchema.omit({ companyId: true }).extend({
   // من FormData: قيمة واحدة أو عدة قيم بنفس الاسم
   companyIds: z.preprocess((v) => (v == null ? [] : [v].flat()), z.array(zId).min(1).max(MAX_QUOTE_COMPANIES)),
 });
+
+/** "سلة خدمات": كل خدمة لازم تكون من خدمات الشركة (غير الأساسية)، 4 بالكثير، والملاحظة بدون أرقام أو روابط */
+async function buildExtras(companyId, mainServiceId, raw) {
+  if (!raw) return [];
+  let list;
+  try {
+    list = JSON.parse(raw);
+  } catch {
+    throw new HttpError(422, 'validation_failed', { fields: { extraServices: 'invalid' } });
+  }
+  const items = parseOrThrow(z.array(z.object({ serviceId: zId, note: zOptText(200) })).max(4), list);
+  const ids = [...new Set(items.map((x) => x.serviceId).filter((id) => id !== mainServiceId))];
+  if (!ids.length) return [];
+  const rows = await sql`
+    SELECT s.id, s.name_ar, s.name_en FROM company_services cs JOIN services s ON s.id = cs.service_id
+    WHERE cs.company_id = ${companyId} AND cs.service_id IN ${sql(ids)}`;
+  if (rows.length !== ids.length) throw new HttpError(422, 'validation_failed', { fields: { extraServices: 'invalid' } });
+  return ids.map((id) => {
+    const s = rows.find((x) => x.id === id);
+    const note = items.find((x) => x.serviceId === id)?.note || null;
+    if (note && detectContactInfo(note).found) throw new HttpError(422, 'contact_info_blocked', { fields: { extraServices: 'contact_info' } });
+    return { serviceId: id, nameAr: s.name_ar, nameEn: s.name_en, note: note ? maskAbuse(note).text : null };
+  });
+}
+
+/** "اطلب نفس الفني": لو الفني لسه في الشركة، الطلب الجديد ينوزّع عليه على طول ويوصله إشعار */
+async function assignSameTech(req, oldRef, companyId, created) {
+  const tech = await one(sql`
+    SELECT u.id, u.name FROM service_requests sr
+    JOIN company_members m ON m.company_id = sr.company_id AND m.user_id = sr.assigned_to
+    JOIN users u ON u.id = sr.assigned_to AND u.status = 'active'
+    WHERE sr.ref = ${oldRef} AND sr.customer_id = ${req.user.id} AND sr.company_id = ${companyId} AND sr.status = 'completed'`);
+  if (!tech) return;
+  await sql.begin(async (tx) => {
+    await tx`UPDATE service_requests SET assigned_to = ${tech.id}, updated_at = now() WHERE id = ${created.id}`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${created.id}, ${req.user.id}, 'assigned', ${`${tech.name} (العميل طلبه بالاسم)`})`;
+    await notify(tech.id, 'request_assigned', { ref: created.ref, sameTech: true }, `/team/jobs/${created.ref}`, { email: true }, tx);
+  });
+}
 
 /** الشركة في إجازة الحين؟ (لين تاريخ الرجوع، شامل) */
 export function onVacation(c) {
@@ -380,10 +457,10 @@ async function createRequests(req, b, companies, quoteGroup = null, { urgent = f
       for (const { company, keys: photos, ref } of perCompany) {
         const [row] = await tx`
           INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district,
-            address, budget, preferred_date, preferred_time, contact_phone, quote_group, urgent, answers, opens_at, package_label, package_amount)
+            address, budget, preferred_date, preferred_time, contact_phone, quote_group, urgent, answers, opens_at, package_label, package_amount, auto_forward, extra_services, on_site_name, on_site_phone)
           VALUES (${ref}, ${req.user.id}, ${company.id}, ${b.serviceId}, ${b.serviceTypeId}, ${b.details}, ${b.cityId}, ${b.areaId},
             ${b.district}, ${b.address}, ${b.budget}, ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone}, ${quoteGroup}, ${urgent},
-            ${tx.json(b.answerList || [])}, ${opensAt?.get(company.id) ?? null}, ${b.pkg?.label ?? null}, ${b.pkg?.amount ?? null})
+            ${tx.json(b.answerList || [])}, ${opensAt?.get(company.id) ?? null}, ${b.pkg?.label ?? null}, ${b.pkg?.amount ?? null}, ${!!b.autoForward && !quoteGroup && !urgent}, ${tx.json(b.extraList || [])}, ${b.onSiteName && b.onSitePhone ? b.onSiteName : null}, ${b.onSiteName && b.onSitePhone ? b.onSitePhone : null})
           RETURNING id`;
         await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${row.id}, ${req.user.id}, 'new')`;
         for (const key of photos) await tx`INSERT INTO request_attachments (request_id, storage_key) VALUES (${row.id}, ${key})`;
@@ -418,6 +495,7 @@ r.post('/', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(createSchema, req.body);
   const companies = await targetCompanies([b.companyId], b.serviceId);
   await validateRequestDetails(b);
+  b.extraList = await buildExtras(b.companyId, b.serviceId, b.extraServices);
   b.answerList = await buildAnswers(b.serviceId, b.answers);
   if (b.priceId) {
     const p = await one(sql`
@@ -433,7 +511,13 @@ r.post('/', ...requestGuards, dedupe(), async (req, res) => {
     b.plan = p;
   }
   await assertRequestLimits(req.user.id, [b.companyId]);
+  if (b.offerId) {
+    const offer = await applyOffer(b.offerId, b.companyId, b.serviceId);
+    if (!offer) throw new HttpError(409, 'offer_ended');
+    b.pkg = { label: offer.label, amount: offer.amount };
+  }
   const [created] = await createRequests(req, b, companies);
+  if (b.sameTechFrom) await assignSameTech(req, b.sameTechFrom, b.companyId, created).catch(() => {});
   await countStep('request_sent').catch(() => {});
   // الطلب انرسل: المسودة ما عاد لها داعي
   await sql`DELETE FROM request_drafts WHERE user_id = ${req.user.id} AND company_id = ${b.companyId}`;
@@ -569,7 +653,7 @@ r.get('/quotes/:group', requireAuth, validate({ params: z.object({ group: zGroup
   if (!rows.length) throw notFound();
   res.json({
     group: req.v.params.group,
-    service: { nameAr: rows[0].service_ar, nameEn: rows[0].service_en },
+    service: { id: rows[0].service_id, nameAr: rows[0].service_ar, nameEn: rows[0].service_en },
     cityId: rows[0].city_id,
     createdAt: rows[0].created_at,
     // اختار العميل عرضًا = طلب مقبول/قيد التنفيذ/مكتمل في المجموعة
@@ -688,6 +772,16 @@ r.get(
 
 r.get('/:ref', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
   const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
+  // "رمز الوصول": ينعمل أول ما العميل يفتح طلب مقبول
+  if (side === 'customer' && row.status === 'accepted' && !row.arrival_code) {
+    const [u] = await sql`UPDATE service_requests SET arrival_code = COALESCE(arrival_code, lpad(floor(random() * 10000)::int::text, 4, '0')) WHERE id = ${row.id} RETURNING arrival_code`;
+    row.arrival_code = u.arrival_code;
+  }
+  // العميل فتح الطلب وفيه عرض سعر جديد: الشركة تعرف إنه شافه
+  if (side === 'customer' && row.quoted_at && (!row.quote_seen_at || row.quote_seen_at < row.quoted_at)) {
+    await sql`UPDATE service_requests SET quote_seen_at = now() WHERE id = ${row.id}`;
+    publishRequest(row.id, { type: 'request', from: req.user.id });
+  }
   res.json({ request: await requestView(row, side, staff) });
 });
 
@@ -721,6 +815,8 @@ r.post(
       }
       const allowed = (staff ? STAFF_TRANSITIONS : TRANSITIONS[side])?.[row.status] || [];
       if (!allowed.includes(next)) throw new HttpError(409, 'invalid_transition');
+      // مشترك فزعة بلس: إلغاؤه ما ينحسب متأخر
+      const customerPlus = next === 'cancelled' && side === 'customer' && isPlus(await one(tx`SELECT plus_until FROM users WHERE id = ${row.customer_id}`));
 
       await tx`
         UPDATE service_requests SET status = ${next}, updated_at = now(),
@@ -730,7 +826,7 @@ r.post(
           appointment_date = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentDate ?? null}::date ELSE appointment_date END,
           appointment_time = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentTime ?? 'any'} ELSE appointment_time END,
           cancel_reason = CASE WHEN ${next} = 'cancelled' AND ${side === 'customer'} THEN ${req.v.body.reason ?? 'other'} ELSE cancel_reason END,
-          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row)},
+          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !customerPlus && !row.missed_at},
           reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${next}, ${req.v.body.note})`;
@@ -749,6 +845,7 @@ r.post(
       return row.ref;
     });
     const fresh = await loadRequestFor(req, result);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -781,6 +878,7 @@ r.post(
       await audit(req, 'request.appointment', { targetType: 'request', targetId: row.id, meta: { date, time } }, tx);
     });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -822,6 +920,7 @@ r.post(
       await audit(req, 'request.reschedule_requested', { targetType: 'request', targetId: row.id, meta: { date, time } }, tx);
     });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -854,6 +953,7 @@ r.post(
       await audit(req, 'request.reschedule_answered', { targetType: 'request', targetId: row.id, meta: { approve } }, tx);
     });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -885,6 +985,7 @@ r.post(
       await audit(req, 'request.assigned', { targetType: 'request', targetId: row.id, meta: { userId: tech?.id ?? null } }, tx);
     });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -910,6 +1011,7 @@ r.post(
       await audit(req, 'request.on_the_way', { targetType: 'request', targetId: row.id, meta: { eta } }, tx);
     });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -924,6 +1026,7 @@ const messageView = (m, side, ref) => ({
   photo: m.image_key ? `/api/requests/${ref}/messages/${m.id}/photo` : null,
   location: m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng } : null,
   voice: m.voice_key ? { url: `/api/requests/${ref}/messages/${m.id}/voice`, seconds: m.voice_seconds } : null,
+  video: m.video_key ? `/api/requests/${ref}/messages/${m.id}/video` : null,
   createdAt: m.created_at,
   read: !!m.read_at,
 });
@@ -956,6 +1059,246 @@ r.get(
   }
 );
 
+// ——— صور قبل وبعد الشغل ———
+const MAX_WORK_PHOTOS = 10;
+r.post('/:ref/work-photos', requireAuth, limits.upload, imageUpload({ field: 'photos', maxFiles: 4, maxSizeMb: 6 }), async (req, res) => {
+  const { ref } = parseOrThrow(z.object({ ref: zRef }), req.params);
+  const { kind } = parseOrThrow(z.object({ kind: z.enum(['before', 'after']) }), req.body || {});
+  const files = req.files || [];
+  if (!files.length) throw badRequest('file_required');
+  const { row, side } = await loadRequestFor(req, ref);
+  if (side !== 'company') throw forbidden();
+  if (!['accepted', 'in_progress', 'completed'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+  const [{ n, after }] = await sql`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE kind = 'after')::int AS after FROM request_work_photos WHERE request_id = ${row.id}`;
+  if (n + files.length > MAX_WORK_PHOTOS) throw new HttpError(409, 'too_many_work_photos', { max: MAX_WORK_PHOTOS });
+  const saved = [];
+  try {
+    for (const f of files) saved.push(await saveImage(f.buffer, 'work', { visibility: 'private', maxSize: 1600, thumb: true }));
+    await sql.begin(async (tx) => {
+      for (const img of saved) await tx`INSERT INTO request_work_photos (request_id, uploaded_by, kind, storage_key, width, height) VALUES (${row.id}, ${req.user.id}, ${kind}, ${img.key}, ${img.width}, ${img.height})`;
+    });
+  } catch (err) {
+    for (const img of saved) await storage.delete(img.key).catch(() => {});
+    throw err;
+  }
+  // أول صور "بعد": نبلّغ العميل يشوف النتيجة
+  if (kind === 'after' && !after) await notify(row.customer_id, 'request_work_photos', { ref: row.ref, company: row.company_name }, `/account/requests/${row.ref}`).catch(() => {});
+  res.status(201).json({ added: saved.length });
+});
+r.get(
+  '/:ref/work-photos/:id',
+  requireAuth,
+  validate({ params: z.object({ ref: zRef, id: zId }), query: z.object({ size: z.enum(['full', 'thumb']).default('full') }) }),
+  async (req, res) => {
+    const { row } = await loadRequestFor(req, req.v.params.ref);
+    const p = await one(sql`SELECT storage_key FROM request_work_photos WHERE id = ${req.v.params.id} AND request_id = ${row.id}`);
+    if (!p) throw notFound();
+    const key = req.v.query.size === 'thumb' ? thumbKey(p.storage_key) : p.storage_key;
+    try {
+      await sendPrivateFile(res, key, { mime: 'image/webp' });
+    } catch (err) {
+      if (key !== p.storage_key && err.status === 404) return sendPrivateFile(res, p.storage_key, { mime: 'image/webp' });
+      throw err;
+    }
+  }
+);
+r.delete('/:ref/work-photos/:id', requireAuth, validate({ params: z.object({ ref: zRef, id: zId }) }), async (req, res) => {
+  const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'company') throw forbidden();
+  const p = await one(sql`SELECT id, storage_key, uploaded_by FROM request_work_photos WHERE id = ${req.v.params.id} AND request_id = ${row.id}`);
+  if (!p) throw notFound();
+  if (staff && p.uploaded_by !== req.user.id) throw forbidden();
+  await sql`DELETE FROM request_work_photos WHERE id = ${p.id}`;
+  await storage.delete(p.storage_key).catch(() => {});
+  await storage.delete(thumbKey(p.storage_key)).catch(() => {});
+  res.json({ ok: true });
+});
+// العميل يوافق (أو يرجع عن موافقته) إن الشركة تعرض صور قبل/بعد في معرضها — بدون أي بيانات عنه
+r.post('/:ref/work-photos/consent', requireAuth, validate({ params: z.object({ ref: zRef }), body: z.object({ allow: z.boolean() }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  await sql`UPDATE service_requests SET work_photos_consent = ${req.v.body.allow} WHERE id = ${row.id}`;
+  res.json({ allow: req.v.body.allow });
+});
+// صاحب الشركة ينشر آخر صورة "قبل" وآخر صورة "بعد" كزوج في معرض الشركة (لازم موافقة العميل)
+r.post('/:ref/work-photos/publish', requireAuth, limits.upload, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'company' || staff) throw forbidden();
+  if (row.status !== 'completed') throw new HttpError(409, 'invalid_transition');
+  if (!row.work_photos_consent) throw new HttpError(409, 'work_photos_no_consent');
+  if (row.work_photos_published_at) throw new HttpError(409, 'work_photos_published');
+  const pick = async (kind) => one(sql`SELECT storage_key FROM request_work_photos WHERE request_id = ${row.id} AND kind = ${kind} ORDER BY id DESC LIMIT 1`);
+  const [b, a] = [await pick('before'), await pick('after')];
+  if (!b || !a) throw new HttpError(409, 'work_photos_need_pair');
+  const company = await one(sql`SELECT * FROM companies WHERE id = ${row.company_id}`);
+  const plan = await effectivePlan(company);
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM portfolio_images WHERE company_id = ${company.id}`;
+  const max = limitFor(plan, 'photos');
+  if (n + 2 > max) throw new HttpError(409, 'plan_limit_photos', { max, plan: plan.plan });
+  const saved = [];
+  try {
+    for (const p of [b, a]) {
+      const file = await storage.get(p.storage_key);
+      if (!file) throw notFound();
+      const chunks = [];
+      for await (const chunk of file.stream) chunks.push(chunk);
+      saved.push(await saveImage(Buffer.concat(chunks), 'portfolio', { maxSize: 1600, thumb: true }));
+    }
+    await sql.begin(async (tx) => {
+      const [before] = await tx`
+        INSERT INTO portfolio_images (company_id, storage_key, width, height, caption, kind, sort_order)
+        VALUES (${company.id}, ${saved[0].key}, ${saved[0].width}, ${saved[0].height}, ${row.service_ar}, 'before', ${n}) RETURNING id`;
+      await tx`
+        INSERT INTO portfolio_images (company_id, storage_key, width, height, caption, kind, sort_order, pair_of)
+        VALUES (${company.id}, ${saved[1].key}, ${saved[1].width}, ${saved[1].height}, ${row.service_ar}, 'after', ${n + 1}, ${before.id})`;
+      await tx`UPDATE service_requests SET work_photos_published_at = now() WHERE id = ${row.id}`;
+    });
+  } catch (err) {
+    for (const img of saved) await storage.delete(img.key).catch(() => {});
+    throw err;
+  }
+  res.json({ ok: true });
+});
+
+// كود الخصم: نتأكد منه قبل الدفع (يطلع للعميل كم بيوفّر)
+r.post('/:ref/coupon', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: z.object({ code: z.string().trim().min(3).max(30) }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  const gross = payableHalalas(row);
+  const { coupon, discount } = await checkCoupon(req.v.body.code, { user: req.user, request: row, gross });
+  res.json({ code: coupon.code, discount: Math.max(0, Math.min(discount, gross - 100)) / 100 });
+});
+
+// ——— توقيع العميل على عرض السعر الكبير (1000 ريال وأكثر) ———
+export const SIGN_MIN_SAR = 1000;
+r.post('/:ref/quote/sign', requireAuth, limits.upload, imageUpload({ field: 'signature', maxSizeMb: 1 }), async (req, res) => {
+  const { ref } = parseOrThrow(z.object({ ref: zRef }), req.params);
+  if (!req.file) throw badRequest('file_required');
+  const { row, side } = await loadRequestFor(req, ref);
+  if (side !== 'customer') throw forbidden();
+  if (row.quote_amount == null || Number(row.quote_amount) < SIGN_MIN_SAR || !['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+  const img = await saveImage(req.file.buffer, 'signatures', { visibility: 'private', maxSize: 800 });
+  const old = row.quote_signature_key;
+  await sql`UPDATE service_requests SET quote_signature_key = ${img.key}, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
+  if (old) await storage.delete(old).catch(() => {});
+  await notify(row.company_owner, 'quote_signed', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}).catch(() => {});
+  publishRequest(row.id, { type: 'request', from: req.user.id });
+  const fresh = await loadRequestFor(req, ref);
+  res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+});
+r.get('/:ref/quote/signature', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row } = await loadRequestFor(req, req.v.params.ref);
+  if (!row.quote_signature_key) throw notFound();
+  await sendPrivateFile(res, row.quote_signature_key, { mime: 'image/webp' });
+});
+
+// ——— "حوّل لشركة شريكة": الشركة ما تقدر على الطلب ← تحوّله لشركة موثّقة تقدم نفس الخدمة في المنطقة بدل ما ترفضه ———
+const partnersFor = (row, q = sql) => q`
+  SELECT c.id, c.name, c.slug, c.logo, c.owner_id, c.rating_avg, c.rating_count, c.fazaa_score FROM companies c
+  WHERE c.status = 'verified' AND c.accepts_requests AND c.id <> ${row.company_id} AND c.owner_id <> ${row.customer_id}
+    AND (c.vacation_until IS NULL OR c.vacation_until < current_date)
+    AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id AND cs.service_id = ${row.service_id})
+    AND (c.city_id = ${row.city_id} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = c.id AND sa.city_id = ${row.city_id}))
+    AND NOT EXISTS (SELECT 1 FROM service_requests x WHERE x.customer_id = ${row.customer_id} AND x.company_id = c.id AND x.service_id = ${row.service_id} AND x.created_at > now() - interval '7 days')
+  ORDER BY c.fazaa_score DESC NULLS LAST LIMIT 10`;
+r.get('/:ref/partners', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'company' || staff || row.status !== 'new') throw forbidden();
+  res.json({ partners: (await partnersFor(row)).map((c) => ({ id: c.id, name: c.name, slug: c.slug, logo: publicUrl(c.logo), rating: Math.round((c.rating_avg || 0) * 10) / 10, ratingCount: c.rating_count || 0 })) });
+});
+r.post('/:ref/refer', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: z.object({ companyId: zId, note: zOptText(300) }) }), async (req, res) => {
+  const out = await sql.begin(async (tx) => {
+    const { row, side, staff } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+    if (side !== 'company' || staff) throw forbidden();
+    if (row.status !== 'new') throw new HttpError(409, 'invalid_transition');
+    const partner = (await partnersFor(row, tx)).find((c) => c.id === req.v.body.companyId);
+    if (!partner) throw new HttpError(422, 'validation_failed', { fields: { companyId: 'invalid' } });
+    if (req.v.body.note && detectContactInfo(req.v.body.note).found) throw new HttpError(422, 'contact_info_blocked', { fields: { note: 'contact_info' } });
+    const ref = `SL-${randomRef(8)}`;
+    const [copy] = await tx`
+      INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address, budget,
+        preferred_date, preferred_time, contact_phone, answers, forwarded_from, extra_services, on_site_name, on_site_phone)
+      VALUES (${ref}, ${row.customer_id}, ${partner.id}, ${row.service_id}, ${row.service_type_id}, ${row.details}, ${row.city_id}, ${row.area_id}, ${row.district},
+        ${row.address}, ${row.budget}, ${row.preferred_date}, ${row.preferred_time}, ${row.contact_phone}, ${tx.json(row.answers || [])}, ${row.id},
+        ${tx.json(row.extra_services || [])}, ${row.on_site_name}, ${row.on_site_phone})
+      RETURNING id`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${copy.id}, ${req.user.id}, 'new', ${`محوّل من ${row.company_name}${req.v.body.note ? `: ${req.v.body.note}` : ''}`})`;
+    await tx`UPDATE service_requests SET status = 'rejected', updated_at = now() WHERE id = ${row.id}`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'rejected', ${`حوّلناه لـ ${partner.name}`})`;
+    await notify(partner.owner_id, 'request_new', { ref, company: partner.name, referredBy: row.company_name }, `/company/requests/${ref}`, { email: true }, tx);
+    await notify(row.customer_id, 'request_referred', { from: row.company_name, to: partner.name, ref }, `/account/requests/${ref}`, { email: true }, tx);
+    await audit(req, 'request.referred', { targetType: 'request', targetId: row.id, meta: { to: partner.id } }, tx);
+    return { ref, partner: partner.name };
+  });
+  res.status(201).json(out);
+});
+
+// ——— "رمز الوصول": الفني (أو الشركة) يدخل رمز العميل لما يوصل ← يبدأ الشغل ويوصل العميل إشعار ———
+r.post('/:ref/arrive', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: z.object({ code: z.string().regex(/^\d{4}$/) }) }), async (req, res) => {
+  const out = await sql.begin(async (tx) => {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
+    if (side !== 'company') throw forbidden();
+    if (row.status !== 'accepted' || !row.arrival_code) throw new HttpError(409, 'invalid_transition');
+    if (row.arrival_attempts >= 5) throw new HttpError(429, 'arrival_code_locked');
+    if (req.v.body.code !== row.arrival_code) {
+      await tx`UPDATE service_requests SET arrival_attempts = arrival_attempts + 1 WHERE id = ${row.id}`;
+      return { wrong: true };
+    }
+    await tx`UPDATE service_requests SET status = 'in_progress', arrived_at = now(), updated_at = now() WHERE id = ${row.id}`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'in_progress', 'arrival_code')`;
+    await notify(row.customer_id, 'request_arrived', { ref: row.ref, company: row.company_name }, `/account/requests/${row.ref}`, {}, tx);
+    return { ok: true, id: row.id };
+  });
+  if (out.wrong) throw new HttpError(422, 'arrival_code_wrong');
+  publishRequest(out.id, { type: 'request', from: req.user.id });
+  const fresh = await loadRequestFor(req, req.v.params.ref);
+  res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+});
+
+// ——— المحادثة لحظيًا: الرسايل الجديدة و"يكتب..." وتحديثات الطلب توصل على طول (Server-Sent Events) ———
+r.get('/:ref/live', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side === 'admin') throw forbidden();
+  const send = (e) => {
+    if (e.from === req.user.id) return;
+    res.write(`event: ${e.type}\ndata: ${JSON.stringify({ side: e.side || null })}\n\n`);
+    res.flush?.();
+  };
+  // نشترك أول، وبعدها نبلّغ المتصفح إنه متصل (ما يضيع أي حدث بينهم)
+  const unsubscribe = await subscribeRequest(row.id, send);
+  res.status(200).set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders();
+  res.write('retry: 5000\n\n');
+  res.flush?.();
+  const beat = setInterval(() => {
+    res.write(': ping\n\n');
+    res.flush?.();
+  }, 25_000).unref();
+  // نقفل بعد 10 دقايق والمتصفح يرجع يتصل لحاله (ما تتراكم اتصالات منسية)
+  const stop = setTimeout(() => res.end(), 10 * 60_000).unref();
+  req.on('close', () => {
+    clearInterval(beat);
+    clearTimeout(stop);
+    unsubscribe();
+  });
+});
+r.post('/:ref/typing', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  if (typingAllowed(req.user.id)) {
+    const { row, side } = await loadRequestFor(req, req.v.params.ref);
+    if (side === 'admin') throw forbidden();
+    await publishRequest(row.id, { type: 'typing', side, from: req.user.id });
+  }
+  res.status(204).end();
+});
+
+// فيديو المشكلة: ملف خاص لطرفي الطلب فقط
+r.get('/:ref/messages/:id/video', requireAuth, validate({ params: z.object({ ref: zRef, id: zId }) }), async (req, res) => {
+  const { row } = await loadRequestFor(req, req.v.params.ref);
+  const m = await one(sql`SELECT video_key, video_mime FROM request_messages WHERE id = ${req.v.params.id} AND request_id = ${row.id}`);
+  if (!m?.video_key) throw notFound();
+  await sendPrivateVideo(req, res, m.video_key, m.video_mime);
+});
+
 // البصمة: ملف خاص لطرفي الطلب فقط
 r.get('/:ref/messages/:id/voice', requireAuth, validate({ params: z.object({ ref: zRef, id: zId }) }), async (req, res) => {
   const { row } = await loadRequestFor(req, req.v.params.ref);
@@ -969,7 +1312,7 @@ r.post(
   requireAuth,
   limits.write,
   validate({ params: z.object({ ref: zRef }) }),
-  chatUpload({ maxSizeMb: 8 }),
+  chatUpload({ maxSizeMb: 25 }),
   dedupe(10),
   async (req, res) => {
   const input = parseOrThrow(
@@ -985,9 +1328,11 @@ r.post(
   );
   const photoFile = req.files?.photo?.[0] || null;
   const voiceFile = req.files?.voice?.[0] || null;
+  const videoFile = req.files?.video?.[0] || null;
+  if (photoFile && photoFile.size > 8 * 1024 * 1024) throw new HttpError(413, 'file_too_large');
   const text = maskAbuse(input.body || '').text;
   const location = input.lat != null && input.lng != null ? { lat: Math.round(input.lat * 1e6) / 1e6, lng: Math.round(input.lng * 1e6) / 1e6 } : null;
-  if (!text && !photoFile && !voiceFile && !location) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
+  if (!text && !photoFile && !voiceFile && !videoFile && !location) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side === 'admin') throw forbidden();
   if (!MESSAGE_OPEN.includes(row.status)) throw new HttpError(409, 'messages_closed');
@@ -996,18 +1341,20 @@ r.post(
   if (n >= 30) throw new HttpError(429, 'too_many_messages');
   const image = photoFile ? await saveImage(photoFile.buffer, 'messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
   const voice = voiceFile ? await saveVoice(voiceFile.buffer) : null;
+  const video = videoFile && !photoFile && !voiceFile ? await saveVideo(videoFile.buffer) : null;
   let m;
   try {
     [m] = await sql`
-      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng, voice_key, voice_mime, voice_seconds)
+      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng, voice_key, voice_mime, voice_seconds, video_key, video_mime)
       VALUES (${row.id}, ${req.user.id}, ${side}, ${text}, ${image?.key ?? null}, ${location?.lat ?? null}, ${location?.lng ?? null},
-              ${voice?.key ?? null}, ${voice?.mime ?? null}, ${voice ? (input.voiceSeconds ?? null) : null}) RETURNING *`;
+              ${voice?.key ?? null}, ${voice?.mime ?? null}, ${voice ? (input.voiceSeconds ?? null) : null}, ${video?.key ?? null}, ${video?.mime ?? null}) RETURNING *`;
   } catch (err) {
     if (image) {
       await storage.delete(image.key);
       await storage.delete(thumbKey(image.key));
     }
     if (voice) await storage.delete(voice.key);
+    if (video) await storage.delete(video.key);
     throw err;
   }
   const to = side === 'customer' ? row.company_owner : row.customer_id;
@@ -1022,6 +1369,7 @@ r.post(
     if (!techPending) await notify(row.assigned_to, 'request_message', { ref: row.ref, company: row.company_name, from: side }, `/team/jobs/${row.ref}`, {});
   }
   if (side === 'company') await sql`UPDATE companies SET last_active_at = now() WHERE id = ${row.company_id}`;
+  publishRequest(row.id, { type: 'message', side, from: req.user.id });
   res.status(201).json({ message: messageView(m, side, row.ref) });
 });
 
@@ -1076,6 +1424,7 @@ r.post(
       await audit(req, 'request.quoted', { targetType: 'request', targetId: row.id, meta: { amount } }, tx);
     });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -1236,10 +1585,10 @@ r.get('/:ref/invoice', requireAuth, validate({ params: z.object({ ref: zRef }) }
 });
 
 // ——— الدفع عن طريق فزعة ———
-r.post('/:ref/pay', requireAuth, limits.checkout, validate({ params: z.object({ ref: zRef }), body: z.object({ usePoints: z.boolean().default(false) }) }), async (req, res) => {
+r.post('/:ref/pay', requireAuth, limits.checkout, validate({ params: z.object({ ref: zRef }), body: z.object({ usePoints: z.boolean().default(false), useWallet: z.boolean().default(false), tip: z.coerce.number().min(0).max(500).default(0), couponCode: optional(z.string().trim().max(30)) }) }), async (req, res) => {
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side !== 'customer') throw forbidden();
-  const out = await createRequestCheckout(req.user, row.id, { usePoints: req.v.body.usePoints });
+  const out = await createRequestCheckout(req.user, row.id, { usePoints: req.v.body.usePoints, useWallet: req.v.body.useWallet, tipHalalas: Math.round(req.v.body.tip * 100), couponCode: req.v.body.couponCode || null });
   await audit(req, 'request.payment_started', { targetType: 'request', targetId: row.id, meta: { payment: out.ref } });
   res.json(out);
 });
@@ -1514,6 +1863,7 @@ r.post(
     });
     await audit(req, `warranty.${b.action}`, { ref: req.v.params.ref });
     const fresh = await loadRequestFor(req, req.v.params.ref);
+    publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
     res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
   }
 );
@@ -1531,7 +1881,8 @@ r.post('/:ref/warranty/resolve', requireAuth, limits.write, validate({ params: z
     await askForReview(row.customer_id, row.ref, tx);
   });
   const fresh = await loadRequestFor(req, req.v.params.ref);
-  res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+  publishRequest(fresh.row.id, { type: 'request', from: req.user.id });
+    res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
 });
 
 export default r;

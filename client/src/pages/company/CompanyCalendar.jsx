@@ -10,6 +10,7 @@ import { useCatalog } from '../../lib/catalog.js';
 import { get } from '../../lib/api.js';
 import { formatDate, intl } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import CalendarFeedButton from '../../components/CalendarFeedButton.jsx';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const TIME = { morning: [Sun, 'الصبح', 'Morning'], afternoon: [Sunset, 'العصر', 'Afternoon'], evening: [Moon, 'المسا', 'Evening'], any: [Clock, 'أي وقت', 'Any time'] };
@@ -68,6 +69,7 @@ export default function CompanyCalendar() {
           <Button variant="secondary" size="sm" onClick={() => setOffset((o) => o - 1)} aria-label={tr('الأسبوع اللي قبل', 'Previous week')}><Prev className="size-4" /></Button>
           <Button variant={offset === 0 ? 'primary' : 'secondary'} size="sm" onClick={() => setOffset(0)}>{tr('هالأسبوع', 'This week')}</Button>
           <Button variant="secondary" size="sm" onClick={() => setOffset((o) => o + 1)} aria-label={tr('الأسبوع الجاي', 'Next week')}><Next className="size-4" /></Button>
+          <CalendarFeedButton />
         </div>
       </div>
 

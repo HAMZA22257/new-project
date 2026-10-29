@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Code2, Copy, Gift, MessageCircle, Printer, QrCode, Share2, Sticker, Users } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Code2, Copy, Gift, Globe, Megaphone, TrendingUp, MessageCircle, Printer, QrCode, Share2, Sticker, Users } from 'lucide-react';
 import { Wordmark } from '../../components/Logo.jsx';
-import { Alert, Avatar, Button, PageLoader, Segmented, StatCard, cx } from '../../components/ui.jsx';
+import { Alert, Avatar, Button, ErrorAlert, PageLoader, Segmented, StatCard, TextArea, TextField, cx, useForm } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
-import { get } from '../../lib/api.js';
-import { formatNumber, whatsappHref } from '../../lib/format.js';
+import { get, post } from '../../lib/api.js';
+import { formatDate, formatNumber, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { shareLink } from '../../lib/share.js';
+import { useCatalog } from '../../lib/catalog.js';
+import { Link } from 'react-router-dom';
 
 function useCopy() {
   const { tr } = useI18n();
@@ -151,9 +154,85 @@ function Referral({ g }) {
   );
 }
 
+/** "فرص لشركتك": الطلب في مدينتك مقابل عدد الشركات — وين تكسب أكثر */
+function Opportunities() {
+  const { tr, L, locale } = useI18n();
+  const { serviceById } = useCatalog();
+  const { data } = useQuery({ queryKey: ['opportunities'], queryFn: () => get('/company/opportunities'), staleTime: 10 * 60_000 });
+  if (!data?.items.length) return null;
+  return (
+    <section className="panel p-5 sm:p-6">
+      <h2 className="flex items-center gap-2 font-bold"><TrendingUp className="size-5 text-brand-600" /> {tr('فرص لشركتك', 'Opportunities for you')}</h2>
+      <p className="mt-1 text-sm text-slate-600">{tr('خدمات عليها طلب في مدينتك آخر 30 يوم، مع عدد الشركات اللي تقدمها — كل ما قلّت الشركات زادت فرصتك.', 'Services in demand in your city (last 30 days) and how many companies offer them — fewer companies, better odds.')}</p>
+      <ul className="mt-3 space-y-2">
+        {data.items.map((x) => {
+          const s = serviceById(x.serviceId);
+          if (!s) return null;
+          return (
+            <li key={x.serviceId} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--mist)] px-4 py-2.5">
+              <span className="font-semibold">{L(s)} {x.mine && <span className="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs text-brand-800">{tr('من خدماتك', 'You offer it')}</span>}</span>
+              <span className="text-sm text-slate-600">{tr(`${formatNumber(x.requests, locale)} طلب · ${formatNumber(x.companies, locale)} شركة`, `${x.requests} requests · ${x.companies} companies`)}</span>
+              {!x.mine && <Link to="/company/offerings" className="link text-sm">{tr('أضفها لخدماتك', 'Add it')}</Link>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** "ذكّر عملاءك": رسالة لعملاءك اللي خلصوا معك طلب — إشعار وإيميل، مرتين بالشهر */
+function Campaigns() {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [audience, setAudience] = useState('all');
+  const { data } = useQuery({ queryKey: ['campaigns', audience], queryFn: () => get(`/company/campaigns?audience=${audience}`) });
+  const f = useForm({ title: '', body: '' });
+  if (!data) return <PageLoader />;
+  async function send(e) {
+    e.preventDefault();
+    const res = await f.submit(() => post('/company/campaigns', { title: f.values.title, body: f.values.body, audience }));
+    if (res?.recipients) {
+      toast.success(tr(`وصلت رسالتك لـ ${formatNumber(res.recipients, locale)} عميل 👍`, `Sent to ${res.recipients} customers 👍`));
+      f.setValues({ title: '', body: '' });
+      qc.invalidateQueries({ queryKey: ['campaigns'] });
+    }
+  }
+  const left = Math.max(0, data.limit - data.used);
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="flex items-center gap-2 font-bold"><Megaphone className="size-5 text-brand-600" /> {tr('ذكّر عملاءك', 'Message your customers')}</h3>
+        <p className="mt-1 text-sm text-slate-600">{tr('رسالة لعملاءك اللي خلصوا معك طلب: عرض، تذكير بموعد صيانة، أو خبر جديد. توصلهم إشعار وإيميل، وأي عميل يقدر يوقفها.', 'A message to customers who completed a request with you: an offer, a maintenance reminder or news. Sent as a notification and email; anyone can opt out.')}</p>
+      </div>
+      <Segmented value={audience} onChange={setAudience} options={[{ value: 'all', label: tr('كل عملائي', 'All my customers') }, { value: 'inactive', label: tr('اللي ما رجعوا من 3 شهور', 'Not back in 3 months') }]} />
+      <p className="text-sm font-semibold">{tr(`بتوصل لـ ${formatNumber(data.audience, locale)} عميل · باقي لك ${formatNumber(left, locale)} رسالة هالشهر`, `Reaches ${data.audience} customers · ${left} left this month`)}</p>
+      {left > 0 ? (
+        <form onSubmit={send} className="space-y-3" noValidate>
+          <ErrorAlert error={f.error} />
+          <TextField label={tr('العنوان', 'Title')} value={f.values.title} onChange={f.set('title')} maxLength={80} placeholder={tr('مثلًا: موسم تنظيف المكيفات بدأ ❄️', 'e.g. AC cleaning season is here ❄️')} />
+          <TextArea label={tr('الرسالة', 'Message')} rows={3} maxLength={500} value={f.values.body} onChange={f.set('body')} placeholder={tr('مثلًا: خصم 15% لعملائنا هالأسبوع — اطلب من صفحتنا في فزعة', 'e.g. 15% off for our customers this week — order from our Fazaa page')} hint={tr('بدون أرقام جوال أو روابط', 'No phone numbers or links')} />
+          <Button type="submit" loading={f.submitting} disabled={!data.audience || f.values.title.trim().length < 3 || f.values.body.trim().length < 10}>{tr('أرسل', 'Send')}</Button>
+        </form>
+      ) : (
+        <Alert tone="info">{tr('خلّصت رسايل هالشهر — ترجع أول الشهر الجاي.', 'You’ve used this month’s messages.')}</Alert>
+      )}
+      {data.campaigns.length > 0 && (
+        <ul className="space-y-2 border-t border-[var(--line)] pt-4 text-sm">
+          {data.campaigns.map((c) => (
+            <li key={c.id} className="flex flex-wrap justify-between gap-2"><span className="font-semibold">{c.title}</span><span className="text-slate-500">{tr(`وصلت لـ ${formatNumber(c.recipients, locale)} · ${formatDate(c.createdAt, locale)}`, `${c.recipients} reached · ${formatDate(c.createdAt, locale)}`)}</span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** "انشر شركتك": بوستر وستيكر QR للطباعة، ويدجت لموقع الشركة، وبرنامج الدعوة */
 export default function CompanyGrow() {
   const { tr, locale } = useI18n();
+  const toast = useToast();
   usePageTitle(tr('انشر شركتك', 'Grow'));
   const { data: mine } = useQuery({ queryKey: ['my-company'], queryFn: () => get('/company') });
   const { data, isLoading } = useQuery({ queryKey: ['company-growth'], queryFn: () => get('/company/growth') });
@@ -169,6 +248,7 @@ export default function CompanyGrow() {
           options={[
             { value: 'qr', label: tr('بوستر وستيكر QR', 'QR poster & stickers') },
             { value: 'widget', label: tr('ويدجت لموقعك', 'Website widget') },
+            { value: 'campaign', label: tr('ذكّر عملاءك', 'Message customers') },
             { value: 'referral', label: tr('ادعُ شركة', 'Invite a business') },
           ]}
         />
@@ -177,11 +257,34 @@ export default function CompanyGrow() {
           <span className="inline-flex items-center gap-1"><Code2 className="size-4" /> {tr(`${formatNumber(data.stats.widget, locale)} ظهور للويدجت`, `${data.stats.widget} widget views`)}</span>
         </span>
       </div>
+      <Opportunities />
+      <section className="panel flex flex-wrap items-center gap-4 p-5">
+        <span className="service-icon tone-0 size-12!"><Globe className="size-6" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold">{tr('موقعك الخاص', 'Your own website')}</h2>
+          <p className="text-sm text-slate-600">{tr('صفحة شركتك لحالها بدون أي شركة ثانية — حطها في انستقرام وقوقل ماب وبطاقة العمل.', 'Your company page on its own, no other companies — put it on Instagram, Google Maps and business cards.')}</p>
+          <p className="mt-1 truncate text-sm font-semibold text-brand-700" dir="ltr">{data.subdomainUrl || data.miniUrl}</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" href={data.miniUrl} target="_blank" rel="noopener">{tr('افتح', 'Open')}</Button>
+          <Button onClick={async () => { const done = await shareLink({ title: tr('موقعنا', 'Our website'), url: data.subdomainUrl || data.miniUrl }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); }}><Share2 className="size-4.5" /> {tr('شارك', 'Share')}</Button>
+        </div>
+      </section>
+      <section className="panel flex flex-wrap items-center gap-4 p-5">
+        <span className="service-icon tone-1 size-12!"><Gift className="size-6" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold">{tr('جيب عملاءك لفزعة', 'Bring your customers to Fazaa')}</h2>
+          <p className="text-sm text-slate-600">{tr('أرسل هالرابط لعملاءك (واتساب أو رسالة): اللي يسجّل منه ياخذ 50 نقطة هدية ويتابع شركتك — توصله عروضك وتقدر ترسل له «ذكّر عملاءك».', 'Send this link to your customers: anyone who signs up gets 50 points and follows you — they get your offers and messages.')}</p>
+          <p className="mt-1 text-sm font-semibold">{tr(`سجّل منه ${formatNumber(data.invitedCustomers || 0, locale)} عميل`, `${data.invitedCustomers || 0} customers joined`)}</p>
+        </div>
+        <Button onClick={async () => { const done = await shareLink({ title: tr('تعال فزعة', 'Join Fazaa'), text: tr('سجّل في فزعة من هالرابط وخذ 50 نقطة هدية، وتابع عروضنا:', 'Join Fazaa from this link, get 50 points and follow our offers:'), url: data.customerInviteUrl }); if (done === 'copied') toast.success(tr('نسخنا الرسالة والرابط', 'Copied')); }}><Share2 className="size-4.5" /> {tr('شارك الرابط', 'Share link')}</Button>
+      </section>
       {!data.verified && <Alert tone="warning">{tr('صفحتك ما تطلع للناس لين تتوثّق الشركة — تقدر تجهز وتطبع من الحين.', 'Your page goes public once verified — you can prepare and print now.')}</Alert>}
       <section className="panel p-5 sm:p-6">
         {tab === 'qr' && mine?.company && <QrDesigns company={mine.company} />}
         {tab === 'widget' && <Widget g={data} />}
         {tab === 'referral' && <Referral g={data} />}
+        {tab === 'campaign' && <Campaigns />}
       </section>
       <p className="flex items-center gap-1.5 text-xs text-slate-500"><Sticker className="size-3.5" /> {tr('نصيحة: الستيكر الدائري يطلع أحلى على ورق لاصق لامع.', 'Tip: round stickers look best on glossy sticker paper.')}</p>
     </div>

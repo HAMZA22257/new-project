@@ -77,6 +77,7 @@ function buildWhere(q, p, f, tokens, mode, price) {
   // ⚡ عندها حجز فوري
   if (p.instant) where.push(instantExpr(q, f));
   if (p.warranty) where.push(q`c.warranty_days > 0`);
+  if (p.femaleTeam) where.push(q`c.female_team`);
   if (p.accepting) where.push(q`c.accepts_requests AND (c.vacation_until IS NULL OR c.vacation_until < ${riyadhNow().date}::date)`);
 
   if (p.openNow) {

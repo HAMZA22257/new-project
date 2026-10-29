@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  LayoutDashboard, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone,
+  LayoutDashboard, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
 } from 'lucide-react';
 import { BarChart, CompanyStatus, DashboardShell, ProgressRing, Sparkline } from '../../components/Dashboard.jsx';
 import { CountUp } from '../../components/Motion.jsx';
@@ -37,6 +37,9 @@ const loadGrow = () => import('./CompanyGrow.jsx');
 const loadBilling = () => import('./CompanyBilling.jsx');
 const PANEL_PAGES = [loadContent, loadEdit, loadCalendar, loadPerformance, loadCustomers, loadTeam, loadGrow, loadBilling];
 const Offerings = page(loadContent, 'Offerings');
+const loadJobs = () => import('./CompanyJobs.jsx');
+const JobsBoard = page(loadJobs, 'JobsBoard');
+const CompanyJobPage = page(loadJobs, 'CompanyJobPage');
 const Gallery = page(loadContent, 'Gallery');
 const CompanyProfile = page(loadEdit, 'CompanyProfile');
 const HoursAreas = page(loadEdit, 'HoursAreas');
@@ -514,6 +517,8 @@ export default function CompanyRoutes() {
   const nav = [
     { to: '/company', end: true, label: tr('لوحة التحكم', 'Dashboard'), icon: LayoutDashboard },
     { to: '/company/requests', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
+    { to: '/company/jobs', label: tr('سوق الطلبات', 'Job board'), icon: Megaphone },
+    { to: '/ask?unanswered=1', label: tr('أسئلة العملاء', 'Customer questions'), icon: MessageCircleQuestion },
     { to: '/company/calendar', label: tr('تقويم المواعيد', 'Calendar'), icon: CalendarDays },
     { to: '/company/performance', label: individual ? tr('أدائي', 'Performance') : tr('أداء شركتك', 'Performance'), icon: Gauge },
     { to: '/company/customers', label: tr('العملاء', 'Customers'), icon: Contact },
@@ -546,6 +551,8 @@ export default function CompanyRoutes() {
         <Route path="team" element={<CompanyTeam />} />
         <Route path="grow" element={<CompanyGrow />} />
         <Route path="offerings" element={<Offerings />} />
+        <Route path="jobs" element={<JobsBoard />} />
+        <Route path="jobs/:id" element={<CompanyJobPage />} />
         <Route path="gallery" element={<Gallery />} />
         <Route path="profile" element={<CompanyProfile company={c} />} />
         <Route path="hours" element={<HoursAreas company={c} />} />

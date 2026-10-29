@@ -1,6 +1,9 @@
 import { sql, one } from '../db/index.js';
 import { randomRef } from '../lib/crypto.js';
 import { notify } from './notifications.js';
+import { plusSettings } from './plus.js';
+import { returnWallet } from './gifts.js';
+import { returnCoupon } from './customerCoupons.js';
 
 /*
   نقاط فزعة (للعملاء) — كلها تلقائية:
@@ -28,6 +31,8 @@ export function redeemable(balance, amountHalalas) {
 
 /** النقاط ترجع لو الدفعة ما كملت أو انردت (مرة وحدة لكل دفعة) */
 export async function returnRedeemedPoints(payment, q = sql) {
+  await returnWallet(payment, q);
+  await returnCoupon(payment, q);
   if (!payment?.points_used) return;
   await q`
     INSERT INTO loyalty_ledger (user_id, points, reason, request_id, payment_id)
@@ -86,9 +91,10 @@ export async function loyaltySummary(userId) {
 
 /** المهمة: نقاط الطلبات المكتملة والتقييمات ومكافأة الدعوة (كل وحدة مرة وحدة بس) */
 export async function runLoyaltyJobs() {
+  const plus = await plusSettings();
   const completed = await sql`
     INSERT INTO loyalty_ledger (user_id, points, reason, request_id)
-    SELECT sr.customer_id, ${POINTS.requestCompleted}, 'request_completed', sr.id
+    SELECT sr.customer_id, ${POINTS.requestCompleted}::int * (CASE WHEN u.plus_until > now() THEN ${plus.pointsMultiplier}::int ELSE 1 END), 'request_completed', sr.id
     FROM service_requests sr JOIN users u ON u.id = sr.customer_id AND u.status = 'active' AND u.role = 'customer'
     JOIN companies c ON c.id = sr.company_id AND c.owner_id <> sr.customer_id
     WHERE sr.status = 'completed' AND sr.completed_at > now() - interval '30 days'

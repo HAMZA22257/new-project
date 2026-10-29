@@ -3,6 +3,21 @@ import { Home, Search, Siren } from 'lucide-react';
 import { Button } from '../components/ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import SearchBox from '../components/SearchBox.jsx';
+import { useCatalog } from '../lib/catalog.js';
+
+/** خدمات منتشرة (روابط سريعة) */
+function PopularServices() {
+  const { L } = useI18n();
+  const { serviceBySlug } = useCatalog();
+  const list = ['ac', 'plumbing', 'electricity', 'cleaning', 'pest-control', 'car-maintenance'].map(serviceBySlug).filter(Boolean);
+  if (!list.length) return null;
+  return (
+    <div className="mt-5 flex flex-wrap justify-center gap-2">
+      {list.map((s) => <Link key={s.slug} to={`/services/${s.slug}`} className="rounded-full bg-[var(--mist)] px-3 py-1.5 text-sm font-semibold ring-1 ring-[var(--line)] hover:ring-brand-300">{L(s)}</Link>)}
+    </div>
+  );
+}
 
 /** صفحة 404: رقم كبير بلمسة الشعار (صاعقة صفراء)، وطرق واضحة للرجوع */
 export default function NotFound() {
@@ -25,6 +40,8 @@ export default function NotFound() {
           <Button variant="secondary" to="/search"><Search className="size-4.5" /> {tr('دوّر على شركة', 'Find a company')}</Button>
           <Button variant="secondary" to="/now"><Siren className="size-4.5" /> {tr('فزعة الآن', 'Fazaa Now')}</Button>
         </div>
+        <div className="mt-8 text-start"><SearchBox variant="compact" /></div>
+        <PopularServices />
         <p className="mt-6 text-sm text-slate-500">{tr('تحس فيه خطأ؟', 'Think this is a mistake?')} <Link to="/contact" className="link">{tr('بلّغنا', 'Tell us')}</Link></p>
       </div>
     </div>

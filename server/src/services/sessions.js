@@ -73,7 +73,7 @@ export async function loadSession(req, res, next) {
   const hash = sha256(token);
   const row = await one(sql`
     SELECT s.id AS sid, s.prev_id, s.remember, s.rotated_at, s.last_seen_at, s.expires_at, s.mfa_at,
-           u.id, u.name, u.email, u.phone, u.role, u.status, u.email_verified_at, u.totp_enabled, u.locale
+           u.id, u.name, u.email, u.phone, u.role, u.status, u.email_verified_at, u.totp_enabled, u.locale, u.admin_scopes
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ${hash} OR (s.prev_id = ${hash} AND s.rotated_at > now() - make_interval(secs => ${ROTATION_GRACE_MS / 1000}))`);
 
@@ -123,6 +123,8 @@ export async function loadSession(req, res, next) {
     emailVerified: !!row.email_verified_at,
     totpEnabled: row.totp_enabled,
     locale: row.locale,
+    // مساعد إدارة: أقسامه بس (فاضي = صاحب الموقع)
+    adminScopes: row.role === 'admin' ? row.admin_scopes || null : null,
   };
   next();
 }

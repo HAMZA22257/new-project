@@ -10,6 +10,7 @@ import { errorMessage } from '../../lib/messages.js';
 import { formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { IdentityBadge } from '../../components/Identity.jsx';
+import { TeamStatement } from '../../components/TeamPay.jsx';
 
 /** رابط الدعوة: ينسخ أو ينرسل واتساب للفني (لو الإيميل ما وصله) */
 function InviteLink({ link, name, phone }) {
@@ -158,6 +159,7 @@ export default function CompanyTeam() {
       ) : (
         <EmptyState icon={HardHat} title={tr('ما أضفت فنيين للحين', 'No technicians yet')} description={tr('لو عندك فنيين يطلعون للعملاء، أضفهم هنا ووزّع عليهم الطلبات.', 'If you have technicians who visit customers, add them and assign jobs.')} />
       )}
+      {team.length > 0 && <TeamStatement />}
       {adding && <AddMember onClose={() => setAdding(false)} onAdded={(res) => qc.setQueryData(['company-team'], (old) => ({ ...(old || {}), team: res.team }))} />}
       {invite && (
         <Modal open onClose={() => setInvite(null)} title={tr('رابط الدعوة', 'Invite link')} footer={<Button onClick={() => setInvite(null)}>{tr('تمام', 'Done')}</Button>}>

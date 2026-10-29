@@ -35,6 +35,13 @@ const load = {
   invoice: () => import('./pages/InvoicePrint.jsx'),
   track: () => import('./pages/Track.jsx'),
   areaPrices: () => import('./pages/AreaPrices.jsx'),
+  ask: () => import('./pages/Ask.jsx'),
+  calc: () => import('./pages/PriceCalculator.jsx'),
+  deals: () => import('./pages/Deals.jsx'),
+  history: () => import('./pages/account/History.jsx'),
+  wallet: () => import('./pages/account/Wallet.jsx'),
+  campaign: () => import('./pages/CampaignPage.jsx'),
+  help: () => import('./pages/Help.jsx'),
 };
 
 const SearchPage = page(load.search);
@@ -68,6 +75,16 @@ const QuotePrint = page(load.print);
 const InvoicePrint = page(load.invoice);
 const TrackPage = page(load.track);
 const AreaPricesPage = page(load.areaPrices);
+const AskPage = page(load.ask);
+const QuestionPage = page(load.ask, 'QuestionPage');
+const PriceCalculator = page(load.calc);
+const DealsPage = page(load.deals);
+const DealPage = page(load.deals, 'DealPage');
+const PublicHistory = page(load.history, 'PublicHistory');
+const GiftPage = page(load.wallet, 'GiftPage');
+const CampaignPage = page(load.campaign);
+const HelpPage = page(load.help);
+const MiniSite = page(() => import('./pages/MiniSite.jsx'));
 
 /*
   تحميل مسبق: أول ما تفتح الصفحة الأولى وتهدى، نجيب كود الصفحات الأساسية بهدوء في الخلفية (وحدة وحدة).
@@ -84,6 +101,7 @@ export default function App() {
       <StepUpDialog />
       <Suspense fallback={<PageLoader />}>
         <Routes>
+          <Route path="/s/:slug" element={<MiniSite />} />
           <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -111,6 +129,15 @@ export default function App() {
             <Route path="fazaa-score" element={<ScoreInfoPage />} />
             <Route path="business" element={<BusinessPage />} />
             <Route path="now" element={<NowPage />} />
+            <Route path="price-calculator" element={<PriceCalculator />} />
+            <Route path="history/:token" element={<PublicHistory />} />
+            <Route path="gift" element={<GiftPage />} />
+            <Route path="c/:slug" element={<CampaignPage />} />
+            <Route path="help" element={<HelpPage />} />
+            <Route path="deals" element={<DealsPage />} />
+            <Route path="deals/:id" element={<DealPage />} />
+            <Route path="ask" element={<AskPage />} />
+            <Route path="ask/:id" element={<QuestionPage />} />
             <Route path="tips" element={<TipsPage />} />
             <Route path="tips/:slug" element={<TipArticle />} />
             <Route path="terms" element={<Legal kind="terms" />} />

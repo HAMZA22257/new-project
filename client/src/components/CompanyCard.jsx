@@ -15,6 +15,17 @@ import { arCount, formatNumber, formatPrice, whatsappHref, telHref, formatDate }
 import { useCompare, COMPARE_MAX } from '../lib/compare.js';
 import { ScoreBadge } from './FazaaScore.jsx';
 import WarrantyBadge from './WarrantyBadge.jsx';
+import { OfferBadge } from './Offers.jsx';
+
+const SLOT_NAMES = { morning: ['الصبح', 'morning'], afternoon: ['العصر', 'afternoon'], evening: ['المسا', 'evening'] };
+/** "أقرب موعد: اليوم العصر" / "بكرة الصبح" / "الخميس المسا" */
+function earliestText({ date, time }, tr, locale) {
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() + 27 * 3600_000).toISOString().slice(0, 10);
+  const slot = SLOT_NAMES[time] || ['', ''];
+  const day = date === today ? tr('اليوم', 'today') : date === tomorrow ? tr('بكرة', 'tomorrow') : new Date(`${date}T12:00:00+03:00`).toLocaleDateString(locale === 'ar' ? 'ar-SA-u-ca-gregory' : 'en', { weekday: 'long' });
+  return tr(`أقرب موعد: ${day} ${slot[0]}`, `Next: ${day} ${slot[1]}`);
+}
 
 /** حفظ الشركات للعملاء فقط (والزائر يُطلب منه الدخول) — حساب الشركة أو الإدارة لا يحفظ شركات */
 export function useCanSave() {
@@ -112,10 +123,13 @@ export default function CompanyCard({ company: c, comparable = false }) {
             <ScoreBadge score={c.fazaaScore} />
             {c.instant && (
               <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-ink-700" title={tr('تقدر تحجز موعد متأكد على طول', 'Book a confirmed visit right away')}>
-                ⚡ {tr('حجز فوري', 'Instant')}
+                ⚡ {c.earliest ? earliestText(c.earliest, tr, locale) : tr('حجز فوري', 'Instant')}
               </span>
             )}
             <WarrantyBadge days={c.warrantyDays} />
+            {c.femaleTeam && <span className="inline-flex items-center gap-1 rounded-full bg-pink-50 px-2 py-0.5 text-xs font-bold text-pink-800">👩‍🔧 {tr('فريق نسائي', 'Female team')}</span>}
+            {c.specialHours?.current && <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-800" title={c.specialHours.text}>🌙 {c.specialHours.text}</span>}
+            <OfferBadge offer={c.offer} />
             {c.pro && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white" title="شركة مشتركة في فزعة Pro">
                 <Crown className="size-3.5" aria-hidden="true" /> Pro

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
-import { validate, z, zText, zMobile, optional, zId, zPage } from '../lib/validation.js';
+import { validate, z, zText, zOptText, zMobile, optional, zId, zPage } from '../lib/validation.js';
 import { verifyPassword } from '../lib/password.js';
 import { hmac } from '../lib/crypto.js';
 import { riyadhNow } from '../lib/time.js';
@@ -14,7 +14,7 @@ import { exportUserData } from '../services/dataExport.js';
 import { imageUpload } from '../middleware/upload.js';
 import { saveImage } from '../services/media.js';
 import { storage } from '../integrations/storage.js';
-import { getPushPrefs, setPushPrefs, PUSH_GROUPS } from '../services/notifications.js';
+import { getPushPrefs, setPushPrefs, PUSH_GROUPS, notify, notifyAdmins } from '../services/notifications.js';
 import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
 import { saveSubscription, removeSubscription, pushCount, isAllowedEndpoint, sendPush } from '../services/push.js';
@@ -22,6 +22,13 @@ import { findCity, findArea } from '../services/catalog.js';
 import { loyaltySummary, attachUserReferral } from '../services/loyalty.js';
 import { identityView, autoCheckIdentity, dropIdentityPhoto } from '../services/identity.js';
 import { log } from '../lib/logger.js';
+import { ASSET_KINDS, assetView } from '../services/homeAssets.js';
+import { plusStatus, createPlusCheckout, syncPlusPayments } from '../services/plus.js';
+import { historyItems, createShare, shareView } from '../services/history.js';
+import { config } from '../config.js';
+import { GIFT_AMOUNTS, createGiftCheckout, redeemGift, syncGifts, walletSummary } from '../services/gifts.js';
+import { feedUrl } from '../services/calendar.js';
+import { thread, ticketView, userReply } from '../services/support.js';
 
 const r = Router();
 r.use(requireAuth);
@@ -207,6 +214,168 @@ r.delete('/addresses/:id', validate({ params: z.object({ id: zId }) }), async (r
 });
 
 // ——— المفضلة ———
+// ——— "سجل الصيانة" ———
+r.get('/history', async (req, res) => {
+  res.json({ items: await historyItems(req.user.id) });
+});
+r.get('/history/shares', async (req, res) => {
+  const rows = await sql`SELECT * FROM history_shares WHERE user_id = ${req.user.id} AND revoked_at IS NULL ORDER BY created_at DESC`;
+  res.json({ shares: rows.map((s) => shareView(s, config.appUrl)) });
+});
+r.post('/history/shares', limits.write, validate({ body: z.object({ title: zText(2, 60), serviceIds: z.array(zId).max(30).optional() }) }), async (req, res) => {
+  const s = await createShare(req.user.id, req.v.body);
+  res.status(201).json({ share: shareView(s, config.appUrl) });
+});
+r.delete('/history/shares/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const [s] = await sql`UPDATE history_shares SET revoked_at = now() WHERE id = ${req.v.params.id} AND user_id = ${req.user.id} AND revoked_at IS NULL RETURNING id`;
+  if (!s) throw notFound();
+  res.json({ ok: true });
+});
+
+// ——— إيقاف رسايل العروض من شركة ("ذكّر عملاءك") ———
+r.get('/company-mute/:companyId', validate({ params: z.object({ companyId: zId }) }), async (req, res) => {
+  res.json({ muted: !!(await one(sql`SELECT 1 FROM company_mutes WHERE company_id = ${req.v.params.companyId} AND user_id = ${req.user.id}`)) });
+});
+r.put('/company-mute/:companyId', validate({ params: z.object({ companyId: zId }), body: z.object({ muted: z.boolean() }) }), async (req, res) => {
+  const { companyId } = req.v.params;
+  if (req.v.body.muted) await sql`INSERT INTO company_mutes (company_id, user_id) SELECT ${companyId}, ${req.user.id} WHERE EXISTS (SELECT 1 FROM companies WHERE id = ${companyId}) ON CONFLICT DO NOTHING`;
+  else await sql`DELETE FROM company_mutes WHERE company_id = ${companyId} AND user_id = ${req.user.id}`;
+  res.json({ muted: req.v.body.muted });
+});
+
+// ——— "جيب عملاءك": عميل جديد سجّل من رابط شركة ← يتابعها + نقاط ترحيب (مرة وحدة، للحسابات الجديدة بس) ———
+const INVITE_POINTS = 50;
+r.post('/company-invite', limits.write, validate({ body: z.object({ slug: z.string().trim().toLowerCase().max(40) }) }), async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden();
+  const out = await sql.begin(async (tx) => {
+    const [u] = await tx`SELECT id, created_at, invited_by_company FROM users WHERE id = ${req.user.id} FOR UPDATE`;
+    if (u.invited_by_company || new Date(u.created_at) < new Date(Date.now() - 7 * 86_400_000)) return { joined: false };
+    const c = await one(tx`SELECT id, name, owner_id FROM companies WHERE slug = ${req.v.body.slug} AND status = 'verified'`);
+    if (!c || c.owner_id === req.user.id) return { joined: false };
+    await tx`UPDATE users SET invited_by_company = ${c.id} WHERE id = ${req.user.id}`;
+    await tx`INSERT INTO favorites (user_id, company_id) VALUES (${req.user.id}, ${c.id}) ON CONFLICT DO NOTHING`;
+    await tx`INSERT INTO loyalty_ledger (user_id, points, reason) VALUES (${req.user.id}, ${INVITE_POINTS}, 'company_invite')`;
+    await notify(c.owner_id, 'company_invite_joined', { name: (req.user.name || '').split(' ')[0] }, '/company/grow', {}, tx);
+    return { joined: true, company: c.name, points: INVITE_POINTS };
+  });
+  res.json(out);
+});
+
+// ——— التقرير الشهري بالإيميل (للعملاء) ———
+r.get('/monthly-report', async (req, res) => {
+  const [u] = await sql`SELECT monthly_report FROM users WHERE id = ${req.user.id}`;
+  res.json({ enabled: u.monthly_report });
+});
+r.put('/monthly-report', validate({ body: z.object({ enabled: z.boolean() }) }), async (req, res) => {
+  await sql`UPDATE users SET monthly_report = ${req.v.body.enabled} WHERE id = ${req.user.id}`;
+  res.json({ enabled: req.v.body.enabled });
+});
+
+// ——— الدعم: محادثاتي مع إدارة فزعة ———
+r.get('/support', async (req, res) => {
+  const rows = await sql`SELECT * FROM contact_messages WHERE user_id = ${req.user.id} ORDER BY updated_at DESC LIMIT 50`;
+  res.json({ tickets: rows.map(ticketView) });
+});
+r.get('/support/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const m = await one(sql`SELECT * FROM contact_messages WHERE id = ${req.v.params.id} AND user_id = ${req.user.id}`);
+  if (!m) throw notFound();
+  res.json({ ticket: ticketView(m), replies: await thread(m.id) });
+});
+r.post(
+  '/support',
+  limits.write,
+  validate({ body: z.object({ category: z.enum(['request', 'payment', 'account', 'company', 'other']), subject: zText(3, 120), message: zText(10, 3000), requestRef: optional(z.string().regex(/^SL-[A-Z0-9]{8}$/)) }) }),
+  async (req, res) => {
+    const b = req.v.body;
+    const u = await one(sql`SELECT name, email, phone FROM users WHERE id = ${req.user.id}`);
+    const [m] = await sql`
+      INSERT INTO contact_messages (user_id, name, email, phone, subject, message, category, request_ref)
+      VALUES (${req.user.id}, ${u.name}, ${u.email}, ${u.phone}, ${b.subject}, ${b.message}, ${b.category}, ${b.requestRef ?? null}) RETURNING id`;
+    await notifyAdmins('contact_new', { subject: b.subject.slice(0, 80), name: u.name }, '/admin/messages').catch(() => {});
+    res.status(201).json({ id: m.id });
+  }
+);
+r.post('/support/:id/reply', limits.write, validate({ params: z.object({ id: zId }), body: z.object({ body: zText(1, 3000) }) }), async (req, res) => {
+  await userReply(req.user, req.v.params.id, req.v.body.body);
+  res.status(201).json({ ok: true });
+});
+
+// ——— رابط التقويم (لصاحب الشركة والفني): يضيفه في تقويم الجوال ويتحدث لحاله ———
+r.get('/calendar-feed', async (req, res) => {
+  if (!['company', 'staff'].includes(req.user.role)) throw forbidden();
+  res.json({ url: await feedUrl(req.user.id) });
+});
+r.post('/calendar-feed/reset', limits.write, async (req, res) => {
+  if (!['company', 'staff'].includes(req.user.role)) throw forbidden();
+  res.json({ url: await feedUrl(req.user.id, { reset: true }) });
+});
+
+// ——— رصيد فزعة وبطاقات الهدايا ———
+r.get('/wallet', async (req, res) => {
+  res.json(await walletSummary(req.user.id));
+});
+r.post('/wallet/redeem', limits.write, validate({ body: z.object({ code: z.string().trim().min(6).max(30) }) }), async (req, res) => {
+  res.json(await redeemGift(req.user.id, req.v.body.code));
+});
+r.post(
+  '/gifts/checkout',
+  limits.checkout,
+  validate({ body: z.object({ amount: z.coerce.number().refine((n) => GIFT_AMOUNTS.includes(n)), recipientName: zText(2, 60), recipientEmail: optional(z.string().trim().toLowerCase().email().max(120)), message: zOptText(300) }) }),
+  async (req, res) => {
+    res.json(await createGiftCheckout(req.user, req.v.body));
+  }
+);
+r.post('/gifts/sync', async (req, res) => {
+  await syncGifts(req.user.id);
+  res.json({ ok: true });
+});
+
+// ——— "فزعة بلس" (للعملاء) ———
+r.get('/plus', async (req, res) => {
+  res.json(await plusStatus(req.user.id));
+});
+r.post('/plus/checkout', limits.checkout, validate({ body: z.object({ period: z.enum(['monthly', 'yearly']) }) }), async (req, res) => {
+  if (req.user.role !== 'customer') throw forbidden();
+  res.json(await createPlusCheckout(req.user, req.v.body.period));
+});
+r.post('/plus/sync', async (req, res) => {
+  await syncPlusPayments(req.user.id);
+  res.json({ ok: true });
+});
+
+// ——— "بيتي": أجهزة العميل وتذكير الصيانة ———
+const assetSchema = z.object({
+  kind: z.enum(Object.keys(ASSET_KINDS)),
+  label: zText(2, 60),
+  brand: optional(zText(1, 60)),
+  everyMonths: z.coerce.number().int().min(1).max(36),
+  lastServiceOn: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+});
+r.get('/assets', async (req, res) => {
+  const rows = await sql`SELECT * FROM home_assets WHERE user_id = ${req.user.id} ORDER BY created_at`;
+  res.json({ assets: rows.map(assetView).sort((a, b) => (a.dueInDays ?? 9999) - (b.dueInDays ?? 9999)) });
+});
+r.post('/assets', limits.write, validate({ body: assetSchema }), async (req, res) => {
+  const b = req.v.body;
+  if (b.lastServiceOn && b.lastServiceOn > new Date().toISOString().slice(0, 10)) throw new HttpError(422, 'validation_failed', { fields: { lastServiceOn: 'future' } });
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM home_assets WHERE user_id = ${req.user.id}`;
+  if (n >= 30) throw new HttpError(409, 'too_many_assets');
+  const [a] = await sql`
+    INSERT INTO home_assets (user_id, kind, label, brand, every_months, last_service_on)
+    VALUES (${req.user.id}, ${b.kind}, ${b.label}, ${b.brand}, ${b.everyMonths}, ${b.lastServiceOn}) RETURNING *`;
+  res.status(201).json({ asset: assetView(a) });
+});
+r.post('/assets/:id/serviced', limits.write, validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const [a] = await sql`UPDATE home_assets SET last_service_on = (now() AT TIME ZONE 'Asia/Riyadh')::date, updated_at = now() WHERE id = ${req.v.params.id} AND user_id = ${req.user.id} RETURNING *`;
+  if (!a) throw notFound();
+  res.json({ asset: assetView(a) });
+});
+r.delete('/assets/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const del = await sql`DELETE FROM home_assets WHERE id = ${req.v.params.id} AND user_id = ${req.user.id} RETURNING id`;
+  if (!del.count) throw notFound();
+  res.status(204).end();
+});
+
 // ——— توثيق الهوية (الفنيين وأصحاب الحسابات المستقلة) ———
 r.get('/identity', async (req, res) => {
   res.json({ identity: identityView(await one(sql`SELECT * FROM identity_checks WHERE user_id = ${req.user.id}`)) });

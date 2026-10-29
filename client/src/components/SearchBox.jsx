@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, MapPin, LocateFixed, Loader2, Map, Wallet, Mic } from 'lucide-react';
+import { Search, MapPin, LocateFixed, Loader2, Map, Wallet, Mic, History } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { useVoiceInput, understandSpeech } from '../lib/voice.js';
 import { useCatalog, normalize, nearestCity } from '../lib/catalog.js';
@@ -15,6 +15,26 @@ const fieldCls =
   'h-13 w-full rounded-full border border-transparent bg-slate-50 text-base text-slate-900 placeholder:text-slate-500 transition hover:border-[var(--line)] focus:border-brand-400 focus:bg-[var(--input-bg)] focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:opacity-60';
 
 /** البحث بالخدمة + المدينة + الحي + الميزانية (اختياري) */
+// آخر عمليات البحث (في جهاز الزائر بس)
+const RECENT_KEY = 'fazaa-recent-searches';
+function recentSearches() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+    return Array.isArray(list) ? list.filter((x) => x && typeof x.text === 'string' && x.text) : [];
+  } catch {
+    return [];
+  }
+}
+function rememberSearch(item) {
+  if (!item.text) return;
+  try {
+    const list = recentSearches().filter((x) => !(x.text === item.text && x.city === item.city));
+    localStorage.setItem(RECENT_KEY, JSON.stringify([item, ...list].slice(0, 6)));
+  } catch {
+    // التخزين مقفول
+  }
+}
+
 export default function SearchBox({ initial = {}, variant = 'hero' }) {
   const { tr, L, isAr } = useI18n();
   const { services, cities, serviceBySlug, cityBySlug } = useCatalog();
@@ -34,6 +54,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
     }
   });
   const [open, setOpen] = useState(false);
+  const [recent] = useState(recentSearches);
   const [active, setActive] = useState(-1);
   // أحدث قيمة للنص والمدينة (البحث بالصوت يرسل بعد ما تتحدث الحالة)
   const textRef = useRef(text);
@@ -99,6 +120,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
       const exact = services.find((s) => normalize(s.nameAr) === t || normalize(s.nameEn) === t);
       if (exact) service = exact.slug;
     }
+    rememberSearch({ text: text.trim(), service: service || null, city: city || null });
     const max = Number(budget);
     navigate(
       `/search${toQuery({
@@ -173,6 +195,16 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
           )}
           {open && suggestions.length > 0 && (
             <ul id="what-list" role="listbox" className="picker-pop absolute inset-x-0 top-full z-40 mt-2 max-h-80 overflow-auto rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-2 shadow-[var(--shadow-float)]">
+              {!normalize(text) && recent.length > 0 && (
+                <li role="presentation" className="mb-1 border-b border-[var(--line)] pb-1">
+                  <p className="px-3 pt-1 text-xs font-bold text-slate-500">{tr('آخر عمليات البحث', 'Recent searches')}</p>
+                  {recent.map((x) => (
+                    <button key={`${x.text}|${x.city}`} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setText(x.text); setServiceSlug(x.service); if (x.city) setCity(x.city); setOpen(false); submit(null, { text: x.text, service: x.service, city: x.city || city }); }} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-start text-sm transition hover:bg-brand-50">
+                      <History className="size-4 text-slate-400" /> {x.text}{x.city && cityBySlug(x.city) ? <span className="text-slate-500"> · {L(cityBySlug(x.city))}</span> : null}
+                    </button>
+                  ))}
+                </li>
+              )}
               {suggestions.map((s, i) => (
                 <li key={s.id} role="option" aria-selected={i === active}>
                   <button
