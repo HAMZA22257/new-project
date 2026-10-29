@@ -1,0 +1,148 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CalendarClock, CalendarX2, Repeat2 } from 'lucide-react';
+import { Alert, Button, ErrorAlert, Modal, cx } from './ui.jsx';
+import { CancelReasons, RescheduleModal } from './RequestExtras.jsx';
+import { appointmentText } from './RequestChat.jsx';
+import { useI18n } from '../lib/i18n.jsx';
+import { useToast } from '../lib/toast.jsx';
+import { post } from '../lib/api.js';
+
+const TONE = {
+  new: 'bg-amber-50 text-amber-800 ring-amber-200',
+  accepted: 'bg-brand-50 text-brand-800 ring-brand-200',
+  in_progress: 'bg-sky-50 text-sky-800 ring-sky-200',
+  completed: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+};
+
+/** إلغاء من المحادثة: نفس تأكيد صفحة الطلب (السبب + تنبيه الإلغاء المتأخر) */
+function CancelModal({ card, onClose, onDone }) {
+  const { tr } = useI18n();
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      onDone((await post(`/requests/${card.ref}/status`, { status: 'cancelled', reason })).request);
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={tr('إلغاء الطلب', 'Cancel request')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>{tr('رجوع', 'Back')}</Button>
+          <Button variant="danger" loading={busy} disabled={!reason} onClick={confirm}>{tr('أيوه، ألغِ الطلب', 'Yes, cancel it')}</Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-[15px] text-slate-700">{tr(`${card.service} عند ${card.company.name} (${card.ref})`, `${card.service} with ${card.company.name} (${card.ref})`)}</p>
+        {card.lateCancel && (
+          <Alert tone="warning">{tr('باقي على موعدك أقل من 24 ساعة — الإلغاء الحين يعتبر "إلغاء متأخر"، و3 إلغاءات متأخرة توقف الحجز الفوري عن حسابك 30 يوم.', 'Your visit is less than 24 hours away — cancelling now counts as a late cancellation; 3 of them pause instant booking for 30 days.')}</Alert>
+        )}
+        <CancelReasons value={reason} onChange={setReason} />
+        <ErrorAlert error={error} />
+      </div>
+    </Modal>
+  );
+}
+
+function RequestCard({ initial, onNavigate }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [card, setCard] = useState(initial);
+  const [open, setOpen] = useState(null);
+  const when = card.appointment || (card.preferredDate ? { date: card.preferredDate, time: card.preferredTime } : null);
+  // الرد من مسارات الطلب نفسها ← نحدّث البطاقة بدون ما نعيد السؤال
+  const update = (r) =>
+    setCard((c) => ({
+      ...c,
+      status: r.status,
+      statusText: r.status === 'cancelled' ? tr('ملغي', 'cancelled') : c.statusText,
+      appointment: r.appointment,
+      preferredDate: r.preferredDate,
+      preferredTime: r.preferredTime,
+      reschedulePending: !!r.reschedule,
+      can: r.status === 'cancelled' ? { rebook: true } : { ...c.can, reschedule: c.can.reschedule && !r.reschedule },
+    }));
+  const rebook = () => {
+    onNavigate?.();
+    navigate(`/companies/${card.company.slug}`, { state: { reorder: card.reorder } });
+  };
+  const btn = (key) => cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ring-1 transition', card.focus === key ? (key === 'cancel' ? 'bg-rose-600 text-white ring-rose-600 hover:bg-rose-700' : 'bg-brand-600 text-white ring-brand-600 hover:bg-brand-700') : key === 'cancel' ? 'bg-[var(--surface)] text-rose-700 ring-rose-200 hover:bg-rose-50' : 'bg-[var(--surface)] text-brand-700 ring-brand-200 hover:bg-brand-50');
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
+      <div className="flex items-start justify-between gap-2">
+        <Link to={`/account/requests/${card.ref}`} onClick={onNavigate} className="min-w-0 font-bold text-slate-900 hover:text-brand-700">
+          <span className="block truncate">{card.service}</span>
+          <span className="block truncate text-sm font-semibold text-slate-500">{card.company.name}</span>
+        </Link>
+        <span className={cx('shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1', TONE[card.status] || 'bg-slate-50 text-slate-600 ring-slate-200')}>{card.statusText}</span>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">
+        <span dir="ltr" className="tabular-nums">{card.ref}</span>
+        {when && ` · ${appointmentText(when, tr, locale)}`}
+      </p>
+      {card.reschedulePending && <p className="mt-1.5 text-xs font-semibold text-amber-700">{tr('طلب تغيير الموعد ينتظر رد الشركة', 'Your time change is waiting for the company')}</p>}
+      {(card.can.cancel || card.can.reschedule || card.can.rebook) && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {card.can.reschedule && (
+            <button type="button" className={btn('reschedule')} onClick={() => setOpen('reschedule')}>
+              <CalendarClock className="size-4" /> {tr('غيّر الموعد', 'Change time')}
+            </button>
+          )}
+          {card.can.cancel && (
+            <button type="button" className={btn('cancel')} onClick={() => setOpen('cancel')}>
+              <CalendarX2 className="size-4" /> {tr('ألغِ الطلب', 'Cancel request')}
+            </button>
+          )}
+          {card.can.rebook && (
+            <button type="button" className={btn('rebook')} onClick={rebook}>
+              <Repeat2 className="size-4" /> {tr('اطلب تاني', 'Book again')}
+            </button>
+          )}
+        </div>
+      )}
+      {open === 'cancel' && (
+        <CancelModal
+          card={card}
+          onClose={() => setOpen(null)}
+          onDone={(r) => {
+            update(r);
+            toast.success(tr('انلغى الطلب وبلّغنا الشركة', 'Cancelled — the company was notified'));
+          }}
+        />
+      )}
+      {open === 'reschedule' && (
+        <RescheduleModal
+          r={card}
+          onClose={() => setOpen(null)}
+          onSaved={({ request }, direct) => {
+            update(request);
+            toast.success(direct ? tr('تغيّر الموعد وبلّغنا الشركة', 'Time changed — the company was notified') : tr('أرسلنا الموعد الجديد للشركة توافق عليه', 'Sent to the company for approval'));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** طلبات العميل داخل رد المساعد: متابعة + إلغاء + تغيير موعد + اطلب تاني، بدون ما يطلع من المحادثة */
+export default function AssistantRequests({ requests, onNavigate }) {
+  return (
+    <div className="space-y-2">
+      {requests.map((r) => <RequestCard key={r.ref} initial={r} onNavigate={onNavigate} />)}
+    </div>
+  );
+}

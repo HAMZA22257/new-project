@@ -108,3 +108,52 @@ test('help center: topics by section, search in any wording, and "was this helpf
   assert.deepEqual(board.find((f) => f.topic === 'refund'), { topic: 'refund', helpful: 1, unhelpful: 1 });
   assert.equal(board.find((f) => f.topic === 'made_up_topic'), undefined);
 });
+
+test('assistant: my requests — track any request, cancel, change time and book again from the chat', async () => {
+  const { verifiedCompany } = await import('./helpers.js');
+  const catalog = (await ctx.client().get('/api/catalog')).body;
+  const a = await verifiedCompany(ctx, admin, { name: 'مؤسسة النخبة للتكييف' });
+  const b = await verifiedCompany(ctx, admin, { name: 'شركة البرق للصيانة' });
+  const customer = await registerVerified(ctx, { name: 'عميل المحادثة' });
+  const send = async (co, details) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ companyId: co.companyId, serviceId: co.service.id, details, cityId: catalog.cities[0].id, contactPhone: '0551112233' })) f.append(k, String(v));
+    const res = await customer.request('POST', '/api/requests', { form: f });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.ref;
+  };
+  const done = await send(b, 'صيانة مكيف سبليت في غرفة النوم');
+  for (const status of ['accepted', 'in_progress', 'completed']) await b.owner.post(`/api/requests/${done}/status`, { status });
+  const open = await send(a, 'المكيف ما يبرد في الصالة من أمس');
+
+  const list = await ask(customer, 'طلباتي');
+  assert.deepEqual(list.requests.map((r) => r.ref), [open, done], 'open requests first');
+  assert.equal(list.requests[0].company.slug, a.slug);
+  assert.deepEqual(list.requests[0].can, { cancel: true, reschedule: true, rebook: false });
+  assert.deepEqual(list.requests[1].can, { cancel: false, reschedule: false, rebook: true });
+
+  // أي طلب برقمه، أو باسم الشركة
+  const byRef = await ask(customer, `وين وصل طلبي ${done.toLowerCase()}؟`);
+  assert.equal(byRef.requests[0].ref, done);
+  assert.ok(byRef.text.includes(done) && byRef.text.includes('خلص'), byRef.text);
+  assert.equal((await ask(customer, 'وش حالة طلبي عند البرق')).requests[0].ref, done);
+  assert.match((await ask(customer, 'وين طلبي SL-22222222')).text, /ما لقيت/);
+
+  const cancel = await ask(customer, 'ابي الغي طلبي');
+  assert.deepEqual(cancel.requests.map((r) => [r.ref, r.focus]), [[open, 'cancel']]);
+  assert.match(cancel.text, /ألغِ الطلب/);
+  const later = await ask(customer, 'أبي أأجل الموعد');
+  assert.deepEqual(later.requests.map((r) => [r.ref, r.focus]), [[open, 'reschedule']]);
+  const again = await ask(customer, 'احجز نفس الشركة مرة ثانية');
+  assert.equal(again.requests[0].ref, done);
+  assert.equal(again.requests[0].focus, 'rebook');
+  assert.equal(again.requests[0].reorder.serviceId, b.service.id);
+  assert.match(again.requests[0].reorder.details, /غرفة النوم/);
+
+  // الزائر، أو عميل بدون طلبات يسأل "كيف": الشرح العام
+  assert.equal((await ask(ctx.client(), 'ابي الغي طلبي')).requests, undefined);
+  const fresh = await registerVerified(ctx);
+  const how = await ask(fresh, 'كيف ألغي الحجز؟');
+  assert.equal(how.requests, undefined);
+  assert.match(how.text, /24/);
+});

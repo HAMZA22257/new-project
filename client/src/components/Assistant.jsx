@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, UserRound, Wallet, X } from 'lucide-react';
 import { Avatar, cx } from './ui.jsx';
@@ -8,6 +8,9 @@ import { useCatalog } from '../lib/catalog.js';
 import { api, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { useVoiceInput } from '../lib/voice.js';
+
+// بطاقات طلبات العميل (إلغاء/تغيير موعد/اطلب تاني) — تنحمّل بس لما الرد فيه طلبات
+const AssistantRequests = lazy(() => import('./AssistantRequests.jsx'));
 
 const STORE = 'fazaa-assistant';
 const load = () => {
@@ -267,6 +270,11 @@ export default function Assistant({ open, onClose, initialMessage }) {
                 <div className={cx('gap-2', wide ? 'grid sm:grid-cols-2' : 'space-y-2')}>
                   {m.reply.companies.map((c) => <MiniCompany key={c.id} c={c} onNavigate={closeOnMobile} />)}
                 </div>
+              )}
+              {m.reply?.requests?.length > 0 && (
+                <Suspense fallback={null}>
+                  <AssistantRequests requests={m.reply.requests} onNavigate={closeOnMobile} />
+                </Suspense>
               )}
               {m.reply?.links?.length > 0 && (
                 <div className="flex flex-wrap gap-2">

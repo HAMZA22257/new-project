@@ -4,7 +4,7 @@ import { getCatalog } from './catalog.js';
 import { siteSetting } from './settings.js';
 import { searchCompanies } from './search.js';
 import { priceGuide } from './discovery.js';
-import { FREE_CANCEL_HOURS, LATE_CANCEL_LIMIT } from './instant.js';
+import { FREE_CANCEL_HOURS, LATE_CANCEL_LIMIT, isLateCancel } from './instant.js';
 import sharp from 'sharp';
 import { askClaude, streamClaude, aiStatus, askClaudeJson } from '../integrations/claude.js';
 import { badRequest } from '../lib/errors.js';
@@ -227,6 +227,134 @@ const TRACK = ['طلبي', 'وين', 'حاله', 'track', 'status'];
 const PRICE = ['سعر', 'اسعار', 'كم', 'بكم', 'تكلفه', 'تكلف', 'price', 'cost', 'much'];
 const URGENT = ['عاجل', 'ضروري', 'مستعجل', 'طوارئ', 'الحين', 'urgent', 'emergency', 'now'];
 
+// ——— طلبات العميل نفسه: يتابع أي طلب، ويلغي ويأجّل ويطلب ثاني بأزرار من المحادثة (التنفيذ نفسه من مسارات الطلب العادية)
+const REQ_WORDS = ['طلب', 'طلبي', 'طلباتي', 'الطلب', 'طلبات', 'موعد', 'موعدي', 'الموعد', 'مواعيدي', 'حجز', 'حجزي', 'الحجز', 'حجوزاتي', 'request', 'requests', 'booking', 'bookings', 'appointment', 'order', 'orders'];
+const LIST = ['طلباتي', 'حجوزاتي', 'مواعيدي', 'requests', 'bookings', 'orders'];
+const CANCEL = ['الغي', 'الغيه', 'الغيها', 'الغاء', 'لغي', 'كنسل', 'cancel'];
+const DELAY = ['اجل', 'ااجل', 'اجله', 'اجلها', 'تاجيل', 'reschedule', 'postpone'];
+const CHANGE = ['غير', 'اغير', 'تغيير', 'ابدل', 'change', 'move'];
+const TIME_WORDS = ['موعد', 'موعدي', 'الموعد', 'وقت', 'الوقت', 'time', 'date', 'appointment'];
+const AGAIN = ['تاني', 'ثاني', 'ثانيه', 'مره', 'نفس', 'again', 'same'];
+const ORDER_VERBS = ['اطلب', 'احجز', 'اعيد', 'اكرر', 'book', 'order'];
+const GENERIC_NAME = new Set(['شركه', 'مؤسسه', 'مركز', 'خدمات', 'للخدمات', 'صيانه', 'للصيانه', 'company', 'services']);
+const REF_RE = /SL-?([23456789A-HJKMNP-Z]{8})/i;
+const ACTIVE = ['new', 'accepted', 'in_progress'];
+const ENDED = ['completed', 'cancelled', 'rejected', 'expired'];
+
+function requestCard(r, en) {
+  const st = STATUS[r.status] || [r.status, r.status];
+  return {
+    ref: r.ref,
+    status: r.status,
+    statusText: en ? st[1] : st[0],
+    company: { name: r.company_name, slug: r.company_slug },
+    service: en ? r.service_en || r.service_ar : r.service_ar,
+    appointment: r.appointment_date ? { date: r.appointment_date, time: r.appointment_time || 'any' } : null,
+    preferredDate: r.preferred_date,
+    preferredTime: r.preferred_time,
+    reschedulePending: !!r.reschedule_requested_at,
+    lateCancel: isLateCancel(r),
+    can: {
+      cancel: ['new', 'accepted'].includes(r.status),
+      reschedule: ACTIVE.includes(r.status) && !r.reschedule_requested_at,
+      rebook: ENDED.includes(r.status),
+    },
+    // نفس شكل reorderState في صفحة الطلب: يفتح صفحة الشركة والنموذج معبّى
+    reorder: { serviceId: r.service_id, serviceTypeId: r.service_type_id, details: r.details, cityId: r.city_id, areaId: r.area_id, district: r.district, budget: r.budget },
+  };
+}
+
+async function myRequestsReply({ user, text, norm, words, t, en }) {
+  const ref = text.match(REF_RE)?.[1]?.toUpperCase();
+  const reqWord = has(words, REQ_WORDS) || norm.includes('my request');
+  const intent = {
+    cancel: has(words, CANCEL),
+    reschedule: has(words, DELAY) || (has(words, CHANGE) && has(words, TIME_WORDS)),
+    rebook: words.includes('rebook') || (has(words, ORDER_VERBS) && has(words, AGAIN)),
+    list: has(words, LIST),
+    track: has(words, TRACK),
+  };
+  if (!ref && !Object.values(intent).some(Boolean)) return null;
+  const rows = await sql`
+    SELECT sr.ref, sr.status, sr.instant, sr.appointment_date, sr.appointment_time, sr.preferred_date, sr.preferred_time, sr.reschedule_requested_at,
+           sr.service_id, sr.service_type_id, sr.details, sr.city_id, sr.area_id, sr.district, sr.budget,
+           c.name AS company_name, c.slug AS company_slug, s.name_ar AS service_ar, s.name_en AS service_en
+    FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
+    WHERE sr.customer_id = ${user.id} ${ref ? sql`AND sr.ref = ${`SL-${ref}`}` : sql``}
+    ORDER BY (sr.status IN ('new', 'accepted', 'in_progress')) DESC, sr.created_at DESC
+    LIMIT 20`;
+  // اسم الشركة في الرسالة ("طلبي عند مؤسسة النخبة") يحدد الطلب
+  const byCompany = rows.filter((r) => {
+    const name = normalizeArabic(r.company_name);
+    return norm.includes(name) || name.split(' ').some((w) => w.length >= 4 && !GENERIC_NAME.has(w) && words.includes(w));
+  });
+  const named = !!ref || byCompany.length > 0;
+  // بدون رقم طلب أو اسم شركة: لازم كلمة "طلب/موعد/حجز" عشان ما نخطف أسئلة عامة
+  if (!named && !reqWord && !intent.list && !(intent.rebook && has(words, ['نفس', 'same']))) return null;
+  if (ref && !rows.length) {
+    return { text: t(`ما لقيت طلب برقم SL-${ref} في حسابك. تأكد من الرقم، أو شوف كل طلباتك:`, `I couldn’t find request SL-${ref} in your account. Check the number, or see all your requests:`), links: [{ label: t('طلباتي', 'My requests'), to: '/account/requests' }] };
+  }
+  if (!rows.length) {
+    // "كيف ألغي؟" بدون طلبات: الجواب العام من المعرفة أنفع
+    if (intent.cancel || intent.reschedule) return null;
+    return { text: t('ما عندك طلبات للحين. قول لي وش تحتاج وأساعدك 👍', 'You have no requests yet. Tell me what you need 👍'), empty: true };
+  }
+  const pool = byCompany.length ? byCompany : rows;
+  const cards = (list) => list.slice(0, 3).map((r) => requestCard(r, en));
+  const allLink = { label: t('كل طلباتي', 'All my requests'), to: '/account/requests' };
+
+  if (intent.cancel || intent.reschedule) {
+    const key = intent.cancel ? 'cancel' : 'reschedule';
+    const ok = pool.map((r) => requestCard(r, en)).filter((c) => c.can[key]);
+    if (!ok.length) {
+      if (!named && !ACTIVE.some((s) => pool.some((r) => r.status === s))) return null;
+      return {
+        text: intent.cancel
+          ? t('ما عندك طلب ينفع يتلغى الحين — الطلب اللي بدأ فيه الشغل أو خلص ما يتلغى. لو فيه مشكلة كلّم الدعم.', 'None of your requests can be cancelled now — once work has started or finished it can’t be cancelled. Contact support if there’s a problem.')
+          : t('ما عندك طلب ينفع يتغير موعده الحين (أو فيه طلب تغيير ينتظر رد الشركة).', 'None of your requests can be rescheduled now (or a change is already waiting for the company).'),
+        requests: cards(pool),
+        links: [allLink, { label: t('الدعم', 'Support'), to: '/account/support' }],
+      };
+    }
+    const one = ok.length === 1;
+    const text = intent.cancel
+      ? t(
+          `${one ? 'هذا طلبك' : 'هذي طلباتك اللي تقدر تلغيها'} — اضغط «ألغِ الطلب» وأكّد 👇 الإلغاء مجاني، إلا الحجز الفوري لو باقي على موعده أقل من ${FREE_CANCEL_HOURS} ساعة.`,
+          `${one ? 'Here’s your request' : 'These are the requests you can cancel'} — tap “Cancel request” and confirm 👇 Cancelling is free, except instant bookings less than ${FREE_CANCEL_HOURS} hours away.`
+        )
+      : t(
+          `${one ? 'هذا طلبك' : 'اختر الطلب'} — اضغط «غيّر الموعد» واختر اليوم 👇 قبل ما تقبل الشركة يتغير على طول، وبعدها نرسله للشركة توافق.`,
+          `${one ? 'Here’s your request' : 'Pick the request'} — tap “Change time” and choose a day 👇 Before the company accepts it changes right away; after that the company approves it.`
+        );
+    return { text, requests: ok.slice(0, 3).map((c) => ({ ...c, focus: key })), links: [allLink] };
+  }
+  if (intent.rebook) {
+    const ended = pool.filter((r) => ENDED.includes(r.status)).sort((a, b) => (b.status === 'completed') - (a.status === 'completed'));
+    if (!ended.length) return { text: t('ما عندك طلب سابق خلص عشان نعيده. اكتب وش تحتاج وأطلّع لك الشركات 👍', 'You have no finished request to repeat. Tell me what you need 👍'), requests: cards(pool), links: [allLink] };
+    return {
+      text: t('اختر الطلب اللي تبي تعيده — نفتح لك نفس الشركة والتفاصيل جاهزة، تراجعها وترسل 👇', 'Pick the request to repeat — we open the same company with the details filled in 👇'),
+      requests: cards(ended).map((c) => ({ ...c, focus: 'rebook' })),
+      links: [allLink],
+    };
+  }
+  if (intent.list && !named) {
+    return { text: t('هذي آخر طلباتك 👇 تقدر تتابع أو تلغي أو تغيّر الموعد من هنا.', 'Your latest requests 👇 You can track, cancel or reschedule from here.'), requests: cards(pool), links: [allLink] };
+  }
+  // متابعة: طلب محدد، أو الطلبات الشغّالة، أو آخر طلب
+  const active = pool.filter((r) => ACTIVE.includes(r.status));
+  if (!named && active.length > 1) {
+    return { text: t(`عندك ${active.length} طلبات شغّالة 👇`, `You have ${active.length} open requests 👇`), requests: cards(active), links: [allLink] };
+  }
+  const last = named ? pool[0] : active[0] || pool[0];
+  const st = STATUS[last.status] || [last.status, last.status];
+  const what = named ? t('طلبك', 'Your request') : t('آخر طلب لك', 'Your latest request');
+  return {
+    text: t(`${what} (${last.ref}) عند ${last.company_name}: ${st[0]}.`, `${what} (${last.ref}) with ${last.company_name}: ${st[1]}.`),
+    requests: [requestCard(last, en)],
+    links: [{ label: t('افتح الطلب', 'Open request'), to: `/account/requests/${last.ref}` }, ...(named ? [] : [allLink])],
+  };
+}
+
 /** الخدمات اللي تنعرض كأزرار سريعة لما ما نفهم الرسالة */
 const POPULAR = ['ac', 'plumbing', 'electricity', 'cleaning', 'pest-control', 'moving'];
 
@@ -342,16 +470,9 @@ export async function assistantReply({ message, context = {}, history = [], user
   if (words.length <= 4 && has(words, THANKS)) {
     return reply({ text: t('العفو، بالخدمة دايمًا 🌿 تبي شي ثاني؟', 'You’re welcome 🌿 Anything else?'), chips: popularChips(idx, t) });
   }
-  if (user && has(words, TRACK) && (words.includes('طلبي') || words.includes('طلب') || norm.includes('my request') || words.includes('track'))) {
-    const [last] = await sql`
-      SELECT sr.ref, sr.status, c.name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
-      WHERE sr.customer_id = ${user.id} ORDER BY sr.created_at DESC LIMIT 1`;
-    if (!last) return reply({ text: t('ما عندك طلبات للحين. قول لي وش تحتاج وأساعدك 👍', 'You have no requests yet. Tell me what you need 👍'), chips: popularChips(idx, t) });
-    const st = STATUS[last.status] || [last.status, last.status];
-    return reply({
-      text: t(`آخر طلب لك (${last.ref}) عند ${last.name}: ${st[0]}.`, `Your latest request (${last.ref}) with ${last.name}: ${st[1]}.`),
-      links: [{ label: t('افتح الطلب', 'Open request'), to: `/account/requests/${last.ref}` }],
-    });
+  if (user) {
+    const mine = await myRequestsReply({ user, text, norm, words, t, en });
+    if (mine) return reply(mine.empty ? { ...mine, chips: popularChips(idx, t) } : mine);
   }
 
   const named = matchCity(text, idx.cities);
