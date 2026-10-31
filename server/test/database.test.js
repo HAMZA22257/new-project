@@ -101,3 +101,89 @@ test('storage keys are unique and documents only accept safe MIME types', async 
     '23514'
   );
 });
+
+// ——— تقوية القاعدة (ترحيل 089) ———
+
+async function plainUser(tag) {
+  const [u] = await ctx.sql`INSERT INTO users (name, email, password_hash) VALUES ('ledger', ${`ledger.${tag}@gmail.com`}, 'h') RETURNING id`;
+  return u.id;
+}
+
+test('every table has a primary key', async () => {
+  const rows = await ctx.sql`
+    SELECT t.relname FROM pg_class t
+    WHERE t.relkind = 'r' AND t.relnamespace = 'public'::regnamespace
+      AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conrelid = t.oid AND c.contype = 'p')`;
+  assert.deepEqual(rows.map((r) => r.relname), []);
+});
+
+test('foreign keys to rows that get deleted are indexed (a delete never scans a whole table)', async () => {
+  const rows = await ctx.sql`
+    SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
+    FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+    WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1
+      AND c.confrelid::regclass::text IN ('companies', 'service_requests', 'market_listings', 'reviews', 'portfolio_images')
+      AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1])`;
+  assert.deepEqual(rows.map((r) => `${r.tbl}.${r.col}`), []);
+});
+
+test('amounts: no negative minimum price or signed quote; invoice subtotal + VAT = total', async () => {
+  await rejects(ctx.sql`UPDATE companies SET min_price = -1 WHERE id = ${co.companyId}`, '23514');
+  const requestId = await completedRequest();
+  await rejects(ctx.sql`UPDATE service_requests SET quote_signed_amount = -5 WHERE id = ${requestId}`, '23514');
+  const invoice = (subtotal) => ctx.sql`
+    INSERT INTO invoices (request_id, company_id, number, seller_name, vat_number, vat_mode, items, subtotal, vat_amount, total)
+    VALUES (${requestId}, ${co.companyId}, 1, 'شركة القيود', '300000000000003', 'included', '[]', ${subtotal}, 13.04, 100)`;
+  await rejects(invoice(80), '23514');
+  await invoice(86.96);
+});
+
+test('wallet: right sign per reason, a gift card credits once, the balance never goes below zero', async () => {
+  const userId = await plainUser('wallet');
+  const add = (amount, reason, giftId = null) =>
+    ctx.sql`INSERT INTO wallet_ledger (user_id, amount_halalas, reason, gift_card_id) VALUES (${userId}, ${amount}, ${reason}, ${giftId}) RETURNING id`;
+  await rejects(add(500, 'payment'), '23514');
+  await rejects(add(-500, 'refund'), '23514');
+  const [g] = await ctx.sql`
+    INSERT INTO gift_cards (ref, code, buyer_id, amount_halalas, recipient_name, status)
+    VALUES ('GF-2345678923', 'FZ234567892345', ${userId}, 5000, 'هدية', 'redeemed') RETURNING id`;
+  await add(5000, 'gift', g.id);
+  await rejects(add(5000, 'gift', g.id), '23505');
+  await add(-4000, 'payment');
+  await rejects(add(-1500, 'payment'), '23514');
+  // دفعتين بنفس اللحظة على نفس الرصيد (1000): وحدة بس تمشي
+  const pay = () =>
+    ctx.sql.begin(async (tx) => {
+      await tx`INSERT INTO wallet_ledger (user_id, amount_halalas, reason) VALUES (${userId}, -700, 'payment')`;
+      await tx`SELECT pg_sleep(0.2)`;
+    });
+  const results = await Promise.allSettled([pay(), pay()]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal(results.find((r) => r.status === 'rejected').reason.code, '23514');
+  const [{ b }] = await ctx.sql`SELECT SUM(amount_halalas)::int AS b FROM wallet_ledger WHERE user_id = ${userId}`;
+  assert.equal(b, 300);
+});
+
+test('points: right sign per reason and the balance never goes below zero', async () => {
+  const userId = await plainUser('points');
+  const add = (points, reason) => ctx.sql`INSERT INTO loyalty_ledger (user_id, points, reason) VALUES (${userId}, ${points}, ${reason})`;
+  await rejects(add(-100, 'review'), '23514');
+  await rejects(add(100, 'redeem'), '23514');
+  await rejects(add(-100, 'redeem'), '23514');
+  await add(150, 'company_invite');
+  await add(-100, 'redeem');
+  await rejects(add(-100, 'redeem'), '23514');
+});
+
+test('money ledgers cannot be edited, only unlinked from a deleted payment or request', async () => {
+  const userId = await plainUser('immutable');
+  const [w] = await ctx.sql`INSERT INTO wallet_ledger (user_id, amount_halalas, reason) VALUES (${userId}, 900, 'refund') RETURNING id`;
+  await rejects(ctx.sql`UPDATE wallet_ledger SET amount_halalas = 90000 WHERE id = ${w.id}`, '23514');
+  await rejects(ctx.sql`UPDATE wallet_ledger SET user_id = ${customerId} WHERE id = ${w.id}`, '23514');
+  const requestId = await completedRequest();
+  const [l] = await ctx.sql`INSERT INTO loyalty_ledger (user_id, points, reason, request_id) VALUES (${userId}, 20, 'request_completed', ${requestId}) RETURNING id`;
+  await rejects(ctx.sql`UPDATE loyalty_ledger SET points = 2000 WHERE id = ${l.id}`, '23514');
+  await ctx.sql`DELETE FROM service_requests WHERE id = ${requestId}`;
+  const [after] = await ctx.sql`SELECT points, request_id FROM loyalty_ledger WHERE id = ${l.id}`;
+  assert.deepEqual({ ...after }, { points: 20, request_id: null });
+});
