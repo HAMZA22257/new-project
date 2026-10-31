@@ -1664,6 +1664,11 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   --color-amber-50: #2a2210;
   --color-amber-100: #3a2e14;
   --color-amber-200: #5a4620;
+  --color-emerald-100: #153328;
+  --color-sky-50: #0f2230;
+  --color-sky-100: #14293a;
+  --color-sky-200: #1d3a52;
+  --color-rose-200: #4a2232;
   --color-violet-50: #211b33;
 
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
@@ -1766,6 +1771,52 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   :where([data-theme="dark"]) .text-coral-700\! {
     color: color-mix(in oklab, var(--pop) 50%, white) !important;
   }
+  /*
+    تفاصيل كانت تختفي في الليلي (2026-10-31): أزرار تصير خلفيتها بيضاء عند المرور وأيقونتها فاتحة
+    (أزرار نافذة المساعد: كبّر/صغّر/اقفل)، أيقونات ونجوم فاضية باهتة، ونصوص ملونة غامقة على خلفيات غامقة.
+  */
+  :where([data-theme="dark"]) :is(.hover\:bg-white:hover, .focus\:bg-white:focus) {
+    background-color: var(--color-slate-100);
+  }
+  :where([data-theme="dark"]) :is(.bg-white\/80, .bg-white\/70, .bg-white\/60, .bg-white\/50) {
+    background-color: color-mix(in oklab, var(--surface) 82%, transparent);
+  }
+  :where([data-theme="dark"]) .ring-white\/70 {
+    --tw-ring-color: color-mix(in oklab, var(--surface) 70%, transparent);
+  }
+  :where([data-theme="dark"]) :is(.text-slate-200, .text-slate-300) {
+    color: var(--color-slate-400);
+  }
+  :where([data-theme="dark"]) :is(.fill-slate-100, .fill-slate-200) {
+    fill: var(--color-slate-300);
+  }
+  :where([data-theme="dark"]) :is(.text-emerald-800, .text-emerald-800\/80) {
+    color: #66d4ab;
+  }
+  :where([data-theme="dark"]) .text-amber-700 {
+    color: #f0c46e;
+  }
+  :where([data-theme="dark"]) :is(.text-sky-800, .text-sky-900) {
+    color: #9fd3f5;
+  }
+  :where([data-theme="dark"]) .text-red-800 {
+    color: #f19393;
+  }
+  :where([data-theme="dark"]) .text-rose-800 {
+    color: #f297b5;
+  }
+}
+/* ملصقات الطباعة (صفحة "كبّر شركتك"): ورق أبيض في الوضعين — نفس اللي ينطبع — فكتابتها غامقة حتى في الليلي */
+[data-theme="dark"] .print-design.bg-white,
+[data-theme="dark"] .print-design .bg-white {
+  background-color: #fff;
+}
+[data-theme="dark"] .print-design.bg-white,
+[data-theme="dark"] .print-design.bg-white .text-ink-700 {
+  color: #1f2a24;
+}
+[data-theme="dark"] .print-design.bg-white :is(.text-slate-500, .text-slate-600, .text-slate-700) {
+  color: #4b5a50;
 }
 /* خطوط السرعة في الشعار أفتح على الخلفيات الداكنة */
 :is([data-theme="dark"], .night, .deep) {

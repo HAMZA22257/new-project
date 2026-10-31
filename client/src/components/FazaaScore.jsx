@@ -5,7 +5,7 @@ import { useI18n } from '../lib/i18n.jsx';
 
 /** مستوى الدرجة: الكلمة واللون */
 function level(score, tr) {
-  if (score >= 80) return [tr('ممتاز', 'Excellent'), 'bg-emerald-600 text-white'];
+  if (score >= 80) return [tr('ممتاز', 'Excellent'), 'bg-brand-700 text-white'];
   if (score >= 65) return [tr('جيد جدًا', 'Very good'), 'bg-brand-600 text-white'];
   if (score >= 50) return [tr('جيد', 'Good'), 'bg-amber-100 text-amber-900'];
   return [tr('في البداية', 'Getting started'), 'bg-slate-100 text-slate-700'];

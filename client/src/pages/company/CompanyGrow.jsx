@@ -130,7 +130,7 @@ function Referral({ g }) {
   const text = tr(`سجّل شركتك في فزعة مجانًا عن طريق رابطي، وناخذ أنا وأنت شهر Pro ببلاش: ${r.link}`, `List your business on Fazaa with my link and we both get a free Pro month: ${r.link}`);
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-4 rounded-[24px] bg-linear-to-br from-[#e7f8ef] to-[color-mix(in_oklab,var(--sun)_18%,white)] p-5 ring-1 ring-brand-100">
+      <div className="flex items-start gap-4 rounded-[24px] bg-linear-to-br from-brand-50 to-accent-50 p-5 ring-1 ring-brand-100">
         <span className="service-icon tone-1 size-12!"><Gift className="size-6" /></span>
         <div>
           <h3 className="text-lg font-bold">{tr(`ادعُ شركة، وخذوا الاثنين ${formatNumber(r.days, locale)} يوم Pro ببلاش`, `Invite a business — you both get ${r.days} days of Pro`)}</h3>
