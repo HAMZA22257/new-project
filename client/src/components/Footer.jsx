@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Search, Building2 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import InstallApp from './InstallApp.jsx';
@@ -16,6 +16,9 @@ const SOCIALS = [
   ['tiktok', 'TikTok'],
   ['linkedin', 'LinkedIn'],
 ];
+
+// حساب العميل ولوحات الشركة والفني والإدارة: فوتر مختصر (طلب المالك 2026-10-31) — بدون /companies العامة
+const APP_AREAS = /^\/(account|company|team|admin)(\/|$)/;
 
 /** حجم الخط: أ / أ+ / أ++ (لكبار السن وضعاف النظر) */
 function TextSize() {
@@ -38,7 +41,33 @@ function TextSize() {
 export default function Footer() {
   const { tr, isAr } = useI18n();
   const { brandName, branding, contact, registration, payments } = useSite();
+  const { pathname } = useLocation();
   const year = new Date().getFullYear();
+  if (APP_AREAS.test(pathname)) {
+    const short = [
+      ['/help', tr('مركز المساعدة', 'Help center')],
+      ['/contact', tr('تواصل معنا', 'Contact us')],
+      ['/terms', tr('الشروط والأحكام', 'Terms of use')],
+      ['/privacy', tr('سياسة الخصوصية', 'Privacy policy')],
+    ];
+    return (
+      <footer className="deep relative mt-12">
+        <div className="container-page flex flex-col gap-4 py-6 text-sm text-white/55 lg:flex-row lg:items-center lg:justify-between">
+          <nav aria-label={tr('روابط الفوتر', 'Footer links')}>
+            <ul className="flex flex-wrap gap-x-5 gap-y-2">
+              {short.map(([to, label]) => (
+                <li key={to}>
+                  <Link to={to} className="text-white/70 transition hover:text-white">{label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <p>© {year} {brandName}</p>
+          <TextSize />
+        </div>
+      </footer>
+    );
+  }
   const tagline = (isAr ? branding?.taglineAr : branding?.taglineEn) || tr('نسهّل عليك تلقى مقدم الخدمة المناسب وتقارن وتختار براحتك.', 'Find, compare and hire trusted service providers across Saudi Arabia.');
   const cols = [
     {
