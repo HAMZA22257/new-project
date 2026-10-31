@@ -439,11 +439,11 @@ export default function Header() {
                 className={({ isActive }) =>
                   cx(
                     'menu-item flex items-center gap-2.5 rounded-xl px-3 py-3 text-[15px] font-semibold transition',
-                    n === nav.market ? 'col-span-2 justify-center bg-[#161b1f] text-white' : isActive ? 'bg-brand-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
+                    n === nav.market ? 'col-span-2 justify-center bg-[color-mix(in_oklab,var(--market-glow)_20%,white)] text-[color-mix(in_oklab,var(--market)_72%,black)] dark:bg-[#161b1f] dark:text-white' : isActive ? 'bg-brand-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
                   )
                 }
               >
-                <n.icon className={cx('size-[18px]', n === nav.market && 'text-[var(--market-glow)]')} aria-hidden="true" />
+                <n.icon className={cx('size-[18px]', n === nav.market && 'text-[var(--market)] dark:text-[var(--market-glow)]')} aria-hidden="true" />
                 {n.label}
               </NavLink>
             ))}
