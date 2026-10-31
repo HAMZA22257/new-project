@@ -145,7 +145,7 @@ function RequestCard({ initial, onNavigate }) {
       )}
       {open === 'review' && (
         <Modal open onClose={() => setOpen(null)} title={tr(`قيّم ${card.company.name}`, `Rate ${card.company.name}`)}>
-          <Suspense fallback={<p className="py-6 text-center text-sm text-slate-500">{tr('لحظة...', 'One moment...')}</p>}>
+          <Suspense fallback={<p className="py-6 text-center text-sm text-slate-500">{tr('لحظة…', 'One moment…')}</p>}>
             <ReviewForm
               refCode={card.ref}
               onCancel={() => setOpen(null)}

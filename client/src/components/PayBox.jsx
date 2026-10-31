@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BadgeCheck, CreditCard, ShieldCheck, Sparkles, Undo2 } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, CreditCard, ShieldCheck, Sparkles, Tag, Undo2 } from 'lucide-react';
 import { Button, Modal, TextArea, cx } from './ui.jsx';
 import { Picker } from './Picker.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -98,7 +98,7 @@ export function PayBox({ r, side }) {
         <div className="mt-3">
           {coupon ? (
             <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-50 px-3 py-2.5 text-[15px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
-              🏷️ {tr(`كود ${coupon.code}: خصم ${formatPrice(coupon.discount, locale)}`, `Code ${coupon.code}: ${formatPrice(coupon.discount, locale)} off`)}
+              <Tag className="size-4" aria-hidden="true" /> {tr(`كود ${coupon.code}: خصم ${formatPrice(coupon.discount, locale)}`, `Code ${coupon.code}: ${formatPrice(coupon.discount, locale)} off`)}
               <button type="button" onClick={() => setCoupon(null)} className="ms-auto text-sm text-slate-500 hover:underline">{tr('شيله', 'Remove')}</button>
             </p>
           ) : (

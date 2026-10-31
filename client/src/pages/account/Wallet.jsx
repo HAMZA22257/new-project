@@ -112,7 +112,7 @@ export function GiftPage() {
   }
   return (
     <>
-      <PageHero title={tr('أهدِ خدمة 🎁', 'Gift a service 🎁')} subtitle={tr('رصيد في فزعة لأهلك أو ربعك — يستخدمونه في صيانة المكيفات، السباكة، التنظيف، السيارات وأي خدمة ثانية. صالح سنة.', 'Fazaa credit for family or friends — for AC, plumbing, cleaning, cars and more. Valid for a year.')} />
+      <PageHero title={tr('أهدِ خدمة', 'Gift a service')} subtitle={tr('رصيد في فزعة لأهلك أو ربعك — يستخدمونه في صيانة المكيفات، السباكة، التنظيف، السيارات وأي خدمة ثانية. صالح سنة.', 'Fazaa credit for family or friends — for AC, plumbing, cleaning, cars and more. Valid for a year.')} />
       <div className="container-page max-w-2xl py-8">
         <form onSubmit={buy} className="panel space-y-4 p-5 sm:p-6" noValidate>
           <ErrorAlert error={f.error} />

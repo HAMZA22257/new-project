@@ -21,8 +21,8 @@ export default function AssistantBooking({ slug, order, onClose, onSent, onNavig
   const { data, error } = useQuery({ queryKey: ['company', slug], queryFn: () => get(`/companies/${slug}`) });
   if (!data && !error) {
     return (
-      <Modal open onClose={onClose} title={tr('أجهّز لك الطلب...', 'Preparing your request...')}>
-        <p className="py-6 text-center text-slate-500">{tr('لحظة...', 'One moment...')}</p>
+      <Modal open onClose={onClose} title={tr('أجهّز لك الطلب…', 'Preparing your request…')}>
+        <p className="py-6 text-center text-slate-500">{tr('لحظة…', 'One moment…')}</p>
       </Modal>
     );
   }

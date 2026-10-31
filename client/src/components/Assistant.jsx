@@ -339,11 +339,11 @@ export default function Assistant({ open, onClose, initialMessage }) {
           )
         )}
         {busy && !messages.some((m) => m.live) && (
-          <p className="flex w-fit gap-1 rounded-2xl bg-[var(--mist)] px-4 py-3" aria-label={tr('يكتب...', 'Typing...')}>
+          <p className="flex w-fit gap-1 rounded-2xl bg-[var(--mist)] px-4 py-3" aria-label={tr('يكتب…', 'Typing…')}>
             {[0, 1, 2].map((i) => <span key={i} className="typing-dot size-2 rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}
           </p>
         )}
-        {/* أزرار سريعة: مدن (لما يسأل "أي مدينة؟")، أو "تقصد...؟"، أو أسئلة قريبة، أو خدمات شائعة */}
+        {/* أزرار سريعة: مدن (لما يسأل "أي مدينة؟")، أو "تقصد…؟"، أو أسئلة قريبة، أو خدمات شائعة */}
         {!busy && last?.role === 'bot' && (last.reply?.cityPicker || last.reply?.chips?.length > 0) && (
           <div className="pt-1">
             {last.reply.related && <p className="mb-1.5 text-xs font-bold text-slate-500">{tr('أسئلة قريبة:', 'Related questions:')}</p>}
@@ -403,7 +403,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
               if (text.trim()) send();
             }
           }}
-          placeholder={voice.listening ? tr('تكلّم الحين...', 'Speak now...') : tr('اسأل أي شي عن فزعة...', 'Ask anything about Fazaa...')}
+          placeholder={voice.listening ? tr('تكلّم الحين…', 'Speak now…') : tr('اسأل أي شي عن فزعة…', 'Ask anything about Fazaa…')}
           className="input max-h-28 min-h-11 flex-1 resize-none py-2.5"
         />
         {voice.supported && !text.trim() ? (
