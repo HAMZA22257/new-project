@@ -25,7 +25,7 @@ function dayLabel(date, i, tr, locale) {
  * الحجز الفوري: سعر ثابت + يوم وفترة فاضية ← الحجز يتأكد على طول (بدون انتظار رد الشركة).
  * company من صفحة الشركة، offering + price = البند اللي اختاره العميل.
  */
-export default function InstantBook({ company, offering, price, onClose }) {
+export default function InstantBook({ company, offering, price, onClose, onSent, initialDetails = '' }) {
   const { tr, L, locale } = useI18n();
   const { user } = useAuth();
   const { cities } = useCatalog();
@@ -37,7 +37,7 @@ export default function InstantBook({ company, offering, price, onClose }) {
   const [time, setTime] = useState(null);
   const served = company.areas || [];
   const areaCities = cities.filter((c) => c.id === company.cityId || served.some((a) => a.cityId === c.id));
-  const f = useForm({ cityId: String(company.cityId || areaCities[0]?.id || ''), district: '', address: '', contactPhone: user?.phone || '', details: '' });
+  const f = useForm({ cityId: String(company.cityId || areaCities[0]?.id || ''), district: '', address: '', contactPhone: user?.phone || '', details: initialDetails || '' });
   const day = days.find((d) => d.date === date) || null;
   const label = [offering.title, price.label].filter(Boolean).join(' — ');
 
@@ -58,7 +58,11 @@ export default function InstantBook({ company, offering, price, onClose }) {
     );
     if (res?.ref) {
       toast.success(company.instantDepositPercent ? tr('حجزنا موعدك ⚡ ادفع العربون خلال ساعة عشان يتأكد', 'Slot held ⚡ pay the deposit within an hour to confirm') : tr('تم الحجز ⚡ موعدك متأكد', 'Booked ⚡ your visit is confirmed'));
-      navigate(`/account/requests/${res.ref}`);
+      // من المساعد: يكمل في المحادثة (بطاقة الطلب) بدل صفحة الطلب
+      if (onSent) {
+        onClose();
+        onSent(res.ref);
+      } else navigate(`/account/requests/${res.ref}`);
     }
   }
 

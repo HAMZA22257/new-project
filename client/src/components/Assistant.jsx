@@ -1,5 +1,5 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, UserRound, Wallet, X } from 'lucide-react';
 import { Avatar, cx } from './ui.jsx';
 import { ScoreBadge } from './FazaaScore.jsx';
@@ -11,6 +11,8 @@ import { useVoiceInput } from '../lib/voice.js';
 
 // بطاقات طلبات العميل (إلغاء/تغيير موعد/اطلب تاني) — تنحمّل بس لما الرد فيه طلبات
 const AssistantRequests = lazy(() => import('./AssistantRequests.jsx'));
+// المساعد يحجز بدال العميل: نموذج الطلب الحقيقي فوق المحادثة
+const AssistantBooking = lazy(() => import('./AssistantBooking.jsx'));
 
 const STORE = 'fazaa-assistant';
 const load = () => {
@@ -42,29 +44,37 @@ function RichText({ text }) {
 }
 
 /** بطاقة شركة صغيرة داخل المحادثة */
-function MiniCompany({ c, onNavigate }) {
+function MiniCompany({ c, onBook, onNavigate }) {
   const { tr } = useI18n();
   return (
-    <Link to={`/companies/${c.slug}`} onClick={onNavigate} className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 transition hover:border-brand-300 hover:shadow-sm">
-      <Avatar src={c.logo} name={c.name} size="size-11" className="rounded-xl" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-bold">{c.name}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-          <ScoreBadge score={c.fazaaScore} />
-          {c.ratingCount > 0 && (
-            <span className="inline-flex items-center gap-0.5 font-semibold">
-              <Star className="size-3.5 fill-accent-400 text-accent-400" aria-hidden="true" /> {Number(c.rating).toFixed(1)}
-            </span>
-          )}
-          {c.instant && <span className="font-bold text-ink-700">⚡ {tr('حجز فوري', 'Instant')}</span>}
-          {c.warrantyDays > 0 && (
-            <span className="inline-flex items-center gap-0.5 font-semibold text-brand-700">
-              <ShieldCheck className="size-3.5" aria-hidden="true" /> {tr(`ضمان ${c.warrantyDays} يوم`, `${c.warrantyDays}-day guarantee`)}
-            </span>
-          )}
-        </p>
-      </div>
-    </Link>
+    <div className="flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 transition hover:border-brand-300 hover:shadow-sm">
+      <Link to={`/companies/${c.slug}`} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-3">
+        <Avatar src={c.logo} name={c.name} size="size-11" className="rounded-xl" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold">{c.name}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+            <ScoreBadge score={c.fazaaScore} />
+            {c.ratingCount > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-semibold">
+                <Star className="size-3.5 fill-accent-400 text-accent-400" aria-hidden="true" /> {Number(c.rating).toFixed(1)}
+              </span>
+            )}
+            {c.instant && <span className="font-bold text-ink-700">⚡ {tr('حجز فوري', 'Instant')}</span>}
+            {c.warrantyDays > 0 && (
+              <span className="inline-flex items-center gap-0.5 font-semibold text-brand-700">
+                <ShieldCheck className="size-3.5" aria-hidden="true" /> {tr(`ضمان ${c.warrantyDays} يوم`, `${c.warrantyDays}-day guarantee`)}
+              </span>
+            )}
+          </p>
+        </div>
+      </Link>
+      {/* "احجز": نموذج الطلب حق الشركة يفتح هنا معبّى بالخدمة والمدينة والمشكلة اللي كتبها العميل */}
+      {onBook && (
+        <button type="button" onClick={() => onBook(c)} className="shrink-0 rounded-full bg-brand-600 px-3.5 py-1.5 text-sm font-bold text-white transition hover:bg-brand-700">
+          {tr('احجز', 'Book')}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -131,6 +141,9 @@ export default function Assistant({ open, onClose, initialMessage }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [wide, setWide] = useState(false);
+  // الحجز المفتوح من المحادثة: { slug, name, order }
+  const [booking, setBooking] = useState(null);
+  const navigate = useNavigate();
   const listRef = useRef(null);
   const inputRef = useRef(null);
   const started = useRef(false);
@@ -148,7 +161,8 @@ export default function Assistant({ open, onClose, initialMessage }) {
   useEffect(() => {
     if (!open) return;
     inputRef.current?.focus();
-    const onKey = (e) => e.key === 'Escape' && onClose();
+    // Escape يقفل النافذة اللي فوق (الحجز/التقييم) بس، مو المحادثة كلها
+    const onKey = (e) => e.key === 'Escape' && !document.querySelector('[aria-modal="true"]') && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
@@ -194,6 +208,13 @@ export default function Assistant({ open, onClose, initialMessage }) {
       const { reply } = await api('/assistant', { method: 'POST', body: { message, context, history }, onStream: ({ text: t }) => live(t) });
       setContext(reply.context || {});
       setMessages((list) => [...list.filter((m) => m.id !== id), { id, role: 'bot', text: reply.text, reply }]);
+      // طلب خدمة ("أبي فني تكييف" / "احجز لي"): نفتح الطلب عند الأفضل على طول (يراجعه ويرسل)
+      if (reply.autoBook && reply.order) setBooking({ ...reply.autoBook, order: reply.order });
+      // "افتح محفظتي" / "ودّيني للدعم": نفتح الصفحة بنفسنا (على الكمبيوتر المحادثة تبقى مفتوحة جنبها)
+      else if (reply.go?.to) {
+        navigate(reply.go.to, reply.go.state ? { state: reply.go.state } : undefined);
+        if (window.innerWidth < 640) onClose();
+      }
     } catch (err) {
       setMessages((list) => [...list.filter((m) => m.id !== id), { id, role: 'bot', text: errorMessage(err, locale), error: true }]);
     } finally {
@@ -210,6 +231,27 @@ export default function Assistant({ open, onClose, initialMessage }) {
     else if (!messages.length) send('', true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // بعد ما ينرسل الطلب: نأكد له في المحادثة ونعرض بطاقة الطلب (يتابعه أو يغيّر موعده أو يلغيه من هنا)
+  async function bookingSent(ref) {
+    const name = booking?.name;
+    setBooking(null);
+    let requests = [];
+    try {
+      requests = (await post('/assistant', { message: `وين طلبي ${ref}` })).reply?.requests || [];
+    } catch {
+      // البطاقة إضافة — رسالة التأكيد تكفي
+    }
+    setMessages((list) => [
+      ...list,
+      {
+        id: Date.now(),
+        role: 'bot',
+        text: tr(`تم ✅ أرسلت طلبك${name ? ` لـ ${name}` : ''} (${ref}). بيوصلك إشعار أول ما يردون — وتقدر تتابعه أو تغيّر موعده أو تلغيه من هنا.`, `Done ✅ Your request${name ? ` to ${name}` : ''} was sent (${ref}). You’ll be notified when they reply — track, reschedule or cancel it right here.`),
+        reply: { requests },
+      },
+    ]);
+  }
 
   function reset() {
     setMessages([]);
@@ -268,7 +310,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
               </p>
               {m.reply?.companies?.length > 0 && (
                 <div className={cx('gap-2', wide ? 'grid sm:grid-cols-2' : 'space-y-2')}>
-                  {m.reply.companies.map((c) => <MiniCompany key={c.id} c={c} onNavigate={closeOnMobile} />)}
+                  {m.reply.companies.map((c) => <MiniCompany key={c.id} c={c} onBook={m.reply.order ? (co) => setBooking({ slug: co.slug, name: co.name, order: m.reply.order }) : null} onNavigate={closeOnMobile} />)}
                 </div>
               )}
               {m.reply?.requests?.length > 0 && (
@@ -374,6 +416,11 @@ export default function Assistant({ open, onClose, initialMessage }) {
           </button>
         )}
       </form>
+      {booking && (
+        <Suspense fallback={null}>
+          <AssistantBooking slug={booking.slug} order={booking.order} onClose={() => setBooking(null)} onSent={bookingSent} onNavigate={closeOnMobile} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -163,7 +163,7 @@ function VideoPick({ video, onChange }) {
   );
 }
 
-export function RequestModal({ open, onClose, company, offerings, initial }) {
+export function RequestModal({ open, onClose, company, offerings, initial, onSent }) {
   useEffect(() => trackStep('request_form'), []);
   const { tr, L } = useI18n();
   const { user } = useAuth();
@@ -268,7 +268,9 @@ export function RequestModal({ open, onClose, company, offerings, initial }) {
       }
       toast.success(tr('أرسلنا طلبك! بيوصلك إشعار لما ترد الشركة.', 'Request sent! You will be notified when the company responds.'));
       onClose();
-      navigate(`/account/requests/${res.ref}`);
+      // من المساعد: يكمل في المحادثة (بطاقة الطلب) بدل ما ينقله لصفحة الطلب
+      if (onSent) onSent(res.ref);
+      else navigate(`/account/requests/${res.ref}`);
     }
   }
 

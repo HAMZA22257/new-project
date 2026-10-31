@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LifeBuoy, Plus, Send } from 'lucide-react';
 import { Button, EmptyState, ErrorAlert, Modal, PageLoader, SelectField, TextArea, TextField, cx, useForm } from '../../components/ui.jsx';
@@ -17,7 +17,9 @@ export function SupportList() {
   const { tr, locale } = useI18n();
   usePageTitle(tr('الدعم', 'Support'));
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
+  // جاي من المساعد ("بلّغ عن مشكلة"): البلاغ يفتح معبّى برقم الطلب
+  const preset = useLocation().state?.ticket || null;
+  const [creating, setCreating] = useState(!!preset);
   const { data } = useQuery({ queryKey: ['support'], queryFn: () => get('/me/support') });
   if (!data) return <PageLoader />;
   return (
@@ -47,14 +49,14 @@ export function SupportList() {
       ) : (
         <EmptyState icon={LifeBuoy} title={tr('ما عندك رسائل', 'No messages yet')} description={tr('لو احتجت شي، إحنا هنا.', 'If you need anything, we’re here.')} />
       )}
-      {creating && <NewTicket onClose={() => setCreating(false)} onCreated={(id) => navigate(`/account/support/${id}`)} />}
+      {creating && <NewTicket initial={preset} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/account/support/${id}`)} />}
     </div>
   );
 }
 
-function NewTicket({ onClose, onCreated }) {
+function NewTicket({ initial, onClose, onCreated }) {
   const { tr } = useI18n();
-  const f = useForm({ category: 'request', subject: '', message: '', requestRef: '' });
+  const f = useForm({ category: initial?.category || 'request', subject: initial?.subject || '', message: '', requestRef: initial?.requestRef || '' });
   async function submit(e) {
     e.preventDefault();
     const v = f.values;

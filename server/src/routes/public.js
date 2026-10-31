@@ -145,7 +145,7 @@ r.post('/vitals', limits.vitals, validate({ body: vitalsBody }), async (req, res
 // "مساعد فزعة" — services/assistant.js (يشتغل للزوار بدون حساب)
 const assistantBody = z.object({
   message: z.string().trim().max(500),
-  context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish() }).optional(),
+  context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish(), problem: z.string().max(500).nullish(), book: z.boolean().nullish() }).optional(),
   history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(1000) })).max(10).optional(),
 });
 // صورة العطل: المساعد يفهمها (حد مستقل لأن تحليل الصور أغلى)

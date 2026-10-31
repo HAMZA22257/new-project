@@ -35,7 +35,7 @@ import SignQuote from './SignaturePad.jsx';
 
 const TIME = { morning: ['صباحًا', 'Morning'], afternoon: ['بعد الظهر', 'Afternoon'], evening: ['مساءً', 'Evening'], any: ['أي وقت', 'Any time'] };
 
-function ReviewForm({ refCode, onDone, existing = null, onCancel }) {
+export function ReviewForm({ refCode, onDone, existing = null, onCancel }) {
   const { tr } = useI18n();
   const f = useForm(
     existing

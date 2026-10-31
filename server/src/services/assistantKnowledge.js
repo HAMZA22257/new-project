@@ -306,7 +306,7 @@ export function knowledge(f = {}) {
     },
     // ——— تلاقي أحسن شركة ———
     {
-      id: 'score', cat: 'discover', aud: 'all',
+      id: 'score', cat: 'discover', aud: 'all', personal: 'score',
       q: ['وش درجة فزعة', 'كيف تنحسب الدرجة', 'ترتيب الشركات', 'ليش الشركة فوق'],
       qEn: ['fazaa score', 'how are companies ranked'],
       keys: ['درجه', 'ترتيب', 'score', 'ranking'],
@@ -534,7 +534,7 @@ export function knowledge(f = {}) {
       rel: ['payouts', 'pro'],
     },
     {
-      id: 'payouts', cat: 'business', aud: 'company',
+      id: 'payouts', cat: 'business', aud: 'company', personal: 'payouts',
       q: ['متى توصلني فلوسي', 'متى تحولون لي فلوسي', 'التحويل للشركة', 'حساب الاستلام', 'الايبان', 'مستحقاتي', 'فلوسي كشركة'],
       qEn: ['when do i get paid', 'payouts', 'iban'],
       keys: ['مستحقات', 'تحويل', 'تحولون', 'توصلني', 'ايبان', 'الاستلام', 'كشركه', 'payout', 'iban'],
@@ -543,7 +543,7 @@ export function knowledge(f = {}) {
       rel: ['commission'],
     },
     {
-      id: 'pro', cat: 'business', aud: 'company',
+      id: 'pro', cat: 'business', aud: 'company', personal: 'pro',
       q: ['وش باقة برو', 'فزعة pro', 'اشتراك الشركات', 'كيف اطلع اول البحث'],
       qEn: ['pro plan', 'business subscription', 'rank higher'],
       keys: ['برو', 'pro', 'باقه', 'اول البحث'],
@@ -606,7 +606,7 @@ export function knowledge(f = {}) {
       rel: ['company_tools'],
     },
     {
-      id: 'staff_help', cat: 'business', aud: 'staff',
+      id: 'staff_help', cat: 'business', aud: 'staff', personal: 'staff',
       q: ['انا فني وش اسوي', 'وين مهامي', 'كم ارباحي', 'مسار اليوم'],
       qEn: ['i’m a technician', 'my jobs', 'my earnings'],
       keys: ['مهامي', 'ارباحي', 'مسار', 'jobs', 'earnings'],
@@ -622,6 +622,18 @@ export function knowledge(f = {}) {
       a: ['فزعة منصة سعودية تربطك بشركات وفنيين موثّقين لكل خدمات البيت والسيارة والمشاريع: تدوّر، تقارن الأسعار والتقييمات، تطلب وتدفع بأمان، وتتابع كل شي من مكان واحد. وأنا هنا أساعدك في أي شي فيها 🌿', 'Fazaa is a Saudi platform connecting you with verified companies and technicians for home, car and project services: search, compare, request, pay safely and follow everything in one place.'],
       links: [{ l: ['كيف تعمل فزعة', 'How it works'], to: '/how-it-works' }],
       rel: ['how_request', 'safety'],
+    },
+    {
+      id: 'assistant_can', cat: 'account', aud: 'all',
+      q: ['وش تقدر تسوي', 'ايش تعرف تسوي يا مساعد', 'وش يسوي المساعد', 'كيف استخدم المساعد'],
+      qEn: ['what can you do', 'what can the assistant do'],
+      keys: ['تقدر', 'تعرف', 'المساعد', 'مساعد', 'assistant'],
+      a: [
+        '🤖 أقدر أساعدك في كل شي تقريبًا:\n• قول «أبي فني تكييف» أو اكتب مشكلتك («المكيف ما يبرد في جدة») وأفتح لك الطلب عند أفضل شركة معبّى — تراجعه وترسله من هنا.\n• «افتح محفظتي» أو «ودّيني الدعم» وأفتح لك الصفحة على طول.\n• «طلباتي» أو «وين طلبي» تتابع أي طلب — وتقدر تلغيه أو تغيّر موعده أو تطلبه مرة ثانية من هنا.\n• صوّر العطل وأقول لك وش المشكلة غالبًا.\n• للشركات: «كم طلب جديد عندي؟»، «وش مواعيدي اليوم؟»، «تقييمي»، «درجتي»، «مستحقاتي».\n• وأي سؤال عن الدفع والنقاط والضمان والحساب.',
+        '🤖 I can help with almost anything:\n• Say “I need an AC technician” or describe the problem ("AC not cooling in Jeddah") and I’ll open a pre-filled request with the best company — review and send it right here.\n• “Open my wallet” or “take me to support” and I’ll open the page for you.\n• “My requests” or “where is my request” tracks any request — and you can cancel, reschedule or book again right here.\n• Send a photo of the fault and I’ll tell you what it likely is.\n• For companies: “how many new requests?”, “what’s on today?”, “my rating”, “my score”, “my payouts”.\n• Plus any question about payments, points, the guarantee and your account.',
+      ],
+      links: [{ l: ['مركز المساعدة', 'Help center'], to: '/help' }],
+      rel: ['how_request', 'about'],
     },
   ];
 }

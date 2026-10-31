@@ -129,8 +129,8 @@ test('assistant: my requests — track any request, cancel, change time and book
   const list = await ask(customer, 'طلباتي');
   assert.deepEqual(list.requests.map((r) => r.ref), [open, done], 'open requests first');
   assert.equal(list.requests[0].company.slug, a.slug);
-  assert.deepEqual(list.requests[0].can, { cancel: true, reschedule: true, rebook: false });
-  assert.deepEqual(list.requests[1].can, { cancel: false, reschedule: false, rebook: true });
+  assert.deepEqual(list.requests[0].can, { cancel: true, reschedule: true, rebook: false, review: false, pay: false });
+  assert.deepEqual(list.requests[1].can, { cancel: false, reschedule: false, rebook: true, review: true, pay: false });
 
   // أي طلب برقمه، أو باسم الشركة
   const byRef = await ask(customer, `وين وصل طلبي ${done.toLowerCase()}؟`);
@@ -156,4 +156,160 @@ test('assistant: my requests — track any request, cancel, change time and book
   const how = await ask(fresh, 'كيف ألغي الحجز؟');
   assert.equal(how.requests, undefined);
   assert.match(how.text, /24/);
+});
+
+test('assistant: companies and technicians get their own numbers; greeting shows what is open; "request them" carries the problem', async () => {
+  const { verifiedCompany } = await import('./helpers.js');
+  const catalog = (await ctx.client().get('/api/catalog')).body;
+  const co = await verifiedCompany(ctx, admin, { name: 'مؤسسة الأرقام للتكييف' });
+  const customer = await registerVerified(ctx, { name: 'عميل الأرقام' });
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ companyId: co.companyId, serviceId: co.service.id, details: 'المكيف يطلع ماء من الوحدة الداخلية', cityId: catalog.cities[0].id, contactPhone: '0551112233' })) f.append(k, String(v));
+  const ref = (await customer.request('POST', '/api/requests', { form: f })).body.ref;
+
+  const fresh = await ask(co.owner, 'كم طلب جديد عندي؟');
+  assert.match(fresh.text, /عندك \*\*1\*\* طلب جديد/);
+  assert.equal(fresh.links[0].to, `/company/requests/${ref}`);
+  const hi = await ask(co.owner, '');
+  assert.match(hi.text, /1 طلب جديد ينتظر ردك/);
+
+  // موعد اليوم ← "وش مواعيدي اليوم"
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  await ctx.sql`UPDATE service_requests SET status = 'accepted', appointment_date = ${today}::date, appointment_time = 'evening' WHERE ref = ${ref}`;
+  const agenda = await ask(co.owner, 'وش مواعيدي اليوم');
+  assert.match(agenda.text, /مواعيدك اليوم \(1\)/);
+  assert.match(agenda.text, /المسا/);
+  assert.match((await ask(co.owner, 'مواعيدي بكرة')).text, /ما عندك مواعيد بكرة/);
+
+  // التقييم ودرجة فزعة والمستحقات بأرقام الشركة
+  assert.match((await ask(co.owner, 'كم تقييمي')).text, /ما عندك تقييمات|تقييمك/);
+  await ctx.sql`UPDATE companies SET fazaa_score = 61, fazaa_score_parts = '{"rating":20,"reliability":18,"speed":14,"verification":15,"experience":2,"profile":5}'::jsonb WHERE id = ${co.companyId}`;
+  const score = await ask(co.owner, 'كيف تنحسب الدرجة');
+  assert.match(score.text, /درجتك الحين: \*\*61\*\*/);
+  assert.match(score.text, /خبرتك/, 'experience is the weakest part');
+  assert.doesNotMatch((await ask(customer, 'كيف تنحسب الدرجة')).text, /درجتك الحين/);
+  assert.match((await ask(co.owner, 'متى توصلني فلوسي')).text, /في الطريق لحسابك/);
+
+  // العميل: الترحيب يعرض طلبه الشغّال ببطاقته
+  const greet = await ask(customer, '');
+  assert.match(greet.text, /هذا طلبك الشغّال/);
+  assert.equal(greet.requests[0].ref, ref);
+
+  // "اطلب منهم": وصف المشكلة يمشي مع الرد، ويكمل لو كتب المدينة بعدها
+  const svcAsk = await ctx.client().post('/api/assistant', { message: 'المكيف ما يبرد ويطلع صوت' });
+  const r1 = svcAsk.body.reply;
+  assert.equal(r1.context.problem, 'المكيف ما يبرد ويطلع صوت');
+  const city = catalog.cities[0];
+  const r2 = (await ctx.client().post('/api/assistant', { message: city.nameAr, context: r1.context })).body.reply;
+  assert.equal(r2.order.details, 'المكيف ما يبرد ويطلع صوت');
+  assert.equal(r2.order.cityId, city.id);
+  assert.ok(r2.order.serviceId);
+
+  // "وش تقدر تسوي؟"
+  assert.equal((await ask(ctx.client(), 'وش تقدر تسوي')).topic, 'assistant_can');
+});
+
+test('assistant: rate a finished job, report a problem and get reminded to rate — all from the chat', async () => {
+  const { verifiedCompany } = await import('./helpers.js');
+  const catalog = (await ctx.client().get('/api/catalog')).body;
+  const co = await verifiedCompany(ctx, admin, { name: 'مؤسسة التقييم للسباكة' });
+  const customer = await registerVerified(ctx, { name: 'عميل يقيّم' });
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ companyId: co.companyId, serviceId: co.service.id, details: 'تسريب ماء تحت المغسلة في المطبخ', cityId: catalog.cities[0].id, contactPhone: '0551112233' })) f.append(k, String(v));
+  const ref = (await customer.request('POST', '/api/requests', { form: f })).body.ref;
+  for (const status of ['accepted', 'in_progress', 'completed']) await co.owner.post(`/api/requests/${ref}/status`, { status });
+
+  // الترحيب يذكّره يقيّم
+  const hi = await ask(customer, '');
+  assert.match(hi.text, /ما قيّمت شغل مؤسسة التقييم للسباكة/);
+  assert.deepEqual([hi.requests[0].ref, hi.requests[0].focus, hi.requests[0].can.review], [ref, 'review', true]);
+  // "أبي أقيّم الشركة" ← بطاقة فيها زر التقييم
+  const rate = await ask(customer, 'ابي اقيم الشركة');
+  assert.deepEqual(rate.requests.map((r) => [r.ref, r.focus]), [[ref, 'review']]);
+  assert.match(rate.text, /10 نقاط/);
+  // بعد التقييم: ما يذكّره ثاني، والطلب ما ينفع يتقيّم مرة ثانية
+  const res = await customer.post(`/api/requests/${ref}/review`, { quality: 5, punctuality: 5, conduct: 5, value: 5, comment: 'شغل نظيف وسريع' });
+  assert.ok([200, 201].includes(res.status), JSON.stringify(res.body));
+  assert.doesNotMatch((await ask(customer, '')).text, /ما قيّمت/);
+  assert.equal((await ask(customer, `ابي اقيم طلبي ${ref}`)).requests[0].can.review, false);
+
+  // "عندي مشكلة في طلبي" ← زر "بلّغ عن مشكلة"، و"المكيف فيه مشكلة" تبقى بحث عن خدمة
+  const report = await ask(customer, 'عندي مشكلة في طلبي');
+  assert.equal(report.requests[0].focus, 'report');
+  assert.equal(report.requests[0].can.report, true);
+  assert.equal((await ask(customer, 'المكيف فيه مشكلة ما يبرد')).requests, undefined);
+  // الدفع بدون بوابة مفعّلة: ما فيه زر دفع، والشرح العام يجاوب
+  assert.equal((await ask(customer, 'ابي ادفع')).requests, undefined);
+});
+
+test('assistant books for the customer: "book me an AC technician" opens the request at the best company, remembers the city, and the request really goes out', async () => {
+  const { verifiedCompany } = await import('./helpers.js');
+  const catalog = (await ctx.client().get('/api/catalog')).body;
+  const city = catalog.cities[0];
+  const co = await verifiedCompany(ctx, admin, { name: 'مؤسسة الحجز السريع للتكييف' });
+
+  // زائر: "احجز لي" بدون مدينة ← يسأل عن المدينة ويتذكر إنه يبي يحجز
+  const r1 = (await ctx.client().post('/api/assistant', { message: 'احجز لي فني تكييف المكيف ما يبرد' })).body.reply;
+  assert.match(r1.text, /أحجز لك/);
+  assert.equal(r1.context.book, true);
+  const r2 = (await ctx.client().post('/api/assistant', { message: city.nameAr, context: r1.context })).body.reply;
+  assert.ok(r2.autoBook?.slug, 'opens the booking at the best company');
+  assert.equal(r2.autoBook.slug, r2.companies[0].slug);
+  assert.match(r2.text, /فتحت لك طلب .+ عند/);
+  assert.equal(r2.order.cityId, city.id);
+  assert.equal(r2.order.details, 'فني تكييف المكيف ما يبرد', 'the company sees the problem, not "book me"');
+
+  // "أبي فني تكييف" أو وصف العطل لحاله = طلب ← يفتح الحجز بدون ما يقول "احجز"
+  for (const msg of [`أبي فني تكييف في ${city.nameAr}`, `عايز فني تكييف ${city.nameAr}`, `المكيف ما يبرد في ${city.nameAr}`]) {
+    const r = (await ctx.client().post('/api/assistant', { message: msg })).body.reply;
+    assert.equal(r.autoBook?.slug, r.companies[0].slug, msg);
+  }
+  // سؤال (أفضل/سعر/كيف): يعرض الشركات وزر "احجز" بدون فتح تلقائي
+  for (const msg of [`كم سعر تنظيف المكيف في ${city.nameAr}`, `مين أفضل شركة تكييف في ${city.nameAr}؟`]) {
+    assert.equal((await ctx.client().post('/api/assistant', { message: msg })).body.reply.autoBook, null, msg);
+  }
+  const browse = (await ctx.client().post('/api/assistant', { message: `وش أفضل شركات التكييف في ${city.nameAr}` })).body.reply;
+  assert.equal(browse.autoBook, null);
+  assert.match(browse.text, /اضغط «احجز»/);
+  // "احجز" لحالها بعد ما طلّع الشركات ← يفتح الحجز لنفس الخدمة والمدينة
+  const later = (await ctx.client().post('/api/assistant', { message: 'احجز لي', context: browse.context })).body.reply;
+  assert.equal(later.autoBook.slug, browse.companies[0].slug);
+
+  // العميل يرسل الطلب من النموذج (نفس مسار الموقع) ← بعدها المساعد يعرف مدينته وما يسأل
+  const customer = await registerVerified(ctx, { name: 'عميل يحجز من المساعد' });
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ companyId: co.companyId, serviceId: r2.order.serviceId, details: r2.order.details, cityId: r2.order.cityId, contactPhone: '0551112233' })) f.append(k, String(v));
+  const sent = await customer.request('POST', '/api/requests', { form: f });
+  assert.equal(sent.status, 201, JSON.stringify(sent.body));
+  const again = await ask(customer, 'المكيف الثاني يطلع صوت عالي');
+  assert.equal(again.cityPicker, undefined, 'no "which city?" question');
+  assert.match(again.text, /حطيت .* من طلباتك/);
+  assert.equal(again.order.cityId, city.id);
+
+  // حساب الشركة ما ينفتح له حجز لحاله (الطلبات للعملاء)
+  const owner = await ask(co.owner, `أبي فني تكييف في ${city.nameAr}`);
+  assert.ok(owner.companies.length);
+  assert.equal(owner.autoBook, null);
+});
+
+test('assistant opens pages itself: "open my wallet" / "take me to support" navigates instead of saying where to go', async () => {
+  const customer = await registerVerified(ctx, { name: 'عميل يفتح صفحات من المساعد' });
+  const wallet = await ask(customer, 'افتح محفظتي');
+  assert.equal(wallet.go.to, '/account/wallet');
+  assert.match(wallet.text, /فتحت لك محفظتك/);
+  assert.equal(wallet.links[0].to, '/account/wallet');
+  // "ودّيني للدعم" ← نموذج البلاغ الجديد يفتح على طول
+  const support = await ask(customer, 'وديني الدعم');
+  assert.equal(support.go.to, '/account/support');
+  assert.deepEqual(support.go.state, { ticket: {} });
+  assert.equal((await ask(customer, 'وين نقاطي')).go.to, '/account/history');
+  assert.equal((await ask(customer, 'open my favorites')).go.to, '/account/favorites');
+  // زائر: يسجّل دخوله والصفحة تفتح بعدها
+  const guest = (await ctx.client().post('/api/assistant', { message: 'افتح محفظتي' })).body.reply;
+  assert.equal(guest.go.to, '/login?next=%2Faccount%2Fwallet');
+  // الصفحات العامة تفتح للزائر على طول
+  assert.equal((await ctx.client().post('/api/assistant', { message: 'افتح العروض' })).body.reply.go.to, '/deals');
+  // بدون كلمة "افتح/وين": ما يخطف الأسئلة العادية، وطلب خدمة ما يتحول لصفحة
+  assert.equal((await ask(customer, 'كيف أشحن المحفظة')).go, undefined);
+  assert.equal((await ask(customer, 'وين ألاقي فني تكييف')).go, undefined);
 });

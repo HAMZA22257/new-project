@@ -1,7 +1,7 @@
 import { sql } from '../db/index.js';
 import { normalizeArabic, searchTokens } from '../lib/text.js';
 import { getCatalog } from './catalog.js';
-import { siteSetting } from './settings.js';
+import { features, siteSetting } from './settings.js';
 import { searchCompanies } from './search.js';
 import { priceGuide } from './discovery.js';
 import { FREE_CANCEL_HOURS, LATE_CANCEL_LIMIT, isLateCancel } from './instant.js';
@@ -11,9 +11,10 @@ import { badRequest } from '../lib/errors.js';
 import { CATEGORIES, knowledge } from './assistantKnowledge.js';
 import { CONFIDENT, MAYBE, matchTopic, prepare } from './assistantMatch.js';
 import { plusSettings, plusStatus } from './plus.js';
-import { RELEASE_DAYS, serviceCommission } from './requestPayments.js';
-import { pointsBalance } from './loyalty.js';
+import { RELEASE_DAYS, payableHalalas, paymentsEnabled, serviceCommission } from './requestPayments.js';
+import { POINTS, pointsBalance } from './loyalty.js';
 import { walletBalance } from './gifts.js';
+import { myEarnings } from './technicians.js';
 
 /*
   "مساعد فزعة" — يفهم المشكلة بكلام العميل ("المكيف ما يبرد في جدة") ويطلّع له أفضل 3 شركات،
@@ -124,6 +125,8 @@ async function topicReply(topic, { t, en, user, base }) {
       } else if (topic.personal === 'plus') {
         const st = await plusStatus(user.id);
         if (st.active) lines.push(t(`أنت مشترك في فزعة بلس لين ${new Date(st.until).toISOString().slice(0, 10)} 👑`, `You’re on Fazaa Plus until ${new Date(st.until).toISOString().slice(0, 10)} 👑`));
+      } else if (['score', 'payouts', 'pro', 'staff'].includes(topic.personal)) {
+        lines.push(...(await businessFacts(topic.personal, user, t)));
       }
     } catch {
       // الجواب العام يكفي
@@ -237,11 +240,17 @@ const TIME_WORDS = ['موعد', 'موعدي', 'الموعد', 'وقت', 'الو�
 const AGAIN = ['تاني', 'ثاني', 'ثانيه', 'مره', 'نفس', 'again', 'same'];
 const ORDER_VERBS = ['اطلب', 'احجز', 'اعيد', 'اكرر', 'book', 'order'];
 const GENERIC_NAME = new Set(['شركه', 'مؤسسه', 'مركز', 'خدمات', 'للخدمات', 'صيانه', 'للصيانه', 'company', 'services']);
+const REVIEW = ['اقيم', 'قيم', 'اقيمه', 'اقيمها', 'اقيمهم', 'تقييم', 'rate', 'review'];
+const PAY = ['ادفع', 'اسدد', 'pay'];
+const REPORT = ['مشكله', 'شكوي', 'اشتكي', 'بلاغ', 'ابلغ', 'تاخر', 'تاخرو', 'تاخروا', 'problem', 'complain', 'complaint', 'issue'];
 const REF_RE = /SL-?([23456789A-HJKMNP-Z]{8})/i;
 const ACTIVE = ['new', 'accepted', 'in_progress'];
 const ENDED = ['completed', 'cancelled', 'rejected', 'expired'];
 
-function requestCard(r, en) {
+// نفس شروط صفحة الطلب: التقييم خلال 60 يوم من الإنجاز، والدفع للطلب المقبول اللي له مبلغ
+const REVIEW_WINDOW_MS = 60 * 86_400_000;
+
+function requestCard(r, en, { reviewsOn = true } = {}) {
   const st = STATUS[r.status] || [r.status, r.status];
   return {
     ref: r.ref,
@@ -258,10 +267,60 @@ function requestCard(r, en) {
       cancel: ['new', 'accepted'].includes(r.status),
       reschedule: ACTIVE.includes(r.status) && !r.reschedule_requested_at,
       rebook: ENDED.includes(r.status),
+      review: reviewsOn && r.status === 'completed' && !r.reviewed && Date.now() - new Date(r.completed_at || r.updated_at).getTime() < REVIEW_WINDOW_MS,
+      pay: paymentsEnabled() && r.pay_status === 'none' && ['accepted', 'in_progress'].includes(r.status) && payableHalalas(r) >= 100,
     },
     // نفس شكل reorderState في صفحة الطلب: يفتح صفحة الشركة والنموذج معبّى
     reorder: { serviceId: r.service_id, serviceTypeId: r.service_type_id, details: r.details, cityId: r.city_id, areaId: r.area_id, district: r.district, budget: r.budget },
   };
+}
+
+function loadMyRequests(userId, { ref = null, activeOnly = false, limit = 20 } = {}) {
+  return sql`
+    SELECT sr.ref, sr.status, sr.instant, sr.appointment_date, sr.appointment_time, sr.preferred_date, sr.preferred_time, sr.reschedule_requested_at,
+           sr.service_id, sr.service_type_id, sr.details, sr.city_id, sr.area_id, sr.district, sr.budget,
+           sr.pay_status, sr.deposit_halalas, sr.quote_amount, sr.package_amount, sr.completed_at, sr.updated_at,
+           EXISTS (SELECT 1 FROM reviews rv WHERE rv.request_id = sr.id) AS reviewed,
+           c.name AS company_name, c.slug AS company_slug, s.name_ar AS service_ar, s.name_en AS service_en
+    FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
+    WHERE sr.customer_id = ${userId} ${ref ? sql`AND sr.ref = ${ref}` : sql``} ${activeOnly ? sql`AND sr.status IN ('new', 'accepted', 'in_progress')` : sql``}
+    ORDER BY (sr.status IN ('new', 'accepted', 'in_progress')) DESC,
+             CASE WHEN sr.status IN ('new', 'accepted', 'in_progress') THEN sr.appointment_date END NULLS LAST, sr.created_at DESC
+    LIMIT ${limit}`;
+}
+
+/** ترحيب ذكي للمسجّل: العميل يشوف طلباته الشغّالة، والشركة/الفني يشوفون الجديد ومواعيد اليوم */
+async function greetingStatus({ user, role, t, en }) {
+  if (role === 'company' || role === 'staff') {
+    const [c] = role === 'company' ? await sql`SELECT id FROM companies WHERE owner_id = ${user.id}` : [null];
+    if (role === 'company' && !c) return null;
+    const scope = c ? sql`company_id = ${c.id}` : sql`assigned_to = ${user.id}`;
+    const [n] = await sql`
+      SELECT COUNT(*) FILTER (WHERE status = 'new')::int AS fresh,
+             COUNT(*) FILTER (WHERE status IN ('accepted', 'in_progress') AND appointment_date = ${riyadhDay()}::date)::int AS today
+      FROM service_requests WHERE ${scope} AND status IN ('new', 'accepted', 'in_progress')`;
+    const parts = [];
+    if (c && n.fresh) parts.push(t(`${n.fresh} طلب جديد ينتظر ردك`, `${n.fresh} new request(s) waiting`));
+    if (n.today) parts.push(t(`${n.today} موعد اليوم`, `${n.today} visit(s) today`));
+    if (!parts.length) return null;
+    return {
+      text: t(`📌 عندك ${parts.join(' و')}.`, `📌 You have ${parts.join(' and ')}.`),
+      links: c ? [{ label: t('الطلبات', 'Requests'), to: '/company/requests' }, { label: t('التقويم', 'Calendar'), to: '/company/calendar' }] : [{ label: t('مهامي', 'My jobs'), to: '/team' }],
+      chips: [{ label: t('وش مواعيدي اليوم؟', 'What’s on today?'), send: t('وش مواعيدي اليوم؟', 'What’s on today?') }],
+    };
+  }
+  const rows = await loadMyRequests(user.id, { activeOnly: true, limit: 2 });
+  if (!rows.length) {
+    // ما عنده شي شغّال: نذكّره يقيّم آخر شغل خلص (لو ما قيّمه)
+    const [last] = await loadMyRequests(user.id, { limit: 1 });
+    const c = last && requestCard(last, en, { reviewsOn: (await features())?.reviews !== false });
+    if (!c?.can.review) return null;
+    return {
+      text: t(`⭐ ما قيّمت شغل ${last.company_name} للحين — تقييمك يساعد غيرك وتاخذ ${POINTS.review} نقاط:`, `⭐ You haven’t rated ${last.company_name} yet — it helps others and earns you ${POINTS.review} points:`),
+      requests: [{ ...c, focus: 'review' }],
+    };
+  }
+  return { text: t(rows.length > 1 ? '📌 هذي طلباتك الشغّالة:' : '📌 هذا طلبك الشغّال:', rows.length > 1 ? '📌 Your open requests:' : '📌 Your open request:'), requests: rows.map((r) => requestCard(r, en)) };
 }
 
 async function myRequestsReply({ user, text, norm, words, t, en }) {
@@ -273,16 +332,16 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
     rebook: words.includes('rebook') || (has(words, ORDER_VERBS) && has(words, AGAIN)),
     list: has(words, LIST),
     track: has(words, TRACK),
+    review: has(words, REVIEW),
+    pay: has(words, PAY),
+    report: has(words, REPORT),
   };
   if (!ref && !Object.values(intent).some(Boolean)) return null;
-  const rows = await sql`
-    SELECT sr.ref, sr.status, sr.instant, sr.appointment_date, sr.appointment_time, sr.preferred_date, sr.preferred_time, sr.reschedule_requested_at,
-           sr.service_id, sr.service_type_id, sr.details, sr.city_id, sr.area_id, sr.district, sr.budget,
-           c.name AS company_name, c.slug AS company_slug, s.name_ar AS service_ar, s.name_en AS service_en
-    FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
-    WHERE sr.customer_id = ${user.id} ${ref ? sql`AND sr.ref = ${`SL-${ref}`}` : sql``}
-    ORDER BY (sr.status IN ('new', 'accepted', 'in_progress')) DESC, sr.created_at DESC
-    LIMIT 20`;
+  const rows = await loadMyRequests(user.id, { ref: ref ? `SL-${ref}` : null });
+  const reviewsOn = (await features())?.reviews !== false;
+  const card = (r) => requestCard(r, en, { reviewsOn });
+  // "أقيّم الشركة" / "عندي مشكلة مع الفني": كلمة عن الشركة أو الشغل تكفي بدل كلمة "طلب"
+  const about = has(words, ['الشركه', 'الفني', 'الشغل', 'الخدمه', 'company', 'technician', 'job']);
   // اسم الشركة في الرسالة ("طلبي عند مؤسسة النخبة") يحدد الطلب
   const byCompany = rows.filter((r) => {
     const name = normalizeArabic(r.company_name);
@@ -290,22 +349,52 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
   });
   const named = !!ref || byCompany.length > 0;
   // بدون رقم طلب أو اسم شركة: لازم كلمة "طلب/موعد/حجز" عشان ما نخطف أسئلة عامة
-  if (!named && !reqWord && !intent.list && !(intent.rebook && has(words, ['نفس', 'same']))) return null;
+  if (!named && !reqWord && !intent.list && !intent.pay && !(intent.rebook && has(words, ['نفس', 'same'])) && !((intent.review || intent.report) && about)) return null;
   if (ref && !rows.length) {
     return { text: t(`ما لقيت طلب برقم SL-${ref} في حسابك. تأكد من الرقم، أو شوف كل طلباتك:`, `I couldn’t find request SL-${ref} in your account. Check the number, or see all your requests:`), links: [{ label: t('طلباتي', 'My requests'), to: '/account/requests' }] };
   }
   if (!rows.length) {
     // "كيف ألغي؟" بدون طلبات: الجواب العام من المعرفة أنفع
-    if (intent.cancel || intent.reschedule) return null;
+    if (intent.cancel || intent.reschedule || intent.review || intent.pay || intent.report) return null;
     return { text: t('ما عندك طلبات للحين. قول لي وش تحتاج وأساعدك 👍', 'You have no requests yet. Tell me what you need 👍'), empty: true };
   }
   const pool = byCompany.length ? byCompany : rows;
-  const cards = (list) => list.slice(0, 3).map((r) => requestCard(r, en));
+  const cards = (list) => list.slice(0, 3).map(card);
   const allLink = { label: t('كل طلباتي', 'All my requests'), to: '/account/requests' };
+
+  if (intent.review || intent.pay) {
+    const key = intent.pay ? 'pay' : 'review';
+    const ok = pool.map(card).filter((c) => c.can[key]);
+    if (!ok.length) {
+      // "كيف أقيّم؟" / "كيف أدفع؟" بدون طلب جاهز: الشرح العام أنفع
+      if (!named) return null;
+      return {
+        text: key === 'pay'
+          ? t('هذا الطلب ما عليه دفع عن طريق فزعة الحين.', 'There’s nothing to pay through Fazaa on this request right now.')
+          : t('هذا الطلب ما ينفع يتقيّم الحين — يتقيّم مرة وحدة بعد ما يخلص الشغل (خلال 60 يوم).', 'This request can’t be rated now — you can rate once after the job is done (within 60 days).'),
+        requests: cards(pool),
+        links: [allLink],
+      };
+    }
+    return {
+      text: key === 'pay'
+        ? t(`ادفع عن طريق فزعة وفلوسك بأمان 👇 ما توصل للشركة إلا بعد ما يخلص الشغل وتأكد (أو بعد ${RELEASE_DAYS} أيام).`, `Pay through Fazaa and your money is safe 👇 The company gets it only after the job is done and you confirm (or after ${RELEASE_DAYS} days).`)
+        : t(`قيّم الشغل بدقيقة 👇 تقييمك يساعد غيرك يختار صح، وتاخذ ${POINTS.review} نقاط.`, `Rate the job in a minute 👇 It helps others choose — and you get ${POINTS.review} points.`),
+      requests: ok.slice(0, 3).map((c) => ({ ...c, focus: key })),
+      links: [allLink],
+    };
+  }
+  if (intent.report) {
+    return {
+      text: t('اختر الطلب اللي فيه المشكلة واضغط «بلّغ عن مشكلة» 👇 نفتح لك بلاغ للدعم برقم الطلب، ويرد عليك فريق فزعة.', 'Pick the request with the problem and tap “Report a problem” 👇 We’ll open a support ticket with its number and the Fazaa team will reply.'),
+      requests: cards(pool).map((c) => ({ ...c, focus: 'report', can: { ...c.can, report: true } })),
+      links: [{ label: t('الدعم', 'Support'), to: '/account/support' }, allLink],
+    };
+  }
 
   if (intent.cancel || intent.reschedule) {
     const key = intent.cancel ? 'cancel' : 'reschedule';
-    const ok = pool.map((r) => requestCard(r, en)).filter((c) => c.can[key]);
+    const ok = pool.map(card).filter((c) => c.can[key]);
     if (!ok.length) {
       if (!named && !ACTIVE.some((s) => pool.some((r) => r.status === s))) return null;
       return {
@@ -350,9 +439,199 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
   const what = named ? t('طلبك', 'Your request') : t('آخر طلب لك', 'Your latest request');
   return {
     text: t(`${what} (${last.ref}) عند ${last.company_name}: ${st[0]}.`, `${what} (${last.ref}) with ${last.company_name}: ${st[1]}.`),
-    requests: [requestCard(last, en)],
+    requests: [card(last)],
     links: [{ label: t('افتح الطلب', 'Open request'), to: `/account/requests/${last.ref}` }, ...(named ? [] : [allLink])],
   };
+}
+
+// ——— المساعد يحجز بدال العميل
+const BOOK = ['احجز', 'احجزلي', 'احجزي', 'اطلبلي', 'اطلب', 'جيبلي', 'ارسلي', 'book', 'hire'];
+// سؤال (مو طلب): يعرض الشركات وزر "احجز" بدون ما يفتح الطلب لحاله
+const ASK = ['كيف', 'ليش', 'لماذا', 'هل', 'متي', 'وش', 'ايش', 'شو', 'ايه', 'مين', 'افضل', 'احسن', 'ارخص', 'قارن', 'الفرق', 'سؤال', 'استفسار', 'how', 'why', 'what', 'which', 'who', 'best', 'cheapest', 'compare'];
+
+// ——— "افتح محفظتي" / "ودّيني للدعم": المساعد يفتح الصفحة بنفسه بدل ما يقول "روح لكذا"
+const OPEN = ['افتح', 'افتحلي', 'وديني', 'ودني', 'خذني', 'روح', 'رحني', 'دخلني', 'اعرض', 'اعرضلي', 'وين', 'فين', 'open', 'show', 'take', 'go', 'where'];
+// role: لمين الصفحة (auth = أي حساب، بدون = للكل) — الشركة أول عشان "ملفي" يروح لملف الشركة
+const PAGES = [
+  { role: 'company', keys: ['الطلبات', 'طلبات', 'requests'], to: '/company/requests', name: ['الطلبات', 'requests'] },
+  { role: 'company', keys: ['التقويم', 'تقويم', 'calendar'], to: '/company/calendar', name: ['التقويم', 'the calendar'] },
+  { role: 'company', keys: ['الاداء', 'الاحصائيات', 'احصائياتي', 'performance', 'stats'], to: '/company/performance', name: ['الأداء', 'performance'] },
+  { role: 'company', keys: ['العملاء', 'عملائي', 'customers'], to: '/company/customers', name: ['العملاء', 'customers'] },
+  { role: 'company', keys: ['الفريق', 'فريقي', 'الفنيين', 'team'], to: '/company/team', name: ['الفريق', 'your team'] },
+  { role: 'company', keys: ['خدماتي', 'الخدمات', 'اسعاري', 'الاسعار', 'offerings', 'services', 'prices'], to: '/company/offerings', name: ['خدماتك وأسعارك', 'your services and prices'] },
+  { role: 'company', keys: ['الصور', 'صوري', 'المعرض', 'اعمالي', 'gallery', 'photos'], to: '/company/gallery', name: ['معرض الأعمال', 'your gallery'] },
+  { role: 'company', keys: ['الدوام', 'ساعات', 'hours'], to: '/company/hours', name: ['ساعات العمل', 'working hours'] },
+  { role: 'company', keys: ['التوثيق', 'توثيق', 'verification', 'verify'], to: '/company/verification', name: ['التوثيق', 'verification'] },
+  { role: 'company', keys: ['التقييمات', 'تقييماتي', 'reviews'], to: '/company/reviews', name: ['التقييمات', 'reviews'] },
+  { role: 'company', keys: ['الفواتير', 'الاشتراك', 'الباقه', 'billing', 'subscription', 'invoices'], to: '/company/billing', name: ['الاشتراك والفواتير', 'billing'] },
+  { role: 'company', keys: ['ملفي', 'الملف', 'صفحتي', 'profile'], to: '/company/profile', name: ['ملف الشركة', 'your company profile'] },
+  { role: 'staff', keys: ['مهامي', 'مهام', 'jobs', 'tasks'], to: '/team', name: ['مهامك', 'your jobs'] },
+  { role: 'customer', keys: ['محفظتي', 'المحفظه', 'محفظه', 'رصيدي', 'wallet', 'balance'], to: '/account/wallet', name: ['محفظتك', 'your wallet'] },
+  { role: 'customer', keys: ['المفضله', 'مفضلتي', 'favorites', 'favourites', 'saved'], to: '/account/favorites', name: ['المفضلة', 'your favorites'] },
+  { role: 'customer', keys: ['نقاطي', 'النقاط', 'سجلي', 'السجل', 'points', 'history'], to: '/account/history', name: ['سجلك ونقاطك', 'your history and points'] },
+  { role: 'customer', keys: ['بلس', 'plus'], to: '/account/plus', name: ['فزعة بلس', 'Fazaa Plus'] },
+  { role: 'customer', keys: ['بيتي', 'اجهزتي', 'appliances'], to: '/account/home', name: ['بيتك وأجهزتك', 'your home'] },
+  { role: 'customer', keys: ['تقييماتي', 'reviews'], to: '/account/reviews', name: ['تقييماتك', 'your reviews'] },
+  // "افتح بلاغ": نموذج البلاغ الجديد يفتح على طول
+  { role: 'auth', keys: ['الدعم', 'دعم', 'بلاغ', 'تذكره', 'support', 'ticket'], to: '/account/support', state: { ticket: {} }, name: ['بلاغ جديد للدعم', 'a new support ticket'] },
+  { role: 'auth', keys: ['الاشعارات', 'اشعاراتي', 'notifications'], to: '/account/notifications', name: ['الإشعارات', 'notifications'] },
+  { role: 'auth', keys: ['كلمه', 'الباسورد', 'باسورد', 'الامان', 'password', 'security'], to: '/account/security', name: ['الأمان وكلمة المرور', 'security'] },
+  { role: 'auth', keys: ['حسابي', 'بياناتي', 'ملفي', 'الاعدادات', 'اعدادات', 'profile', 'settings', 'account'], to: '/account/profile', name: ['حسابك', 'your account'] },
+  { keys: ['العروض', 'الخصومات', 'deals', 'offers'], to: '/deals', name: ['العروض', 'deals'] },
+  { keys: ['الحاسبه', 'حاسبه', 'calculator'], to: '/price-calculator', name: ['حاسبة الأسعار', 'the price calculator'] },
+  { keys: ['المساعده', 'help'], to: '/help', name: ['مركز المساعدة', 'the help center'] },
+];
+
+function openPage({ words, role, user, t }) {
+  if (!has(words, OPEN)) return null;
+  // الزائر = عميل (الصفحات اللي تحتاج حساب تمر على تسجيل الدخول)
+  const page = PAGES.find((p) => (!p.role || p.role === 'auth' || p.role === (role || 'customer')) && has(words, p.keys));
+  if (!page) return null;
+  const name = t(page.name[0], page.name[1]);
+  if (page.role && !user) {
+    const to = `/login?next=${encodeURIComponent(page.to)}`;
+    return { text: t(`سجّل دخولك وأفتح لك ${name} على طول 👍`, `Sign in and I’ll open ${name} right away 👍`), go: { to }, links: [{ label: t('تسجيل الدخول', 'Sign in'), to }] };
+  }
+  return { text: t(`فتحت لك ${name} 👍`, `Opened ${name} for you 👍`), go: { to: page.to, state: page.state || null }, links: [{ label: name, to: page.to }] };
+}
+
+// "احجز لي فني تكييف المكيف ما يبرد" ← الشركة تشوف المشكلة بس: "فني تكييف المكيف ما يبرد"
+const REQUEST_LEAD = /^(?:(?:لو سمحت|من فضلك|ممكن|أبي|ابي|أبغى|ابغى|أبغي|ابغي|عايز|عاوز|أبا|ابا|أحجز|احجز|أحجزلي|احجزلي|أطلب|اطلب|أطلبلي|اطلبلي|جيبلي|أرسلي|ارسلي|لي|لى)[\s،,]+)+/u;
+function problemText(text) {
+  const clean = text.replace(REQUEST_LEAD, '').trim();
+  return clean.length >= 10 ? clean : text;
+}
+
+/** آخر مدينة للعميل: من آخر طلب أو عنوان محفوظ */
+async function knownCity(userId, cities) {
+  const [r] = await sql`
+    SELECT city_id FROM (
+      SELECT city_id, created_at FROM user_addresses WHERE user_id = ${userId}
+      UNION ALL
+      SELECT city_id, created_at FROM service_requests WHERE customer_id = ${userId}
+    ) x ORDER BY created_at DESC LIMIT 1`;
+  return r ? cities.find((c) => c.id === r.city_id) || null : null;
+}
+
+// ——— الشركة والفني يسألون عن أرقامهم: الطلبات الجديدة، مواعيد اليوم/بكرة، التقييم
+const NEW_WORDS = ['جديد', 'جديده', 'الجديده', 'ينتظر', 'تنتظر', 'تنتظرني', 'new', 'pending', 'waiting'];
+const DAY_WORDS = ['اليوم', 'بكره', 'بكرا', 'باكر', 'today', 'tomorrow'];
+const TOMORROW = ['بكره', 'بكرا', 'باكر', 'tomorrow'];
+const AGENDA = ['مواعيدي', 'جدولي', 'مهامي', 'شغلي', 'زياراتي', 'schedule', 'jobs', 'agenda'];
+const RATING = ['تقييمي', 'تقييماتي', 'تقييم', 'التقييم', 'نجومي', 'rating', 'reviews'];
+const SLOT_NAMES = { morning: ['الصبح', 'morning'], afternoon: ['العصر', 'afternoon'], evening: ['المسا', 'evening'] };
+// أضعف جزء في درجة فزعة ← وش يسوي عشان يرفعه
+const SCORE_MAX = { rating: 35, reliability: 20, speed: 15, verification: 15, experience: 10, profile: 5 };
+const SCORE_TIPS = {
+  rating: ['اطلب من عملاءك يقيّمونك بعد كل شغل — التقييم أكبر جزء في الدرجة.', 'Ask customers to rate you after each job — ratings are the biggest part.'],
+  reliability: ['لا تلغي طلب بعد ما تقبله، ورد على طلبات الضمان بسرعة.', 'Don’t cancel after accepting, and answer guarantee claims quickly.'],
+  speed: ['رد على الطلبات الجديدة خلال ساعة — شغّل التنبيهات على جوالك.', 'Reply to new requests within an hour — turn on phone alerts.'],
+  verification: ['وثّق السجل التجاري والجوال من صفحة التوثيق.', 'Verify your CR and phone from the verification page.'],
+  experience: ['كل طلب تخلّصه عن طريق فزعة يزيد خبرتك في الدرجة.', 'Every job you complete on Fazaa adds experience.'],
+  profile: ['كمّل ملفك: 3 صور أعمال على الأقل، وصف واضح، وشعار.', 'Complete your profile: 3+ work photos, a clear description and a logo.'],
+};
+const riyadhDay = (offset = 0) => new Date(Date.now() + 3 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const sar = (halalas) => Math.round(Number(halalas) || 0) / 100;
+
+async function businessReply({ user, role, words, t }) {
+  const company = role === 'company' ? (await sql`SELECT id, rating_avg::float8 AS rating_avg, rating_count FROM companies WHERE owner_id = ${user.id}`)[0] : null;
+  if (role === 'company' && !company) return null;
+  const reqWord = has(words, REQ_WORDS);
+  const intent = {
+    fresh: !!company && has(words, NEW_WORDS) && reqWord,
+    agenda: has(words, AGENDA) || (has(words, DAY_WORDS) && (reqWord || has(words, ['عندي', 'وش', 'ايش', 'what', 'have']))),
+    rating: !!company && has(words, RATING),
+  };
+  const open = (ref) => (company ? `/company/requests/${ref}` : `/team/jobs/${ref}`);
+  const where = (r) => r.district || t(r.city_ar, r.city_en);
+  if (intent.fresh) {
+    const rows = await sql`
+      SELECT sr.ref, sr.district, s.name_ar AS service_ar, s.name_en AS service_en, ci.name_ar AS city_ar, ci.name_en AS city_en, COUNT(*) OVER ()::int AS total
+      FROM service_requests sr JOIN services s ON s.id = sr.service_id LEFT JOIN cities ci ON ci.id = sr.city_id
+      WHERE sr.company_id = ${company.id} AND sr.status = 'new'
+      ORDER BY sr.created_at DESC LIMIT 3`;
+    if (!rows.length) return { text: t('ما عندك طلبات جديدة تنتظر ردك ✅', 'No new requests waiting for you ✅'), links: [{ label: t('كل الطلبات', 'All requests'), to: '/company/requests' }] };
+    return {
+      text: [
+        t(`عندك **${rows[0].total}** طلب جديد ينتظر ردك 👇`, `You have **${rows[0].total}** new request(s) waiting 👇`),
+        ...rows.map((r) => `• ${t(r.service_ar, r.service_en)} — ${where(r)}`),
+        t('الرد خلال ساعة يرفع درجة فزعة حقتك ⚡', 'Replying within an hour raises your Fazaa score ⚡'),
+      ].join('\n'),
+      links: [...rows.map((r) => ({ label: r.ref, to: open(r.ref) })), { label: t('كل الطلبات', 'All requests'), to: '/company/requests' }],
+    };
+  }
+  if (intent.agenda) {
+    const tomorrow = has(words, TOMORROW);
+    const when = tomorrow ? t('بكرة', 'tomorrow') : t('اليوم', 'today');
+    const rows = await sql`
+      SELECT sr.ref, sr.appointment_time, sr.district, s.name_ar AS service_ar, s.name_en AS service_en, ci.name_ar AS city_ar, ci.name_en AS city_en, u.name AS tech
+      FROM service_requests sr JOIN services s ON s.id = sr.service_id LEFT JOIN cities ci ON ci.id = sr.city_id LEFT JOIN users u ON u.id = sr.assigned_to
+      WHERE ${company ? sql`sr.company_id = ${company.id}` : sql`sr.assigned_to = ${user.id}`}
+        AND sr.status IN ('accepted', 'in_progress') AND sr.appointment_date = ${riyadhDay(tomorrow ? 1 : 0)}::date
+      ORDER BY CASE sr.appointment_time WHEN 'morning' THEN 1 WHEN 'afternoon' THEN 2 WHEN 'evening' THEN 3 ELSE 4 END, sr.id
+      LIMIT 8`;
+    const more = { label: company ? t('التقويم', 'Calendar') : t('مهامي', 'My jobs'), to: company ? '/company/calendar' : '/team' };
+    if (!rows.length) return { text: t(`ما عندك مواعيد ${when} 🌤️`, `No visits ${when} 🌤️`), links: [more] };
+    return {
+      text: [
+        t(`مواعيدك ${when} (${rows.length}) 👇`, `Your visits ${when} (${rows.length}) 👇`),
+        ...rows.map((r) => {
+          const slot = SLOT_NAMES[r.appointment_time];
+          return `• ${slot ? `${t(slot[0], slot[1])} — ` : ''}${t(r.service_ar, r.service_en)} — ${where(r)}${company && r.tech ? t(` (مع ${r.tech})`, ` (with ${r.tech})`) : ''}`;
+        }),
+      ].join('\n'),
+      links: [...rows.slice(0, 3).map((r) => ({ label: r.ref, to: open(r.ref) })), more],
+    };
+  }
+  if (intent.rating) {
+    const n = Number(company.rating_count) || 0;
+    return {
+      text: n
+        ? t(`تقييمك **${company.rating_avg.toFixed(1)}** من 5 (${n} تقييم) ⭐\n${SCORE_TIPS.rating[0]}`, `Your rating: **${company.rating_avg.toFixed(1)}**/5 (${n} reviews) ⭐\n${SCORE_TIPS.rating[1]}`)
+        : t(`ما عندك تقييمات للحين.\n${SCORE_TIPS.rating[0]}`, `No reviews yet.\n${SCORE_TIPS.rating[1]}`),
+      links: [{ label: t('التقييمات', 'Reviews'), to: '/company/reviews' }],
+    };
+  }
+  return null;
+}
+
+/** أرقام الشركة/الفني داخل أجوبة المواضيع (درجة فزعة، المستحقات، Pro، أرباح الفني) */
+async function businessFacts(kind, user, t) {
+  if (kind === 'staff') {
+    const e = await myEarnings(user.id, riyadhDay().slice(0, 7));
+    if (!e.pay) return [];
+    return [t(`هذا الشهر خلّصت ${e.totals.jobs} طلب، ومستحقك ${e.totals.earning} ريال.`, `This month: ${e.totals.jobs} jobs done, you’ve earned ${e.totals.earning} SAR.`)];
+  }
+  const [c] = await sql`SELECT id, plan, plan_expires_at, fazaa_score, fazaa_score_parts FROM companies WHERE owner_id = ${user.id}`;
+  if (!c) return [];
+  if (kind === 'score') {
+    if (c.fazaa_score == null) return [];
+    const parts = c.fazaa_score_parts || {};
+    const weak = Object.keys(SCORE_MAX).sort((a, b) => (Number(parts[a]) || 0) / SCORE_MAX[a] - (Number(parts[b]) || 0) / SCORE_MAX[b])[0];
+    return [t(`درجتك الحين: **${c.fazaa_score}** من 100. أسرع شي يرفعها: ${SCORE_TIPS[weak][0]}`, `Your score now: **${c.fazaa_score}**/100. Quickest win: ${SCORE_TIPS[weak][1]}`)];
+  }
+  if (kind === 'payouts') {
+    const [p] = await sql`
+      SELECT
+        (SELECT COUNT(*)::int FROM service_requests WHERE company_id = ${c.id} AND pay_status = 'held') AS held,
+        (SELECT COALESCE(SUM(amount_halalas), 0)::float8 FROM request_payouts WHERE company_id = ${c.id} AND status IN ('pending', 'on_hold')) AS waiting,
+        (SELECT COALESCE(SUM(amount_halalas), 0)::float8 FROM request_payouts WHERE company_id = ${c.id} AND status = 'paid' AND paid_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh') AS paid`;
+    return [
+      t(
+        `عندك ${p.held} طلب مدفوع ينتظر تأكيد العميل، و${sar(p.waiting)} ريال في الطريق لحسابك، وتحوّل لك هذا الشهر ${sar(p.paid)} ريال.`,
+        `${p.held} paid job(s) await customer confirmation, ${sar(p.waiting)} SAR is on its way, and ${sar(p.paid)} SAR was paid out this month.`
+      ),
+    ];
+  }
+  if (kind === 'pro') {
+    const active = c.plan === 'pro' && (!c.plan_expires_at || new Date(c.plan_expires_at) > new Date());
+    if (active) {
+      const until = c.plan_expires_at ? new Date(c.plan_expires_at).toISOString().slice(0, 10) : null;
+      return [until ? t(`أنت على باقة Pro لين ${until} ⭐`, `You’re on Pro until ${until} ⭐`) : t('أنت على باقة Pro ⭐', 'You’re on Pro ⭐')];
+    }
+    return [t('أنت الحين على الباقة المجانية.', 'You’re on the free plan now.')];
+  }
+  return [];
 }
 
 /** الخدمات اللي تنعرض كأزرار سريعة لما ما نفهم الرسالة */
@@ -408,12 +687,13 @@ async function recordMiss(text) {
 }
 
 /** أفضل 3 شركات للخدمة في المدينة + دليل الأسعار لو سأل عن السعر */
-async function serviceAnswer({ service, city, wantsPrice, urgent, intro, t, userId }) {
-  const ctx = { service: service.slug, city: city?.slug || null };
+async function serviceAnswer({ service, city, wantsPrice, urgent, intro, t, userId, problem = null, book = false, cityGuessed = false }) {
+  // book: العميل قال "احجز لي" ← نكمل الحجز بعد ما يقول المدينة
+  const ctx = { service: service.slug, city: city?.slug || null, problem, book: book && !city ? true : null };
   const svcName = t(service.nameAr, service.nameEn);
   if (!city) {
     return {
-      text: intro || t(`تمام، ${svcName} 👍 في أي مدينة؟`, `Got it, ${svcName} 👍 Which city?`),
+      text: intro || (book ? t(`تمام، أحجز لك ${svcName} 👍 في أي مدينة؟`, `Sure, I’ll book ${svcName} for you 👍 Which city?`) : t(`تمام، ${svcName} 👍 في أي مدينة؟`, `Got it, ${svcName} 👍 Which city?`)),
       chips: [],
       cityPicker: true,
       context: ctx,
@@ -431,14 +711,29 @@ async function serviceAnswer({ service, city, wantsPrice, urgent, intro, t, user
     if (guide) lines.push(t(`💰 ${svcName} في ${cityName} عادةً من ${guide.low} لـ ${guide.high} ريال.`, `💰 ${svcName} in ${cityName} usually costs ${guide.low}–${guide.high} SAR.`));
     else lines.push(t('الأسعار تختلف حسب الشغل — اطلب عروض من أكثر من شركة وقارن.', 'Prices depend on the job — request quotes from a few companies and compare.'));
   }
+  if (cityGuessed) lines.push(t(`📍 حطيت ${cityName} من طلباتك وعناوينك — اكتب اسم مدينة ثانية لو تبي.`, `📍 I used ${cityName} from your requests and addresses — type another city if you like.`));
   if (!companies.length) {
     lines.push(t(`ما لقيت شركات ${svcName} في ${cityName} للحين 😔 جرّب البحث في كل المدن.`, `No ${svcName} companies in ${cityName} yet 😔 Try searching all cities.`));
     return { text: lines.join('\n'), chips: [], links: [{ label: t('ابحث في كل المدن', 'Search all cities'), to: `/search?service=${service.slug}` }], context: ctx };
   }
-  lines.push(t(`هذي أفضل شركات ${svcName} في ${cityName} حسب درجة فزعة 👇`, `Here are the top ${svcName} companies in ${cityName} by Fazaa score 👇`));
+  const best = companies[0];
+  lines.push(
+    book
+      ? t(`تمام! فتحت لك طلب ${svcName} عند **${best.name}** (الأفضل حسب درجة فزعة) — راجعه واضغط «أرسل الطلب». تبي شركة ثانية؟ اضغط «احجز» جنبها 👇`, `Done! I opened a ${svcName} request with **${best.name}** (top Fazaa score) — review it and tap “Send”. Prefer another company? Tap “Book” next to it 👇`)
+      : t(`هذي أفضل شركات ${svcName} في ${cityName} حسب درجة فزعة 👇 اضغط «احجز» جنب أي شركة وأجهّز لك الطلب هنا.`, `Here are the top ${svcName} companies in ${cityName} by Fazaa score 👇 Tap “Book” next to any of them and I’ll prepare the request here.`)
+  );
   if (companies.some((c) => c.instant)) lines.push(t('⚡ اللي عليها حجز فوري: تختار موعدك ويتأكد على طول.', '⚡ Those with instant booking confirm your slot right away.'));
   if (urgent && service.urgent) links.push({ label: t('المفتوحة الحين', 'Open now'), to: `${searchLink}&openNow=1` });
-  return { text: lines.join('\n'), companies, links, chips: [], context: ctx };
+  // "احجز": نموذج الطلب حق الشركة يفتح في المحادثة معبّى (الخدمة + المدينة + المشكلة)؛ autoBook = يفتح لحاله عند الأفضل
+  return {
+    text: lines.join('\n'),
+    companies,
+    links,
+    chips: [],
+    context: ctx,
+    order: { serviceId: service.id, cityId: city.id, details: problem },
+    autoBook: book ? { slug: best.slug, name: best.name } : null,
+  };
 }
 
 /**
@@ -461,18 +756,28 @@ export async function assistantReply({ message, context = {}, history = [], user
   const reply = (r) => ({ ...base, ...r, context: { ...base.context, ...(r.context || {}) } });
 
   if (!text || (words.length <= 3 && has(words, GREET))) {
+    const status = user ? await greetingStatus({ user, role, t, en }).catch(() => null) : null;
     return reply({
-      text: t('هلا والله 👋 أنا مساعد فزعة. اسألني عن أي شي في المنصة — الطلبات، الدفع، النقاط، الضمان، أو اكتب مشكلتك بكلامك مثل «المكيف ما يبرد في الرياض» وأطلّع لك أفضل الشركات.', 'Hi 👋 I’m the Fazaa assistant. Ask me anything about the platform — requests, payments, points, guarantee — or describe your problem, e.g. "AC not cooling in Riyadh".'),
-      chips: popularChips(idx, t),
+      text: [
+        t('هلا والله 👋 أنا مساعد فزعة. اسألني عن أي شي في المنصة — الطلبات، الدفع، النقاط، الضمان، أو اكتب مشكلتك بكلامك مثل «المكيف ما يبرد في الرياض» وأطلّع لك أفضل الشركات.', 'Hi 👋 I’m the Fazaa assistant. Ask me anything about the platform — requests, payments, points, guarantee — or describe your problem, e.g. "AC not cooling in Riyadh".'),
+        status?.text,
+      ].filter(Boolean).join('\n'),
+      chips: status?.chips || popularChips(idx, t),
       menu: await welcomeMenu(en, role),
+      ...(status?.requests ? { requests: status.requests } : {}),
+      ...(status?.links ? { links: status.links } : {}),
     });
   }
   if (words.length <= 4 && has(words, THANKS)) {
     return reply({ text: t('العفو، بالخدمة دايمًا 🌿 تبي شي ثاني؟', 'You’re welcome 🌿 Anything else?'), chips: popularChips(idx, t) });
   }
-  if (user) {
+  if (user && role !== 'company' && role !== 'staff') {
     const mine = await myRequestsReply({ user, text, norm, words, t, en });
     if (mine) return reply(mine.empty ? { ...mine, chips: popularChips(idx, t) } : mine);
+  }
+  if (user && (role === 'company' || role === 'staff')) {
+    const biz = await businessReply({ user, role, words, t });
+    if (biz) return reply(biz);
   }
 
   const named = matchCity(text, idx.cities);
@@ -485,6 +790,26 @@ export async function assistantReply({ message, context = {}, history = [], user
   const faq = faqMatch(tokens, faqItems, t);
   const wantsPrice = has(words, PRICE);
   const urgent = has(words, URGENT);
+  // "أبي فني تكييف" / "المكيف خربان" / "احجز لي": المساعد يفتح الطلب عند الأفضل بنفسه (ويكمل لو سأل عن المدينة أول)
+  // — إلا لو كان سؤال (سعر، كيف، أفضل...)، أو الحساب شركة/فني (الطلبات للعملاء)
+  const asking = wantsPrice || has(words, ASK) || /[?؟]/.test(text);
+  const wantsBook = (!role || role === 'customer') && (has(words, BOOK) || !!context.book || !asking);
+  // العميل المسجّل: مدينته من آخر طلب أو عنوان محفوظ ← ما نسأله "أي مدينة؟" كل مرة
+  const cityFor = async () => {
+    if (city || !user || role === 'company' || role === 'staff') return { city, cityGuessed: false };
+    const guess = await knownCity(user.id, idx.cities);
+    return { city: guess, cityGuessed: !!guess };
+  };
+
+  if (!svc) {
+    const page = openPage({ words, role, user, t });
+    if (page) return reply(page);
+  }
+  // "احجز لي" بعد ما طلّعنا الشركات: نفتح الحجز للخدمة اللي كنا نتكلم عنها
+  if (has(words, BOOK) && !svc && context.service && words.length <= 5) {
+    const prev = idx.services.find((s) => s.slug === context.service);
+    if (prev) return reply(await serviceAnswer({ service: prev, ...(await cityFor()), wantsPrice, urgent, t, userId: user?.id, problem: context.problem || null, book: !role || role === 'customer' }));
+  }
 
   // سؤال عن المنصة (إلغاء، ضمان، نقاط، دفع...): أقوى من ذكر الخدمة إلا لو الموضوع نفسه "اطلب الخدمة"
   const topicWins = top && top.score >= CONFIDENT && (!svc || (!SERVICE_SOFT.has(top.topic.id) && (top.topic.action || (top.keyHits >= 1 && top.score >= 0.75))));
@@ -497,11 +822,13 @@ export async function assistantReply({ message, context = {}, history = [], user
   }
 
   if (faq && !svc) return reply({ text: faq.answer, links: faq.links });
-  if (svc) return reply(await serviceAnswer({ service: svc.service, city, wantsPrice, urgent, t, userId: user?.id }));
+  // وصف المشكلة (مو اسم الخدمة بس) ينحفظ عشان زر "اطلب منهم" يعبّي نموذج الطلب
+  const problem = words.length >= 3 ? problemText(text) : context.service === svc?.service.slug ? context.problem || null : null;
+  if (svc) return reply(await serviceAnswer({ service: svc.service, ...(await cityFor()), wantsPrice, urgent, t, userId: user?.id, problem, book: wantsBook }));
   // رد على "في أي مدينة؟" بكتابة المدينة بس
   if (city && context.service) {
     const prev = idx.services.find((s) => s.slug === context.service);
-    if (prev) return reply(await serviceAnswer({ service: prev, city, wantsPrice, urgent, t, userId: user?.id }));
+    if (prev) return reply(await serviceAnswer({ service: prev, city, wantsPrice, urgent, t, userId: user?.id, problem: context.problem || null, book: !!context.book }));
   }
   if (top && top.score >= CONFIDENT) return reply(await topicReply(top.topic, { t, en, user, base: {} }));
 
@@ -518,7 +845,7 @@ export async function assistantReply({ message, context = {}, history = [], user
     if (ai) {
       const aiSvc = idx.services.find((s) => s.slug === ai.serviceSlug);
       const aiCity = idx.cities.find((c) => c.slug === ai.citySlug) || city;
-      if (aiSvc) return reply({ ...(await serviceAnswer({ service: aiSvc, city: aiCity, wantsPrice, urgent, intro: ai.reply, t, userId: user?.id })), ai: true });
+      if (aiSvc) return reply({ ...(await serviceAnswer({ service: aiSvc, city: aiCity, wantsPrice, urgent, intro: ai.reply, t, userId: user?.id, problem: text, book: wantsBook })), ai: true });
       return reply({ text: ai.reply, ai: true, chips: popularChips(idx, t) });
     }
   }
@@ -597,9 +924,12 @@ export async function assistantPhotoReply({ buffer, message = '', lang = 'ar', c
   if (!ai) return { text: t('ما قدرت أفهم الصورة الحين 🙏 جرّب صورة أقرب، أو اكتب المشكلة بكلامك.', 'I couldn’t read the photo 🙏 Try a closer one, or describe the problem.'), chips: popularChips(idx, t), links: [], companies: [], context: {}, ai: false };
   const intro = en ? ai.replyEn : ai.reply;
   const service = idx.services.find((s) => s.slug === ai.serviceSlug);
-  const city = citySlug ? idx.cities.find((c) => c.slug === citySlug) : null;
+  const named = citySlug ? idx.cities.find((c) => c.slug === citySlug) : null;
+  // العميل المسجّل: مدينته من طلباته/عناوينه بدل "أي مدينة؟"، وكلامه مع الصورة يروح لنموذج الطلب
+  const guess = !named && user?.role === 'customer' ? await knownCity(user.id, idx.cities) : null;
+  const city = named || guess;
   const base = { chips: [], links: [], companies: [], context: {}, ai: true, danger: !!ai.danger };
   if (!service) return { ...base, text: intro, chips: popularChips(idx, t) };
-  const answer = await serviceAnswer({ service, city, wantsPrice: true, urgent: !!ai.danger, intro, t, userId: user?.id });
+  const answer = await serviceAnswer({ service, city, wantsPrice: true, urgent: !!ai.danger, intro, t, userId: user?.id, problem: String(message || '').trim() || null, cityGuessed: !!guess });
   return { ...base, ...answer, context: { ...(answer.context || {}), service: service.slug, city: city?.slug || null } };
 }
