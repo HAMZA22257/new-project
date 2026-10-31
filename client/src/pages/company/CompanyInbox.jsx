@@ -44,7 +44,7 @@ function InboxCard({ r, i }) {
         </div>
         {r.excerpt && <p className="line-clamp-2 text-[15px] leading-relaxed text-slate-700">{r.excerpt}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--line)] pt-3 text-sm text-slate-500">
-          <span className="flex items-center gap-1"><MapPin className="size-3.5" />{[L(cityById(r.cityId)), r.district].filter(Boolean).join(' — ')}</span>
+          <span className="flex items-center gap-1"><MapPin className="size-3.5" />{[L(cityById(r.cityId)), L(cityById(r.cityId)?.areas?.find((a) => a.id === r.areaId)) || r.district].filter(Boolean).join(' — ')}</span>
           {(r.appointmentDate || r.preferredDate) && (
             <span className={cx('flex items-center gap-1', r.appointmentDate && 'font-semibold text-brand-700')}>
               <Calendar className="size-3.5" />{formatDate(String(r.appointmentDate || r.preferredDate).slice(0, 10), locale, { year: undefined })}

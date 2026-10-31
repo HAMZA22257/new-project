@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PhoneCall, MessageCircle, MapPin, Calendar, Clock, Lock, ArrowRight, ArrowLeft, BadgeCheck, MessageSquareQuote, Lightbulb, RotateCcw, CalendarClock, Siren, Navigation, CalendarX2, Printer, HardHat, ReceiptText, Share2, ShieldCheck, Star } from 'lucide-react';
+import { PhoneCall, MessageCircle, MapPin, Clock, Lock, ArrowRight, ArrowLeft, BadgeCheck, MessageSquareQuote, Lightbulb, RotateCcw, CalendarClock, Siren, Navigation, CalendarX2, Printer, HardHat, ReceiptText, Share2, ShieldCheck, Star } from 'lucide-react';
 import Icon from './Icon.jsx';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { RequestChat, AppointmentFields, AppointmentModal, appointmentText } from './RequestChat.jsx';
@@ -33,7 +33,7 @@ import { shareLink } from '../lib/share.js';
 import { prepTips } from '../lib/prepTips.js';
 import SignQuote from './SignaturePad.jsx';
 
-const TIME = { morning: ['صباحًا', 'Morning'], afternoon: ['بعد الظهر', 'Afternoon'], evening: ['مساءً', 'Evening'], any: ['أي وقت', 'Any time'] };
+const TIME = { morning: ['الصبح', 'Morning'], afternoon: ['العصر', 'Afternoon'], evening: ['المسا', 'Evening'], any: ['أي وقت', 'Any time'] };
 
 export function ReviewForm({ refCode, onDone, existing = null, onCancel }) {
   const { tr } = useI18n();
@@ -79,6 +79,8 @@ export function ReviewForm({ refCode, onDone, existing = null, onCancel }) {
         <Button type="submit" loading={f.submitting} disabled={!complete}>{existing ? tr('احفظ التعديل', 'Save changes') : tr('انشر التقييم', 'Publish review')}</Button>
         {existing && <Button variant="ghost" onClick={onCancel}>{tr('إلغاء', 'Cancel')}</Button>}
       </div>
+      {/* الزر مقفول لين تكتمل النجوم — نقول ليش بدل ما يحتار */}
+      {!complete && <p className="text-sm text-slate-500">{tr('قيّم الأربعة (الجودة، الموعد، التعامل، السعر) عشان تنشر.', 'Rate all four (quality, punctuality, conduct, value) to publish.')}</p>}
     </form>
   );
 }
@@ -324,6 +326,7 @@ export default function RequestDetail({ side }) {
   if (error) return <ErrorAlert error={error} />;
   const r = data.request;
   const city = cityById(r.cityId);
+  const area = city?.areas?.find((a) => a.id === r.areaId);
   const backTo = r.staff ? '/team' : side === 'company' ? '/company/requests' : '/account/requests';
   // "اطلبها تاني": نفس الطلب لنفس الشركة بضغطة (نموذج الطلب يفتح معبّى ببيانات الطلب القديم)
   const canReorder = side === 'customer' && ['completed', 'rejected', 'cancelled'].includes(r.status) && r.company?.slug;
@@ -463,7 +466,7 @@ export default function RequestDetail({ side }) {
                 {r.canMarkOnTheWay && <Button variant="secondary" onClick={() => setOnWayOpen(true)}><Navigation className="size-4.5" /> {tr('في الطريق', 'On my way')}</Button>}
                 {side === 'company' && !r.staff && r.status === 'new' && <Button variant="ghost" onClick={() => setReferring(true)}>{tr('ما أقدر عليه؟ حوّله لشركة ثانية', 'Can’t do it? Pass it on')}</Button>}
                 {r.canEnterArrival && <ArrivalCodeInput r={r} onDone={(res) => { qc.setQueryData(['request', ref], res); toast.success(tr('تمام! بدأ الشغل ووصل العميل إشعار', 'Started — the customer was notified')); }} />}
-                {canReorder && <Button variant={r.status === 'completed' ? 'secondary' : 'primary'} onClick={reorder}><RotateCcw className="size-4.5" /> {tr('اطلبها تاني', 'Order again')}</Button>}
+                {canReorder && <Button variant={r.status === 'completed' ? 'secondary' : 'primary'} onClick={reorder}><RotateCcw className="size-4.5" /> {tr('اطلبها مرة ثانية', 'Order again')}</Button>}
                 {canReorder && r.status === 'completed' && r.technician && <Button variant="secondary" onClick={sameTech}><HardHat className="size-4.5" /> {tr(`اطلب ${r.technician.name.split(' ')[0]} مرة ثانية`, `Request ${r.technician.name.split(' ')[0]} again`)}</Button>}
               </div>
             )}
@@ -519,21 +522,23 @@ export default function RequestDetail({ side }) {
               <MapPin className="mt-0.5 size-4.5 shrink-0 text-brand-600" />
               <div>
                 <dt className="sr-only">{tr('الموقع', 'Location')}</dt>
-                <dd className="font-semibold text-slate-800">{[L(city), r.district].filter(Boolean).join(' — ')}</dd>
+                <dd className="font-semibold text-slate-800">{[L(city), area ? L(area) : r.district].filter(Boolean).join(' — ')}</dd>
                 {r.address && <dd className="text-slate-600">{r.address}</dd>}
                 {r.contactHidden && <dd className="text-sm text-slate-500">{tr('العنوان التفصيلي يطلع بعد قبول الطلب', 'Full address shown after acceptance')}</dd>}
               </div>
             </div>
-            {r.preferredDate && (
-              <div className="flex items-center gap-2.5 rounded-2xl bg-slate-50 p-3">
-                <Calendar className="size-4.5 text-brand-600" />
-                <dd className="font-semibold text-slate-800">{formatDate(r.preferredDate, locale)}</dd>
+            {/* الوقت اللي اختاره العميل وهو يطلب — بعنوان واضح عشان ما يلخبط مع موعد الزيارة المحدد */}
+            {!r.appointment && (
+              <div className="flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3 sm:col-span-2">
+                <Clock className="mt-0.5 size-4.5 shrink-0 text-brand-600" />
+                <div>
+                  <dt className="text-sm text-slate-500">{side === 'customer' ? tr('الوقت اللي يناسبك', 'Your preferred time') : tr('الوقت اللي يناسب العميل', 'Customer’s preferred time')}</dt>
+                  <dd className="font-semibold text-slate-800">
+                    {[r.preferredDate && formatDate(r.preferredDate, locale), tr(...TIME[r.preferredTime || 'any'])].filter(Boolean).join(' — ')}
+                  </dd>
+                </div>
               </div>
             )}
-            <div className="flex items-center gap-2.5 rounded-2xl bg-slate-50 p-3">
-              <Clock className="size-4.5 text-brand-600" />
-              <dd className="font-semibold text-slate-800">{tr(...TIME[r.preferredTime || 'any'])}</dd>
-            </div>
           </dl>
           {r.attachments.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2">
@@ -671,7 +676,7 @@ export default function RequestDetail({ side }) {
           )}
           {r.review.canEdit && (
             <Button variant="ghost" size="sm" className="mt-3" onClick={() => setEditingReview(true)}>
-              {tr('الشركة صلّحت المشكلة؟ عدّل تقييمك', 'Did the company fix it? Edit your review')}
+              {r.review.rating < 4 ? tr('الشركة صلّحت المشكلة؟ عدّل تقييمك', 'Did the company fix it? Edit your review') : tr('عدّل تقييمك', 'Edit your review')}
             </Button>
           )}
         </section>

@@ -10,6 +10,7 @@ import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { api, get, post, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
+import { auditLabel } from '../../lib/auditLabels.js';
 import { displayPhone, formatDate, formatDateTime } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { BulkBar, ExportButton, SelectBox, useSelection } from './AdminOps.jsx';
@@ -227,7 +228,7 @@ export function AdminUser() {
         <ul className="divide-y divide-slate-100 text-sm">
           {activity.map((a, i) => (
             <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
-              <span className="font-mono text-slate-700">{a.action}</span>
+              <span className="text-slate-700" title={a.action}>{auditLabel(a.action, tr)}</span>
               <span className="text-slate-500"><bdi dir="ltr">{a.ip}</bdi> · {formatDateTime(a.createdAt, locale)}</span>
             </li>
           ))}
@@ -600,7 +601,7 @@ export function AdminAudit() {
               <tbody className="divide-y divide-slate-100">
                 {data.logs.map((l) => (
                   <tr key={l.id}>
-                    <td className="px-4 py-2 font-mono">{l.action}{l.meta && <span className="block max-w-xs truncate text-xs text-slate-500" dir="ltr" title={JSON.stringify(l.meta)}>{JSON.stringify(l.meta)}</span>}</td>
+                    <td className="px-4 py-2"><span title={l.action}>{auditLabel(l.action, tr)}</span>{l.meta && <span className="block max-w-xs truncate text-xs text-slate-500" dir="ltr" title={JSON.stringify(l.meta)}>{JSON.stringify(l.meta)}</span>}</td>
                     <td className="px-4 py-2">{l.actorName || '—'}<span className="ltr block text-xs text-slate-500">{l.actorEmail}</span></td>
                     <td className="px-4 py-2" dir="ltr">{l.targetType ? `${l.targetType}#${l.targetId}` : '—'}</td>
                     <td className="px-4 py-2" dir="ltr">{l.ip || '—'}</td>

@@ -198,7 +198,13 @@ export function createApp() {
         res.setHeader('Content-Encoding', encoding);
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         res.type(path.extname(file));
-        return res.sendFile(file + ext);
+        // dotfiles: allow — المسار اتأكدنا إنه داخل assets، ومجلد المشروع نفسه ممكن يكون فيه مجلد يبدأ بنقطة
+        return res.sendFile(file + ext, { dotfiles: 'allow' }, (err) => {
+          if (!err || res.headersSent) return;
+          // الملف المضغوط اختفى بين الفحص والإرسال: نكمّل للملف العادي بدل خطأ 500
+          res.removeHeader('Content-Encoding');
+          next();
+        });
       }
       next();
     });
@@ -216,6 +222,8 @@ export function createApp() {
         },
       })
     );
+    // ملف قديم من نسخة سابقة (بعد تحديث الموقع) يرجع 404 مو صفحة HTML — عشان الواجهة تعرف وتعيد التحميل
+    app.use('/assets', (_req, res) => res.status(404).type('text/plain').send('Not found'));
     app.use(async (req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
@@ -226,7 +234,7 @@ export function createApp() {
         res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: meta.canonical || req.path }));
       } catch (err) {
         log.error('page meta failed', { path: req.path, err });
-        res.sendFile(indexHtml);
+        res.sendFile(indexHtml, { dotfiles: 'allow' });
       }
     });
   } else if (!config.isTest) {

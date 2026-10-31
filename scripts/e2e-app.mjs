@@ -37,6 +37,11 @@ for (const status of ['accepted', 'in_progress', 'completed']) await ac.owner.po
 await sql`UPDATE companies SET fazaa_score = 82, fazaa_score_at = now()`;
 const [{ email: ownerEmail }] = await sql`SELECT u.email FROM users u JOIN companies c ON c.owner_id = u.id WHERE c.id = ${ac.companyId}`;
 
-const info = { base, ref, companySlug: ac.slug, customer: { email: customerEmail, password }, owner: { email: ownerEmail, password } };
+const info = { base, ref, companySlug: ac.slug, customer: { email: customerEmail, password }, owner: { email: ownerEmail, password }, admin: { email: admin.email, password: 'Owner#Pass2026!', totpSecret: admin.totpSecret } };
+// صندوق الإيميلات التجريبي (روابط التفعيل والدعوات) على المنفذ اللي بعده — للاختبارات بس
+const { testOutbox } = await imp('src/integrations/email.js');
+const { createServer } = await import('node:http');
+createServer((_q, s) => s.setHeader('content-type', 'application/json').end(JSON.stringify(testOutbox.slice(-50)))).listen(port + 1, '127.0.0.1');
+info.outbox = `http://127.0.0.1:${port + 1}`;
 fs.writeFileSync(process.env.E2E_INFO || path.join(os.tmpdir(), 'fazaa-e2e.json'), JSON.stringify(info, null, 2));
 console.log(`E2E READY ${base}`);

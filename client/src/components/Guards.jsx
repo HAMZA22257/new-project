@@ -1,5 +1,5 @@
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { useAuth, homeFor } from '../lib/auth.jsx';
+import { useAuth, homeFor, justSignedOut } from '../lib/auth.jsx';
 import { PageLoader } from './ui.jsx';
 
 // حماية الصفحات في الواجهة لتحسين التجربة فقط — الحماية الحقيقية في الخادم لكل طلب
@@ -8,6 +8,7 @@ export function RequireAuth({ children, roles }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) return <PageLoader />;
+  if (!user && justSignedOut()) return <Navigate to="/" replace />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   // الحساب غير المؤكد يُكمل تأكيد بريده أولًا
   if (!user.emailVerified) return <Navigate to="/verify-email" replace state={{ next: location.pathname + location.search }} />;

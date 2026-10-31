@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { Routes, Route } from 'react-router-dom';
 import Layout, { ScrollToTop } from './components/Layout.jsx';
 import { RequireAuth, GuestOnly } from './components/Guards.jsx';
@@ -99,6 +100,7 @@ export default function App() {
     <>
       <ScrollToTop />
       <StepUpDialog />
+      <ErrorBoundary>
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/s/:slug" element={<MiniSite />} />
@@ -153,6 +155,7 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </>
   );
 }

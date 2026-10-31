@@ -20,7 +20,7 @@ import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { get, post } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
-import { formatDate, formatNumber, formatPrice } from '../../lib/format.js';
+import { arPlural, formatDate, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { ScoreBreakdown, ScoreTips } from '../../components/FazaaScore.jsx';
 import { page, usePreload } from '../../lib/lazyPage.jsx';
@@ -438,7 +438,7 @@ function CompanyHome({ data }) {
       <div>
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="font-bold text-slate-800">{tr('آخر 30 يوم', 'Last 30 days')}</h2>
-          {reqs.new > 0 && <Link to="/company/requests" className="link text-sm">{tr(`عندك ${reqs.new} طلب جديد`, `${reqs.new} new requests`)}</Link>}
+          {reqs.new > 0 && <Link to="/company/requests" className="link text-sm">{tr(`عندك ${arPlural(reqs.new, { one: 'طلب جديد', two: 'طلبين جداد', few: 'طلبات جديدة', many: 'طلب جديد' }, locale)}`, `${reqs.new} new requests`)}</Link>}
         </div>
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <KpiCard icon={Eye} label={tr('زيارات الصفحة', 'Page views')} value={stats?.totals.view ?? 0} series={series.map((d) => d.view)} />
@@ -448,7 +448,7 @@ function CompanyHome({ data }) {
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <StatCard label={tr('مرات الحفظ', 'Saves')} value={formatNumber(stats?.favorites ?? 0, locale)} icon={Heart} />
-          <StatCard label={tr('متوسط التقييم', 'Avg. rating')} value={c.ratingCount ? `${formatNumber(c.rating, locale)} / 5` : '—'} icon={Star} hint={tr(`${c.ratingCount} تقييم`, `${c.ratingCount} reviews`)} />
+          <StatCard label={tr('متوسط التقييم', 'Avg. rating')} value={c.ratingCount ? `${formatNumber(c.rating, locale)} / 5` : '—'} icon={Star} hint={tr(arPlural(c.ratingCount, { one: 'تقييم واحد', two: 'تقييمين', few: 'تقييمات', many: 'تقييم' }, locale), `${c.ratingCount} reviews`)} />
         </div>
       </div>
 

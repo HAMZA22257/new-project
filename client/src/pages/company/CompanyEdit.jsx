@@ -237,7 +237,7 @@ export function CompanyProfile({ company: c }) {
         <h2 className="text-lg font-bold sm:col-span-2">{tr('التواصل', 'Contact')}</h2>
         <PhoneField label={tr('رقم الهاتف', 'Phone')} required value={v.phone} onChange={f.set('phone')} error={f.errors.phone} hint={tr('إذا غيّرت الرقم تنشال شارة التوثيق لين توثّقه من جديد.', 'Changing it removes the verified badge until re-verified.')} />
         <PhoneField label={tr('واتساب (جوال)', 'WhatsApp (mobile)')} value={v.whatsapp} onChange={f.set('whatsapp')} error={f.errors.whatsapp} />
-        <TextField type="email" label={tr('الإيميل', 'Email')} value={v.email} onChange={f.set('email')} error={f.errors.email} />
+        <TextField type="email" label={tr('إيميل الشركة (اختياري)', 'Business email (optional)')} hint={tr('يطلع للعملاء في صفحتك — حط إيميل الشركة مو إيميلك الشخصي.', 'Shown on your public page — use a business address, not your personal one.')} value={v.email} onChange={f.set('email')} error={f.errors.email} />
         <TextField type="url" label={tr('الموقع الإلكتروني', 'Website')} placeholder="https://" value={v.website} onChange={f.set('website')} error={f.errors.website} />
         {[['x', 'X'], ['instagram', 'Instagram'], ['snapchat', 'Snapchat'], ['tiktok', 'TikTok'], ['linkedin', 'LinkedIn']].map(([k, label]) => (
           <TextField key={k} type="url" label={label} placeholder="https://" value={v[k]} onChange={f.set(k)} error={f.errors[`socials.${k}`]} />

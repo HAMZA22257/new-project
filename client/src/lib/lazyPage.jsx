@@ -13,8 +13,28 @@ export const loadModule = (loader) =>
     return m;
   });
 
+/** فشل تحميل ملف صفحة (غالبًا بعد تحديث الموقع: ملفات النسخة القديمة انحذفت) */
+export const isChunkError = (err) => /dynamically imported module|Importing a module script failed|error loading dynamically|Unable to preload|Loading chunk/i.test(String(err?.message || err));
+
+/** يعيد تحميل الصفحة مرة وحدة عشان يجيب النسخة الجديدة — وما يكررها خلال 30 ثانية (بدون حلقة لو النت مقطوع) */
+export function reloadForNewVersion() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('fazaa-chunk-reload') || 0) < 30_000) return false;
+    sessionStorage.setItem('fazaa-chunk-reload', String(Date.now()));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
 export function page(loader, name = 'default') {
-  const Lazy = lazy(() => loadModule(loader).then((m) => ({ default: m[name] })));
+  const Lazy = lazy(() =>
+    loadModule(loader)
+      .then((m) => ({ default: m[name] }))
+      // ننتظر إعادة التحميل بدل ما نعرض شاشة خطأ لحظة
+      .catch((err) => (isChunkError(err) && reloadForNewVersion() ? new Promise(() => {}) : Promise.reject(err)))
+  );
   function Page(props) {
     const Ready = loaded.get(loader)?.[name];
     return Ready ? <Ready {...props} /> : <Lazy {...props} />;

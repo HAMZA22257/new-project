@@ -25,7 +25,7 @@ export function RequestChat({ r, side }) {
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState(null);
   const fileRef = useRef(null);
-  // "ابعت موقعي": الموقع يتجهز كمعاينة، وما يوصل إلا لما تضغط أرسل
+  // "أرسل موقعي": الموقع يتجهز كمعاينة، وما يوصل إلا لما تضغط أرسل
   const [location, setLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   // بصمة صوتية: تسجيل ← معاينة ← أرسل
@@ -244,7 +244,7 @@ export function RequestChat({ r, side }) {
             <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة أو فيديو', 'Attach a photo or video')}>
               <Camera className="size-5" />
             </button>
-            <button type="button" onClick={shareLocation} disabled={locating} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300 disabled:opacity-60" aria-label={tr('ابعت موقعي', 'Send my location')}>
+            <button type="button" onClick={shareLocation} disabled={locating} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300 disabled:opacity-60" aria-label={tr('أرسل موقعي', 'Send my location')}>
               {locating ? <Loader2 className="size-5 animate-spin" /> : <MapPin className="size-5" />}
             </button>
             {canRecordVoice() && !photo && !voice.clip && (

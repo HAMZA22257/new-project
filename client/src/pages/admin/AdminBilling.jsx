@@ -118,8 +118,7 @@ function Plans() {
           <div key={p.id} className="card p-5">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="font-bold">{L(p)}</h3>
-                <p className="text-sm text-slate-500"><bdi className="font-mono">{p.code}</bdi></p>
+                <h3 className="font-bold" title={p.code}>{L(p)}</h3>
               </div>
               <Button variant="ghost" size="icon" onClick={() => setEditing(p)} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4" /></Button>
             </div>

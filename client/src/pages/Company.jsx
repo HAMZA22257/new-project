@@ -21,7 +21,7 @@ import { useSite } from '../lib/site.jsx';
 import { get, put } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { useAuth } from '../lib/auth.jsx';
-import { DAYS, arCount, displayPhone, formatDate, formatNumber, formatPrice, formatTime, localText, priceLabel, telHref, whatsappHref } from '../lib/format.js';
+import { DAYS, arCount, arPlural, displayPhone, formatDate, formatNumber, formatPrice, formatTime, localText, priceLabel, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import BeforeAfter, { splitGallery } from '../components/BeforeAfter.jsx';
 import { srcSet } from '../lib/images.js';
@@ -129,7 +129,7 @@ function ReviewsSummary({ s }) {
           {v.cons?.map((x) => <span key={x} className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">• {x}</span>)}
         </div>
       )}
-      <p className="mt-2 text-[11px] text-slate-500">{tr(`ملخص تلقائي من ${formatNumber(s.count, locale)} تقييم حقيقي`, `Auto-summary of ${s.count} real reviews`)}</p>
+      <p className="mt-2 text-[11px] text-slate-500">{tr(`ملخص تلقائي من ${arPlural(s.count, { one: 'تقييم حقيقي واحد', two: 'تقييمين حقيقيين', few: 'تقييمات حقيقية', many: 'تقييم حقيقي' }, locale)}`, `Auto-summary of ${s.count} real reviews`)}</p>
     </div>
   );
 }
@@ -447,7 +447,7 @@ export default function CompanyPage({ mini = false }) {
   );
 
   const stats = [
-    c.ratingCount > 0 && [formatNumber(c.rating, locale), tr(`من ${formatNumber(c.ratingCount, locale)} تقييم`, `from ${c.ratingCount} reviews`)],
+    c.ratingCount > 0 && [formatNumber(c.rating, locale), tr(`من ${arPlural(c.ratingCount, { one: 'تقييم واحد', two: 'تقييمين', few: 'تقييمات', many: 'تقييم' }, locale)}`, `from ${c.ratingCount} reviews`)],
     c.completedCount > 0 && [formatNumber(c.completedCount, locale), tr('طلب خلص عن طريق المنصة', 'jobs done on the platform')],
     c.yearsExperience > 0 && [formatNumber(c.yearsExperience, locale), tr(`${arCount(c.yearsExperience, 'سنة', 'سنوات')} خبرة`, 'years of experience')],
     data.offerings.length > 0 && [formatNumber(data.offerings.length, locale), tr('خدمة بأسعارها', 'priced services')],

@@ -131,7 +131,7 @@ export function FunnelCard() {
   const top = Math.max(1, data.steps[0].count);
   return (
     <section className="panel p-5 sm:p-6">
-      <h2 className="text-lg font-bold">{tr('فين الناس بتقف؟ (آخر 30 يوم)', 'Where do people drop off? (last 30 days)')}</h2>
+      <h2 className="text-lg font-bold">{tr('وين يوقف الناس؟ (آخر 30 يوم)', 'Where do people drop off? (last 30 days)')}</h2>
       <p className="mt-1 text-sm text-slate-500">{tr('كل خطوة ونسبة اللي كمّلوا من الخطوة اللي قبلها — أقل نسبة هي المكان اللي نخسر فيه العملاء.', 'Each step and how many continued from the previous one — the lowest % is where we lose people.')}</p>
       <ol className="mt-4 space-y-2.5">
         {data.steps.map((s) => (

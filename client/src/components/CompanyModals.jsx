@@ -66,9 +66,9 @@ export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSav
       <TextField type="date" label={tr('الموعد المناسب', 'Preferred date')} min={today} value={f.values.preferredDate} onChange={f.set('preferredDate')} error={f.errors.preferredDate} />
       <SelectField label={tr('الوقت المناسب', 'Preferred time')} value={f.values.preferredTime} onChange={f.set('preferredTime')}>
         <option value="any">{tr('أي وقت', 'Any time')}</option>
-        <option value="morning">{tr('صباحًا', 'Morning')}</option>
-        <option value="afternoon">{tr('بعد الظهر', 'Afternoon')}</option>
-        <option value="evening">{tr('مساءً', 'Evening')}</option>
+        <option value="morning">{tr('الصبح', 'Morning')}</option>
+        <option value="afternoon">{tr('العصر', 'Afternoon')}</option>
+        <option value="evening">{tr('المسا', 'Evening')}</option>
       </SelectField>
       <PhoneField
         label={tr('رقم جوالك للتواصل', 'Your mobile number')}
@@ -207,6 +207,11 @@ export function RequestModal({ open, onClose, company, offerings, initial, onSen
   const draftOn = !!user && user.role === 'customer' && canRequest && !again;
   const { data: draftData } = useQuery({ queryKey: ['request-draft', company.id], queryFn: () => get(`/requests/drafts/${company.id}`), enabled: draftOn, staleTime: 0 });
   const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    // الجوال من آخر طلب لو الخانة فاضية
+    const last = draftData?.lastPhone;
+    if (last) f.setValues((s) => (s.contactPhone ? s : { ...s, contactPhone: last }));
+  }, [draftData?.lastPhone]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const d = draftData?.draft;
     if (!d || restored) return;
@@ -356,7 +361,7 @@ export function RequestModal({ open, onClose, company, offerings, initial, onSen
             )}
           </div>
           <VideoPick video={video} onChange={setVideo} />
-          {!again?.sameTechFrom && <Checkbox className="sm:col-span-2" checked={autoForward} onChange={(e) => setAutoForward(e.target.checked)} label={tr('ما تستناش: لو الشركة ما ردت خلال 3 ساعات، ابعت طلبي لأحسن شركتين ثانيين', 'Don’t wait: if they don’t reply in 3 hours, send my request to the 2 best other companies')} />}
+          {!again?.sameTechFrom && <Checkbox className="sm:col-span-2" checked={autoForward} onChange={(e) => setAutoForward(e.target.checked)} label={tr('لا تنتظر: لو الشركة ما ردت خلال 3 ساعات، أرسل طلبي لأحسن شركتين ثانيتين', 'Don’t wait: if they don’t reply in 3 hours, send my request to the 2 best other companies')} />}
         </form>
       )}
     </Modal>

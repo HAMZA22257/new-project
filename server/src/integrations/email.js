@@ -350,7 +350,7 @@ ${row('طلبات خلصت', n.completed + trend(n.completed, b.completed))}
 ${row('مدفوع عن طريق فزعة', sar(n.paid))}
 ${row('عمولة فزعة', sar(n.commission))}
 </table>
-<p style="margin-top:18px;font-weight:bold">فين الناس بتقف (آخر 7 أيام):</p>
+<p style="margin-top:18px;font-weight:bold">وين يوقف الناس (آخر 7 أيام):</p>
 <p style="font-size:14px">${s.funnel.map((f) => `${steps[f.step]}: <b>${f.count}</b>${f.fromPrev != null ? ` (${f.fromPrev}%)` : ''}`).join(' ← ')}</p>
 ${todo.length ? `<p style="margin-top:18px;font-weight:bold">يحتاجك:</p><p>${todo.join('<br>')}</p>` : '<p style="margin-top:18px">ما فيه شي يحتاجك هالأسبوع 👌</p>'}
 ${button(link, 'افتح لوحة الإدارة')}`

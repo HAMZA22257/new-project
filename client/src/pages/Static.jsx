@@ -256,7 +256,8 @@ export function Legal({ kind }) {
   return (
     <>
       <PageHero title={title} />
-      <div className="container-page grid gap-8 py-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-14">
+      {/* grid-cols-[minmax(0,1fr)] على الجوال: بدونها شريط الأقسام يوسّع العمود وتصير الصفحة أعرض من الشاشة */}
+      <div className="container-page grid grid-cols-[minmax(0,1fr)] gap-8 py-10 lg:grid-cols-[240px_minmax(0,1fr)] lg:py-14">
         {list.length > 1 && (
           <nav aria-label={tr('محتويات الصفحة', 'On this page')} className="lg:sticky lg:top-28 lg:self-start">
             <p className="mb-2 text-sm font-bold text-slate-500">{tr('في هذي الصفحة', 'On this page')}</p>
@@ -273,7 +274,6 @@ export function Legal({ kind }) {
           </nav>
         )}
         <div className="max-w-[70ch] space-y-4">
-          {!parsed && <Alert tone="warning">{tr('نسخة أولية — يُنصح بمراجعتها من مستشار قانوني قبل الإطلاق الرسمي.', 'Initial version — have it reviewed by a legal advisor before launch.')}</Alert>}
           {list.map(([t, text], i) => (
             <section key={i} id={`s-${i + 1}`} className="panel scroll-mt-28 p-5 sm:p-7">
               {t && <h2 className="flex items-center gap-3 text-xl font-bold"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm text-brand-700">{i + 1}</span>{t}</h2>}

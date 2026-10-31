@@ -729,7 +729,9 @@ const draftSchema = z.object({
 const draftParams = validate({ params: z.object({ companyId: zId }) });
 r.get('/drafts/:companyId', requireAuth, draftParams, async (req, res) => {
   const d = await one(sql`SELECT data, updated_at FROM request_drafts WHERE user_id = ${req.user.id} AND company_id = ${req.v.params.companyId} AND updated_at > now() - interval '30 days'`);
-  res.json({ draft: d ? { ...d.data, savedAt: d.updated_at } : null });
+  // جوال آخر طلب: يتعبّى لحاله لو العميل ما حفظ جواله في ملفه
+  const last = await one(sql`SELECT contact_phone FROM service_requests WHERE customer_id = ${req.user.id} AND contact_phone IS NOT NULL ORDER BY created_at DESC LIMIT 1`);
+  res.json({ draft: d ? { ...d.data, savedAt: d.updated_at } : null, lastPhone: last?.contact_phone || null });
 });
 r.put('/drafts/:companyId', requireAuth, limits.drafts, validate({ params: z.object({ companyId: zId }), body: draftSchema }), async (req, res) => {
   if (req.user.role !== 'customer') throw forbidden();

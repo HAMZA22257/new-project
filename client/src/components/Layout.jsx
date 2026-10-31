@@ -15,6 +15,7 @@ import { patch, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { forgetCompanyInvite, forgetReferral, storedCompanyInvite, storedReferral } from '../lib/referral.js';
 import { useOnline } from '../lib/offline.js';
+import ErrorBoundary from './ErrorBoundary.jsx';
 
 /** بدون إنترنت: الصفحات تطلع بآخر نسخة محفوظة، والإرسال يرجع يشتغل أول ما يرجع النت */
 function OfflineBanner() {
@@ -190,9 +191,11 @@ export default function Layout() {
         <div key={transitionKey} className={enterClass}>
           {/* الهيدر يبقى ظاهرًا أثناء تحميل صفحة لأول مرة */}
           {/* أغلب الصفحات تبدأ بقسم تحت الهيدر (under-header) — التحميل ياخذ نفس المكان فما تنط الصفحة لفوق لما تجهز */}
-          <Suspense fallback={<div className="under-header"><PageLoader /></div>}>
-            <Outlet />
-          </Suspense>
+          <ErrorBoundary>
+            <Suspense fallback={<div className="under-header"><PageLoader /></div>}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </main>
       <Footer />

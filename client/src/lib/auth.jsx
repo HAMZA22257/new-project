@@ -9,6 +9,10 @@ const AuthContext = createContext(null);
 // بيانات عامة لا تخص المستخدم — تبقى بعد تسجيل الخروج
 const PUBLIC_QUERIES = new Set(['site-settings', 'catalog', 'market-meta']);
 
+// وقت الخروج: الصفحة المحمية اللي كان فيها يوديه للرئيسية مو لصفحة الدخول (عشان ما يدخل أحد بعده على صفحته)
+let signedOutAt = 0;
+export const justSignedOut = () => Date.now() - signedOutAt < 5000;
+
 export function AuthProvider({ children }) {
   const qc = useQueryClient();
   const { data, isLoading, refetch } = useQuery({
@@ -54,6 +58,7 @@ export function AuthProvider({ children }) {
     // نفك ربط الجهاز بالحساب أول (عشان ما توصل إشعاراته لمن يستخدم الجهاز بعده)، ثم الخروج
     const request = unlinkPush().then(() => post('/auth/logout').catch(() => post('/auth/logout')));
     await qc.cancelQueries({ predicate: (q) => !PUBLIC_QUERIES.has(q.queryKey[0]) });
+    signedOutAt = Date.now();
     setUser(null);
     clearOfflineCache();
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && !PUBLIC_QUERIES.has(q.queryKey[0]) });

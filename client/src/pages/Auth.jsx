@@ -582,7 +582,9 @@ export function ResetPassword() {
   const [params] = useSearchParams();
   const token = params.get('token') || '';
   const welcome = params.get('welcome') === '1';
-  usePageTitle(welcome ? tr('إعداد حساب المالك', 'Owner setup') : tr('كلمة مرور جديدة', 'New password'));
+  // رابط دعوة الفني من صاحب الشركة: ترحيب بدل «كلمة مرور جديدة» (حسابه جديد، ما عنده أجهزة نطلّعه منها)
+  const invite = params.get('invite') === '1';
+  usePageTitle(welcome ? tr('إعداد حساب المالك', 'Owner setup') : invite ? tr('فعّل حسابك', 'Activate your account') : tr('كلمة مرور جديدة', 'New password'));
   const f = useForm({ password: '', confirm: '' });
   const [done, setDone] = useState(false);
 
@@ -598,11 +600,13 @@ export function ResetPassword() {
 
   return (
     <AuthShell
-      title={welcome ? tr('هلا بك في فزعة', 'Welcome to Fazaa') : tr('تعيين كلمة مرور جديدة', 'Set a new password')}
+      title={welcome ? tr('هلا بك في فزعة', 'Welcome to Fazaa') : invite ? tr('هلا بك في الفريق', 'Welcome to the team') : tr('تعيين كلمة مرور جديدة', 'Set a new password')}
       subtitle={
         welcome
           ? tr('هذا حساب مالك المنصة. اختر كلمة مرور قوية ما تستخدمها في أي موقع ثاني (12 حرف أو أكثر).', 'This is the platform owner account. Choose a strong, unique password (12+ characters).')
-          : tr('بعد التعيين بنطلّعك من كل الأجهزة عشان نحميك.', "You'll be signed out of all devices for safety.")
+          : invite
+            ? tr('صاحب الشركة أضافك كفني في فزعة. اختر كلمة مرور لحسابك، وبعدها تدخل وتشوف المهام اللي تتوزع عليك.', 'Your company added you as a technician. Choose a password, then sign in to see the jobs assigned to you.')
+            : tr('بعد التعيين بنطلّعك من كل الأجهزة عشان نحميك.', "You'll be signed out of all devices for safety.")
       }
     >
       {done ? (
@@ -610,16 +614,23 @@ export function ResetPassword() {
           <Alert tone="success" title={tr('انحفظت كلمة المرور', 'Password saved')}>
             {welcome
               ? tr('سجّل الدخول الحين، وبيطلب منك الموقع تفعّل التحقق بخطوتين عن طريق تطبيق Google Authenticator عشان يحمي حساب الإدارة.', 'Sign in now; you will be asked to enable two-step verification.')
-              : tr('تقدر الحين تسجّل دخولك بكلمة المرور الجديدة.', 'You can now sign in with your new password.')}
+              : invite
+                ? tr('حسابك جاهز. سجّل دخولك بإيميلك وكلمة المرور اللي اخترتها وتلقى مهامك.', 'Your account is ready. Sign in with your email and new password to see your jobs.')
+                : tr('تقدر الحين تسجّل دخولك بكلمة المرور الجديدة.', 'You can now sign in with your new password.')}
           </Alert>
-          <Button to="/login" size="lg" className="w-full">{tr('تسجيل الدخول', 'Sign in')}</Button>
+          <Button to={invite ? '/login?next=%2Fteam' : '/login'} size="lg" className="w-full">{tr('تسجيل الدخول', 'Sign in')}</Button>
         </div>
       ) : !token ? (
         <Alert tone="error">{tr('الرابط ناقص. اطلب رابط جديد.', 'Incomplete link. Request a new one.')}</Alert>
       ) : (
         <form onSubmit={submit} className="space-y-5" noValidate>
           <ErrorAlert error={f.error} />
-          {f.error?.code === 'invalid_token' && <Link to="/forgot-password" className="link block">{tr('اطلب رابط جديد', 'Request a new link')}</Link>}
+          {f.error?.code === 'invalid_token' &&
+            (invite ? (
+              <p className="text-sm text-slate-600">{tr('رابط الدعوة انتهى أو استخدمته قبل. اطلب من صاحب الشركة يرسل لك الدعوة مرة ثانية، أو جرّب تسجّل دخولك.', 'This invite expired or was already used. Ask the owner to resend it, or try signing in.')}</p>
+            ) : (
+              <Link to="/forgot-password" className="link block">{tr('اطلب رابط جديد', 'Request a new link')}</Link>
+            ))}
           <div>
             <PasswordField label={tr('كلمة المرور الجديدة', 'New password')} autoComplete="new-password" value={f.values.password} onChange={f.set('password')} error={f.errors.password} />
             {!f.errors.password && <PasswordStrength value={f.values.password} />}

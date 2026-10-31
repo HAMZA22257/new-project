@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { del, get, post } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
-import { formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
+import { arPlural, formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { IdentityBadge } from '../../components/Identity.jsx';
 import { TeamStatement } from '../../components/TeamPay.jsx';
@@ -139,7 +139,7 @@ export default function CompanyTeam() {
                   {m.identityVerified && <IdentityBadge />}
                   {m.ratingCount > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800" title={tr('متوسط تقييم العملاء للطلبات اللي اشتغلها', 'Average customer rating on their jobs')}>
-                      <Star className="size-3.5 fill-current" aria-hidden="true" /> {formatNumber(m.rating, locale)} <span className="font-normal">({tr(`${formatNumber(m.ratingCount, locale)} تقييم`, `${m.ratingCount} reviews`)})</span>
+                      <Star className="size-3.5 fill-current" aria-hidden="true" /> {formatNumber(m.rating, locale)} <span className="font-normal">({tr(arPlural(m.ratingCount, { one: 'تقييم واحد', two: 'تقييمين', few: 'تقييمات', many: 'تقييم' }, locale), `${m.ratingCount} reviews`)})</span>
                     </span>
                   )}
                   {m.completedJobs > 0 && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">{tr(`${formatNumber(m.completedJobs, locale)} طلب خلّصه`, `${m.completedJobs} jobs done`)}</span>}

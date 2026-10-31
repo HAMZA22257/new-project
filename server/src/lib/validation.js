@@ -55,6 +55,11 @@ function phoneSchema({ mobileOnly }) {
     .string()
     .max(25)
     .transform((v, ctx) => {
+      // خانة فاضية = «مطلوب» مو «الرقم غلط»
+      if (!v.trim()) {
+        ctx.addIssue({ code: 'custom', message: 'required' });
+        return z.NEVER;
+      }
       const p = normalizePhone(v);
       if (!p || (mobileOnly && p.type !== 'mobile')) {
         ctx.addIssue({ code: 'custom', message: mobileOnly ? 'invalid_mobile' : 'invalid_phone' });

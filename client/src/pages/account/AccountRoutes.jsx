@@ -153,7 +153,7 @@ function ReorderButton({ r }) {
   }
   return (
     <button type="button" onClick={go} disabled={busy} className="mt-2 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60">
-      <RotateCcw className={cx('size-4', busy && 'animate-spin')} /> {tr('اطلبها تاني', 'Order again')}
+      <RotateCcw className={cx('size-4', busy && 'animate-spin')} /> {tr('اطلبها مرة ثانية', 'Order again')}
     </button>
   );
 }

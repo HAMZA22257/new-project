@@ -499,6 +499,16 @@ export function useForm(initial) {
   const [error, setError] = useState(null);
   const [meta, setMeta] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // كل محاولة إرسال فيها أخطاء تنزّل الصفحة (أو النافذة) لأول خانة غلط وتحط المؤشر فيها
+  const [failed, setFailed] = useState(0);
+  useEffect(() => {
+    if (!failed) return;
+    const scope = [...document.querySelectorAll('[role="dialog"]')].pop() || document;
+    const el = scope.querySelector('[aria-invalid="true"]') || scope.querySelector('[role="alert"]');
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (el.matches('input, textarea, select')) el.focus({ preventScroll: true });
+  }, [failed]);
 
   const set = (name) => (e) => {
     const v = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e;
@@ -517,6 +527,7 @@ export function useForm(initial) {
       setMeta(err?.data || null);
       if (err?.fields && Object.keys(err.fields).length) setErrors(err.fields);
       if (err?.code !== 'validation_failed' || !Object.keys(err.fields || {}).length) setError(err);
+      setFailed((n) => n + 1);
       return undefined;
     } finally {
       setSubmitting(false);

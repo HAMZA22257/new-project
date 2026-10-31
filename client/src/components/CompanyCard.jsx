@@ -145,7 +145,8 @@ export default function CompanyCard({ company: c, comparable = false }) {
                 <MapPin className="size-3.5 text-slate-400" aria-hidden="true" /> {L(city)}
                 {c.distanceKm != null && (
                   <span className="text-slate-500" title={c.distanceApprox ? tr('تقريبية: من وسط مدينة الشركة', 'Approximate: from the city center') : undefined}>
-                    · {c.distanceApprox ? '≈ ' : ''}{formatNumber(c.distanceKm, locale)} {tr('كم', 'km')}
+                    {/* أقل من كيلو: «قريب منك» بدل «≈ 0 كم» */}
+                    · {c.distanceKm < 1 ? tr('قريب منك', 'Nearby') : <>{c.distanceApprox ? '≈ ' : ''}{formatNumber(c.distanceKm, locale)} {tr('كم', 'km')}</>}
                   </span>
                 )}
               </span>

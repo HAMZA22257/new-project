@@ -33,9 +33,12 @@ export default function ComparePage() {
 
   if (!slugs.length) {
     return (
+      <>
+      <PageHero title={tr('قارن الشركات', 'Compare companies')} />
       <div className="container-page py-12">
         <EmptyState icon={Scale} title={tr('ما اخترت شركات للمقارنة', 'No companies to compare')} description={tr('من نتائج البحث اضغط "قارن" على شركتين أو ثلاث، وبعدين افتح المقارنة.', 'Tap “Compare” on two or three companies in the search results, then open the comparison.')} action={<Button to="/search"><Search className="size-4" /> {tr('دوّر على الشركات', 'Browse companies')}</Button>} />
       </div>
+      </>
     );
   }
   if (loading) return <PageLoader />;

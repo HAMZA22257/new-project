@@ -21,6 +21,13 @@ export function formatNumber(n, locale = 'ar') {
 /** تمييز العدد بالعربي: من 3 إلى 10 بالجمع (5 خدمات)، وغير ذلك بالمفرد (12 خدمة) */
 export const arCount = (n, one, few) => (n >= 3 && n <= 10 ? few : one);
 
+/** العدد مع كلمته كاملة: 1 «تقييم واحد»، 2 «تقييمين»، 3–10 «3 تقييمات»، وغيرها «11 تقييم» (بدل «1 تقييم» و«2 طلب») */
+export function arPlural(n, { one, two, few, many }, locale = 'ar') {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  return `${formatNumber(n, locale)} ${arCount(n, many, few)}`;
+}
+
 /** مدة قراءة المقال: "دقيقة قراءة"، "دقيقتان قراءة"، "5 دقائق قراءة" */
 export function readTime(n, isAr) {
   if (!isAr) return `${n} min read`;

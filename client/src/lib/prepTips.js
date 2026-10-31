@@ -14,7 +14,7 @@ const TIPS = [
 ];
 const GENERAL = [
   ['خلّ جوالك قريب — الفني يتصل لما يقرّب.', 'Keep your phone close — the technician calls when nearby.'],
-  ['جهّز الموقع على الخريطة (زر «ابعت موقعي» في المحادثة).', 'Share your location from the chat (Send my location).'],
+  ['جهّز الموقع على الخريطة (زر «أرسل موقعي» في المحادثة).', 'Share your location from the chat (Send my location).'],
   ['لو فيه موقف للسيارة، قول للفني.', 'If there’s parking, tell the technician.'],
 ];
 

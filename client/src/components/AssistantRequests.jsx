@@ -128,7 +128,7 @@ function RequestCard({ initial, onNavigate }) {
           )}
           {card.can.rebook && (
             <button type="button" className={btn('rebook')} onClick={rebook}>
-              <Repeat2 className="size-4" /> {tr('اطلب تاني', 'Book again')}
+              <Repeat2 className="size-4" /> {tr('اطلب مرة ثانية', 'Book again')}
             </button>
           )}
         </div>

@@ -2,7 +2,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { Badge, cx } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { formatDate, formatNumber } from '../lib/format.js';
+import { arPlural, formatDate, formatNumber } from '../lib/format.js';
 import { useEnterClass } from '../lib/motion.js';
 
 /** إطار اللوحات (الشركة، حسابي، الإدارة، البائع): رأس فاتح بهوية الموقع + قائمة جانبية ثابتة */
@@ -76,7 +76,7 @@ export function ProgressRing({ value, size = 88, label }) {
 
 const STATUS = {
   new: ['جديد', 'New', 'brand'],
-  accepted: ['تم القبول', 'Accepted', 'green'],
+  accepted: ['انقبل', 'Accepted', 'green'],
   in_progress: ['قاعد يتنفذ', 'In progress', 'amber'],
   completed: ['خلص', 'Completed', 'green'],
   rejected: ['مرفوض', 'Rejected', 'red'],
@@ -277,7 +277,7 @@ export function notificationText(n, tr) {
     company_followed_offer: [`${d.company} ${d.kind === 'deal' ? 'فتحت عرض حي جديد' : 'نزّلت عرض جديد'}: ${d.title} 🏷️`, `${d.company} posted a new ${d.kind === 'deal' ? 'neighborhood deal' : 'offer'}: ${d.title} 🏷️`],
     company_campaign: [`${d.company}: ${d.title} — ${d.body}`, `${d.company}: ${d.title} — ${d.body}`],
     deal_reached: [`اكتمل عدد الجيران في «${d.title}» 🎉 انفتح طلبك ${d.ref} بالسعر المخفّض`, `«${d.title}» unlocked 🎉 your request ${d.ref} is open at the deal price`],
-    deal_company_reached: [`${d.first ? 'اكتمل عرض الحي' : 'جار جديد انضم لعرض الحي'} «${d.title}» — عندك ${d.count} طلب جديد`, `${d.first ? 'Your neighborhood deal unlocked' : 'A new neighbor joined'} «${d.title}» — ${d.count} new request(s)`],
+    deal_company_reached: [`${d.first ? 'اكتمل عرض الحي' : 'جار جديد انضم لعرض الحي'} «${d.title}» — عندك ${arPlural(d.count, { one: 'طلب جديد', two: 'طلبين جداد', few: 'طلبات جديدة', many: 'طلب جديد' })}`, `${d.first ? 'Your neighborhood deal unlocked' : 'A new neighbor joined'} «${d.title}» — ${d.count} new request(s)`],
     deal_failed: [`عرض الحي «${d.title}» ${d.cancelled ? 'انلغى' : 'ما اكتمل عدده'} — ما انفتحت طلبات وما عليك شي`, `The neighborhood deal «${d.title}» ${d.cancelled ? 'was cancelled' : 'didn’t reach enough neighbors'} — nothing to pay`],
     request_forwarded: [`${d.company} ما ردت خلال 3 ساعات — بعتنا طلبك لـ ${d.count} شركات ثانية عشان ما تستنى`, `${d.company} didn’t reply in 3 hours — we sent your request to ${d.count} other companies`],
     request_work_photos: [`${d.company} رفعت صور الشغل بعد ما خلص 📸 — شوف النتيجة في طلبك ${d.ref}`, `${d.company} uploaded after-work photos 📸 — see the result in ${d.ref}`],

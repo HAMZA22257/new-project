@@ -265,7 +265,7 @@ r.post(
           VALUES (${req.user.id}, ${slug}, ${b.name}, ${b.kind}, ${individual ? b.freelanceDoc : null}, ${individual ? null : b.crNumber},
             ${individual ? null : cr.legalName ?? b.legalName ?? b.name}, ${cr.status ?? null}, ${cr.expiryDate ?? null},
             ${tx.json(cr.activities || [])}, ${cr.mode === 'wathq' ? new Date() : null}, ${verified ? new Date() : null},
-            ${verified ? 'wathq' : null}, ${b.phone}, ${b.cityId}, ${req.user.email})
+            ${verified ? 'wathq' : null}, ${b.phone}, ${b.cityId}, NULL)
           RETURNING id`;
         await tx`INSERT INTO company_service_areas (company_id, city_id) VALUES (${c.id}, ${b.cityId})`;
         // دعوة من شركة ثانية (الاثنين ياخذون شهر Pro بعد التوثيق)

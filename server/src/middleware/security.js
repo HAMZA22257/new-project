@@ -19,7 +19,8 @@ export const securityHeaders = helmet({
       styleSrc: ["'self'"],
       // tile.openstreetmap.org: صور خريطة الشركات في صفحة البحث فقط (لا تُرسل أي بيانات مستخدم)
       imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
-      fontSrc: ["'self'"],
+      // data: أجزاء الخطوط الصغيرة (اللي يختارها المدير من المظهر) تنبني مضمّنة داخل ملف التنسيق
+      fontSrc: ["'self'", 'data:'],
       connectSrc: ["'self'"],
       // blob: تشغيل البصمات في المحادثة (تنجاب بالصلاحية وبعدين تشتغل من الذاكرة)
       mediaSrc: ["'self'", 'blob:'],
@@ -134,7 +135,8 @@ function limiter(name, { windowMs, limit, byUser = false, shared = false, code =
     legacyHeaders: false,
     store: shared ? new PostgresStore(name) : undefined,
     passOnStoreError: false,
-    keyGenerator: (req) => (byUser && req.user ? `u:${req.user.id}` : ipKeyGenerator(req.ip)),
+    // req.ip يكون فاضي لو الزائر قفل الاتصال قبل ما نوصل للطلب — بدونه المكتبة تطيح بخطأ 500
+    keyGenerator: (req) => (byUser && req.user ? `u:${req.user.id}` : ipKeyGenerator(req.ip || req.socket?.remoteAddress || '0.0.0.0')),
     handler: (_req, res, _next, options) => {
       res.status(429).json({ error: { code, retryAfter: Math.ceil(options.windowMs / 1000) } });
     },

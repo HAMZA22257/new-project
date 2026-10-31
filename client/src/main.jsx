@@ -23,6 +23,7 @@ import './index.css';
 import { trackStep } from './lib/funnel.js';
 import { initOfflineCache } from './lib/offline.js';
 import { applyTextSize } from './lib/textSize.js';
+import { reloadForNewVersion } from './lib/lazyPage.jsx';
 
 // يلتقط عرض "تثبيت التطبيق" من المتصفح مبكرًا (قبل رسم الواجهة)
 initInstall();
@@ -40,6 +41,10 @@ const queryClient = new QueryClient({
 });
 
 initOfflineCache(queryClient);
+// ملف مسبق التحميل من نسخة قديمة (بعد تحديث الموقع): نعيد التحميل مرة وحدة ونجيب الجديدة
+window.addEventListener('vite:preloadError', (e) => {
+  if (reloadForNewVersion()) e.preventDefault();
+});
 applyTextSize();
 
 createRoot(document.getElementById('root')).render(

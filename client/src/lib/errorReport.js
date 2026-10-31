@@ -4,7 +4,8 @@ import { post } from './api.js';
 const sent = new Set();
 let count = 0;
 
-function report(message, stack) {
+export function reportError(message, stack) {
+  if (import.meta.env.DEV && !import.meta.env.VITE_REPORT_ERRORS) return;
   const key = String(message).slice(0, 200);
   // حد معقول لكل فتحة صفحة، وما نكرر نفس الخطأ
   if (!message || sent.has(key) || count >= 5) return;
@@ -18,12 +19,12 @@ export function installErrorReporting() {
   window.addEventListener('error', (e) => {
     // أخطاء تحميل ملفات من إضافات المتصفح أو مواقع ثانية ما تهمنا
     if (!e.message || (e.filename && !e.filename.startsWith(window.location.origin))) return;
-    report(e.message, e.error?.stack);
+    reportError(e.message, e.error?.stack);
   });
   window.addEventListener('unhandledrejection', (e) => {
     const r = e.reason;
     // أخطاء الـ API المعروفة (رموز مثل validation_failed) مو أعطال
     if (r?.status && r.status < 500) return;
-    report(r?.message || String(r), r?.stack);
+    reportError(r?.message || String(r), r?.stack);
   });
 }
