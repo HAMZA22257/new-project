@@ -55,7 +55,7 @@ export function AdminUsers() {
         />
         <form onSubmit={(e) => { e.preventDefault(); setTerm(q); setPage(1); }} className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4.5 -translate-y-1/2 text-slate-400" />
-          <input className="input ps-10" placeholder={tr('اسم، بريد، جوال...', 'Name, email, phone...')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('بحث', 'Search')} />
+          <input className="input ps-10" placeholder={tr('اسم، بريد، جوال…', 'Name, email, phone…')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr('بحث', 'Search')} />
         </form>
       </div>
       <ErrorAlert error={error} />

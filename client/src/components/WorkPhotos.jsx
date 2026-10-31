@@ -75,7 +75,7 @@ export default function WorkPhotos({ r, side }) {
                 ))}
                 {canUpload && (
                   <button type="button" onClick={() => pick(kind)} disabled={!!busy} className="flex size-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-[var(--line)] text-xs font-semibold text-slate-500 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-60">
-                    <ImagePlus className="size-5" /> {busy === `up-${kind}` ? tr('يرفع...', 'Uploading...') : tr('أضف', 'Add')}
+                    <ImagePlus className="size-5" /> {busy === `up-${kind}` ? tr('يرفع…', 'Uploading…') : tr('أضف', 'Add')}
                   </button>
                 )}
                 {!list.length && !canUpload && <p className="text-sm text-slate-400">—</p>}

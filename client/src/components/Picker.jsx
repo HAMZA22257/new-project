@@ -185,7 +185,7 @@ export function Picker({ label, icon, value, onChange, options, allLabel, placeh
                 setQ(e.target.value);
                 setActive(0);
               }}
-              placeholder={tr('اكتب للبحث...', 'Type to search...')}
+              placeholder={tr('اكتب للبحث…', 'Type to search…')}
               className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--input-bg)] ps-10 pe-4 text-[15px] focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
             />
           </label>

@@ -95,7 +95,7 @@ export function MarketHome() {
         <Boxes className="pointer-events-none absolute -bottom-10 -end-8 size-72 text-[var(--market)] opacity-[0.06]" strokeWidth={1} aria-hidden="true" />
         <div className="container-page relative grid gap-10 py-12 sm:py-16 lg:grid-cols-[1.55fr_1fr] lg:items-center">
           <div>
-            <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--market-glow)_40%,transparent)] bg-[var(--surface)] px-3.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
+            <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-[color-mix(in_oklab,var(--market-glow)_40%,transparent)] bg-[var(--surface)] px-3.5 py-1 text-sm font-semibold text-brand-700">
               <Boxes className="size-4" aria-hidden="true" /> {tr('سوق المنشآت · B2B', 'B2B marketplace')}
             </p>
             <h1 className="animate-rise h-display mt-4 max-w-3xl" style={{ '--delay': '70ms' }}>

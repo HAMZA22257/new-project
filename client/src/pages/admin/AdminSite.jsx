@@ -202,7 +202,7 @@ function LogoUploader({ data }) {
         <p className="text-sm text-slate-500">{tr('PNG بخلفية شفافة أفضل (أو JPG / WebP) — لين 4MB. يطلع فوق وتحت في الموقع وفي تبويب المتصفح.', 'Transparent PNG works best (or JPG / WebP), up to 4MB. Shown in the header, footer and browser tab.')}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <label className={cx('inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700', busy && 'pointer-events-none opacity-60')}>
-            <Upload className="size-4" /> {busy ? tr('قاعد نرفع...', 'Uploading...') : data.logo ? tr('غيّر الشعار', 'Change logo') : tr('ارفع الشعار', 'Upload logo')}
+            <Upload className="size-4" /> {busy ? tr('قاعد نرفع…', 'Uploading…') : data.logo ? tr('غيّر الشعار', 'Change logo') : tr('ارفع الشعار', 'Upload logo')}
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={busy} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
           {data.logo && (

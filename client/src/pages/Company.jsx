@@ -6,6 +6,8 @@ import {
   BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Share2, Sparkles, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
   Crown,
   Wrench,
+  Moon,
+  Users,
 } from 'lucide-react';
 import { Alert, Avatar, Badge, Button, EmptyState, PageLoader, Pagination, Stars, cx } from '../components/ui.jsx';
 import { trackEvent, useCanSave, useFavoriteToggle, VerificationBadges } from '../components/CompanyCard.jsx';
@@ -493,14 +495,14 @@ export default function CompanyPage({ mini = false }) {
                     {data.openNow ? <span className="live-dot bg-emerald-500! after:bg-emerald-500!" aria-hidden="true" /> : <Clock className="size-4" />}
                     {data.openNow ? tr('فاتحين الحين', 'Open now') : tr('مسكّرين الحين', 'Closed now')}
                   </span>
-                  {data.specialHours && <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-sm font-semibold text-indigo-800">🌙 {tr(`${data.specialHours.label === 'ramadan' ? 'دوام رمضان' : data.specialHours.label === 'eid' ? 'دوام العيد' : 'دوام خاص'}: ${data.specialHours.text} (${formatDate(data.specialHours.from, locale)} – ${formatDate(data.specialHours.to, locale)})`, `Special hours: ${data.specialHours.text}`)}</span>}
+                  {data.specialHours && <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-100 px-3 py-1 text-sm font-semibold text-ink-700"><Moon className="size-4" aria-hidden="true" /> {tr(`${data.specialHours.label === 'ramadan' ? 'دوام رمضان' : data.specialHours.label === 'eid' ? 'دوام العيد' : 'دوام خاص'}: ${data.specialHours.text} (${formatDate(data.specialHours.from, locale)} – ${formatDate(data.specialHours.to, locale)})`, `Special hours: ${data.specialHours.text}`)}</span>}
                   {c.pro && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1 text-sm font-bold text-white">
                       <Crown className="size-4" aria-hidden="true" /> {tr('شركة Pro', 'Pro company')}
                     </span>
                   )}
                   <WarrantyBadge days={c.warrantyDays} large />
-                  {c.femaleTeam && <span className="inline-flex items-center gap-1.5 rounded-full bg-pink-50 px-3 py-1 text-sm font-bold text-pink-800">👩‍🔧 {tr('فريق نسائي', 'Female team')}</span>}
+                  {c.femaleTeam && <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-50 px-3 py-1 text-sm font-bold text-coral-700"><Users className="size-4" aria-hidden="true" /> {tr('فريق نسائي', 'Female team')}</span>}
                   {c.fastReply && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--sun)_22%,var(--surface))] px-3 py-1 text-sm font-bold text-ink-700 ring-1 ring-[color-mix(in_oklab,var(--sun)_55%,transparent)]">
                       <Zap className="size-4 fill-[var(--sun)] text-amber-600" /> {tr('يرد خلال ساعة', 'Replies within an hour')}
@@ -633,7 +635,7 @@ export default function CompanyPage({ mini = false }) {
                                     <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[15px] font-bold tabular-nums text-brand-800">{priceLabel(p, locale)}</span>
                                     {canRequest && p.instant && (
                                       <Button size="sm" onClick={() => setInstant({ o, p })} aria-label={tr(`احجز الحين ${[o.title, p.label].filter(Boolean).join(' — ')}`, `Book now ${o.title}`)}>
-                                        ⚡ {tr('احجز الحين', 'Book now')}
+                                        <Zap className="size-4" aria-hidden="true" /> {tr('احجز الحين', 'Book now')}
                                       </Button>
                                     )}
                                     {canRequest && !p.instant && ['fixed', 'from'].includes(p.priceType) && (

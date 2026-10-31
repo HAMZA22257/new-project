@@ -32,7 +32,7 @@ function Progress({ d }) {
   return (
     <div>
       <div className="h-2.5 overflow-hidden rounded-full bg-[var(--mist)]">
-        <div className="h-full rounded-full bg-brand-600 transition-all duration-700" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-brand-600 transition-[width] duration-700" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1.5 text-xs font-semibold text-slate-600">
         {d.status === 'reached'

@@ -116,12 +116,12 @@ function PastCompanies() {
   return (
     <section>
       <h2 className="mb-3 text-lg font-bold">{tr('شركات تعاملت معها قبل', 'Companies you’ve used before')}</h2>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-3 sm:grid-cols-2">
         {list.map((c) => (
           <li key={c.id} className="panel flex items-center gap-3 p-4">
             <Avatar src={c.logo} name={c.name} size="size-12" className="rounded-xl" />
             <div className="min-w-0 flex-1">
-              <Link to={`/companies/${c.slug}`} className="block truncate font-bold hover:text-brand-700">{c.name}</Link>
+              <Link to={`/companies/${c.slug}`} className="line-clamp-2 font-bold leading-snug hover:text-brand-700">{c.name}</Link>
               <p className="truncate text-sm text-slate-500">
                 {L(c.lastService)} · {formatDate(c.lastAt, locale)}
                 {c.times > 1 && tr(` · ${c.times} مرات`, ` · ${c.times} times`)}

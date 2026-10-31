@@ -17,7 +17,7 @@ export const ASSET_KINDS = (tr) => ({
   ac: [tr('مكيف', 'AC'), 6],
   water_heater: [tr('سخان ماء', 'Water heater'), 12],
   car: [tr('سيارة', 'Car'), 6],
-  appliance: [tr('جهاز منزلي (غسالة، ثلاجة...)', 'Home appliance'), 12],
+  appliance: [tr('جهاز منزلي (غسالة، ثلاجة…)', 'Home appliance'), 12],
   water_tank: [tr('خزان ماء', 'Water tank'), 6],
   water_filter: [tr('فلتر مياه', 'Water filter'), 6],
   pool: [tr('مسبح', 'Pool'), 1],

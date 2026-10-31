@@ -43,7 +43,7 @@ describe('chat inside a request', () => {
     vi.mocked(get).mockResolvedValue({ canSend: true, messages: [{ id: 1, mine: false, body: 'هلا، متى يناسبك نجي؟', createdAt: new Date().toISOString() }] });
     renderChat({ r: { ref: 'R100', company: { name: 'مؤسسة البرودة' } }, side: 'customer' });
     expect(await screen.findByText('هلا، متى يناسبك نجي؟')).toBeInTheDocument();
-    const box = screen.getByPlaceholderText('اكتب رسالتك...');
+    const box = screen.getByPlaceholderText('اكتب رسالتك…');
     await userEvent.type(box, 'بكرة العصر');
     await userEvent.click(screen.getByRole('button', { name: 'أرسل' }));
     expect(post).toHaveBeenCalledWith('/requests/R100/messages', { body: 'بكرة العصر' });
@@ -54,7 +54,7 @@ describe('chat inside a request', () => {
     vi.mocked(get).mockResolvedValue({ canSend: true, messages: [] });
     const { container } = renderChat({ r: { ref: 'R200', company: { name: 'شركة' } }, side: 'customer' });
     expect(screen.getByText('ما فيه رسايل للحين. اكتب أول رسالة تحت.')).toBeInTheDocument();
-    await screen.findByPlaceholderText('اكتب رسالتك...');
+    await screen.findByPlaceholderText('اكتب رسالتك…');
     const file = new File(['x'], 'leak.jpg', { type: 'image/jpeg' });
     await userEvent.upload(container.querySelector('input[type="file"]'), file);
     expect(screen.getByAltText('الصورة اللي بترسلها')).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe('chat inside a request', () => {
     vi.mocked(get).mockResolvedValue({ canSend: false, messages: [{ id: 1, mine: true, body: 'شكرًا', createdAt: new Date().toISOString() }] });
     renderChat({ r: { ref: 'R300', company: { name: 'شركة' } }, side: 'customer' });
     await screen.findByText('شكرًا');
-    expect(screen.queryByPlaceholderText('اكتب رسالتك...')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('اكتب رسالتك…')).not.toBeInTheDocument();
   });
 });
 

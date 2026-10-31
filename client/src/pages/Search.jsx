@@ -59,7 +59,7 @@ function Toggle({ label, checked, onChange }) {
     <label className="flex cursor-pointer items-center justify-between gap-3 py-1.5 text-[15px] text-slate-800">
       {label}
       <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-      <span className="relative h-6 w-10 shrink-0 rounded-full bg-slate-200 transition peer-checked:bg-brand-600 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-100 after:absolute after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-all after:content-[''] ltr:after:left-0.5 ltr:peer-checked:after:left-[18px] rtl:after:right-0.5 rtl:peer-checked:after:right-[18px]" aria-hidden="true" />
+      <span className="relative h-6 w-10 shrink-0 rounded-full bg-slate-200 transition peer-checked:bg-brand-600 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-100 after:absolute after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-[left,right] after:content-[''] ltr:after:left-0.5 ltr:peer-checked:after:left-[18px] rtl:after:right-0.5 rtl:peer-checked:after:right-[18px]" aria-hidden="true" />
     </label>
   );
 }
@@ -183,9 +183,9 @@ function Filters({ params, update, origin }) {
 
       <fieldset className="border-t border-[var(--line)] pt-4">
         <legend className="sr-only">{tr('حالة الشركة', 'Company status')}</legend>
-        <Toggle label={tr('⚡ حجز فوري (موعد متأكد على طول)', '⚡ Instant booking')} checked={params.get('instant') === '1'} onChange={(on) => update({ instant: on ? '1' : '' })} />
-        <Toggle label={tr('🛡️ يضمن شغله (ضمان فزعة)', '🛡️ Guarantees the work')} checked={params.get('warranty') === '1'} onChange={(on) => update({ warranty: on ? '1' : '' })} />
-        <Toggle label={tr('👩‍🔧 فريق نسائي (فنيات)', '👩‍🔧 Female team')} checked={params.get('femaleTeam') === '1'} onChange={(on) => update({ femaleTeam: on ? '1' : '' })} />
+        <Toggle label={tr('حجز فوري (موعد متأكد على طول)', 'Instant booking')} checked={params.get('instant') === '1'} onChange={(on) => update({ instant: on ? '1' : '' })} />
+        <Toggle label={tr('يضمن شغله (ضمان فزعة)', 'Guarantees the work')} checked={params.get('warranty') === '1'} onChange={(on) => update({ warranty: on ? '1' : '' })} />
+        <Toggle label={tr('فريق نسائي (فنيات)', 'Female team')} checked={params.get('femaleTeam') === '1'} onChange={(on) => update({ femaleTeam: on ? '1' : '' })} />
         <Toggle label={tr('سجل تجاري موثّق', 'Verified CR')} checked={params.get('verified') === '1'} onChange={(on) => update({ verified: on ? '1' : '' })} />
         <Toggle label={tr('جوال/تواصل موثّق (يشمل الفنيين)', 'Verified contact (incl. technicians)')} checked={params.get('contactVerified') === '1'} onChange={(on) => update({ contactVerified: on ? '1' : '' })} />
         <Toggle label={tr('تستقبل الطلبات من المنصة', 'Accepting requests')} checked={params.get('accepting') === '1'} onChange={(on) => update({ accepting: on ? '1' : '' })} />
@@ -345,9 +345,9 @@ export default function SearchPage() {
     ],
     params.get('rating') && ['rating', tr(`${params.get('rating')} نجوم فأعلى`, `${params.get('rating')}★ & up`), { rating: '' }],
     params.get('distance') && ['distance', tr(`أقل من ${params.get('distance')} كم`, `< ${params.get('distance')} km`), { distance: '' }],
-    params.get('instant') && ['instant', tr('⚡ حجز فوري', '⚡ Instant'), { instant: '' }],
-    params.get('warranty') && ['warranty', tr('🛡️ بضمان', '🛡️ Guarantee'), { warranty: '' }],
-    params.get('femaleTeam') && ['femaleTeam', tr('👩‍🔧 فريق نسائي', '👩‍🔧 Female team'), { femaleTeam: '' }],
+    params.get('instant') && ['instant', tr('حجز فوري', 'Instant'), { instant: '' }],
+    params.get('warranty') && ['warranty', tr('بضمان', 'Guarantee'), { warranty: '' }],
+    params.get('femaleTeam') && ['femaleTeam', tr('فريق نسائي', 'Female team'), { femaleTeam: '' }],
     params.get('kind') && ['kind', params.get('kind') === 'individual' ? tr('فنيين مستقلين', 'Technicians') : tr('شركات', 'Companies'), { kind: '' }],
     params.get('verified') && ['verified', tr('سجل موثّق', 'Verified CR'), { verified: '' }],
     params.get('contactVerified') && ['contactVerified', tr('تواصل موثّق', 'Verified contact'), { contactVerified: '' }],

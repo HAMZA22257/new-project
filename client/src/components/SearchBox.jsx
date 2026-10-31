@@ -171,7 +171,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
             onFocus={() => setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 150)}
             onKeyDown={onKeyDown}
-            placeholder={voice.listening ? tr('تكلّم الحين... مثلًا: أبي سباك', 'Speak now... e.g. I need a plumber') : tr('وش تحتاج؟ مثلًا: صيانة مكيفات', 'What do you need? e.g. AC repair')}
+            placeholder={voice.listening ? tr('تكلّم الحين… مثلًا: أبي سباك', 'Speak now… e.g. I need a plumber') : tr('وش تحتاج؟ مثلًا: صيانة مكيفات', 'What do you need? e.g. AC repair')}
             className={cx(fieldCls, 'ps-11', voice.supported ? 'pe-12' : 'pe-3')}
             role="combobox"
             aria-expanded={open}

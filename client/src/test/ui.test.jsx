@@ -55,7 +55,7 @@ describe('Picker (بدل قائمة المتصفح)', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByRole('option')).toHaveLength(4); // كل المدن + 3
 
-    await user.type(screen.getByPlaceholderText('اكتب للبحث...'), 'جد');
+    await user.type(screen.getByPlaceholderText('اكتب للبحث…'), 'جد');
     const options = screen.getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual(['كل المدن', 'جدة']);
     await user.keyboard('{ArrowDown}{Enter}');

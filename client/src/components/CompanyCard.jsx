@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Crown, Heart, MapPin, BadgeCheck, PhoneCall, MessageCircle, Sparkle, CircleCheck, Star, FileText, Scale, Check, Zap, Palmtree, Wrench } from 'lucide-react';
+import { Crown, Heart, MapPin, BadgeCheck, PhoneCall, MessageCircle, Sparkle, CircleCheck, Star, FileText, Scale, Check, Zap, Palmtree, Wrench, Moon, Users } from 'lucide-react';
 import Icon from './Icon.jsx';
 import { Avatar, Badge, Button, cx } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -123,12 +123,12 @@ export default function CompanyCard({ company: c, comparable = false }) {
             <ScoreBadge score={c.fazaaScore} />
             {c.instant && (
               <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-ink-700" title={tr('تقدر تحجز موعد متأكد على طول', 'Book a confirmed visit right away')}>
-                ⚡ {c.earliest ? earliestText(c.earliest, tr, locale) : tr('حجز فوري', 'Instant')}
+                <Zap className="size-3.5" aria-hidden="true" /> {c.earliest ? earliestText(c.earliest, tr, locale) : tr('حجز فوري', 'Instant')}
               </span>
             )}
             <WarrantyBadge days={c.warrantyDays} />
-            {c.femaleTeam && <span className="inline-flex items-center gap-1 rounded-full bg-pink-50 px-2 py-0.5 text-xs font-bold text-pink-800">👩‍🔧 {tr('فريق نسائي', 'Female team')}</span>}
-            {c.specialHours?.current && <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-800" title={c.specialHours.text}>🌙 {c.specialHours.text}</span>}
+            {c.femaleTeam && <span className="inline-flex items-center gap-1 rounded-full bg-coral-50 px-2 py-0.5 text-xs font-bold text-coral-700"><Users className="size-3.5" aria-hidden="true" /> {tr('فريق نسائي', 'Female team')}</span>}
+            {c.specialHours?.current && <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-xs font-bold text-ink-700" title={c.specialHours.text}><Moon className="size-3.5" aria-hidden="true" /> {c.specialHours.text}</span>}
             <OfferBadge offer={c.offer} />
             {c.pro && (
               <span className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-xs font-bold text-white" title="شركة مشتركة في فزعة Pro">

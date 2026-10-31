@@ -38,7 +38,7 @@ export function RequestChat({ r, side }) {
     return () => URL.revokeObjectURL(url);
   }, [photo]);
   const key = ['request-messages', r.ref];
-  // لحظيًا: الرسايل و"يكتب..." وتحديثات الطلب توصل على طول (والتحديث كل شوي يبقى احتياط)
+  // لحظيًا: الرسايل و"يكتب…" وتحديثات الطلب توصل على طول (والتحديث كل شوي يبقى احتياط)
   const [live, setLive] = useState(false);
   const [typing, setTyping] = useState(false);
   const lastTypingSent = useRef(0);
@@ -179,7 +179,7 @@ export function RequestChat({ r, side }) {
       </ol>
       {data?.canSend ? (
         <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
-          {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب...`, `${other} is typing...`)}</p>}
+          {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب…`, `${other} is typing…`)}</p>}
           {side === 'company' && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
           {side === 'company' && !r.staff && <AiWriteButton kind="reply" requestRef={r.ref} hint={text.trim() || undefined} label={text.trim() ? tr('رتّب ردي', 'Polish my reply') : tr('اقترح رد', 'Suggest a reply')} onResult={(res) => setText(res.text.slice(0, 1000))} />}
           {location && (
@@ -195,7 +195,7 @@ export function RequestChat({ r, side }) {
             <div className="flex items-center gap-3 rounded-2xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 ring-1 ring-rose-100" aria-live="polite">
               <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-rose-600" aria-hidden="true" />
               <span className="flex-1">
-                {tr('قاعد يسجّل...', 'Recording...')} <span dir="ltr" className="tabular-nums">{formatSeconds(voice.seconds)} / {formatSeconds(VOICE_MAX_SECONDS)}</span>
+                {tr('قاعد يسجّل…', 'Recording…')} <span dir="ltr" className="tabular-nums">{formatSeconds(voice.seconds)} / {formatSeconds(VOICE_MAX_SECONDS)}</span>
               </span>
               <button type="button" onClick={voice.cancel} className="rounded-full px-2.5 py-1 hover:bg-rose-100">{tr('إلغاء', 'Cancel')}</button>
               <button type="button" onClick={voice.stop} className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-3 py-1 text-white hover:bg-rose-700">
@@ -270,7 +270,7 @@ export function RequestChat({ r, side }) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) send(e);
                 }}
-                placeholder={tr('اكتب رسالتك...', 'Write a message...')}
+                placeholder={tr('اكتب رسالتك…', 'Write a message…')}
                 className="input max-h-36 min-h-11 resize-none rounded-[22px]! py-2.5"
               />
             </label>

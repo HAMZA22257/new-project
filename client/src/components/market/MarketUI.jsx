@@ -90,7 +90,7 @@ export function MarketLockup({ className }) {
       </span>
       <span className="leading-tight">
         <span className="block font-display text-[17px] font-extrabold text-ink-700">{tr('فزعة ماركت', 'Fazaa Market')}</span>
-        <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-700">B2B · {tr('مواد وفائض', 'Surplus')}</span>
+        <span className="block text-xs font-semibold text-brand-700">B2B · {tr('مواد وفائض', 'Surplus')}</span>
       </span>
     </Link>
   );
@@ -197,11 +197,11 @@ export function ListingCard({ listing, to, showStatus = false }) {
         )}
         <dl className="grid grid-cols-2 divide-x divide-[var(--line)] rounded-xl border border-dashed border-[var(--line)] bg-brand-50/40 text-xs rtl:divide-x-reverse">
           <div className="px-2.5 py-2">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{tr('المتاح', 'Available')}</dt>
+            <dt className="text-xs text-slate-500">{tr('المتاح', 'Available')}</dt>
             <dd className="price-tag mt-0.5 font-bold text-ink-700">{formatQty(listing.quantityAvailable, listing.unit, locale, tr)}</dd>
           </div>
           <div className="px-2.5 py-2">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">{tr('أقل طلب', 'MOQ')}</dt>
+            <dt className="text-xs text-slate-500">{tr('أقل طلب', 'MOQ')}</dt>
             <dd className="price-tag mt-0.5 font-bold text-ink-700">{formatQty(listing.minOrderQty, listing.unit, locale, tr)}</dd>
           </div>
         </dl>

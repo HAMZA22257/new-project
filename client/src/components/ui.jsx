@@ -214,7 +214,7 @@ export function Badge({ tone = 'slate', children, className, icon: IconC, title 
     green: 'bg-emerald-50 text-emerald-700',
     amber: 'bg-amber-50 text-amber-800',
     red: 'bg-red-50 text-red-700',
-    purple: 'bg-violet-50 text-violet-700',
+    purple: 'bg-accent-100 text-ink-700',
   };
   return (
     <span title={title} className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold', tones[tone], className)}>
@@ -246,7 +246,7 @@ export function PageLoader() {
           </div>
         ))}
       </div>
-      <span className="sr-only">{tr('لحظات...', 'Loading...')}</span>
+      <span className="sr-only">{tr('لحظات…', 'Loading…')}</span>
     </div>
   );
 }
@@ -302,7 +302,7 @@ export function ErrorAlert({ error, className }) {
 export function Avatar({ src, name, size = 'size-14', className }) {
   if (src) return <img src={src} alt="" className={cx(size, 'shrink-0 rounded-lg border border-slate-200 bg-white object-cover', className)} loading="lazy" />;
   return (
-    <span className={cx(size, 'flex shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-brand-700 text-xl font-bold text-white', className)} aria-hidden="true">
+    <span className={cx(size, 'flex shrink-0 items-center justify-center rounded-lg bg-brand-600 text-xl font-bold text-white', className)} aria-hidden="true">
       {String(name || '?').trim().slice(0, 1)}
     </span>
   );
