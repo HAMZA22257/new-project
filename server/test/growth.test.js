@@ -227,3 +227,16 @@ test('seo: sitemap, robots and preview images', async () => {
   const fallback = await client.get('/og/company/does-not-exist.jpg');
   assert.equal(fallback.status, 200, 'unknown companies get the default preview');
 });
+
+test('quotes: approving one quote with one tap chooses it — the other companies are told and their requests close', async () => {
+  const { group, refs } = (await quoteRequest([a.companyId, b.companyId])).body;
+  await a.owner.post(`/api/requests/${refs[0]}/quote`, { amount: 300 });
+  await b.owner.post(`/api/requests/${refs[1]}/quote`, { amount: 280 });
+  const approved = await customer.post(`/api/requests/${refs[0]}/quote/approve`);
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.equal(approved.body.request.status, 'accepted');
+  const done = (await customer.get(`/api/requests/quotes/${group}`)).body;
+  assert.equal(done.chosen, refs[0]);
+  assert.deepEqual(Object.fromEntries(done.quotes.map((q) => [q.ref, q.status])), { [refs[0]]: 'accepted', [refs[1]]: 'cancelled' });
+  assert.equal((await customer.post(`/api/requests/${refs[0]}/quote/approve`)).status, 200, 'approving again is harmless');
+});

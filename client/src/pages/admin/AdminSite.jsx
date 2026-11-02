@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, Sparkles } from 'lucide-react';
 import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
+import { formatNumber } from '../../lib/format.js';
 import { LogoImage } from '../../components/Logo.jsx';
 import { FONT_FAMILIES, LATIN_FONT_FAMILIES } from '../../lib/site.jsx';
 import { loadAllFonts } from '../../lib/fonts.js';
@@ -549,7 +550,7 @@ function FaqEditor({ data }) {
 
 /** مساعد فزعة: هل الذكاء الاصطناعي مفعّل، ووش سأل الناس وما فهمه (أضفها ككلمات للخدمة أو كسؤال شائع) */
 function AssistantInsights() {
-  const { tr } = useI18n();
+  const { tr, locale } = useI18n();
   const { data } = useQuery({ queryKey: ['admin-assistant'], queryFn: () => get('/admin/assistant') });
   if (!data) return null;
   return (
@@ -557,11 +558,19 @@ function AssistantInsights() {
       icon={Sparkles}
       title={tr('مساعد فزعة', 'Fazaa assistant')}
       description={
-        data.ai
+        data.provider === 'claude'
           ? tr('الذكاء الاصطناعي (Claude) شغّال: الرسايل اللي ما تفهمها القواعد تروح له.', 'AI (Claude) is on: messages the rules don’t understand go to it.')
-          : tr('شغّال بدون ذكاء اصطناعي (يفهم كلمات الخدمات والأسئلة الشائعة). لتفعيل الفهم الكامل: ضيف ANTHROPIC_API_KEY في إعدادات الخادم.', 'Running without AI (understands service keywords and FAQs). For full understanding add ANTHROPIC_API_KEY on the server.')
+          : data.provider === 'free'
+            ? tr('الذكاء الاصطناعي المجاني (Groq) شغّال: يفهم الرسايل والصور، وحدّه 1000 سؤال في اليوم. لردود أذكى ضيف ANTHROPIC_API_KEY.', 'Free AI (Groq) is on: it understands messages and photos, up to 1000 questions a day. Add ANTHROPIC_API_KEY for smarter replies.')
+            : tr('شغّال بدون ذكاء اصطناعي (يفهم كلمات الخدمات والأسئلة الشائعة). للفهم الكامل ببلاش: ضيف مفتاح Groq في STT_API_KEY، أو ANTHROPIC_API_KEY.', 'Running without AI (understands service keywords and FAQs). For full understanding for free add a Groq key in STT_API_KEY, or ANTHROPIC_API_KEY.')
       }
     >
+      {data.usage && (
+        <p className={cx('mb-3 text-sm font-semibold tabular-nums', data.usage.used >= data.usage.limit * 0.8 ? 'text-amber-700' : 'text-slate-600')}>
+          {tr(`أسئلة الذكاء الاصطناعي اليوم: ${formatNumber(data.usage.used, locale)} من ${formatNumber(data.usage.limit, locale)}`, `AI questions today: ${formatNumber(data.usage.used, locale)} of ${formatNumber(data.usage.limit, locale)}`)}
+          {data.usage.used >= data.usage.limit && tr(' — وصلنا الحد، المساعد يرد بالقواعد لين بكرة', ' — limit reached, rules-only until tomorrow')}
+        </p>
+      )}
       <p className="mb-2 font-semibold">{tr('أكثر اللي سألوه وما فهمه:', 'Most asked but not understood:')}</p>
       {data.misses.length ? (
         <ul className="divide-y divide-[var(--line)] rounded-2xl ring-1 ring-[var(--line)]">

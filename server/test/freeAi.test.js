@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import { setup, assert, createAdmin, makeImage } from './helpers.js';
 
 let ctx;
+let admin;
 let server;
 const calls = [];
 
@@ -27,7 +28,7 @@ before(async () => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   ctx = await setup({ FREE_AI_TEST_KEY: 'free-key', FREE_AI_TEST_BASE_URL: `http://127.0.0.1:${server.address().port}/v1` });
-  await createAdmin(ctx);
+  admin = await createAdmin(ctx);
 });
 after(async () => {
   await ctx.close();
@@ -58,6 +59,11 @@ test('free AI: answers what the rules miss, with a short prompt; reads photos; a
   assert.equal(photo.body.reply.context.service, 'ac');
   const sent = calls.find((x) => JSON.stringify(x.body.messages).includes('image_url'));
   assert.match(sent.body.messages[1].content[0].image_url.url, /^data:image\/jpeg;base64,/);
+  // لوحة الإدارة: أي ذكاء شغّال وكم سؤال راح له اليوم من حد Groq
+  const info = (await admin.get('/api/admin/assistant')).body;
+  assert.equal(info.provider, 'free');
+  assert.equal(info.usage.limit, 1000);
+  assert.ok(info.usage.used >= 2, JSON.stringify(info.usage));
 });
 
 test('free AI: ID cards are never sent to it — they wait for review instead', async () => {

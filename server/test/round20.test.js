@@ -121,6 +121,8 @@ test('customer signature on a big quote; void when the price changes', async () 
   assert.equal((await ac.owner.get(`/api/requests/${ref}/quote/signature`)).status, 200);
   assert.ok((await ac.owner.get(`/api/requests/${ref}`)).body.request.quoteSigned);
   assert.equal((await notes(await userId(ac.owner), 'quote_signed')).length, 1);
+  const events = (await ac.owner.get(`/api/requests/${ref}`)).body.request.events || [];
+  assert.ok(events.some((e) => e.status === 'quote_signed'), 'the signature shows in the request timeline');
   await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 1600 });
   assert.equal((await customer.get(`/api/requests/${ref}`)).body.request.quoteSigned, null, 'a new price voids the signature');
 });

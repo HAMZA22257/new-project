@@ -84,6 +84,7 @@ const STATUS = {
   // أحداث في سجل الطلب (وليست حالات)
   quoted: ['الشركة أرسلت عرض سعر', 'Quote sent', 'brand'],
   quote_approved: ['العميل وافق على العرض', 'Customer approved the quote', 'green'],
+  quote_signed: ['العميل وقّع على العرض', 'Customer signed the quote', 'green'],
   on_the_way: ['الفني في الطريق', 'Technician on the way', 'brand'],
   time_changed: ['العميل غيّر الموعد المناسب', 'Preferred time changed', 'amber'],
   reschedule_requested: ['العميل طلب موعد ثاني', 'New time requested', 'amber'],

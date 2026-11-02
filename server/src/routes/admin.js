@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { topMisses } from '../services/assistant.js';
+import { aiUsageToday, topMisses } from '../services/assistant.js';
 import { aiStatus } from '../integrations/claude.js';
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
@@ -2153,9 +2153,9 @@ r.get('/performance', async (_req, res) => {
 
 // "مساعد فزعة": هل Claude مفعّل، وأكثر الأسئلة اللي ما فهمها (تساعد تضيف كلمات للخدمات)
 r.get('/assistant', async (_req, res) => {
-  const { configured } = aiStatus();
+  const { configured, provider, model } = aiStatus();
   const feedback = await sql`SELECT topic, helpful, unhelpful FROM assistant_feedback ORDER BY unhelpful DESC, helpful DESC LIMIT 20`;
-  res.json({ ai: configured, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })), feedback });
+  res.json({ ai: configured, provider, model, usage: configured ? aiUsageToday() : null, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })), feedback });
 });
 
 export default r;

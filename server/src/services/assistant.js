@@ -28,6 +28,9 @@ import { myEarnings } from './technicians.js';
 
 const INDEX_TTL = 5 * 60_000;
 const AI_DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 2000;
+// البديل المجاني (Groq) حدّه 1000 طلب في اليوم — نوقف قبله بدل ما ترجع أخطاء
+const FREE_DAILY_LIMIT = Number(process.env.FREE_AI_DAILY_LIMIT) || 1000;
+const dailyLimit = () => (aiStatus().provider === 'free' ? Math.min(AI_DAILY_LIMIT, FREE_DAILY_LIMIT) : AI_DAILY_LIMIT);
 let index = null;
 let aiUsage = { day: '', count: 0 };
 
@@ -900,9 +903,15 @@ ${facts}`;
 function aiAllowed() {
   const day = new Date().toISOString().slice(0, 10);
   if (aiUsage.day !== day) aiUsage = { day, count: 0 };
-  if (aiUsage.count >= AI_DAILY_LIMIT) return false;
+  if (aiUsage.count >= dailyLimit()) return false;
   aiUsage.count++;
   return true;
+}
+
+/** للإدارة: كم سؤال راح للذكاء الاصطناعي اليوم من الحد (العدّاد يبدأ من الصفر لما يعيد تشغيل الخادم) */
+export function aiUsageToday() {
+  const day = new Date().toISOString().slice(0, 10);
+  return { used: aiUsage.day === day ? aiUsage.count : 0, limit: dailyLimit() };
 }
 
 async function recordMiss(text) {

@@ -690,32 +690,37 @@ r.post(
   limits.write,
   validate({ params: z.object({ group: zGroup }), body: z.object({ ref: zRef }) }),
   async (req, res) => {
-    const { group } = req.v.params;
-    await sql.begin(async (tx) => {
-      const rows = await tx`
-        SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
-        WHERE sr.quote_group = ${group} AND sr.customer_id = ${req.user.id} FOR UPDATE OF sr`;
-      if (!rows.length) throw notFound();
-      const chosen = rows.find((x) => x.ref === req.v.body.ref);
-      if (!chosen) throw notFound();
-      if (rows.some((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && x.id !== chosen.id)) throw new HttpError(409, 'quote_already_chosen');
-      if (!chosen.quoted_at || !['new', 'accepted'].includes(chosen.status)) throw new HttpError(409, 'invalid_transition');
-
-      if (chosen.status === 'new') {
-        await tx`UPDATE service_requests SET status = 'accepted', accepted_at = now(), updated_at = now() WHERE id = ${chosen.id}`;
-        await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${chosen.id}, ${req.user.id}, 'accepted', 'quote_chosen')`;
-      }
-      await notify(chosen.company_owner, 'quote_chosen', { ref: chosen.ref }, `/company/requests/${chosen.ref}`, { email: true }, tx);
-      for (const other of rows.filter((x) => x.id !== chosen.id && ['new', 'accepted'].includes(x.status))) {
-        await tx`UPDATE service_requests SET status = 'cancelled', updated_at = now() WHERE id = ${other.id}`;
-        await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${other.id}, ${req.user.id}, 'cancelled', 'quote_not_chosen')`;
-        await notify(other.company_owner, 'quote_not_chosen', { ref: other.ref }, `/company/requests/${other.ref}`, {}, tx);
-      }
-      await audit(req, 'request.quote_chosen', { targetType: 'request', targetId: chosen.id, meta: { group } }, tx);
-    });
+    await sql.begin((tx) => chooseFromGroup(tx, req, req.v.params.group, req.v.body.ref));
     res.json({ ok: true });
   }
 );
+
+/** اختيار عرض من مجموعة العروض (زر «اختار»، أو الموافقة/التوقيع على عرض منها): يُقبل الطلب مع الشركة، وتُلغى الباقي ويُبلَّغ أصحابها */
+async function chooseFromGroup(tx, req, group, ref) {
+  const rows = await tx`
+    SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
+    WHERE sr.quote_group = ${group} AND sr.customer_id = ${req.user.id} FOR UPDATE OF sr`;
+  if (!rows.length) throw notFound();
+  const chosen = rows.find((x) => x.ref === ref);
+  if (!chosen) throw notFound();
+  if (rows.some((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && x.id !== chosen.id)) throw new HttpError(409, 'quote_already_chosen');
+  if (!chosen.quoted_at || !['new', 'accepted'].includes(chosen.status)) throw new HttpError(409, 'invalid_transition');
+  const others = rows.filter((x) => x.id !== chosen.id && ['new', 'accepted'].includes(x.status));
+  // اختارها من قبل (والباقي انلغى): ما نعيد الإشعارات
+  if (chosen.status === 'accepted' && !others.length) return;
+
+  if (chosen.status === 'new') {
+    await tx`UPDATE service_requests SET status = 'accepted', accepted_at = now(), updated_at = now() WHERE id = ${chosen.id}`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${chosen.id}, ${req.user.id}, 'accepted', 'quote_chosen')`;
+  }
+  await notify(chosen.company_owner, 'quote_chosen', { ref: chosen.ref }, `/company/requests/${chosen.ref}`, { email: true }, tx);
+  for (const other of others) {
+    await tx`UPDATE service_requests SET status = 'cancelled', updated_at = now() WHERE id = ${other.id}`;
+    await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${other.id}, ${req.user.id}, 'cancelled', 'quote_not_chosen')`;
+    await notify(other.company_owner, 'quote_not_chosen', { ref: other.ref }, `/company/requests/${other.ref}`, {}, tx);
+  }
+  await audit(req, 'request.quote_chosen', { targetType: 'request', targetId: chosen.id, meta: { group } }, tx);
+}
 
 // ——— مسودة الطلب: نحفظ اللي كتبه العميل (بدون الجوال والعنوان) ونرجّعه، ونذكّره لو ما أرسل ———
 const draftSchema = z.object({
@@ -1185,8 +1190,11 @@ r.post('/:ref/quote/sign', requireAuth, limits.upload, imageUpload({ field: 'sig
   const img = await saveImage(req.file.buffer, 'signatures', { visibility: 'private', maxSize: 800 });
   const old = row.quote_signature_key;
   await sql`UPDATE service_requests SET quote_signature_key = ${img.key}, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
+  await sql`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quote_signed', ${String(row.quote_amount)})`;
   if (old) await storage.delete(old).catch(() => {});
-  await notify(row.company_owner, 'quote_signed', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}).catch(() => {});
+  // من «عروض كذا شركة»: التوقيع = اختيار هذا العرض (مثل الموافقة)
+  if (row.quote_group && ['new', 'accepted'].includes(row.status)) await sql.begin((tx) => chooseFromGroup(tx, req, row.quote_group, row.ref));
+  else await notify(row.company_owner, 'quote_signed', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}).catch(() => {});
   publishRequest(row.id, { type: 'request', from: req.user.id });
   const fresh = await loadRequestFor(req, ref);
   res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
@@ -1198,11 +1206,15 @@ r.post('/:ref/quote/approve', requireAuth, validate({ params: z.object({ ref: zR
   if (row.quote_amount == null || Number(row.quote_amount) >= SIGN_MIN_SAR || !['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
   const already = row.quote_signed_at && Number(row.quote_signed_amount) === Number(row.quote_amount);
   if (!already) {
-    // لو كان فيه توقيع على عرض قديم أكبر، يروح (الموافقة على العرض الجديد)
-    await sql`UPDATE service_requests SET quote_signature_key = NULL, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
-    await sql`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quote_approved', ${String(row.quote_amount)})`;
+    await sql.begin(async (tx) => {
+      // لو كان فيه توقيع على عرض قديم أكبر، يروح (الموافقة على العرض الجديد)
+      await tx`UPDATE service_requests SET quote_signature_key = NULL, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
+      await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quote_approved', ${String(row.quote_amount)})`;
+      // من «عروض كذا شركة»؟ الموافقة = اختيار هذا العرض (يتقبل الطلب وتنلغى الباقي) — وإشعار «اختارك» يكفي الشركة
+      if (row.quote_group && ['new', 'accepted'].includes(row.status)) await chooseFromGroup(tx, req, row.quote_group, row.ref);
+      else await notify(row.company_owner, 'quote_approved', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}, tx);
+    });
     if (row.quote_signature_key) await storage.delete(row.quote_signature_key).catch(() => {});
-    await notify(row.company_owner, 'quote_approved', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}).catch(() => {});
     publishRequest(row.id, { type: 'request', from: req.user.id });
   }
   const fresh = await loadRequestFor(req, req.v.params.ref);
