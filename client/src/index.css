@@ -5,7 +5,15 @@
   ومسافاته بين الكلمات طبيعية. الخطوط الثانية تتحمّل فقط إذا اختارها المالك من لوحة الإدارة (lib/fonts.js)
   عشان ملف التنسيقات يبقى خفيف.
 */
-@import "@fontsource-variable/rubik/wght.css";
+@import "@fontsource/ibm-plex-sans-arabic/300.css";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans/700.css";
 
 /* dark: تستخدم عند الحاجة فقط — معظم الوضع الليلي يتم بإعادة تعريف الألوان أدناه */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -30,17 +38,19 @@
   --sun: #ffc53d;
   /* خلفية الصفحات: مريمي فاتح بدل الأبيض الصريح (طلب المالك)، والبطاقات أفتح منها بدرجات */
   --canvas: #f5fbf8;
-  --ink: #1f2a24;
+  --ink: #16181b;
   --heading: var(--ink);
   --sand: #8a8173;
+  /* لوحات رملية هادية (رؤوس الصفحات، الأقسام المميزة) */
+  --panel: color-mix(in oklab, var(--sun) 10%, var(--canvas));
   --surface: color-mix(in oklab, var(--canvas) 22%, white);
   --input-bg: #ffffff;
-  --app-font: "Rubik Variable";
-  --latin-font: "Rubik Variable";
+  --app-font: "IBM Plex Sans Arabic";
+  --latin-font: "IBM Plex Sans";
   --deep: color-mix(in oklab, var(--brand) 42%, #04120c);
   --night: var(--deep);
   --mist: color-mix(in oklab, var(--brand) 6%, var(--surface));
-  --line: color-mix(in oklab, var(--brand) 9%, #e3eae6);
+  --line: color-mix(in oklab, var(--brand) 4%, #e9e4da);
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   /* هوية فزعة ماركت (تجارة بين المنشآت): فحمي + كهرماني */
@@ -141,7 +151,7 @@
     font-family: var(--font-display);
     color: var(--heading);
     line-height: 1.35;
-    font-weight: 800;
+    font-weight: 600;
     text-wrap: balance;
   }
   h3, h4 {
@@ -225,9 +235,10 @@ html[lang="ar"] .font-mono.uppercase {
   /* ——— الطباعة: مقياس واحد واضح ——— */
   .h-display {
     text-wrap: balance;
-    font-size: clamp(2.25rem, 1.2rem + 3.1vw, 3.6rem);
-    line-height: 1.22;
-    font-weight: 800;
+    font-size: clamp(2.35rem, 1.2rem + 3.4vw, 3.9rem);
+    line-height: 1.26;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--heading);
   }
   html[lang="en"] .h-display {
@@ -525,7 +536,7 @@ html[lang="ar"] .font-mono.uppercase {
 .page-top {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--mist), var(--color-canvas));
+  background: linear-gradient(180deg, var(--panel), var(--color-canvas));
   border-bottom: 1px solid var(--line);
 }
 .page-top > .street-grid {
@@ -625,6 +636,167 @@ html[lang="ar"] .font-mono.uppercase {
   --hero-x: 80%;
   --hero-x2: 66%;
 }
+
+/*
+  الواجهة «فخامة» (اختارها صاحب الموقع للموقع كله): لؤلؤي هادي، أقواس نجدية بدرجات رملية فيها الخدمات،
+  وبطاقة عرض سعر تطفو عليها. الحركة: الأقواس تطلع بالتتابع ثم البطاقة.
+*/
+.hero-f {
+  background: linear-gradient(180deg, var(--surface), var(--color-canvas) 90%);
+}
+.arches {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  height: 25rem;
+}
+.arch {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  padding-top: 3.2rem;
+  overflow: hidden;
+  border-radius: 999px 999px 22px 22px;
+  background: var(--arch);
+  animation: arch-up 1s var(--ease-out) backwards;
+  animation-delay: calc(var(--intro-offset, 0s) + 0.2s + var(--i, 0) * 0.12s);
+}
+.arch:nth-child(1) {
+  height: 74%;
+  --arch: #f1e3c4;
+}
+.arch:nth-child(2) {
+  height: 100%;
+  --arch: #e9dfcf;
+}
+.arch:nth-child(3) {
+  height: 86%;
+  --arch: #ede4d3;
+}
+/* ضلوع الجدار النجدي تحت كل قوس */
+.arch::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3rem;
+  background: repeating-linear-gradient(90deg, transparent 0 10px, rgb(138 101 22 / 0.16) 10px 12px);
+}
+.arch-icon {
+  display: grid;
+  place-items: center;
+  width: 4.6rem;
+  height: 4.6rem;
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: #8a6516;
+}
+.arch-name {
+  color: #5b4a33;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.arch-quote {
+  position: absolute;
+  bottom: 1.5rem;
+  inset-inline-end: -1.5rem;
+  width: min(19rem, 82%);
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 26px 50px -26px rgb(60 45 20 / 0.45);
+  animation: quote-in 0.8s var(--ease-spring) backwards;
+  animation-delay: calc(var(--intro-offset, 0s) + 0.7s);
+}
+.arch-quote b {
+  display: block;
+  font-weight: 600;
+}
+.arch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.7rem;
+  margin-top: 0.15rem;
+  color: var(--color-slate-500);
+  font-size: 0.82rem;
+}
+.arch-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.arch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.8rem;
+}
+.arch-row b {
+  font-size: 1.25rem;
+}
+.arch-ok {
+  border-radius: 999px;
+  background: var(--sun);
+  padding: 0.5rem 0.95rem;
+  color: #15171a;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+html:not(.intro-done) :is(.arch, .arch-quote) {
+  animation-play-state: paused;
+}
+@keyframes arch-up {
+  from {
+    opacity: 0;
+    transform: translateY(18%);
+  }
+}
+@keyframes quote-in {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+    scale: 0.95;
+  }
+}
+[data-theme="dark"] .arch:nth-child(1) {
+  --arch: color-mix(in oklab, var(--sun) 16%, var(--surface));
+}
+[data-theme="dark"] .arch:nth-child(2) {
+  --arch: color-mix(in oklab, var(--sun) 10%, var(--surface));
+}
+[data-theme="dark"] .arch:nth-child(3) {
+  --arch: color-mix(in oklab, var(--sun) 13%, var(--surface));
+}
+[data-theme="dark"] .arch-icon {
+  color: #e9c46a;
+}
+[data-theme="dark"] .arch-name {
+  color: var(--color-slate-700);
+}
+@media (max-width: 1023px) {
+  .arches {
+    height: 17rem;
+    gap: 0.6rem;
+  }
+  .arch {
+    padding-top: 1.6rem;
+  }
+  .arch-icon {
+    width: 3.4rem;
+    height: 3.4rem;
+  }
+  .arch-quote {
+    bottom: 0.75rem;
+    inset-inline-end: 0.5rem;
+    width: min(17rem, 86%);
+  }
+}
+
 /* العنوان: كل سطر يظهر من خلف قناع (حركة الكتابة نفسها هي العنصر المتحرك وليس لونًا مختلفًا) */
 .line-mask {
   display: block;
@@ -1058,36 +1230,36 @@ html:not(.intro-done) .line-mask > span {
 
 /* ألوان باستيل للأيقونات: كل خدمة/ميزة بلون فاتح مختلف بدل لون واحد لكل شي */
 .tone-0 {
-  --tone-bg: color-mix(in oklab, var(--brand) 13%, white);
-  --tone-fg: var(--color-brand-700);
+  --tone-bg: #f1e9da;
+  --tone-fg: #6f5214;
 }
 .tone-1 {
-  --tone-bg: color-mix(in oklab, var(--sun) 28%, white);
-  --tone-fg: #a16207;
+  --tone-bg: color-mix(in oklab, var(--sun) 24%, white);
+  --tone-fg: #8a6516;
 }
 .tone-2 {
-  --tone-bg: color-mix(in oklab, var(--pop) 13%, white);
-  --tone-fg: color-mix(in oklab, var(--pop) 72%, black);
+  --tone-bg: #efe8dd;
+  --tone-fg: #5b4a33;
 }
 .tone-3 {
-  --tone-bg: #ecfccb;
-  --tone-fg: #4d7c0f;
+  --tone-bg: #ebe7df;
+  --tone-fg: #3f4246;
 }
 .tone-4 {
-  --tone-bg: #ffedd5;
-  --tone-fg: #c2410c;
+  --tone-bg: #f4e6d0;
+  --tone-fg: #7a4b12;
 }
 [data-theme="dark"] :is(.tone-0, .tone-1, .tone-2, .tone-3, .tone-4) {
   --tone-bg: color-mix(in oklab, var(--tone-fg) 26%, var(--surface));
 }
 [data-theme="dark"] .tone-1 {
-  --tone-fg: #f5c542;
+  --tone-fg: #e9c46a;
 }
 [data-theme="dark"] .tone-3 {
-  --tone-fg: #a3e635;
+  --tone-fg: #cfc7b8;
 }
 [data-theme="dark"] .tone-4 {
-  --tone-fg: #fb923c;
+  --tone-fg: #e6a764;
 }
 
 /* انحناءات: رأس الصفحة الرئيسية ورؤوس الصفحات الداخلية تنتهي بحافة مقوسة بدل خط مستقيم */
@@ -1609,10 +1781,11 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   --ink: #e8efe9;
   --color-canvas: #0d1310;
   --canvas: #0d1310;
-  --deep: color-mix(in oklab, var(--brand) 26%, #04100b);
-  --mist: color-mix(in oklab, var(--brand) 9%, #0d1310);
+  --deep: color-mix(in oklab, var(--brand-night, var(--brand)) 26%, #04100b);
+  --mist: color-mix(in oklab, var(--brand-night, var(--brand)) 9%, #0d1310);
   --line: #26302a;
-  --brand-text: color-mix(in oklab, var(--brand) 42%, white);
+  --panel: color-mix(in oklab, var(--sun) 5%, var(--color-canvas));
+  --brand-text: color-mix(in oklab, var(--brand-night, var(--brand)) 42%, white);
 
   --color-slate-50: #1a221d;
   --color-slate-100: #202a24;
@@ -1630,16 +1803,16 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   --color-stone-200: #29342d;
   --color-stone-300: #36433b;
 
-  --color-brand-50: color-mix(in oklab, var(--brand) 16%, #141b17);
-  --color-brand-100: color-mix(in oklab, var(--brand) 26%, #141b17);
-  --color-brand-200: color-mix(in oklab, var(--brand) 40%, #141b17);
-  --color-brand-300: color-mix(in oklab, var(--brand) 62%, #141b17);
-  --color-brand-400: color-mix(in oklab, var(--brand) 72%, white);
-  --color-brand-500: color-mix(in oklab, var(--brand) 84%, white);
-  --color-brand-600: color-mix(in oklab, var(--brand) 92%, white);
-  --color-brand-700: var(--brand);
-  --color-brand-800: color-mix(in oklab, var(--brand) 80%, black);
-  --color-brand-900: color-mix(in oklab, var(--brand) 62%, black);
+  --color-brand-50: color-mix(in oklab, var(--brand-night, var(--brand)) 16%, #141b17);
+  --color-brand-100: color-mix(in oklab, var(--brand-night, var(--brand)) 26%, #141b17);
+  --color-brand-200: color-mix(in oklab, var(--brand-night, var(--brand)) 40%, #141b17);
+  --color-brand-300: color-mix(in oklab, var(--brand-night, var(--brand)) 62%, #141b17);
+  --color-brand-400: color-mix(in oklab, var(--brand-night, var(--brand)) 72%, white);
+  --color-brand-500: color-mix(in oklab, var(--brand-night, var(--brand)) 84%, white);
+  --color-brand-600: color-mix(in oklab, var(--brand-night, var(--brand)) 92%, white);
+  --color-brand-700: var(--brand-night, var(--brand));
+  --color-brand-800: color-mix(in oklab, var(--brand-night, var(--brand)) 80%, black);
+  --color-brand-900: color-mix(in oklab, var(--brand-night, var(--brand)) 62%, black);
 
   --color-coral-50: color-mix(in oklab, var(--pop) 14%, #141b17);
   --color-coral-100: color-mix(in oklab, var(--pop) 24%, #141b17);
@@ -1763,6 +1936,10 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   }
   :where([data-theme="dark"]) :is(.bg-brand-500\!, .bg-brand-600\!).text-white\! {
     color: #06130c !important;
+  }
+  /* القائمة العلوية: الشريحة النشطة فوق المؤشر الفاتح في الليلي */
+  :where([data-theme="dark"]) :is(.nav-pill-active, .nav-pill-active:hover) {
+    color: #06130c;
   }
   /* السوق: الكهرماني في الليلي متوسط الغمق، والأبيض عليه أوضح من الداكن */
   :where([data-theme="dark"]) .market-scope :is(.bg-brand-500, .bg-brand-600, .bg-brand-700).text-white {

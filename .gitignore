@@ -11,3 +11,8 @@ profile/
 # نتائج اختبارات المتصفح
 client/test-results/
 client/playwright-report/
+
+# صفحة تجارب الأشكال وصورها (مرجع محلي، مش جزء من الموقع)
+design-lab/
+design-lab.html
+design-lab2.html

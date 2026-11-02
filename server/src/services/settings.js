@@ -30,6 +30,8 @@ export function clearSettingsCache() {
 // ——— الألوان الجاهزة: هادئة ورسمية (لون أساسي داكن + لون ثانوي خافت + خلفية محايدة) ———
 // fazaa (الافتراضي) = ألوان الشعار بروح شبابية: أزرق مخضر أنصع من لون الشعار + برتقالي دافئ + أصفر مشمس + خلفية فاتحة نظيفة
 export const THEME_PRESETS = {
+  // «فخامة» (اختيار صاحب الموقع 2026-11-02): لؤلؤي + حبر + زعفراني، والأزرار سوداء
+  fakhama: { brand: '#15171a', pop: '#d1452b', sun: '#e4a73a', canvas: '#fbfaf7' },
   fazaa: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8' },
   // ألوان سابقة متاحة للاختيار من لوحة الإدارة
   palm: { brand: '#0f6a4c', pop: '#c0432a', sun: '#e0a43a', canvas: '#ecefe8' },
@@ -64,7 +66,7 @@ export const LATIN_FONTS = {
 export const HOME_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
 
 const DEFAULTS = {
-  theme: { preset: 'fazaa', ...THEME_PRESETS.fazaa, font: 'rubik', latinFont: 'rubik' },
+  theme: { preset: 'fakhama', ...THEME_PRESETS.fakhama, font: 'plex', latinFont: 'plex' },
   branding: {
     nameAr: 'فزعة',
     nameEn: 'Fazaa',
@@ -75,14 +77,14 @@ const DEFAULTS = {
     logoHasName: false,
   },
   content: {
-    heroBadgeAr: 'شركات موثّقة بسجل تجاري',
-    heroBadgeEn: 'Every business verified by commercial registration',
-    heroTitleAr: 'محتاج خدمة؟',
-    heroTitleEn: 'Need something done?',
-    heroHighlightAr: 'خلّ البحث على فزعة.',
-    heroHighlightEn: 'Fazaa has you covered.',
-    heroSubtitleAr: 'دوّر على الشركات ومقدمي الخدمات في مدينتك وحيّك، قارن الأسعار والتقييمات وشارات التوثيق، واختر اللي يناسبك.',
-    heroSubtitleEn: 'Find trusted, verified service companies in your city. Compare prices, reviews and credentials — then choose the one that’s right for you.',
+    heroBadgeAr: 'كل شركة متحقق من سجلها التجاري',
+    heroBadgeEn: 'Every company is checked against its commercial registration',
+    heroTitleAr: 'خدمات بيتك،',
+    heroTitleEn: 'Home services,',
+    heroHighlightAr: 'بأيدي ناس تثق فيهم.',
+    heroHighlightEn: 'by people you can trust.',
+    heroSubtitleAr: 'قارن الشركات الموثّقة في حيّك بتقييمات حقيقية وأسعار واضحة، واطلب عرض سعر من أكثر من شركة بطلب واحد.',
+    heroSubtitleEn: 'Compare verified companies near you with genuine reviews and clear prices, and get quotes from several of them with one request.',
     ctaTitleAr: 'عملاؤك يدوّرون عليك الحين. خلّهم يلقونك.',
     ctaTitleEn: 'Customers are looking for you. Make sure they find you.',
     ctaTextAr: 'سجّل شركتك برقم السجل التجاري، أضف خدماتك وأسعارك، وتجيك الطلبات والاتصالات على طول. التسجيل مجاني.',
@@ -238,8 +240,8 @@ export const SITE_SCHEMAS = {
     pop: hex,
     sun: hex,
     canvas: hex,
-    font: z.enum(Object.keys(FONTS)).default('rubik'),
-    latinFont: z.enum(Object.keys(LATIN_FONTS)).default('rubik'),
+    font: z.enum(Object.keys(FONTS)).default('plex'),
+    latinFont: z.enum(Object.keys(LATIN_FONTS)).default('plex'),
   }),
   branding: z.object({
     nameAr: zText(1, 40),

@@ -5,7 +5,6 @@ import {
   BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
-import RouteMap from '../components/RouteMap.jsx';
 import { CountUp } from '../components/Motion.jsx';
 import CompanyCard from '../components/CompanyCard.jsx';
 import Icon from '../components/Icon.jsx';
@@ -18,7 +17,6 @@ import { get } from '../lib/api.js';
 import { arCount, formatNumber, formatPrice, readTime } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { openAssistant } from '../lib/assistant.js';
-import { useOffscreenPause } from '../lib/useOffscreenPause.js';
 import { OffersStrip } from '../components/Offers.jsx';
 import { recentCompanies } from '../lib/share.js';
 import { DealsStrip } from './Deals.jsx';
@@ -29,37 +27,31 @@ const DEFAULT_QUICK = ['ac', 'plumbing', 'electricity', 'cleaning', 'towing', 'c
 const HOME_TILES = 16;
 
 /*
-  رسمة الجوال: طريق منحني بنفس كيرفات الموقع، دبوس "موقعك" أصفر في النص، وثلاث خدمات تطفو حوله —
-  نفس فكرة خريطة الشاشات الكبيرة (الفزعة توصل لك) بحجم يناسب الجوال.
+  الواجهة «فخامة»: عنوان هادي وواضح، بحث بالخدمة والحي، وعلى الجنب أقواس نجدية فيها أشهر الخدمات
+  وبطاقة عرض سعر (توصلك أسعار الشركات وتوافق بضغطة).
 */
-function HeroMini({ services }) {
+function Arches({ services }) {
   const { tr, L } = useI18n();
-  const ref = useRef(null);
-  useOffscreenPause(ref);
-  const spots = [
-    { left: '6%', top: '14%' },
-    { left: '64%', top: '8%' },
-    { left: '58%', top: '66%' },
-  ];
   return (
-    <div ref={ref} className="mini-map relative h-44 overflow-hidden rounded-[30px] bg-[var(--surface)] ring-1 ring-[var(--line)] lg:hidden" aria-hidden="true">
-      <svg viewBox="0 0 360 176" preserveAspectRatio="none" className="absolute inset-0 size-full">
-        <path className="road" d="M-20 140C60 70 120 170 180 96S300 40 380 86" />
-        <path className="road road-thin" d="M150 190C160 150 200 128 180 96" />
-        <path className="road road-thin" d="M-10 40C50 30 90 70 120 64" />
-        <path className="flow" d="M-20 140C60 70 120 170 180 96" />
-        <path className="flow" style={{ animationDelay: '-0.8s' }} d="M380 86C300 40 230 60 180 96" />
-      </svg>
+    <div className="arches" aria-hidden="true">
       {services.slice(0, 3).map((s, i) => (
-        <span key={s.slug} className="mini-chip absolute inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-1.5 text-xs font-bold text-slate-800 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]" style={{ ...spots[i], '--i': i }}>
-          <span className={`service-icon tone-${i} size-6! rounded-full!`}><Icon name={s.icon} className="size-3.5" /></span>
-          {L(s)}
-        </span>
+        <div key={s.slug} className="arch" style={{ '--i': i }}>
+          <span className="arch-icon"><Icon name={s.icon} className="size-8" strokeWidth={1.5} /></span>
+          <span className="arch-name">{L(s)}</span>
+        </div>
       ))}
-      <span className="rm-pin" style={{ left: '50%', top: '54%' }}>
-        <span className="rm-pin-dot" />
-        <span className="rm-pin-label">{tr('موقعك', 'You')}</span>
-      </span>
+      <div className="arch-quote">
+        <b>{tr('مؤسسة البرودة للتكييف', 'Cool Air Co.')}</b>
+        <span className="arch-meta">
+          <span><Star className="size-3.5 fill-current text-accent-400" /> 4.9</span>
+          <span>{tr('128 تقييم', '128 reviews')}</span>
+          <span>{tr('ترد خلال 15 دقيقة', 'Replies in 15 min')}</span>
+        </span>
+        <span className="arch-row">
+          <b>{tr('250 ريال', 'SAR 250')}</b>
+          <span className="arch-ok">{tr('أوافق على العرض', 'Approve quote')}</span>
+        </span>
+      </div>
     </div>
   );
 }
@@ -68,21 +60,19 @@ function Hero() {
   const { L, tr } = useI18n();
   const t = useContent();
   const { home } = useSite();
-  const { serviceBySlug, cities } = useCatalog();
+  const { serviceBySlug } = useCatalog();
   const quick = (home?.quickServices?.length ? home.quickServices : DEFAULT_QUICK).map((slug) => serviceBySlug(slug)).filter(Boolean);
-  const city = cities.find((c) => c.slug === 'riyadh') || cities[0];
-  const badge = t('heroBadge', 'شركات موثّقة بسجل تجاري', 'Every business verified by commercial registration');
-  const title = t('heroTitle', 'محتاج خدمة؟', 'Need something done?');
-  const highlight = t('heroHighlight', 'خلّ البحث على فزعة.', 'Fazaa has you covered.');
+  const badge = t('heroBadge', 'كل شركة متحقق من سجلها التجاري', 'Every company is checked against its commercial registration');
+  const title = t('heroTitle', 'خدمات بيتك،', 'Home services,');
+  const highlight = t('heroHighlight', 'بأيدي ناس تثق فيهم.', 'by people you can trust.');
 
   return (
-    <section className="hero under-header">
-      <div className="street-grid absolute inset-0" aria-hidden="true" />
-      <div className="container-page relative pb-14 pt-8 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start lg:gap-14">
-          <div className="lg:pt-10">
+    <section className="hero hero-f under-header">
+      <div className="container-page relative pb-16 pt-10 sm:pb-20 sm:pt-14 lg:pb-24 lg:pt-16">
+        <div className="grid gap-12 lg:grid-cols-2 lg:items-center lg:gap-16">
+          <div>
             {badge && (
-              <p className="animate-rise inline-flex items-center gap-2 text-[15px] font-bold text-brand-700">
+              <p className="animate-rise inline-flex items-center gap-2 text-[15px] font-medium text-accent-800">
                 <BadgeCheck className="size-5" aria-hidden="true" /> {badge}
               </p>
             )}
@@ -90,40 +80,33 @@ function Hero() {
               <span className="line-mask"><span style={{ '--l': 0 }}>{title}</span></span>
               <span className="line-mask"><span style={{ '--l': 1 }}>{highlight}</span></span>
             </h1>
-            <p className="animate-rise lede mt-5 sm:text-lg" style={{ '--delay': '240ms' }}>
-              {t('heroSubtitle', 'دوّر على الشركات ومقدمي الخدمات في مدينتك وحيّك، قارن الأسعار والتقييمات وشارات التوثيق، واختر اللي يناسبك.', 'Find trusted, verified service companies in your city. Compare prices, reviews and credentials — then choose the one that’s right for you.')}
+            <p className="animate-rise lede mt-5 max-w-xl sm:text-lg" style={{ '--delay': '240ms' }}>
+              {t('heroSubtitle', 'قارن الشركات الموثّقة في حيّك بتقييمات حقيقية وأسعار واضحة، واطلب عرض سعر من أكثر من شركة بطلب واحد.', 'Compare verified companies near you with genuine reviews and clear prices, and get quotes from several of them with one request.')}
             </p>
           </div>
-          <div className="animate-rise hidden lg:block" style={{ '--delay': '120ms' }}>
-            <RouteMap services={quick} city={city} />
-          </div>
-          <div className="animate-rise -mb-2 lg:hidden" style={{ '--delay': '160ms' }}>
-            <HeroMini services={quick} />
-          </div>
+          <Arches services={quick} />
         </div>
-
-        <div className="animate-rise relative z-10 mt-8 lg:-mt-14 lg:w-[calc(100%-3rem)]" style={{ '--delay': '320ms' }}>
-          <SearchBox />
-        </div>
-
-        {quick.length > 0 && (
-          <div className="animate-rise mt-5 flex flex-wrap items-center gap-2" style={{ '--delay': '400ms' }}>
-            <span className="me-1 text-sm text-slate-500">{tr('الأكثر طلبًا:', 'Popular:')}</span>
-            <ul className="contents" aria-label={tr('الأكثر طلبًا', 'Popular')}>
+        {/* البحث بعرض الصفحة تحت العنوان والأقواس (حقوله كثيرة) */}
+        <div className="lg:-mt-6">
+          <div className="animate-rise relative z-10 mt-8 lg:mt-0" style={{ '--delay': '320ms' }}>
+            <SearchBox />
+          </div>
+          {quick.length > 0 && (
+            <ul className="animate-rise mt-5 flex flex-wrap gap-2" style={{ '--delay': '400ms' }} aria-label={tr('الأكثر طلبًا', 'Popular')}>
               {quick.map((s) => (
                 <li key={s.slug}>
                   <Link to={`/services/${s.slug}`} className="hero-chip">
-                    <Icon name={s.icon} className="size-4 text-brand-600" /> {L(s)}
+                    <Icon name={s.icon} className="size-4 text-accent-800" /> {L(s)}
                   </Link>
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-        <button type="button" onClick={() => openAssistant()} className="animate-rise mt-4 inline-flex items-center gap-2 rounded-full bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100" style={{ '--delay': '480ms' }}>
-          <Sparkles className="size-4" aria-hidden="true" />
-          {tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}
-        </button>
+          )}
+          <button type="button" onClick={() => openAssistant()} className="animate-rise mt-5 inline-flex items-center gap-2 text-[15px] font-medium text-[var(--heading)] underline decoration-[var(--line)] decoration-2 underline-offset-[6px] transition hover:decoration-[var(--sun)]" style={{ '--delay': '480ms' }}>
+            <Sparkles className="size-4 text-accent-800" aria-hidden="true" />
+            {tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}
+          </button>
+        </div>
       </div>
     </section>
   );

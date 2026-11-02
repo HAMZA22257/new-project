@@ -8,7 +8,7 @@ import { loadFont, loadLatinFont } from './fonts.js';
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8', font: 'rubik', latinFont: 'rubik' },
+  theme: { brand: '#15171a', pop: '#d1452b', sun: '#e4a73a', canvas: '#fbfaf7', font: 'plex', latinFont: 'plex' },
   branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },
@@ -42,6 +42,12 @@ export const LATIN_FONT_FAMILIES = {
   plex: '"IBM Plex Sans"',
 };
 
+/** إضاءة اللون (0 أسود — 1 أبيض) */
+function luminance(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 function applyTheme(theme) {
   const root = document.documentElement.style;
   for (const key of ['brand', 'pop', 'sun', 'canvas']) {
@@ -55,6 +61,9 @@ function applyTheme(theme) {
     loadLatinFont(theme.latinFont);
     root.setProperty('--latin-font', LATIN_FONT_FAMILIES[theme.latinFont]);
   }
+  // لون أساسي غامق (مثل حبر «فخامة»): في الوضع الليلي الأزرار والروابط تاخذ لون رملي فاتح بدله
+  if (HEX.test(theme?.brand || '') && luminance(theme.brand) < 0.08) root.setProperty('--brand-night', '#eadbbd');
+  else root.removeProperty('--brand-night');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && HEX.test(theme?.brand || '')) meta.setAttribute('content', theme.brand);
 }
