@@ -1,6 +1,30 @@
-/** مشاركة رابط: قائمة المشاركة في الجوال (واتساب، سناب...)، وإلا ننسخ الرابط. ترجع 'shared' أو 'copied' أو null */
+/** ينسخ نص: بطريقة المتصفح الحديثة، وإذا ما سُمح لها (رابط http على الجوال مثلًا) بالطريقة القديمة. يرمي خطأ لو فشل الاثنين */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    // نكمّل للطريقة القديمة
+  }
+  const box = document.createElement('textarea');
+  box.value = text;
+  box.setAttribute('readonly', '');
+  box.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.appendChild(box);
+  box.select();
+  const ok = document.execCommand('copy');
+  box.remove();
+  if (!ok) throw new Error('copy_failed');
+}
+
+/** مشاركة رابط: قائمة المشاركة في الجوال (واتساب، سناب...)، وإلا ننسخ الرابط. ترجع 'shared' أو 'copied' أو 'failed' (ما قدرنا) أو null (المستخدم سكّر القائمة) */
 export async function shareLink({ title, text, url }) {
-  const full = new URL(url, window.location.origin).href;
+  let full;
+  try {
+    full = new URL(url, window.location.origin).href;
+  } catch {
+    full = String(url || window.location.href);
+  }
   if (navigator.share) {
     try {
       await navigator.share({ title, text, url: full });
@@ -10,10 +34,10 @@ export async function shareLink({ title, text, url }) {
     }
   }
   try {
-    await navigator.clipboard.writeText(text ? `${text}\n${full}` : full);
+    await copyText(text ? `${text}\n${full}` : full);
     return 'copied';
   } catch {
-    return null;
+    return 'failed';
   }
 }
 

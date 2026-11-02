@@ -129,7 +129,7 @@ export function DealPage() {
   const open = ['open', 'reached'].includes(d.status) && d.joined < d.maxPeople;
   const share = async () => {
     const done = await shareLink({ title: d.title, text: tr(`جيراننا! ${d.company.name} عاملة خصم ${d.percent}% على ${d.title} لو اشتركنا ${d.minPeople} — انضموا:`, `Neighbors! ${d.company.name} gives ${d.percent}% off ${d.title} if ${d.minPeople} of us join:`), url: `/deals/${d.id}` });
-    if (done === 'copied') toast.success(tr('نسخنا الرسالة — الصقها في قروب الحي', 'Copied — paste it in your neighborhood group'));
+    if (done === 'copied') toast.success(tr('نسخنا الرسالة — الصقها في قروب الحي', 'Copied — paste it in your neighborhood group')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar"));
   };
   async function leave() {
     try {

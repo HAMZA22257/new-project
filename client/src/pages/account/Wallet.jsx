@@ -84,7 +84,7 @@ export function WalletPage() {
                 {g.code && (
                   <>
                     <code dir="ltr" className="rounded-lg bg-white px-2 py-0.5 font-bold tracking-wider">{g.code}</code>
-                    <button type="button" className="link inline-flex items-center gap-1" onClick={async () => { const done = await shareLink({ title: tr('هدية من فزعة', 'A Fazaa gift'), text: tr(`أهديتك رصيد ${formatNumber(g.amount, locale)} ريال في فزعة 🎁 الكود: ${g.code}`, `A ${g.amount} SAR Fazaa gift for you 🎁 code: ${g.code}`), url: `/account/wallet?code=${g.code}` }); if (done === 'copied') toast.success(tr('نسخنا الرسالة والكود', 'Copied')); }}><Share2 className="size-4" /> {tr('أرسلها', 'Send')}</button>
+                    <button type="button" className="link inline-flex items-center gap-1" onClick={async () => { const done = await shareLink({ title: tr('هدية من فزعة', 'A Fazaa gift'), text: tr(`أهديتك رصيد ${formatNumber(g.amount, locale)} ريال في فزعة 🎁 الكود: ${g.code}`, `A ${g.amount} SAR Fazaa gift for you 🎁 code: ${g.code}`), url: `/account/wallet?code=${g.code}` }); if (done === 'copied') toast.success(tr('نسخنا الرسالة والكود', 'Copied')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar")); }}><Share2 className="size-4" /> {tr('أرسلها', 'Send')}</button>
                   </>
                 )}
               </li>

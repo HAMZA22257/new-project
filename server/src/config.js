@@ -203,6 +203,20 @@ export const config = {
     model: env.AI_MODEL || 'claude-opus-5-5',
     // الاختبارات فقط: خادم Claude وهمي محلي
     baseUrl: (isTest && env.AI_TEST_BASE_URL) || '',
+    // بديل مجاني لما ما فيه مفتاح Claude: أي خدمة بواجهة OpenAI — Groq افتراضيًا، بنفس مفتاح البصمات (STT_API_KEY)
+    free: {
+      apiKey: isTest
+        ? env.FREE_AI_TEST_KEY || ''
+        : env.FREE_AI_API_KEY || (!env.FREE_AI_BASE_URL && /groq\.com/.test(env.STT_BASE_URL || 'groq.com') ? env.STT_API_KEY || '' : ''),
+      baseUrl: ((isTest && env.FREE_AI_TEST_BASE_URL) || env.FREE_AI_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
+      model: env.FREE_AI_MODEL || 'qwen/qwen3.8-27b',
+    },
+  },
+  // تفريغ البصمات لنص (المساعد يفهم الصوت): أي خدمة بنفس واجهة OpenAI — Groq افتراضيًا (مجاني للبداية)
+  stt: {
+    apiKey: isTest ? env.STT_TEST_KEY || '' : env.STT_API_KEY || '',
+    baseUrl: (env.STT_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
+    model: env.STT_MODEL || 'whisper-large-v3-turbo',
   },
 
   clamav: {

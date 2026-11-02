@@ -1,10 +1,12 @@
 import { Suspense, lazy, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarClock, CalendarX2, CreditCard, LifeBuoy, Repeat2, Star } from 'lucide-react';
+import { CalendarClock, CalendarX2, CheckCircle2, CreditCard, LifeBuoy, PenLine, Repeat2, Star } from 'lucide-react';
 import { Alert, Button, ErrorAlert, Modal, cx } from './ui.jsx';
 import { CancelReasons, RescheduleModal } from './RequestExtras.jsx';
 import { appointmentText } from './RequestChat.jsx';
 import { useI18n } from '../lib/i18n.jsx';
+import { formatPrice } from '../lib/format.js';
+import { errorMessage } from '../lib/messages.js';
 import { useToast } from '../lib/toast.jsx';
 import { post } from '../lib/api.js';
 
@@ -66,6 +68,7 @@ function RequestCard({ initial, onNavigate }) {
   const navigate = useNavigate();
   const [card, setCard] = useState(initial);
   const [open, setOpen] = useState(null);
+  const [approving, setApproving] = useState(false);
   const when = card.appointment || (card.preferredDate ? { date: card.preferredDate, time: card.preferredTime } : null);
   // الرد من مسارات الطلب نفسها ← نحدّث البطاقة بدون ما نعيد السؤال
   const update = (r) =>
@@ -84,6 +87,19 @@ function RequestCard({ initial, onNavigate }) {
     navigate(to, state ? { state } : undefined);
   };
   const rebook = () => go(`/companies/${card.company.slug}`, { reorder: card.reorder });
+  // «أوافق على العرض»: نفس زر صفحة الطلب (العرض الأقل من 1000 ريال)
+  async function approveQuote() {
+    setApproving(true);
+    try {
+      await post(`/requests/${card.ref}/quote/approve`);
+      setCard((c) => ({ ...c, quote: { ...c.quote, approved: true }, can: { ...c.can, approveQuote: false } }));
+      toast.success(tr('وافقت على العرض ✓ — بلّغنا الشركة', 'Quote approved ✓ — we told the company'));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setApproving(false);
+    }
+  }
   const btn = (key) => cx('inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ring-1 transition', card.focus === key ? (key === 'cancel' ? 'bg-rose-600 text-white ring-rose-600 hover:bg-rose-700' : 'bg-brand-600 text-white ring-brand-600 hover:bg-brand-700') : key === 'cancel' ? 'bg-[var(--surface)] text-rose-700 ring-rose-200 hover:bg-rose-50' : 'bg-[var(--surface)] text-brand-700 ring-brand-200 hover:bg-brand-50');
   return (
     <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
@@ -98,9 +114,25 @@ function RequestCard({ initial, onNavigate }) {
         <span dir="ltr" className="tabular-nums">{card.ref}</span>
         {when && ` · ${appointmentText(when, tr, locale)}`}
       </p>
+      {card.quote && (
+        <p className="mt-1.5 text-sm text-slate-700">
+          {tr('عرض السعر:', 'Quote:')} <b className="tabular-nums text-brand-800">{formatPrice(card.quote.amount, locale)}</b>
+          {card.quote.approved && <span className="ms-1.5 font-semibold text-emerald-700">{tr('✅ وافقت عليه', '✅ approved')}</span>}
+        </p>
+      )}
       {card.reschedulePending && <p className="mt-1.5 text-xs font-semibold text-amber-700">{tr('طلب تغيير الموعد ينتظر رد الشركة', 'Your time change is waiting for the company')}</p>}
       {Object.values(card.can).some(Boolean) && (
         <div className="mt-2.5 flex flex-wrap gap-2">
+          {card.can.approveQuote && (
+            <button type="button" className={btn('approveQuote')} onClick={approveQuote} disabled={approving} aria-busy={approving}>
+              <CheckCircle2 className="size-4" /> {tr('أوافق على العرض', 'Approve the quote')}
+            </button>
+          )}
+          {card.can.signQuote && (
+            <button type="button" className={btn('signQuote')} onClick={() => go(`/account/requests/${card.ref}`)}>
+              <PenLine className="size-4" /> {tr('اعتمد العرض بتوقيعك', 'Sign the quote')}
+            </button>
+          )}
           {card.can.pay && (
             <button type="button" className={btn('pay')} onClick={() => go(`/account/requests/${card.ref}`)}>
               <CreditCard className="size-4" /> {tr('ادفع', 'Pay')}

@@ -38,7 +38,7 @@ function NowCard({ company: c }) {
               </span>
             )}
             {c.distanceKm != null ? (
-              <span className="flex items-center gap-1"><Navigation className="size-3.5 text-slate-400" /> {c.distanceApprox ? '≈ ' : ''}{formatNumber(c.distanceKm, locale)} {tr('كم', 'km')}</span>
+              <span className="flex items-center gap-1"><Navigation className="size-3.5 text-slate-400" /> {c.distanceKm < 1 ? tr('قريب منك', 'Nearby') : <>{c.distanceApprox ? '≈ ' : ''}{formatNumber(c.distanceKm, locale)} {tr('كم', 'km')}</>}</span>
             ) : city && (
               <span className="flex items-center gap-1"><MapPin className="size-3.5 text-slate-400" /> {L(city)}</span>
             )}

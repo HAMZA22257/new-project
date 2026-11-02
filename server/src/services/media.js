@@ -152,6 +152,14 @@ const VOICE_TYPES = [
 export const VOICE_MAX_BYTES = 4 * 1024 * 1024;
 export const VOICE_MIMES = VOICE_TYPES.map((t) => t.mime);
 
+/** نوع البصمة الحقيقي من أول بايتات الملف (بدون حفظ) — يرمي invalid_audio لو مو صوت */
+export function voiceMime(buffer) {
+  if (buffer.length > VOICE_MAX_BYTES) throw new HttpError(413, 'voice_too_long');
+  const type = buffer.length > 16 && VOICE_TYPES.find((t) => t.test(buffer));
+  if (!type) throw badRequest('invalid_audio');
+  return type.mime;
+}
+
 /** يحفظ رسالة صوتية خاصة ويعيد { key, mime } */
 export async function saveVoice(buffer, folder = 'voice') {
   if (buffer.length > VOICE_MAX_BYTES) throw new HttpError(413, 'voice_too_long');

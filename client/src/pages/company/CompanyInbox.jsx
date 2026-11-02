@@ -52,7 +52,11 @@ function InboxCard({ r, i }) {
             </span>
           )}
           <span className="flex items-center gap-1"><Clock className="size-3.5" />{timeAgo(r.createdAt, locale)}</span>
-          {r.isQuoteRequest && <Badge tone={r.quoted ? 'green' : 'amber'}>{r.quoted ? tr('أرسلت سعرك', 'Quote sent') : tr('يبي عرض سعر', 'Wants a quote')}</Badge>}
+          {r.quoteApproved ? (
+            <Badge tone="green">{tr('✅ وافق على العرض', '✅ Quote approved')}</Badge>
+          ) : (
+            r.isQuoteRequest && <Badge tone={r.quoted ? 'green' : 'amber'}>{r.quoted ? tr('أرسلت سعرك', 'Quote sent') : tr('يبي عرض سعر', 'Wants a quote')}</Badge>
+          )}
           {r.reviewRating && <span className="flex items-center gap-1 font-semibold text-amber-600"><Star className="size-3.5 fill-current" />{Number(r.reviewRating).toFixed(1)}</span>}
           <Chevron className="ms-auto size-4 text-slate-400 transition group-hover:text-brand-600" />
         </div>

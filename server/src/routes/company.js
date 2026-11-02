@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { Router } from 'express';
 import { WARRANTY_CHOICES } from '../services/warranty.js';
 import { sql, one } from '../db/index.js';
@@ -1331,6 +1332,8 @@ r.get(
         // طلب عرض سعر (العميل يقارن بين عدة شركات) وهل أرسلت الشركة سعرها
         isQuoteRequest: !!row.quote_group,
         quoted: !!row.quoted_at,
+        // العميل وافق على عرض السعر الحالي (ضغطة أو توقيع) — يسقط لو تغيّر السعر
+        quoteApproved: !!row.quote_signed_at && row.quote_amount != null && Number(row.quote_signed_amount) === Number(row.quote_amount),
         assigneeName: row.assignee_name ?? null,
         packageLabel: row.package_label ?? null,
       })),
@@ -1358,7 +1361,8 @@ r.get('/growth', async (req, res) => {
     // "جيب عملاءك": اللي يسجّل من هالرابط ياخذ نقاط ترحيب ويتابع الشركة
     customerInviteUrl: `${config.appUrl}/companies/${c.slug}?invite=1`,
     invitedCustomers: (await one(sql`SELECT COUNT(*)::int AS n FROM users WHERE invited_by_company = ${c.id}`)).n,
-    subdomainUrl: config.siteRootDomain && config.siteRootDomain.includes('.') ? `https://${c.slug}.${config.siteRootDomain}` : null,
+    // رابط فرعي بس على دومين حقيقي (مو رقم IP مثل 127.0.0.1 — يطلع رابط مكسور)
+    subdomainUrl: config.siteRootDomain && config.siteRootDomain.includes('.') && !isIP(config.siteRootDomain) ? `https://${c.slug}.${config.siteRootDomain}` : null,
     referral: { code, link: `${config.appUrl}/business?ref=${code}`, days: s.referralDays, invited, rewarded },
     stats: { qr, widget },
   });

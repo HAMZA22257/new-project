@@ -32,6 +32,18 @@ export function documentUpload({ field = 'file', maxSizeMb = 10 } = {}) {
   }).single(field);
 }
 
+/** بصمة واحدة (للمساعد) — المحتوى الحقيقي يُفحص في services/media.js (voiceMime) */
+export function voiceUpload({ field = 'voice', maxSizeMb = 4 } = {}) {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxSizeMb * MB, files: 1, fields: 10, fieldSize: 20 * 1024, parts: 11 },
+    fileFilter: (_req, file, cb) => {
+      if (/^audio\/(webm|ogg|mp4|x-m4a|aac)(;.*)?$/.test(file.mimetype)) return cb(null, true);
+      cb(new HttpError(400, 'invalid_audio'));
+    },
+  }).single(field);
+}
+
 /** مرفق رسالة المحادثة: صورة أو رسالة صوتية (بصمة) — ملف واحد. المحتوى الحقيقي يُفحص في services/media.js */
 export function chatUpload({ maxSizeMb = 8 } = {}) {
   return multer({

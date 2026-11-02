@@ -180,7 +180,7 @@ export function RequestChat({ r, side }) {
       {data?.canSend ? (
         <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
           {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب…`, `${other} is typing…`)}</p>}
-          {side === 'company' && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
+          {side === 'company' && !r.staff && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
           {side === 'company' && !r.staff && <AiWriteButton kind="reply" requestRef={r.ref} hint={text.trim() || undefined} label={text.trim() ? tr('رتّب ردي', 'Polish my reply') : tr('اقترح رد', 'Suggest a reply')} onResult={(res) => setText(res.text.slice(0, 1000))} />}
           {location && (
             <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">

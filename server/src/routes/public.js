@@ -22,8 +22,8 @@ import { audit } from '../lib/audit.js';
 import { vapidKeys } from '../services/push.js';
 import { recordError } from '../services/errorLog.js';
 import { instantSlots, earliestSlots } from '../services/instant.js';
-import { assistantReply, assistantPhotoReply, helpTopics, searchHelp, recordFeedback } from '../services/assistant.js';
-import { imageUpload } from '../middleware/upload.js';
+import { assistantReply, assistantPhotoReply, assistantVoiceReply, assistantAbilities, helpTopics, searchHelp, recordFeedback } from '../services/assistant.js';
+import { imageUpload, voiceUpload } from '../middleware/upload.js';
 import { recordVitals, VITALS } from '../services/performance.js';
 import { countStep } from '../services/funnel.js';
 import { serviceCommission } from '../services/requestPayments.js';
@@ -145,14 +145,42 @@ r.post('/vitals', limits.vitals, validate({ body: vitalsBody }), async (req, res
 // "مساعد فزعة" — services/assistant.js (يشتغل للزوار بدون حساب)
 const assistantBody = z.object({
   message: z.string().trim().max(500),
-  context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish(), problem: z.string().max(500).nullish(), book: z.boolean().nullish() }).optional(),
+  context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish(), problem: z.string().max(500).nullish(), book: z.boolean().nullish(), quotes: z.boolean().nullish() }).optional(),
   history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(1000) })).max(10).optional(),
 });
-// صورة العطل: المساعد يفهمها (حد مستقل لأن تحليل الصور أغلى)
+// الصورة والبصمة تجي كـ FormData: السياق وآخر المحادثة نص JSON
+const formJson = (schema) =>
+  z.preprocess((v) => {
+    if (typeof v !== 'string') return v;
+    try {
+      return JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }, schema);
+const assistantForm = z.object({
+  message: z.string().trim().max(300).optional(),
+  lang: z.enum(['ar', 'en', 'ur']).default('ar'),
+  city: z.string().max(60).optional(),
+  context: formJson(assistantBody.shape.context),
+  history: formJson(assistantBody.shape.history),
+});
+// وش يقدر المساعد يسوي (يطلّع زر الكاميرا/البصمة بس لما تشتغل)
+r.get('/assistant/abilities', (_req, res) => {
+  res.setHeader('Cache-Control', 'private, max-age=60');
+  res.json(assistantAbilities());
+});
+// صورة: المساعد يفهمها (حد مستقل لأن تحليل الصور أغلى)
 r.post('/assistant/photo', limits.assistant, limits.assistantPhoto, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }), async (req, res) => {
   if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
-  const b = parseOrThrow(z.object({ message: z.string().trim().max(300).optional(), lang: z.enum(['ar', 'en', 'ur']).default('ar'), city: z.string().max(60).optional() }), req.body || {});
-  res.json({ reply: await assistantPhotoReply({ buffer: req.file.buffer, message: b.message, lang: b.lang, city: b.city, user: req.user || null }) });
+  const b = parseOrThrow(assistantForm, req.body || {});
+  res.json({ reply: await assistantPhotoReply({ buffer: req.file.buffer, message: b.message, lang: b.lang, city: b.city, history: b.history || [], user: req.user || null }) });
+});
+// بصمة: تنفرّغ لنص والمساعد يرد عليها كأنها رسالة مكتوبة
+r.post('/assistant/voice', limits.assistant, limits.assistantVoice, voiceUpload({ maxSizeMb: 4 }), async (req, res) => {
+  if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { voice: 'required' } });
+  const b = parseOrThrow(assistantForm, req.body || {});
+  res.json(await assistantVoiceReply({ buffer: req.file.buffer, lang: b.lang, context: b.context || {}, history: b.history || [], user: req.user || null }));
 });
 
 // مركز المساعدة: كل المواضيع بالأقسام، والبحث فيها

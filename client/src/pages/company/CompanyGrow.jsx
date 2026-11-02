@@ -18,7 +18,7 @@ function useCopy() {
   return async (text) => {
     try {
       await navigator.clipboard.writeText(text);
-      toast.success(tr('انسخ', 'Copied'));
+      toast.success(tr('نسخنا النص', 'Copied'));
     } catch {
       toast.error(tr('ما قدرنا ننسخ — انسخه يدويًا', 'Copy it manually'));
     }
@@ -267,7 +267,7 @@ export default function CompanyGrow() {
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" href={data.miniUrl} target="_blank" rel="noopener">{tr('افتح', 'Open')}</Button>
-          <Button onClick={async () => { const done = await shareLink({ title: tr('موقعنا', 'Our website'), url: data.subdomainUrl || data.miniUrl }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); }}><Share2 className="size-4.5" /> {tr('شارك', 'Share')}</Button>
+          <Button onClick={async () => { const done = await shareLink({ title: tr('موقعنا', 'Our website'), url: data.subdomainUrl || data.miniUrl }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar")); }}><Share2 className="size-4.5" /> {tr('شارك', 'Share')}</Button>
         </div>
       </section>
       <section className="panel flex flex-wrap items-center gap-4 p-5">
@@ -277,7 +277,7 @@ export default function CompanyGrow() {
           <p className="text-sm text-slate-600">{tr('أرسل هالرابط لعملاءك (واتساب أو رسالة): اللي يسجّل منه ياخذ 50 نقطة هدية ويتابع شركتك — توصله عروضك وتقدر ترسل له «ذكّر عملاءك».', 'Send this link to your customers: anyone who signs up gets 50 points and follows you — they get your offers and messages.')}</p>
           <p className="mt-1 text-sm font-semibold">{tr(`سجّل منه ${formatNumber(data.invitedCustomers || 0, locale)} عميل`, `${data.invitedCustomers || 0} customers joined`)}</p>
         </div>
-        <Button onClick={async () => { const done = await shareLink({ title: tr('تعال فزعة', 'Join Fazaa'), text: tr('سجّل في فزعة من هالرابط وخذ 50 نقطة هدية، وتابع عروضنا:', 'Join Fazaa from this link, get 50 points and follow our offers:'), url: data.customerInviteUrl }); if (done === 'copied') toast.success(tr('نسخنا الرسالة والرابط', 'Copied')); }}><Share2 className="size-4.5" /> {tr('شارك الرابط', 'Share link')}</Button>
+        <Button onClick={async () => { const done = await shareLink({ title: tr('تعال فزعة', 'Join Fazaa'), text: tr('سجّل في فزعة من هالرابط وخذ 50 نقطة هدية، وتابع عروضنا:', 'Join Fazaa from this link, get 50 points and follow our offers:'), url: data.customerInviteUrl }); if (done === 'copied') toast.success(tr('نسخنا الرسالة والرابط', 'Copied')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar")); }}><Share2 className="size-4.5" /> {tr('شارك الرابط', 'Share link')}</Button>
       </section>
       {!data.verified && <Alert tone="warning">{tr('صفحتك ما تطلع للناس لين تتوثّق الشركة — تقدر تجهز وتطبع من الحين.', 'Your page goes public once verified — you can prepare and print now.')}</Alert>}
       <section className="panel p-5 sm:p-6">

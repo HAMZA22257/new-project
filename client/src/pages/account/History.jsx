@@ -73,14 +73,14 @@ export function MaintenanceHistory() {
               <li key={s.id} className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">{s.title}</span>
                 <span className="text-slate-500">{tr(`${formatNumber(s.views, locale)} مشاهدة`, `${s.views} views`)}</span>
-                <button type="button" className="link" onClick={async () => { const done = await shareLink({ title: s.title, url: s.url }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); }}>{tr('انسخ/شارك', 'Copy/share')}</button>
+                <button type="button" className="link" onClick={async () => { const done = await shareLink({ title: s.title, url: s.url }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar")); }}>{tr('انسخ/شارك', 'Copy/share')}</button>
                 <button type="button" className="ms-auto rounded-full p-1.5 text-slate-400 hover:text-rose-600" aria-label={tr('ألغِ الرابط', 'Revoke link')} onClick={async () => { await del(`/me/history/shares/${s.id}`).catch(() => {}); qc.invalidateQueries({ queryKey: ['history-shares'] }); }}><Trash2 className="size-4" /></button>
               </li>
             ))}
           </ul>
         </section>
       )}
-      {sharing && <ShareModal services={services} L={L} onClose={() => setSharing(false)} onDone={async (s) => { setSharing(false); qc.invalidateQueries({ queryKey: ['history-shares'] }); const done = await shareLink({ title: s.title, url: s.url }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); }} />}
+      {sharing && <ShareModal services={services} L={L} onClose={() => setSharing(false)} onDone={async (s) => { setSharing(false); qc.invalidateQueries({ queryKey: ['history-shares'] }); const done = await shareLink({ title: s.title, url: s.url }); if (done === 'copied') toast.success(tr('نسخنا الرابط', 'Link copied')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar")); }} />}
     </div>
   );
 }

@@ -125,7 +125,7 @@ export default function QuotePrint() {
           {r.quoteSigned && (
             <div>
               <p className="mb-1">{tr('اعتماد العميل', 'Customer approval')}</p>
-              <img src={r.quoteSigned.url} alt={tr('توقيع العميل', 'Customer signature')} className="h-14 w-48 object-contain" />
+              {r.quoteSigned.url ? <img src={r.quoteSigned.url} alt={tr('توقيع العميل', 'Customer signature')} className="h-14 w-48 object-contain" /> : <p className="font-semibold text-slate-700">{tr('✅ وافق إلكترونيًا عبر فزعة', '✅ Approved online via Fazaa')}</p>}
               <p className="mt-1">{formatDate(r.quoteSigned.at, locale)}</p>
             </div>
           )}

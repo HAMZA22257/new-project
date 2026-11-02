@@ -162,8 +162,10 @@ async function requestView(row, side, staff = false) {
     // "ضمان الموعد": الشركة ما وصلت في موعدها (العميل تعوّض بنقاط)
     missed: !!row.missed_at,
     // توقيع العميل على العرض (يسقط لو تغيّر السعر)
-    quoteSigned: row.quote_signed_at && row.quote_amount != null && Number(row.quote_signed_amount) === Number(row.quote_amount) ? { at: row.quote_signed_at, url: `/api/requests/${row.ref}/quote/signature` } : null,
+    // العرض الكبير يتوقّع، والصغير (أقل من 1000) موافقة بضغطة — بدون صورة توقيع (url: null)
+    quoteSigned: row.quote_signed_at && row.quote_amount != null && Number(row.quote_signed_amount) === Number(row.quote_amount) ? { at: row.quote_signed_at, url: row.quote_signature_key ? `/api/requests/${row.ref}/quote/signature` : null } : null,
     canSignQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) >= SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status),
+    canApproveQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) < SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status),
     // "رمز الوصول": للعميل الرمز نفسه، وللشركة إنه لازم تدخله
     arrivalCode: side === 'customer' && row.status === 'accepted' ? row.arrival_code : undefined,
     arrivedAt: row.arrived_at,
@@ -211,7 +213,8 @@ async function requestView(row, side, staff = false) {
       ? { amount: row.quote_amount, note: row.quote_note, quotedAt: row.quoted_at, ...(row.quote_items || {}), counter: row.counter_amount ? { amount: row.counter_amount, note: row.counter_note, at: row.counter_at } : null }
       : null,
     // التفاوض: العميل يقترح سعر (3 مرات بالكثير)، والشركة ترد
-    canCounter: side === 'customer' && !!row.quoted_at && ['new', 'accepted'].includes(row.status) && row.pay_status === 'none' && !row.counter_amount && row.counter_count < 3,
+    canCounter: side === 'customer' && !!row.quoted_at && ['new', 'accepted'].includes(row.status) && row.pay_status === 'none' && !row.counter_amount && row.counter_count < 3
+      && !(row.quote_signed_at && Number(row.quote_signed_amount) === Number(row.quote_amount)), // وافق على العرض؟ خلاص ما فيه «اقترح سعر ثاني»
     canAnswerCounter: side === 'company' && !staff && !!row.counter_amount && ['new', 'accepted'].includes(row.status),
     quoteGroup: side === 'customer' ? row.quote_group : undefined,
     isQuoteRequest: !!row.quote_group,
@@ -1186,6 +1189,23 @@ r.post('/:ref/quote/sign', requireAuth, limits.upload, imageUpload({ field: 'sig
   await notify(row.company_owner, 'quote_signed', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}).catch(() => {});
   publishRequest(row.id, { type: 'request', from: req.user.id });
   const fresh = await loadRequestFor(req, ref);
+  res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
+});
+// ——— موافقة العميل على العرض الصغير (أقل من 1000 ريال) بضغطة واحدة ———
+r.post('/:ref/quote/approve', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  if (row.quote_amount == null || Number(row.quote_amount) >= SIGN_MIN_SAR || !['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+  const already = row.quote_signed_at && Number(row.quote_signed_amount) === Number(row.quote_amount);
+  if (!already) {
+    // لو كان فيه توقيع على عرض قديم أكبر، يروح (الموافقة على العرض الجديد)
+    await sql`UPDATE service_requests SET quote_signature_key = NULL, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
+    await sql`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quote_approved', ${String(row.quote_amount)})`;
+    if (row.quote_signature_key) await storage.delete(row.quote_signature_key).catch(() => {});
+    await notify(row.company_owner, 'quote_approved', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}).catch(() => {});
+    publishRequest(row.id, { type: 'request', from: req.user.id });
+  }
+  const fresh = await loadRequestFor(req, req.v.params.ref);
   res.json({ request: await requestView(fresh.row, fresh.side, fresh.staff) });
 });
 r.get('/:ref/quote/signature', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {

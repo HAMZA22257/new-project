@@ -4,6 +4,7 @@ import { log } from '../lib/logger.js';
 
 // Claude لـ"مساعد فزعة": يُستخدم بس لما قواعد المساعد ما تفهم الرسالة، والمفتاح موجود في ANTHROPIC_API_KEY.
 // الرد دايمًا JSON بشكل ثابت (structured outputs) — فما نعتمد على تحليل نص حر.
+// بدون مفتاح Claude: بديل مجاني بواجهة OpenAI (Groq افتراضيًا، config.ai.free) — نفس الدوال ونفس شكل الرد.
 
 let client = null;
 const getClient = () => (client ??= new Anthropic({ apiKey: config.ai.apiKey, timeout: 20_000, maxRetries: 1, ...(config.ai.baseUrl ? { baseURL: config.ai.baseUrl } : {}) }));
@@ -11,7 +12,72 @@ export const resetClaudeClient = () => {
   client = null;
 };
 
-export const aiStatus = () => ({ configured: !!config.ai.apiKey, model: config.ai.model });
+const provider = () => (config.ai.apiKey ? 'claude' : config.ai.free.apiKey ? 'free' : null);
+
+/** provider: 'claude' أو 'free' (البديل المجاني) أو null */
+export const aiStatus = () => {
+  const p = provider();
+  return { configured: !!p, provider: p, model: p === 'free' ? config.ai.free.model : config.ai.model };
+};
+
+// ——— البديل المجاني ———
+// ما يضمن شكل JSON مثل Claude: نطلب JSON ونحط الشكل في التعليمات، ونقرا أول كائن في الرد
+const jsonRule = (schema) => `\n\nAnswer with ONLY one JSON object (no other text) that matches this JSON Schema:\n${JSON.stringify(schema)}`;
+const toOpenAi = (content) =>
+  typeof content === 'string'
+    ? content
+    : content.map((b) => (b.type === 'image' ? { type: 'image_url', image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } } : { type: 'text', text: b.text }));
+
+export function parseJsonReply(text) {
+  const clean = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+  const start = clean.indexOf('{');
+  const end = clean.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(clean.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+async function freeJson({ system, messages, schema, maxTokens }) {
+  const { apiKey, baseUrl, model } = config.ai.free;
+  const body = {
+    model,
+    max_tokens: maxTokens,
+    messages: [{ role: 'system', content: system + jsonRule(schema) }, ...messages.map((m) => ({ role: m.role, content: toOpenAi(m.content) }))],
+    response_format: { type: 'json_object' },
+  };
+  const send = (b) =>
+    fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(b),
+      signal: AbortSignal.timeout(25_000),
+    });
+  try {
+    let res = await send(body);
+    // بعض الموديلات ما تقبل وضع JSON — نعيد بدونه ونقرا الكائن من النص
+    if (res.status === 400) res = await send({ ...body, response_format: undefined });
+    if (!res.ok) {
+      if (res.status === 401) log.error('assistant: invalid free AI key (STT_API_KEY / FREE_AI_API_KEY)');
+      else log.warn('assistant: free AI error', { status: res.status, err: (await res.text().catch(() => '')).slice(0, 300) });
+      return null;
+    }
+    const choice = (await res.json())?.choices?.[0];
+    if (!choice || choice.finish_reason === 'length') return null;
+    return parseJsonReply(choice.message?.content);
+  } catch (err) {
+    log.warn('assistant: free AI request failed', { err: err?.message });
+    return null;
+  }
+}
+
+async function freeReply(system, history) {
+  const out = await freeJson({ system, messages: history, schema: REPLY_SCHEMA, maxTokens: 1024 });
+  if (!out || typeof out.reply !== 'string' || !out.reply.trim()) return null;
+  return { reply: out.reply.trim(), serviceSlug: String(out.serviceSlug || ''), citySlug: String(out.citySlug || '') };
+}
 
 const REPLY_SCHEMA = {
   type: 'object',
@@ -76,6 +142,12 @@ function logError(err) {
 
 /** نفس askClaude، بس الرد يوصل أول بأول: onText(النص لين الحين) */
 export async function streamClaude(system, history, onText) {
+  if (provider() === 'free') {
+    // البديل المجاني سريع: الرد كامل مرة وحدة
+    const out = await freeReply(system, history);
+    if (out) onText(out.reply);
+    return out;
+  }
   if (!config.ai.apiKey) return null;
   try {
     const stream = getClient().messages.stream(params(system, history));
@@ -101,6 +173,7 @@ export async function streamClaude(system, history, onText) {
  * يرجع { reply, serviceSlug, citySlug } أو null لو ما فيه مفتاح أو صار خطأ (المساعد يرجع للقواعد).
  */
 export async function askClaude(system, history) {
+  if (provider() === 'free') return freeReply(system, history);
   if (!config.ai.apiKey) return null;
   try {
     return readReply(await getClient().messages.create(params(system, history)));
@@ -115,6 +188,7 @@ export async function askClaude(system, history) {
  * يرجع الكائن، أو null لو ما فيه مفتاح أو صار خطأ (الميزة تتجاهل بهدوء).
  */
 export async function askClaudeJson({ system, content, schema, maxTokens = 2048 }) {
+  if (provider() === 'free') return freeJson({ system, messages: [{ role: 'user', content }], schema, maxTokens });
   if (!config.ai.apiKey) return null;
   try {
     const response = await getClient().messages.create({

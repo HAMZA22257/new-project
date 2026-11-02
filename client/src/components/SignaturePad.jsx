@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { PenLine } from 'lucide-react';
+import { CheckCircle2, PenLine } from 'lucide-react';
 import { Button, Modal } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
-import { upload } from '../lib/api.js';
+import { post, upload } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 
 /** لوحة توقيع (بالإصبع أو الماوس) — ترجع صورة PNG */
@@ -49,6 +49,25 @@ function Pad({ onChange }) {
       }}
     />
   );
+}
+
+/** «أوافق على العرض»: العرض الصغير (أقل من 1000 ريال) يكفيه ضغطة — والشركة يوصلها إشعار */
+export function ApproveQuote({ r, onDone }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  async function approve() {
+    setBusy(true);
+    try {
+      onDone(await post(`/requests/${r.ref}/quote/approve`));
+      toast.success(tr('وافقت على العرض ✓ — بلّغنا الشركة', 'Quote approved ✓ — we told the company'));
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <Button size="sm" onClick={approve} loading={busy}><CheckCircle2 className="size-4" /> {tr('أوافق على العرض', 'Approve the quote')}</Button>;
 }
 
 /** "اعتمد العرض بتوقيعك": العميل يوقّع على عرض السعر الكبير */

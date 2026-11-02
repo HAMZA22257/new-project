@@ -53,7 +53,8 @@ export async function decideIdentity(userId, { status, method, reason = null, id
 
 /** فحص تلقائي في الخلفية (لو مفتاح الذكاء الاصطناعي موجود) */
 export async function autoCheckIdentity(userId, imageBuffer) {
-  if (!aiStatus().configured) {
+  // صور الهويات لـ Claude بس — ما تروح للبديل المجاني
+  if (aiStatus().provider !== 'claude') {
     await notifyAdmins('identity_pending', {}, '/admin').catch(() => {});
     return 'pending';
   }

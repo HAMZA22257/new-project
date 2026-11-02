@@ -545,7 +545,7 @@ export default function CompanyPage({ mini = false }) {
                 size="icon"
                 onClick={async () => {
                   const done = await shareLink({ title: c.name, text: tr(`${c.name} على فزعة`, `${c.name} on Fazaa`), url: `/companies/${c.slug}` });
-                  if (done === 'copied') toast.success(tr('نسخنا الرابط — الصقه لمن تبي', 'Link copied — paste it anywhere'));
+                  if (done === 'copied') toast.success(tr('نسخنا الرابط — الصقه لمن تبي', 'Link copied — paste it anywhere')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar"));
                 }}
                 aria-label={tr('شارك', 'Share')}
                 title={tr('شارك', 'Share')}

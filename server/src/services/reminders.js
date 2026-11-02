@@ -147,7 +147,23 @@ export async function runReminderJobs() {
     opening: await runOpeningNotices(),
     priceDrops: await runPriceDropAlerts(),
     quoteExpiry: await runQuoteExpiryReminders(),
+    quoteWaiting: await runQuoteWaitingReminders(),
   };
+}
+
+/** عرض سعر من يومين والعميل ما وافق ولا فاوض (وما له مدة — هذاك له تذكير الانتهاء): نذكّره مرة وحدة */
+export async function runQuoteWaitingReminders() {
+  const rows = await sql`
+    UPDATE service_requests sr SET quote_wait_reminded_at = now()
+    FROM companies c
+    WHERE c.id = sr.company_id AND sr.status IN ('new', 'accepted') AND sr.pay_status = 'none'
+      AND sr.quote_amount IS NOT NULL AND sr.quote_wait_reminded_at IS NULL AND sr.counter_amount IS NULL
+      AND sr.quoted_at BETWEEN now() - interval '14 days' AND now() - interval '2 days'
+      AND (sr.quote_items->>'validDays') IS NULL
+      AND (sr.quote_signed_at IS NULL OR sr.quote_signed_amount IS DISTINCT FROM sr.quote_amount)
+    RETURNING sr.ref, sr.customer_id, sr.quote_amount, c.name AS company_name`;
+  for (const r of rows) await notify(r.customer_id, 'quote_waiting', { ref: r.ref, company: r.company_name, amount: Number(r.quote_amount) }, `/account/requests/${r.ref}`, { email: true }).catch(() => {});
+  return rows.length;
 }
 
 /** عرض السعر بمدة (validDays) وبينتهي بكرة والعميل ما رد: نذكّره مرة وحدة */

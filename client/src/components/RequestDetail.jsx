@@ -29,9 +29,9 @@ import { CustomerProfile, RateCustomer } from './CustomerRating.jsx';
 import { CounterBox } from './Negotiation.jsx';
 import { FairPrice, QuotePriceHint } from './PriceGuide.jsx';
 import { IdentityBadge } from './Identity.jsx';
-import { shareLink } from '../lib/share.js';
+import { copyText, shareLink } from '../lib/share.js';
 import { prepTips } from '../lib/prepTips.js';
-import SignQuote from './SignaturePad.jsx';
+import SignQuote, { ApproveQuote } from './SignaturePad.jsx';
 
 const TIME = { morning: ['الصبح', 'Morning'], afternoon: ['العصر', 'Afternoon'], evening: ['المسا', 'Evening'], any: ['أي وقت', 'Any time'] };
 
@@ -135,7 +135,7 @@ function QuoteBox({ r, side, onUpdated }) {
               <div>
                 <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
                 {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
-                {r.quoteSigned && <p className="mt-1 text-sm font-semibold text-emerald-700">{tr('✍️ العميل وقّع على العرض', '✍️ The customer signed the quote')}</p>}
+                {r.quoteSigned && <p className="mt-1 text-sm font-semibold text-emerald-700">{r.quoteSigned.url ? tr('✍️ العميل وقّع على العرض', '✍️ The customer signed the quote') : tr('✅ العميل وافق على العرض', '✅ The customer approved the quote')}</p>}
                 <p className="mt-1 text-xs font-semibold text-slate-500">{r.quoteSeenAt ? tr(`✓✓ العميل شاف عرضك ${timeAgo(r.quoteSeenAt, locale)}`, `✓✓ Seen by the customer ${timeAgo(r.quoteSeenAt, locale)}`) : tr('✓ وصل للعميل — ما فتحه للحين', '✓ Delivered — not opened yet')}</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -198,7 +198,7 @@ function QuoteBox({ r, side, onUpdated }) {
             <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
             {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
             <FairPrice className="mt-1.5" amount={r.quote.amount} serviceSlug={r.service?.slug} cityId={r.cityId} areaId={r.areaId} />
-            {r.quoteSigned ? <p className="mt-1.5 text-sm font-semibold text-emerald-700">{tr('✍️ اعتمدت العرض بتوقيعك', '✍️ You signed this quote')}</p> : r.canSignQuote && <div className="mt-2"><SignQuote r={r} onDone={onUpdated} /></div>}
+            {r.quoteSigned ? <p className="mt-1.5 text-sm font-semibold text-emerald-700">{r.quoteSigned.url ? tr('✍️ اعتمدت العرض بتوقيعك', '✍️ You signed this quote') : tr('✅ وافقت على العرض', '✅ You approved this quote')}</p> : r.canSignQuote ? <div className="mt-2"><SignQuote r={r} onDone={onUpdated} /></div> : r.canApproveQuote && <div className="mt-2"><ApproveQuote r={r} onDone={onUpdated} /></div>}
           </div>
         ) : (
           <p className="text-slate-700">{tr('ننتظر عرض سعر الشركة.', 'Waiting for the company’s quote.')}</p>
@@ -394,7 +394,7 @@ export default function RequestDetail({ side }) {
                 {r.serviceType && <span className="font-semibold text-slate-500"> — {L(r.serviceType)}</span>}
               </h2>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
-                <span>{tr('رقم الطلب', 'Request')} <bdi className="font-mono font-semibold text-slate-700">{r.ref}</bdi> <button type="button" onClick={() => navigator.clipboard?.writeText(r.ref).then(() => toast.success(tr('نسخنا رقم الطلب', 'Request number copied'))).catch(() => {})} className="link text-xs">{tr('انسخ', 'Copy')}</button></span>
+                <span>{tr('رقم الطلب', 'Request')} <bdi className="font-mono font-semibold text-slate-700">{r.ref}</bdi> <button type="button" onClick={() => copyText(r.ref).then(() => toast.success(tr('نسخنا رقم الطلب', 'Request number copied'))).catch(() => toast.error(tr('ما قدرنا ننسخ', "Couldn't copy")))} className="link text-xs">{tr('انسخ', 'Copy')}</button></span>
                 <span>{formatDateTime(r.createdAt, locale)}</span>
                 {r.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-coral-50 px-2.5 py-0.5 text-xs font-bold text-coral-700 ring-1 ring-coral-200"><Siren className="size-3.5" />{tr('طلب عاجل', 'Urgent')}</span>}
               </p>
@@ -667,7 +667,7 @@ export default function RequestDetail({ side }) {
                     text: tr(`جرّبت ${r.company.name} عن طريق فزعة وكانت تجربتي ${'⭐'.repeat(Math.round(r.review.rating))} — أنصحكم فيها`, `I used ${r.company.name} through Fazaa — ${'⭐'.repeat(Math.round(r.review.rating))} recommended`),
                     url: `/companies/${r.company.slug}`,
                   });
-                  if (done === 'copied') toast.success(tr('نسخنا الرسالة والرابط — الصقها في واتساب', 'Message and link copied — paste it in WhatsApp'));
+                  if (done === 'copied') toast.success(tr('نسخنا الرسالة والرابط — الصقها في واتساب', 'Message and link copied — paste it in WhatsApp')); else if (done === 'failed') toast.error(tr('ما قدرنا ننسخ — انسخ الرابط من شريط المتصفح', "Couldn't copy — copy the link from the address bar"));
                 }}
               >
                 <Share2 className="size-4" /> {tr('شارك تجربتك', 'Share your experience')}

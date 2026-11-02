@@ -166,6 +166,7 @@ export const limits = {
   // حفظ مسودة الطلب أثناء الكتابة
   drafts: limiter('drafts', { windowMs: 60 * MIN, limit: 120, byUser: true }),
   assistantPhoto: limiter('assistant-photo', { windowMs: 60 * MIN, limit: 10, shared: true }),
+  assistantVoice: limiter('assistant-voice', { windowMs: 60 * MIN, limit: 30, shared: true }),
   assistant: limiter('assistant', { windowMs: 10 * MIN, limit: 40, shared: true }),
   // موقع الفني المباشر: تحديث كل ~20 ثانية
   liveLocation: limiter('live-loc', { windowMs: MIN, limit: 12, byUser: true }),

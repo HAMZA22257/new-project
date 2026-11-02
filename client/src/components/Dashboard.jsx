@@ -83,6 +83,7 @@ const STATUS = {
   cancelled: ['ملغي', 'Cancelled', 'slate'],
   // أحداث في سجل الطلب (وليست حالات)
   quoted: ['الشركة أرسلت عرض سعر', 'Quote sent', 'brand'],
+  quote_approved: ['العميل وافق على العرض', 'Customer approved the quote', 'green'],
   on_the_way: ['الفني في الطريق', 'Technician on the way', 'brand'],
   time_changed: ['العميل غيّر الموعد المناسب', 'Preferred time changed', 'amber'],
   reschedule_requested: ['العميل طلب موعد ثاني', 'New time requested', 'amber'],
@@ -264,8 +265,10 @@ export function notificationText(n, tr) {
     warranty_review: [`انحلت مشكلة الضمان في الطلب ${d.ref} 👍 قيّم تجربتك`, `Guarantee issue on ${d.ref} resolved 👍 Rate your experience`],
     welcome_tip: [d.text, d.textEn || d.text],
     quote_signed: [`العميل وقّع على عرض سعرك (${d.amount} ريال) للطلب ${d.ref} ✍️`, `The customer signed your ${d.amount} SAR quote on ${d.ref} ✍️`],
+    quote_approved: [`العميل وافق على عرض سعرك (${d.amount} ريال) للطلب ${d.ref} ✅`, `The customer approved your ${d.amount} SAR quote on ${d.ref} ✅`],
     request_referred: [`${d.from} ما تقدر على طلبك، فحوّلته لـ ${d.to} (شركة موثّقة) — تابع الطلب الجديد ${d.ref}`, `${d.from} couldn’t take your request, so they passed it to ${d.to} (verified) — see ${d.ref}`],
     request_arrived: [`فني ${d.company} وصل وبدأ الشغل ✅ (الطلب ${d.ref})`, `${d.company}’s technician arrived and started ✅ (${d.ref})`],
+    quote_waiting: [`${d.company} أرسلت لك عرض سعر (${d.amount} ريال) على طلبك ${d.ref} من يومين — وافق عليه بضغطة، أو اقترح سعر ثاني 👇`, `${d.company} sent you a ${d.amount} SAR quote on ${d.ref} two days ago — approve it with one tap, or suggest another price 👇`],
     quote_expiring: [`عرض سعر ${d.company} على طلبك ${d.ref} ينتهي بكرة ⏳ — وافق أو فاوض قبل لا ينتهي`, `${d.company}’s quote on ${d.ref} expires tomorrow ⏳`],
     company_invite_joined: [`${d.name} سجّل في فزعة من رابطك وصار يتابع شركتك 🎉`, `${d.name} joined Fazaa from your link and follows your company 🎉`],
     support_reply: [`ردّ عليك دعم فزعة على «${d.subject}» 💬`, `Fazaa support replied to «${d.subject}» 💬`],

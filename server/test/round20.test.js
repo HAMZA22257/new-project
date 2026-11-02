@@ -124,3 +124,41 @@ test('customer signature on a big quote; void when the price changes', async () 
   await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 1600 });
   assert.equal((await customer.get(`/api/requests/${ref}`)).body.request.quoteSigned, null, 'a new price voids the signature');
 });
+
+test('customer approves a small quote with one tap; the company is told', async () => {
+  const customer = await registerVerified(ctx);
+  const ref = await newRequest(customer);
+  assert.equal((await customer.post(`/api/requests/${ref}/quote/approve`)).status, 409, 'no quote yet');
+  await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 400 });
+  const before = (await customer.get(`/api/requests/${ref}`)).body.request;
+  assert.equal(before.canApproveQuote, true);
+  assert.equal(before.canSignQuote, false);
+  assert.equal((await ac.owner.post(`/api/requests/${ref}/quote/approve`)).status, 403, 'only the customer approves');
+  const ok = await customer.post(`/api/requests/${ref}/quote/approve`);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.request.quoteSigned.url, null, 'no signature image for a one-tap approval');
+  assert.equal(ok.body.request.canCounter, false, 'no counter-offer after approving');
+  await customer.post(`/api/requests/${ref}/quote/approve`);
+  assert.equal((await notes(await userId(ac.owner), 'quote_approved')).length, 1, 'approving twice notifies once');
+  assert.ok((await ac.owner.get(`/api/requests/${ref}`)).body.request.quoteSigned);
+  await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 1200 });
+  const big = (await customer.get(`/api/requests/${ref}`)).body.request;
+  assert.equal(big.quoteSigned, null, 'a new price voids the approval');
+  assert.equal(big.canApproveQuote, false, 'big quotes need a signature');
+  assert.equal((await customer.post(`/api/requests/${ref}/quote/approve`)).status, 409);
+});
+
+test('a quote waiting two days reminds the customer once; an approved quote does not', async () => {
+  const { runQuoteWaitingReminders } = await import('../src/services/reminders.js');
+  const customer = await registerVerified(ctx);
+  const waiting = await newRequest(customer);
+  const approved = await newRequest(customer);
+  for (const ref of [waiting, approved]) await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 300 });
+  await customer.post(`/api/requests/${approved}/quote/approve`);
+  await ctx.sql`UPDATE service_requests SET quoted_at = now() - interval '3 days' WHERE ref IN (${waiting}, ${approved})`;
+  assert.equal(await runQuoteWaitingReminders(), 1);
+  assert.equal(await runQuoteWaitingReminders(), 0, 'only once');
+  const sent = await notes(await userId(customer), 'quote_waiting');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].data.ref, waiting);
+});

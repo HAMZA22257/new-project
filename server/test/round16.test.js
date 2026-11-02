@@ -13,6 +13,7 @@ const payments = new Map();
 const refundCalls = [];
 let gateway;
 let claude;
+let lastClaude = '';
 
 function startGateway() {
   gateway = http.createServer(async (req, res) => {
@@ -45,9 +46,16 @@ function startClaude() {
   claude = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
+    // خدمة التفريغ الوهمية (البصمات) على نفس الخادم
+    if (req.url === '/v1/audio/transcriptions') {
+      res.setHeader('content-type', 'application/json');
+      const ok = req.headers.authorization === 'Bearer stt-key' && raw.includes('whisper-large-v3-turbo');
+      return res.end(JSON.stringify({ text: ok ? 'أبي فني مكيف في الرياض' : '' }));
+    }
     const body = JSON.parse(raw || '{}');
     const props = body.output_config?.format?.schema?.properties || {};
     const text = JSON.stringify(body.messages);
+    lastClaude = text;
     let out;
     if (props.isIdDocument) out = { isIdDocument: true, documentType: 'iqama', nameOnDocument: 'Test', nameMatches: !text.includes('Reject Me'), expired: false, expiryDate: '2030-01-01', idLast4: '4321', clearAndUnedited: true };
     else if (props.titleEn) out = { titleEn: 'EN title', titleUr: 'UR title', descriptionEn: 'EN desc', descriptionUr: 'UR desc' };
@@ -79,6 +87,8 @@ before(async () => {
     MOYASAR_API_BASE: `http://127.0.0.1:${gateway.address().port}/v1`,
     AI_TEST_KEY: 'test-key',
     AI_TEST_BASE_URL: `http://127.0.0.1:${claude.address().port}`,
+    STT_TEST_KEY: 'stt-key',
+    STT_BASE_URL: `http://127.0.0.1:${claude.address().port}/v1`,
   });
   admin = await createAdmin(ctx);
   ac = await verifiedCompany(ctx, admin, { name: 'مؤسسة الجولة 16 للتكييف' });
@@ -273,11 +283,30 @@ test('AI: company descriptions translated automatically; the assistant reads a p
   f.append('photo', new Blob([img.buffer], { type: img.type }), img.name);
   f.append('lang', 'ar');
   f.append('city', 'riyadh');
+  f.append('history', JSON.stringify([{ role: 'user', text: 'المكيف حقي يقطر موية' }]));
   const res = await c.request('POST', '/api/assistant/photo', { form: f });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.match(res.body.reply.text, /فريون/);
   assert.equal(res.body.reply.context.service, 'ac');
   assert.ok(res.body.reply.companies.some((x) => x.id === ac.companyId));
+  assert.match(lastClaude, /Conversation so far:.*يقطر/, 'the photo is read with the conversation before it');
+});
+
+test('assistant hears voice notes: transcribed, answered like a typed message; non-audio is refused', async () => {
+  const c = ctx.client();
+  assert.deepEqual((await c.get('/api/assistant/abilities')).body, { photo: true, voice: true });
+  const voice = (bytes) => {
+    const f = new FormData();
+    f.append('voice', new Blob([bytes], { type: 'audio/webm' }), 'voice.webm');
+    f.append('lang', 'ar');
+    f.append('history', JSON.stringify([{ role: 'user', text: 'هلا' }]));
+    return c.request('POST', '/api/assistant/voice', { form: f });
+  };
+  const res = await voice(Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(2000, 1)]));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.said, 'أبي فني مكيف في الرياض');
+  assert.equal(res.body.reply.context.service, 'ac');
+  assert.equal((await voice(Buffer.from('this is plain text pretending to be audio'))).status, 400);
 });
 
 test('instant booking deposit: pay within an hour or the booking is cancelled; a late cancel gives it to the company', async () => {
