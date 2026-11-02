@@ -1,5 +1,5 @@
 import { sql } from '../db/index.js';
-import { aiStatus, askClaudeJson } from '../integrations/claude.js';
+import { aiStatus, askClaudeJson, backgroundPace, pause } from '../integrations/claude.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 
 /*
@@ -27,6 +27,8 @@ const clean = (list, n) => (Array.isArray(list) ? list : []).map((s) => String(s
 
 export async function runReviewSummaries({ limit = 5 } = {}) {
   if (!aiStatus().configured) return { reviewSummaries: 0 };
+  const pace = backgroundPace(limit);
+  limit = pace.limit;
   const companies = await sql`
     SELECT c.id, c.name, c.rating_count FROM companies c
     WHERE c.status = 'verified' AND c.rating_count >= ${MIN_REVIEWS}
@@ -42,6 +44,7 @@ export async function runReviewSummaries({ limit = 5 } = {}) {
       await sql`UPDATE companies SET reviews_summary = ${sql.json({ count: c.rating_count, at: new Date().toISOString(), empty: true })} WHERE id = ${c.id}`;
       continue;
     }
+    await pause(done && pace.gapMs);
     const out = await askClaudeJson({
       system: SYSTEM,
       content: `Company: ${c.name}\nReviews (stars — comment):\n${reviews.map((r) => `${Number(r.rating)} — ${String(r.comment).slice(0, 400)}`).join('\n')}`,

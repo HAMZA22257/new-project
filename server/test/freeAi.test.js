@@ -73,3 +73,15 @@ test('free AI: ID cards are never sent to it — they wait for review instead', 
   assert.equal(await autoCheckIdentity(user.id, (await makeImage(400, 250, 'jpeg')).buffer), 'pending');
   assert.equal(calls.length, before, 'no request to the free service');
 });
+
+test('free AI: background jobs go in small batches; invented promises are dropped from company texts; the daily count is kept in the database', async () => {
+  const { backgroundPace } = await import('../src/integrations/claude.js');
+  assert.equal(backgroundPace(15).limit, 3);
+  const { dropPromises } = await import('../src/services/companyAi.js');
+  const text = 'مؤسسة البرودة في الرياض خبرة 8 سنوات. نقدم تنظيف وصيانة. اتصل بنا اليوم لترتيب استشارة مجانية.';
+  assert.equal(dropPromises(text, 'Name: البرودة'), 'مؤسسة البرودة في الرياض خبرة 8 سنوات. نقدم تنظيف وصيانة.');
+  assert.equal(dropPromises('نعطيك ضمان 30 يوم على الشغل.', 'Warranty on work: 30 days'), 'نعطيك ضمان 30 يوم على الشغل.', 'a real warranty stays');
+  assert.equal(dropPromises('عندنا خصم 10% هالأسبوع.', "The company owner's notes: خصم 10%"), 'عندنا خصم 10% هالأسبوع.', 'the owner asked for it');
+  const [row] = await ctx.sql`SELECT count FROM ai_usage WHERE day = CURRENT_DATE`;
+  assert.ok(row.count >= 2, 'questions are counted in the database');
+});

@@ -20,6 +20,10 @@ export const aiStatus = () => {
   return { configured: !!p, provider: p, model: p === 'free' ? config.ai.free.model : config.ai.model };
 };
 
+/** المهام في الخلفية (ترجمة، ملخص التقييمات): البديل المجاني حدّه بالدقيقة صغير — دفعة صغيرة ووقفة بين الطلبات عشان ما ياخذون من المساعد */
+export const backgroundPace = (limit) => (provider() === 'free' ? { limit: Math.min(limit, 3), gapMs: Number(process.env.FREE_AI_GAP_MS ?? 8000) } : { limit, gapMs: 0 });
+export const pause = (ms) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : null);
+
 // ——— البديل المجاني ———
 // ما يضمن شكل JSON مثل Claude: نطلب JSON ونحط الشكل في التعليمات، ونقرا أول كائن في الرد
 const jsonRule = (schema) => `\n\nAnswer with ONLY one JSON object (no other text) that matches this JSON Schema:\n${JSON.stringify(schema)}`;

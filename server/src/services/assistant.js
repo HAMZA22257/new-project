@@ -32,7 +32,6 @@ const AI_DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 2000;
 const FREE_DAILY_LIMIT = Number(process.env.FREE_AI_DAILY_LIMIT) || 1000;
 const dailyLimit = () => (aiStatus().provider === 'free' ? Math.min(AI_DAILY_LIMIT, FREE_DAILY_LIMIT) : AI_DAILY_LIMIT);
 let index = null;
-let aiUsage = { day: '', count: 0 };
 
 const has = (words, list) => list.some((w) => words.includes(w));
 const isEnglish = (text) => !/[؀-ۿ]/.test(text) && /[a-z]/i.test(text);
@@ -900,18 +899,19 @@ Facts about Fazaa:
 ${facts}`;
 }
 
-function aiAllowed() {
-  const day = new Date().toISOString().slice(0, 10);
-  if (aiUsage.day !== day) aiUsage = { day, count: 0 };
-  if (aiUsage.count >= dailyLimit()) return false;
-  aiUsage.count++;
-  return true;
+/** يحجز سؤال من حد اليوم (في القاعدة — يتحمّل إعادة تشغيل الخادم وأكثر من نسخة). false = وصلنا الحد */
+async function aiAllowed() {
+  const [row] = await sql`
+    INSERT INTO ai_usage (day, count) VALUES (CURRENT_DATE, 1)
+    ON CONFLICT (day) DO UPDATE SET count = ai_usage.count + 1 WHERE ai_usage.count < ${dailyLimit()}
+    RETURNING count`;
+  return !!row;
 }
 
-/** للإدارة: كم سؤال راح للذكاء الاصطناعي اليوم من الحد (العدّاد يبدأ من الصفر لما يعيد تشغيل الخادم) */
-export function aiUsageToday() {
-  const day = new Date().toISOString().slice(0, 10);
-  return { used: aiUsage.day === day ? aiUsage.count : 0, limit: dailyLimit() };
+/** للإدارة: كم سؤال راح للذكاء الاصطناعي اليوم من الحد */
+export async function aiUsageToday() {
+  const [row] = await sql`SELECT count FROM ai_usage WHERE day = CURRENT_DATE`;
+  return { used: row?.count || 0, limit: dailyLimit() };
 }
 
 async function recordMiss(text) {
@@ -1119,7 +1119,7 @@ export async function assistantReply({ message, context = {}, history = [], user
 
   // ما فهمنا بثقة: Claude (لو فيه مفتاح) يجاوب من معرفة المنصة كاملة
   await recordMiss(text);
-  if (aiStatus().configured && aiAllowed()) {
+  if (aiStatus().configured && (await aiAllowed())) {
     if (!idx.system) idx.system = systemPrompt(idx, kbase.topics, faqItems);
     // البديل المجاني حدّه ~7000 كلمة في الدقيقة: نرسل له أقرب المواضيع للسؤال بس، مو المعرفة كلها
     const system = aiStatus().provider === 'free' ? systemPrompt(idx, km.ranked.filter((r) => r.score > 0).slice(0, 6).map((r) => r.topic), relevantFaq(tokens, faqItems)) : idx.system;
@@ -1213,7 +1213,7 @@ export async function assistantPhotoReply({ buffer, message = '', lang = 'ar', c
   const en = lang !== 'ar';
   const t = (ar, enText) => (en ? enText : ar);
   const idx = await serviceIndex();
-  if (!aiStatus().configured || !aiAllowed()) {
+  if (!aiStatus().configured || !(await aiAllowed())) {
     return { text: t('فهم الصور مو متاح الحين — اكتب لي وش المشكلة بكلامك وأساعدك 👍', 'Photo help isn’t available right now — describe the problem and I’ll help 👍'), chips: popularChips(idx, t), links: [], companies: [], context: {}, ai: false };
   }
   let jpeg;

@@ -11,6 +11,7 @@ import { priceGuide } from './discovery.js';
 const DAILY_PER_COMPANY = 40;
 const SYSTEM = `You help service companies on Fazaa, a Saudi services marketplace, write short texts in natural Saudi Arabic: friendly, polite, professional and clear.
 Rules: never include phone numbers, emails, links, social media handles or any contact details. Do not invent facts, warranties, discounts or prices that are not in the given data.
+Never offer free consultations, free visits, discounts or special offers, and never ask the customer to call or contact you outside Fazaa — unless the given data says so.
 Keep texts concise and ready to send. Write prices in Saudi riyals as plain numbers.`;
 const TEXT = { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false };
 const QUOTE = {
@@ -22,6 +23,13 @@ const QUOTE = {
   required: ['items', 'note'],
   additionalProperties: false,
 };
+// بعض الموديلات (خصوصًا المجانية) تضيف من عندها "استشارة مجانية" أو "اتصل بنا" أو ضمان — نشيل الجملة كاملة،
+// إلا لو المعلومة موجودة في بيانات الشركة أو ملاحظات صاحبها
+const PROMISES = [/مجان|free/i, /خصم|تخفيض|discount/i, /اتصل|تواصل معنا|كلمنا|راسلنا|call us|contact us/i, /ضمان|warrant/i];
+export function dropPromises(text, facts = '') {
+  const parts = String(text || '').split(/(?<=[.!؟?\n])\s*/);
+  return parts.filter((p) => !PROMISES.some((re) => re.test(p) && !re.test(facts))).join(' ').trim();
+}
 const clean = (s, n) => {
   const t = String(s || '').trim().slice(0, n);
   return t && !detectContactInfo(t).found ? t : null;
@@ -55,7 +63,7 @@ export async function companyAiWrite(company, { kind, ref, hint }) {
       company.description && `Current description: ${company.description}`,
     ].filter(Boolean);
     const out = await askClaudeJson({ system: SYSTEM, content: `Write the "about us" text for this profile (3–6 short sentences, 300–800 characters).\n${facts.join('\n')}${note}`, schema: TEXT, maxTokens: 1500 });
-    const text = clean(out?.text, 3000);
+    const text = clean(dropPromises(out?.text, facts.join('\n') + note), 3000);
     if (!text) throw new HttpError(502, 'ai_failed');
     return { text };
   }
@@ -69,6 +77,7 @@ export async function companyAiWrite(company, { kind, ref, hint }) {
     Array.isArray(r.extra_services) && r.extra_services.length && `Also in the same visit: ${r.extra_services.map((x) => `${x.nameAr}${x.note ? ` (${x.note})` : ''}`).join('، ')}`,
     r.budget && `Customer budget: ${r.budget} SAR`,
     r.preferred_date && `Preferred date: ${new Date(r.preferred_date).toISOString().slice(0, 10)}`,
+    company.warranty_days > 0 && `Company warranty on work: ${company.warranty_days} days`,
   ].filter(Boolean);
 
   if (kind === 'reply') {
@@ -81,7 +90,7 @@ export async function companyAiWrite(company, { kind, ref, hint }) {
       schema: TEXT,
       maxTokens: 800,
     });
-    const text = clean(out?.text, 1000);
+    const text = clean(dropPromises(out?.text, `${job.join('\n')}\n${chat}${note}`), 1000);
     if (!text) throw new HttpError(502, 'ai_failed');
     return { text };
   }
@@ -105,5 +114,5 @@ Company price list:\n${list || '(none)'}\n${guide ? `Market range for this servi
     .filter((it) => it.label)
     .slice(0, 8);
   if (!items.length) throw new HttpError(502, 'ai_failed');
-  return { items, note: clean(out?.note, 500) || '' };
+  return { items, note: clean(dropPromises(out?.note, `${job.join('\n')}\n${list}${note}`), 500) || '' };
 }

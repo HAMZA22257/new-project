@@ -2155,7 +2155,7 @@ r.get('/performance', async (_req, res) => {
 r.get('/assistant', async (_req, res) => {
   const { configured, provider, model } = aiStatus();
   const feedback = await sql`SELECT topic, helpful, unhelpful FROM assistant_feedback ORDER BY unhelpful DESC, helpful DESC LIMIT 20`;
-  res.json({ ai: configured, provider, model, usage: configured ? aiUsageToday() : null, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })), feedback });
+  res.json({ ai: configured, provider, model, usage: configured ? await aiUsageToday() : null, misses: (await topMisses(20)).map((m) => ({ phrase: m.phrase, hits: m.hits, lastAt: m.last_at })), feedback });
 });
 
 export default r;

@@ -1,5 +1,5 @@
 import { sql } from '../db/index.js';
-import { aiStatus, askClaudeJson } from '../integrations/claude.js';
+import { aiStatus, askClaudeJson, backgroundPace, pause } from '../integrations/claude.js';
 
 /*
   ترجمة تلقائية لوصف الشركات والإعلانات (إنجليزي + أردو) — للزوار اللي اختاروا لغة ثانية.
@@ -19,12 +19,15 @@ const clip = (s, n) => String(s || '').slice(0, n);
 
 export async function runTranslationJobs({ limit = 15 } = {}) {
   if (!aiStatus().configured) return { translated: 0 };
+  const pace = backgroundPace(limit);
+  limit = pace.limit;
   let translated = 0;
   const companies = await sql`
     SELECT id, description, md5(description) AS h FROM companies
     WHERE status = 'verified' AND description <> '' AND tr_hash IS DISTINCT FROM md5(description)
     ORDER BY updated_at DESC LIMIT ${limit}`;
   for (const c of companies) {
+    await pause(translated && pace.gapMs);
     const out = await askClaudeJson({ system: SYSTEM, content: `Translate this company description:\n\n${c.description}`, schema: TEXT_SCHEMA, maxTokens: 4096 });
     if (!out) break; // ما فيه اتصال/حد: نوقف ونرجع الدورة الجاية
     await sql`UPDATE companies SET description_en = ${clip(out.en, 8000)}, description_ur = ${clip(out.ur, 8000)}, tr_hash = ${c.h} WHERE id = ${c.id} AND md5(description) = ${c.h}`;
@@ -35,6 +38,7 @@ export async function runTranslationJobs({ limit = 15 } = {}) {
     WHERE status = 'published' AND tr_hash IS DISTINCT FROM md5(title || '|' || description)
     ORDER BY published_at DESC LIMIT ${limit}`;
   for (const l of listings) {
+    await pause(translated && pace.gapMs);
     const out = await askClaudeJson({ system: SYSTEM, content: `Translate this listing.\nTitle: ${l.title}\nDescription:\n${l.description || ''}`, schema: LISTING_SCHEMA, maxTokens: 4096 });
     if (!out) break;
     await sql`
