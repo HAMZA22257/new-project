@@ -240,3 +240,9 @@ test('quotes: approving one quote with one tap chooses it — the other companie
   assert.deepEqual(Object.fromEntries(done.quotes.map((q) => [q.ref, q.status])), { [refs[0]]: 'accepted', [refs[1]]: 'cancelled' });
   assert.equal((await customer.post(`/api/requests/${refs[0]}/quote/approve`)).status, 200, 'approving again is harmless');
 });
+
+test('assistant: «compare the quotes» opens the customer’s quote comparison', async () => {
+  const { group } = (await quoteRequest([a.companyId, b.companyId])).body;
+  const reply = (await customer.post('/api/assistant', { message: 'ابي اقارن العروض' })).body.reply;
+  assert.ok(reply.links.some((l) => l.to === `/account/quotes/${group}`), JSON.stringify(reply.links));
+});

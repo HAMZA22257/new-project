@@ -8,7 +8,7 @@ import { useTheme } from '../lib/theme.js';
 import { setTextSize } from '../lib/textSize.js';
 import { useToast } from '../lib/toast.jsx';
 import { errorMessage } from '../lib/messages.js';
-import { formatDate, formatPrice } from '../lib/format.js';
+import { formatDate, formatNumber, formatPrice } from '../lib/format.js';
 import { del, patch, post, put } from '../lib/api.js';
 
 const SLOT = { morning: ['الصبح', 'Morning'], afternoon: ['العصر', 'Afternoon'], evening: ['المسا', 'Evening'] };
@@ -120,6 +120,67 @@ export function QuoteCard({ card, onNavigate }) {
           </div>
           <button type="button" disabled={state === 'busy' || !(value >= 1)} onClick={send} className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-60">
             <Check className="size-4" /> {tr('أرسل العرض', 'Send quote')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ETAS = [15, 30, 45, 60];
+
+/** الفني في موعد اليوم: «في الطريق» (مع وقت الوصول) أو «وصلت» (برمز العميل) — نفس أزرار صفحة الطلب */
+export function JobCard({ card, onNavigate }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [eta, setEta] = useState(30);
+  const [code, setCode] = useState('');
+  const [state, setState] = useState(null);
+  async function send() {
+    setState('busy');
+    try {
+      await post(card.action === 'arrive' ? `/requests/${card.ref}/arrive` : `/requests/${card.ref}/on-the-way`, card.action === 'arrive' ? { code } : { eta });
+      qc.invalidateQueries();
+      setState('done');
+    } catch (err) {
+      setState(null);
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  const chip = (on) => cx('rounded-full px-3 py-1 text-sm font-semibold ring-1 transition', on ? 'bg-brand-600 text-white ring-brand-600' : 'bg-[var(--surface)] text-brand-700 ring-brand-200 hover:bg-brand-50');
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
+      <div className="flex items-start justify-between gap-2">
+        <Link to={card.to} onClick={onNavigate} className="min-w-0 font-bold text-slate-900 hover:text-brand-700">
+          {card.service} <span className="text-sm font-semibold text-slate-500">— {card.where}</span>
+        </Link>
+        <span dir="ltr" className="shrink-0 text-xs tabular-nums text-slate-500">{card.ref}</span>
+      </div>
+      {card.time && <p className="mt-1 text-xs font-semibold text-slate-500">{card.time}</p>}
+      {state === 'done' ? (
+        <p className="mt-2 text-sm font-bold text-brand-700">✅ {card.action === 'arrive' ? tr('بدأ الشغل — بلّغنا العميل', 'Job started — the customer was notified') : tr('بلّغنا العميل إنك في الطريق', 'The customer knows you’re on the way')}</p>
+      ) : card.action === 'arrive' ? (
+        <div className="mt-2.5 flex gap-2">
+          <label className="w-28 shrink-0">
+            <span className="sr-only">{tr('رمز الوصول من العميل', 'Arrival code from the customer')}</span>
+            <input dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="0000" className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-center text-sm tracking-[0.3em] tabular-nums text-slate-800 focus:border-brand-400 focus:outline-none" />
+          </label>
+          <button type="button" disabled={state === 'busy' || code.length !== 4} onClick={send} className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-60">
+            <Check className="size-4" /> {tr('ابدأ الشغل', 'Start the job')}
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2.5 space-y-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('أوصل بعد', 'Arriving in')}>
+            {ETAS.map((m) => (
+              <button key={m} type="button" aria-pressed={eta === m} onClick={() => setEta(m)} className={chip(eta === m)}>
+                {tr(`${formatNumber(m, locale)} دقيقة`, `${m} min`)}
+              </button>
+            ))}
+          </div>
+          <button type="button" disabled={state === 'busy'} onClick={send} className="inline-flex items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-sm font-bold text-white transition hover:bg-brand-700 disabled:opacity-60">
+            <Check className="size-4" /> {tr('بلّغ العميل إني في الطريق', 'Tell the customer I’m on the way')}
           </button>
         </div>
       )}

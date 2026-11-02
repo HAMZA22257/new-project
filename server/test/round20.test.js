@@ -164,3 +164,21 @@ test('a quote waiting two days reminds the customer once; an approved quote does
   assert.equal(sent.length, 1);
   assert.equal(sent[0].data.ref, waiting);
 });
+
+test('company list: «awaiting the customer» shows quotes not yet approved; an accepted job with no visit time reminds the company once', async () => {
+  const { runScheduleReminders } = await import('../src/services/reminders.js');
+  const customer = await registerVerified(ctx);
+  const ref = await newRequest(customer);
+  await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 200 });
+  const waiting = (await ac.owner.get('/api/company/requests?status=awaiting')).body;
+  assert.ok(waiting.requests.some((r) => r.ref === ref));
+  assert.ok(waiting.counts.awaiting >= 1);
+  await customer.post(`/api/requests/${ref}/quote/approve`);
+  assert.ok(!(await ac.owner.get('/api/company/requests?status=awaiting')).body.requests.some((r) => r.ref === ref), 'approved quotes leave the list');
+
+  assert.equal((await ac.owner.post(`/api/requests/${ref}/status`, { status: 'accepted' })).status, 200);
+  await ctx.sql`UPDATE service_requests SET accepted_at = now() - interval '2 days', appointment_date = NULL WHERE ref = ${ref}`;
+  assert.ok((await runScheduleReminders()) >= 1);
+  assert.equal(await runScheduleReminders(), 0, 'only once');
+  assert.ok((await notes(await userId(ac.owner), 'schedule_reminder')).some((n) => n.data.ref === ref));
+});

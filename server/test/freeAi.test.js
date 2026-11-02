@@ -18,6 +18,12 @@ before(async () => {
     calls.push({ path: req.url, auth: req.headers.authorization, body });
     const system = body.messages?.[0]?.content || '';
     const photo = JSON.stringify(body.messages).includes('image_url');
+    // حد الدقيقة: أول مرة «استنى ثانية»
+    if (JSON.stringify(body.messages).includes('عصفور') && !calls.some((c, i) => i < calls.length - 1 && JSON.stringify(c.body.messages).includes('عصفور'))) {
+      res.writeHead(429, { 'retry-after': '1', 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Rate limit reached' } }));
+      return;
+    }
     // نفس شكل الرد اللي ترجعه Groq — مع تفكير قبل الـ JSON (بعض الموديلات تسويه)
     const out = photo
       ? { reply: 'يبان إن المكيف يقطر موية ويحتاج تنظيف تصريف', replyEn: 'The AC is dripping and needs its drain cleaned', serviceSlug: 'ac', danger: false }
@@ -84,4 +90,11 @@ test('free AI: background jobs go in small batches; invented promises are droppe
   assert.equal(dropPromises('عندنا خصم 10% هالأسبوع.', "The company owner's notes: خصم 10%"), 'عندنا خصم 10% هالأسبوع.', 'the owner asked for it');
   const [row] = await ctx.sql`SELECT count FROM ai_usage WHERE day = CURRENT_DATE`;
   assert.ok(row.count >= 2, 'questions are counted in the database');
+});
+
+test('free AI: a short «wait a second» from the per-minute limit is retried once', async () => {
+  const before = calls.length;
+  const res = await ctx.client().post('/api/assistant', { message: 'زقزقة عصفور فوق الشجرة' });
+  assert.equal(res.body.reply.ai, true, JSON.stringify(res.body.reply));
+  assert.equal(calls.length - before, 2, 'asked, waited, asked again');
 });

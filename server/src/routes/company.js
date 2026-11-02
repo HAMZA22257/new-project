@@ -43,6 +43,10 @@ import { offerView, liveWhere, maxActiveFor } from '../services/offers.js';
 import { buildWorkbook, sendWorkbook } from '../lib/xlsx.js';
 
 const r = Router();
+
+// طلبات أرسلت لها الشركة سعرها والعميل ما وافق (ولا دفع) للحين
+const awaitingFilter = () => sql`AND sr.status IN ('new', 'accepted') AND sr.quoted_at IS NOT NULL AND sr.pay_status = 'none'
+  AND (sr.quote_signed_at IS NULL OR sr.quote_signed_amount IS DISTINCT FROM sr.quote_amount)`;
 r.use(requireRole('company'));
 
 export const PAYMENT_METHODS = ['cash', 'mada', 'card', 'apple_pay', 'stc_pay', 'bank_transfer', 'tabby', 'tamara'];
@@ -1262,7 +1266,7 @@ r.get(
   '/requests',
   validate({
     query: z.object({
-      status: z.enum(['new', 'active', 'upcoming', 'completed', 'closed', 'all']).default('all'),
+      status: z.enum(['new', 'active', 'awaiting', 'upcoming', 'completed', 'closed', 'all']).default('all'),
       // الترتيب: الأحدث، الأقدم (اللي ينتظر من زمان)، أو أقرب موعد يبيه العميل
       sort: z.enum(['newest', 'oldest', 'soonest']).default('newest'),
       q: zOptText(60),
@@ -1277,6 +1281,8 @@ r.get(
     const filter = {
       new: sql`AND sr.status = 'new'`,
       active: sql`AND sr.status IN ('accepted', 'in_progress')`,
+      // أرسلت سعرك والعميل ما وافق للحين
+      awaiting: awaitingFilter(),
       upcoming: sql`AND sr.status IN ('new', 'accepted', 'in_progress')`,
       completed: sql`AND sr.status = 'completed'`,
       closed: sql`AND sr.status IN ('rejected', 'cancelled')`,
@@ -1295,6 +1301,7 @@ r.get(
     }[sort];
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM service_requests sr WHERE sr.company_id = ${c.id} ${filter} ${search}`;
     const counts = await sql`SELECT status, COUNT(*)::int AS n FROM service_requests WHERE company_id = ${c.id} GROUP BY status`;
+    const [{ n: awaiting }] = await sql`SELECT COUNT(*)::int AS n FROM service_requests sr WHERE sr.company_id = ${c.id} ${awaitingFilter()}`;
     const rows = await sql`
       SELECT sr.*, u.name AS customer_name, s.name_ar AS service_ar, s.name_en AS service_en, s.icon AS service_icon, rv.id AS review_id, rv.rating AS review_rating,
              tech.name AS assignee_name
@@ -1307,7 +1314,7 @@ r.get(
       total,
       page,
       pageSize: size,
-      counts: Object.fromEntries(counts.map((x) => [x.status, x.n])),
+      counts: { ...Object.fromEntries(counts.map((x) => [x.status, x.n])), awaiting },
       requests: rows.map((row) => ({
         ref: row.ref,
         status: row.status,

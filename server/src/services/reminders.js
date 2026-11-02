@@ -148,7 +148,20 @@ export async function runReminderJobs() {
     priceDrops: await runPriceDropAlerts(),
     quoteExpiry: await runQuoteExpiryReminders(),
     quoteWaiting: await runQuoteWaitingReminders(),
+    schedule: await runScheduleReminders(),
   };
+}
+
+/** طلب مقبول (أو عرض اختاره العميل) وما له موعد من يوم: نذكّر الشركة مرة وحدة تحدده */
+export async function runScheduleReminders() {
+  const rows = await sql`
+    UPDATE service_requests sr SET schedule_reminded_at = now()
+    FROM companies c
+    WHERE c.id = sr.company_id AND sr.status = 'accepted' AND sr.appointment_date IS NULL AND sr.schedule_reminded_at IS NULL
+      AND sr.accepted_at BETWEEN now() - interval '7 days' AND now() - interval '24 hours'
+    RETURNING sr.ref, c.owner_id`;
+  for (const r of rows) await notify(r.owner_id, 'schedule_reminder', { ref: r.ref }, `/company/requests/${r.ref}`, { email: true }).catch(() => {});
+  return rows.length;
 }
 
 /** عرض سعر من يومين والعميل ما وافق ولا فاوض (وما له مدة — هذاك له تذكير الانتهاء): نذكّره مرة وحدة */

@@ -16,6 +16,17 @@ const API_PORT = '4000';
 const WEB_URL = 'http://localhost:5173';
 const procs = [];
 
+// ملفات البرامج (node_modules) ناقصة؟ (حماية ويندوز أحيانًا تمسحها) — نعيد تنزيلها لحالها بدل ما يطيح التشغيل
+const NPM = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+for (const [dir, probe] of [[SERVER, 'express'], [CLIENT, path.join('vite', 'bin', 'vite.js')]]) {
+  if (fs.existsSync(path.join(dir, 'node_modules', probe))) continue;
+  console.log(`Some program files are missing in "${path.basename(dir)}" — downloading them again (1-2 minutes, needs internet)...`);
+  const r = fs.existsSync(NPM)
+    ? spawnSync(process.execPath, [NPM, 'install', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' })
+    : spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', shell: true });
+  if (r.status !== 0) console.log('Could not download them — check the internet connection and run START-SALLAH again.');
+}
+
 function start(name, args, cwd, env = {}) {
   const p = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
   const prefix = `[${name}] `;

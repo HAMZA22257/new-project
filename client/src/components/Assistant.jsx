@@ -9,7 +9,7 @@ import { api, get, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { useVoiceInput } from '../lib/voice.js';
 import { VoiceNote, canRecordVoice, formatSeconds, useVoiceRecorder } from './VoiceNote.jsx';
-import { ConfirmAction, IncomingCard, QuoteCard, ReviewReplyCard, SaveCompany, useApplyAct } from './AssistantActions.jsx';
+import { ConfirmAction, IncomingCard, JobCard, QuoteCard, ReviewReplyCard, SaveCompany, useApplyAct } from './AssistantActions.jsx';
 import { useAuth } from '../lib/auth.jsx';
 
 // بطاقات طلبات العميل (إلغاء/تغيير موعد/اطلب تاني) — تنحمّل بس لما الرد فيه طلبات
@@ -396,6 +396,11 @@ export default function Assistant({ open, onClose, initialMessage }) {
               {m.reply?.incoming?.length > 0 && (
                 <div className="space-y-2">
                   {m.reply.incoming.map((card) => <IncomingCard key={card.ref} card={card} onNavigate={closeOnMobile} />)}
+                </div>
+              )}
+              {m.reply?.jobs?.length > 0 && (
+                <div className="space-y-2">
+                  {m.reply.jobs.map((card) => <JobCard key={card.ref} card={card} onNavigate={closeOnMobile} />)}
                 </div>
               )}
               {m.reply?.quotes?.length > 0 && (

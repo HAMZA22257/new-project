@@ -86,6 +86,7 @@ export function CompanyRequests() {
     : {
         new: [tr('ما فيه طلبات جديدة', 'No new requests'), tr('لما يرسل لك عميل طلب خدمة يوصلك إشعار وإيميل، ويطلع هنا أول شي.', 'New customer requests appear here first, with a notification and an email.')],
         active: [tr('ما فيه طلبات قيد العمل', 'Nothing in progress'), tr('الطلبات اللي تقبلها تنتقل هنا لين تخلّصها.', 'Requests you accept move here until you complete them.')],
+        awaiting: [tr('ما فيه عروض تنتظر رد', 'No quotes awaiting a reply'), tr('العروض اللي ترسلها وما وافق عليها العميل للحين تطلع هنا — نذكّره بعد يومين.', 'Quotes you sent that the customer hasn’t approved yet show here — we remind them after two days.')],
         completed: [tr('ما فيه طلبات مكتملة', 'No completed requests'), tr('بعد ما تخلّص الطلب يقدر العميل يقيّمك، وتطلع تقييماتك هنا.', 'Completed requests (and their reviews) show up here.')],
         closed: [tr('ما فيه طلبات مرفوضة أو ملغاة', 'Nothing closed'), tr('الطلبات اللي اعتذرت عنها أو ألغاها العميل تطلع هنا.', 'Declined or cancelled requests show up here.')],
         all: [tr('ما وصلتك طلبات للحين', 'No requests yet'), tr('كمّل ملفك وأضف أسعارك عشان تطلع أكثر في البحث وتجيك الطلبات.', 'Complete your profile and prices to show up more in search.')],
@@ -99,6 +100,7 @@ export function CompanyRequests() {
         options={[
           { value: 'new', label: tr('جديدة', 'New'), count: counts.new || 0 },
           { value: 'active', label: tr('قيد العمل', 'Active'), count: (counts.accepted || 0) + (counts.in_progress || 0) },
+          { value: 'awaiting', label: tr('تنتظر رد العميل', 'Awaiting customer'), count: counts.awaiting || 0 },
           { value: 'completed', label: tr('مكتملة', 'Completed') },
           { value: 'closed', label: tr('مرفوضة / ملغاة', 'Closed') },
           { value: 'all', label: tr('الكل', 'All') },

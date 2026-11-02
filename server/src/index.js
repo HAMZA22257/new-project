@@ -8,6 +8,9 @@ const { runMigrations } = await import('./db/migrate.js');
 const { closeDb, sql } = await import('./db/index.js');
 
 await runMigrations();
+// عمود ناقص في القاعدة؟ تنبيه في لوحة الإدارة (ما يوقف التشغيل)
+const { checkSchema } = await import('./db/schemaCheck.js');
+await checkSchema().catch(() => {});
 
 const { createApp } = await import('./app.js');
 const { startJobs } = await import('./jobs.js');

@@ -23,6 +23,7 @@ export const aiStatus = () => {
 /** المهام في الخلفية (ترجمة، ملخص التقييمات): البديل المجاني حدّه بالدقيقة صغير — دفعة صغيرة ووقفة بين الطلبات عشان ما ياخذون من المساعد */
 export const backgroundPace = (limit) => (provider() === 'free' ? { limit: Math.min(limit, 3), gapMs: Number(process.env.FREE_AI_GAP_MS ?? 8000) } : { limit, gapMs: 0 });
 export const pause = (ms) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : null);
+const RETRY_MAX_S = 5;
 
 // ——— البديل المجاني ———
 // ما يضمن شكل JSON مثل Claude: نطلب JSON ونحط الشكل في التعليمات، ونقرا أول كائن في الرد
@@ -63,6 +64,13 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     let res = await send(body);
     // بعض الموديلات ما تقبل وضع JSON — نعيد بدونه ونقرا الكائن من النص
     if (res.status === 400) res = await send({ ...body, response_format: undefined });
+    // حد الدقيقة: لو قال "استنى ثواني قليلة" نستنى ونعيد مرة وحدة، وإلا يرد المساعد بالقواعد
+    const wait = res.status === 429 ? Number(res.headers.get('retry-after')) : NaN;
+    if (wait > 0 && wait <= RETRY_MAX_S) {
+      await res.text().catch(() => {});
+      await pause(wait * 1000);
+      res = await send(body);
+    }
     if (!res.ok) {
       if (res.status === 401) log.error('assistant: invalid free AI key (STT_API_KEY / FREE_AI_API_KEY)');
       else log.warn('assistant: free AI error', { status: res.status, err: (await res.text().catch(() => '')).slice(0, 300) });

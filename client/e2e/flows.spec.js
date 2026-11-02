@@ -21,7 +21,8 @@ test('the assistant understands a problem in everyday words and shows the best c
   await box.fill('المكيف ما يبرد في الرياض');
   await box.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'مساعد فزعة' });
-  await expect(dialog.getByRole('link', { name: /مؤسسة البرودة للتكييف/ })).toBeVisible();
+  // أول رد يحمّل المحادثة والكتالوج — على جهاز مشغول (بعد اختبارات الخادم) ياخذ أكثر من 10 ثواني أحيانًا
+  await expect(dialog.getByRole('link', { name: /مؤسسة البرودة للتكييف/ })).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByText('ضمان 30 يوم')).toBeVisible();
   // يتذكر المدينة من السؤال اللي قبل
   await box.fill('أبي سباك');

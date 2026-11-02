@@ -483,3 +483,21 @@ test('«request quotes from several companies» opens the quote form instead of 
   // «كيف أطلب عروض؟» يبقى شرح
   assert.equal((await say('كيف اطلب عروض اسعار؟')).quoteFor, undefined);
 });
+
+test('technician/company in the chat: «on my way» and «I arrived» bring today’s visit with the right button', async () => {
+  const { verifiedCompany } = await import('./helpers.js');
+  const catalog = (await ctx.client().get('/api/catalog')).body;
+  const co = await verifiedCompany(ctx, admin, { name: 'مؤسسة الطريق للصيانة' });
+  const customer = await registerVerified(ctx, { name: 'عميل ينتظر الفني' });
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ companyId: co.companyId, serviceId: co.service.id, details: 'المكيف يقطر موية في الصالة', cityId: catalog.cities[0].id, contactPhone: '0551112266' })) f.append(k, String(v));
+  const ref = (await customer.request('POST', '/api/requests', { form: f })).body.ref;
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  assert.equal((await co.owner.post(`/api/requests/${ref}/status`, { status: 'accepted', appointmentDate: today, appointmentTime: 'evening' })).status, 200);
+  const way = await ask(co.owner, 'أنا في الطريق');
+  assert.deepEqual(way.jobs.map((j) => [j.ref, j.action]), [[ref, 'onway']]);
+  assert.equal((await co.owner.post(`/api/requests/${ref}/on-the-way`, { eta: 30 })).status, 200);
+  const there = await ask(co.owner, 'وصلت');
+  assert.deepEqual(there.jobs.map((j) => [j.ref, j.action]), [[ref, 'arrive']]);
+  assert.match(there.text, /رمز الوصول/);
+});

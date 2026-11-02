@@ -1212,7 +1212,7 @@ r.post('/:ref/quote/approve', requireAuth, validate({ params: z.object({ ref: zR
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, 'quote_approved', ${String(row.quote_amount)})`;
       // من «عروض كذا شركة»؟ الموافقة = اختيار هذا العرض (يتقبل الطلب وتنلغى الباقي) — وإشعار «اختارك» يكفي الشركة
       if (row.quote_group && ['new', 'accepted'].includes(row.status)) await chooseFromGroup(tx, req, row.quote_group, row.ref);
-      else await notify(row.company_owner, 'quote_approved', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, {}, tx);
+      else await notify(row.company_owner, 'quote_approved', { ref: row.ref, amount: Number(row.quote_amount) }, `/company/requests/${row.ref}`, { email: true }, tx);
     });
     if (row.quote_signature_key) await storage.delete(row.quote_signature_key).catch(() => {});
     publishRequest(row.id, { type: 'request', from: req.user.id });

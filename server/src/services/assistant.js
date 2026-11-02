@@ -393,6 +393,8 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
     pay: has(words, PAY),
     report: has(words, REPORT),
     quote: has(words, QUOTE) && !has(words, HOW) && !has(words, ORDER_VERBS),
+    // «قارن العروض»: صفحة مقارنة عروض الأسعار (طلب من كذا شركة)
+    compare: has(words, ['قارن', 'اقارن', 'مقارنه', 'compare']) && has(words, ['العروض', 'عروض', 'الاسعار', 'اسعار', 'quotes', 'prices']),
   };
   if (!ref && !Object.values(intent).some(Boolean)) return null;
   const rows = await loadMyRequests(user.id, { ref: ref ? `SL-${ref}` : null });
@@ -407,7 +409,7 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
   });
   const named = !!ref || byCompany.length > 0;
   // بدون رقم طلب أو اسم شركة: لازم كلمة "طلب/موعد/حجز" عشان ما نخطف أسئلة عامة
-  if (!named && !reqWord && !intent.list && !intent.pay && !intent.quote && !(intent.rebook && has(words, ['نفس', 'same'])) && !((intent.review || intent.report) && about)) return null;
+  if (!named && !reqWord && !intent.list && !intent.pay && !intent.quote && !intent.compare && !(intent.rebook && has(words, ['نفس', 'same'])) && !((intent.review || intent.report) && about)) return null;
   if (ref && !rows.length) {
     return { text: t(`ما لقيت طلب برقم SL-${ref} في حسابك. تأكد من الرقم، أو شوف كل طلباتك:`, `I couldn’t find request SL-${ref} in your account. Check the number, or see all your requests:`), links: [{ label: t('طلباتي', 'My requests'), to: '/account/requests' }] };
   }
@@ -420,6 +422,24 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
   const cards = (list) => list.slice(0, 3).map(card);
   const allLink = { label: t('كل طلباتي', 'All my requests'), to: '/account/requests' };
 
+  if (intent.compare) {
+    const groups = await sql`
+      SELECT sr.quote_group, s.name_ar, s.name_en, COUNT(*) FILTER (WHERE sr.quoted_at IS NOT NULL)::int AS quoted, COUNT(*)::int AS asked
+      FROM service_requests sr JOIN services s ON s.id = sr.service_id
+      WHERE sr.customer_id = ${user.id} AND sr.quote_group IS NOT NULL AND sr.created_at > now() - interval '60 days'
+      GROUP BY sr.quote_group, s.name_ar, s.name_en ORDER BY MAX(sr.created_at) DESC LIMIT 3`;
+    if (groups.length) {
+      return {
+        text: t('هذي طلبات عروض الأسعار حقتك 👇 افتح المقارنة: الأرخص أول، وتقدر تختار العرض بضغطة.', 'Your quote requests 👇 Open the comparison: cheapest first, and you can pick one with a tap.'),
+        links: [
+          ...groups.map((g) => ({ label: t(`قارن عروض ${g.name_ar} (${g.quoted} من ${g.asked})`, `Compare ${g.name_en || g.name_ar} quotes (${g.quoted} of ${g.asked})`), to: `/account/quotes/${g.quote_group}` })),
+          allLink,
+        ],
+      };
+    }
+    // ما طلب عروض من كذا شركة: الشرح العام (كيف تطلب عروض وتقارن) أنفع
+    if (!named) return null;
+  }
   if (intent.quote && !intent.cancel) {
     const ok = pool.map(card).filter((c) => c.can.approveQuote || c.can.signQuote);
     if (ok.length) {
@@ -635,9 +655,39 @@ async function businessReply({ user, role, words, text, t }) {
     agenda: has(words, AGENDA) || (has(words, DAY_WORDS) && (reqWord || has(words, ['عندي', 'وش', 'ايش', 'what', 'have']))),
     rating: !!company && has(words, RATING),
     quote: !!company && has(words, QUOTE) && !has(words, HOW),
+    // الفني (أو الشركة): «أنا في الطريق» / «وصلت» ← بطاقة تبلّغ العميل أو تبدأ الشغل برمز الوصول
+    onWay: has(words, ON_WAY) && !has(words, HOW),
+    arrived: has(words, ARRIVED) && !has(words, HOW),
   };
   const open = (ref) => (company ? `/company/requests/${ref}` : `/team/jobs/${ref}`);
   const where = (r) => r.district || t(r.city_ar, r.city_en);
+  if (intent.onWay || intent.arrived) {
+    const action = intent.arrived ? 'arrive' : 'onway';
+    const ref = text.match(REF_RE)?.[1]?.toUpperCase();
+    const rows = await sql`
+      SELECT sr.ref, sr.appointment_time, sr.district, s.name_ar AS service_ar, s.name_en AS service_en, ci.name_ar AS city_ar, ci.name_en AS city_en
+      FROM service_requests sr JOIN services s ON s.id = sr.service_id LEFT JOIN cities ci ON ci.id = sr.city_id
+      WHERE ${company ? sql`sr.company_id = ${company.id}` : sql`sr.assigned_to = ${user.id}`}
+        AND ${action === 'arrive' ? sql`sr.status = 'accepted'` : sql`sr.status IN ('accepted', 'in_progress')`}
+        AND ${ref ? sql`sr.ref = ${`SL-${ref}`}` : sql`sr.appointment_date = ${riyadhDay()}::date`}
+      ORDER BY CASE sr.appointment_time WHEN 'morning' THEN 1 WHEN 'afternoon' THEN 2 WHEN 'evening' THEN 3 ELSE 4 END, sr.id
+      LIMIT 3`;
+    if (!rows.length) {
+      return {
+        text: ref ? t(`ما لقيت الطلب SL-${ref} بين مواعيدك المقبولة.`, `SL-${ref} isn’t one of your accepted jobs.`) : t('ما عندك مواعيد مقبولة اليوم — اكتب رقم الطلب لو موعده يوم ثاني.', 'No accepted visits today — type the request number if it’s on another day.'),
+        links: [{ label: company ? t('التقويم', 'Calendar') : t('مهامي', 'My jobs'), to: company ? '/company/calendar' : '/team' }],
+      };
+    }
+    return {
+      text: action === 'arrive'
+        ? t('اطلب من العميل رمز الوصول (4 أرقام) واكتبه هنا 👇 يبدأ الشغل ويوصل العميل إشعار.', 'Ask the customer for the 4-digit arrival code and type it here 👇 The job starts and the customer is notified.')
+        : t('اختر كم تقريبًا وتوصل 👇 نبلّغ العميل إنك في الطريق.', 'Pick roughly when you’ll arrive 👇 We’ll tell the customer you’re on the way.'),
+      jobs: rows.map((r) => {
+        const slot = SLOT_NAMES[r.appointment_time];
+        return { ref: r.ref, action, service: t(r.service_ar, r.service_en || r.service_ar), where: where(r), time: slot ? t(slot[0], slot[1]) : null, to: open(r.ref) };
+      }),
+    };
+  }
   if (intent.quote) {
     // «أرسل عرض 300 للطلب SL-…»: الطلب والمبلغ من الرسالة يعبّون البطاقة
     const ref = text.match(REF_RE)?.[1]?.toUpperCase();
@@ -717,6 +767,8 @@ async function businessReply({ user, role, words, text, t }) {
   return null;
 }
 
+const ON_WAY = ['الطريق', 'طريقي', 'طالع', 'طالعين', 'way'];
+const ARRIVED = ['وصلت', 'وصلنا', 'arrived'];
 const REPLY_WORDS = ['ارد', 'رد', 'الرد', 'ردود', 'اجاوب', 'reply', 'respond'];
 
 /** طلبات تنتظر سعر الشركة: طلبات «عروض الأسعار» أول، بعدها الجديد والمقبول بدون سعر (أو طلب برقمه لتعديل سعره) */
