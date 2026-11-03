@@ -61,3 +61,14 @@ test('files: no way out of the public folders', async () => {
     assert.ok([400, 404].includes(res.status), `${p} → ${res.status}`);
   }
 });
+
+test('first-load data (settings + services) is embedded in the page as inert JSON that cannot break out of its tag', async () => {
+  const { renderIndex } = await import('../src/services/seo.js');
+  const template = '<html><head><title>x</title><meta name="description" content="d" /></head><body>BODY</body></html>';
+  const boot = { settings: { content: { heroTitleAr: '</script><script>alert(1)</script>' } }, catalog: { categories: [] } };
+  const html = renderIndex(template, { title: 't', description: 'd', path: '/', boot });
+  const m = html.match(/<script type="application\/json" id="boot-data">([\s\S]*?)<\/script>/);
+  assert.ok(m, 'boot block present');
+  assert.doesNotMatch(m[1], /<\/script/i, 'no closing tag inside the data');
+  assert.deepEqual(JSON.parse(m[1]), boot, 'the data reads back exactly');
+});

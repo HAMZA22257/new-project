@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
 import { useI18n } from './i18n.jsx';
 import { loadFont, loadLatinFont } from './fonts.js';
+import { boot, bootAt } from './boot.js';
 
 // إعدادات الموقع من لوحة الإدارة (الألوان، الهوية، المحتوى، الأقسام، المزايا) — تُطبق بدون تعديل الكود
 const SiteContext = createContext(null);
@@ -68,8 +69,12 @@ function applyTheme(theme) {
   if (meta && HEX.test(theme?.brand || '')) meta.setAttribute('content', theme.brand);
 }
 
+// ألوان وخط الموقع من بيانات أول فتح قبل أول رسم (بدل ما تتغير بعد ما يوصل طلب الإعدادات)
+if (boot.settings?.theme) applyTheme(boot.settings.theme);
+
 export function SiteProvider({ children }) {
-  const { data } = useQuery({ queryKey: ['site-settings'], queryFn: () => get('/settings'), staleTime: 60_000, refetchOnWindowFocus: true });
+  // أول فتح: الإعدادات جاية داخل الصفحة (lib/boot.js) فالصفحة ترتسم مرة وحدة بألوانها الصح
+  const { data } = useQuery({ queryKey: ['site-settings'], queryFn: () => get('/settings'), staleTime: 60_000, refetchOnWindowFocus: true, initialData: boot.settings, initialDataUpdatedAt: bootAt });
   const { isAr } = useI18n();
   const site = data || FALLBACK;
 

@@ -243,6 +243,8 @@ export function renderIndex(template, meta) {
     meta.noindex ? `<meta name="robots" content="noindex, follow" />` : '',
     // بيانات منظمة (JSON-LD) — بيانات فقط وليست كودًا ينفّذ؛ نهرّب "<" حتى ما ينكسر الوسم
     ...[meta.jsonLd].flat().filter(Boolean).map((block) => `<script type="application/ld+json">${JSON.stringify(block).replace(/</g, '\\u003c')}</script>`),
+    // بيانات أول فتح (الإعدادات + الخدمات) — الواجهة تقراها بدل ما تطلبها (client/src/lib/boot.js)
+    meta.boot ? `<script type="application/json" id="boot-data">${JSON.stringify(meta.boot).replace(/</g, '\\u003c')}</script>` : '',
   ].filter(Boolean);
   // دوال بدل نصوص في replace: اسم شركة فيه "$'" أو "$&" ما يتفسر كنمط استبدال
   return template

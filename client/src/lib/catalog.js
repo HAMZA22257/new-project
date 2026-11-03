@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
+import { boot, bootAt } from './boot.js';
 
 export function useCatalog() {
-  const q = useQuery({ queryKey: ['catalog'], queryFn: () => get('/catalog'), staleTime: 5 * 60_000 });
+  const q = useQuery({ queryKey: ['catalog'], queryFn: () => get('/catalog'), staleTime: 5 * 60_000, initialData: boot.catalog, initialDataUpdatedAt: bootAt });
   const data = q.data || { categories: [], cities: [] };
   const services = data.categories.flatMap((c) => c.services.map((s) => ({ ...s, category: c })));
   return {

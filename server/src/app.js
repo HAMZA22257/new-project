@@ -26,7 +26,8 @@ import adminRoutes from './routes/admin.js';
 import adminMarketRoutes from './routes/adminMarket.js';
 import marketRoutes from './routes/market.js';
 import marketSellerRoutes from './routes/marketSeller.js';
-import publicRoutes from './routes/public.js';
+import publicRoutes, { publicSettings } from './routes/public.js';
+import { getCatalog } from './services/catalog.js';
 import paymentRoutes from './routes/payments.js';
 import fileRoutes from './routes/files.js';
 import staffRoutes from './routes/staff.js';
@@ -231,7 +232,9 @@ export function createApp() {
       // عنوان ووصف ومعاينة كل صفحة تُكتب في الصفحة من الخادم (محركات البحث وواتساب لا تشغّل JavaScript)
       try {
         const meta = await pageMeta(req.path);
-        res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: meta.canonical || req.path }));
+        // أول فتح أخف: الإعدادات وقائمة الخدمات داخل الصفحة (بدل طلبين وإعادة رسم بعد ما توصل)
+        const boot = await Promise.all([publicSettings(), getCatalog()]).then(([settings, catalog]) => ({ settings, catalog })).catch(() => null);
+        res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: meta.canonical || req.path, boot }));
       } catch (err) {
         log.error('page meta failed', { path: req.path, err });
         res.sendFile(indexHtml, { dotfiles: 'allow' });

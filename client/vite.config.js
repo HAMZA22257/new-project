@@ -23,12 +23,29 @@ function precompress() {
   };
 }
 
+// خط Rubik (العربي واللاتيني) يبدأ ينزل مع الصفحة نفسها، بدل ما يكتشفه المتصفح بعد ما يقرا التنسيقات —
+// كذا ما تنحسب الصفحة كلها مرة ثانية لما يوصل الخط متأخر (أول فتح أخف والجهاز مشغول)
+function preloadFonts() {
+  return {
+    name: 'fazaa-preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const fonts = Object.keys(ctx.bundle || {}).filter((f) => /rubik-(arabic|latin)-wght-normal-[\w-]+\.woff2$/.test(f));
+        const tags = fonts.map((f) => `<link rel="preload" href="/${f}" as="font" type="font/woff2" crossorigin>`).join('\n    ');
+        return tags ? html.replace('</head>', `    ${tags}\n  </head>`) : html;
+      },
+    },
+  };
+}
+
 // FAZAA_API_TARGET: لتوجيه نسخة تطوير ثانية لخادم آخر (مثل بيئة عرض مؤقتة) — الافتراضي خادم المشروع على 4000
 const API = process.env.FAZAA_API_TARGET || 'http://127.0.0.1:4000';
 
 // في وضع التطوير: الواجهة على 5173 وطلبات /api و /uploads تُمرر للخادم على 4000 (نفس المصدر للكوكيز)
 export default defineConfig({
-  plugins: [react(), tailwindcss(), precompress()],
+  plugins: [react(), tailwindcss(), precompress(), preloadFonts()],
   // وضع التطوير أسرع في أول فتح: المكتبات تُجهَّز كلها عند التشغيل (بدل اكتشافها أثناء التصفح وإعادة تحميل الصفحة فجأة)،
   // وملفات الواجهة تُحضَّر مسبقًا في الخلفية فلا ينتظر المتصفح تحويلها عند أول زيارة لكل صفحة
   optimizeDeps: {

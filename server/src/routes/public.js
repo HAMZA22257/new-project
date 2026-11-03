@@ -42,11 +42,11 @@ r.get('/catalog', async (_req, res) => {
 });
 
 // إعدادات الموقع العامة (الألوان، النصوص، الأقسام، المزايا) — بدون أي أسرار
-r.get('/settings', async (_req, res) => {
-  res.setHeader('Cache-Control', 'no-cache');
+/** إعدادات الموقع العامة — نفسها للمسار وللصفحة (تنكتب داخلها أول فتح) */
+export async function publicSettings() {
   const site = await allSiteSettings();
   const gateway = moyasarStatus();
-  res.json({
+  return {
     ...site,
     registration: {
       customers: site.features.customerRegistration,
@@ -56,7 +56,11 @@ r.get('/settings', async (_req, res) => {
     // طرق دفع الاشتراكات المتاحة الآن (بدون أي تفاصيل حساب — تظهر لصاحب الشركة فقط في صفحة الاشتراك)
     payments: { enabled: gateway.configured && site.features.subscriptions, testMode: !!gateway.testMode, bank: bankReady(await bankSettings()) && site.features.subscriptions },
     auth: { google: googleStatus().configured },
-  });
+  };
+}
+r.get('/settings', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.json(await publicSettings());
 });
 
 // المفتاح العام لإشعارات الجوال (يحتاجه المتصفح عشان يشترك)
