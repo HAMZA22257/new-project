@@ -16,7 +16,6 @@ export default function AssistantLauncher() {
   const [loaded, setLoaded] = useState(false);
   const [initial, setInitial] = useState('');
   const buttonRef = useRef(null);
-  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     const onOpen = (e) => {
@@ -27,14 +26,6 @@ export default function AssistantLauncher() {
     window.addEventListener('fazaa:assistant', onOpen);
     return () => window.removeEventListener('fazaa:assistant', onOpen);
   }, []);
-  const onHome = pathname === '/';
-  useEffect(() => {
-    if (!onHome) return undefined;
-    const onScroll = () => setScrolled(window.scrollY > 400);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [onHome]);
   const close = useCallback(() => {
     setOpen(false);
     buttonRef.current?.focus();
@@ -44,8 +35,7 @@ export default function AssistantLauncher() {
   if (hidden && !open) return null;
   // صفحة الشركة على الجوال فيها أزرار ثابتة تحت — نرفع الزر فوقها
   const raised = /^\/companies\//.test(pathname);
-  // أول الرئيسية: الزر أيقونة بس عشان ما يغطي سطر "اكتب مشكلتك لمساعد فزعة" اللي تحت البحث
-  const compact = onHome && !scrolled;
+  // أيقونة بس في كل الصفحات (طلب صاحب الموقع): الزر الكبير بالكلام كان يغطي على المحتوى
   const label = tr('مساعد فزعة', 'Fazaa assistant');
   return (
     <>
@@ -60,10 +50,10 @@ export default function AssistantLauncher() {
           }}
           onMouseEnter={() => setLoaded(true)}
           aria-label={label}
-          className={`wa-fab fixed start-5 z-40 flex items-center gap-2 rounded-full bg-brand-600 p-3.5 text-white shadow-lg ring-4 ring-white/70 transition hover:bg-brand-700 sm:bottom-6 sm:start-6 ${compact ? '' : 'sm:pe-5'} ${raised ? 'bottom-24' : 'bottom-5'}`}
+          title={tr('اسأل مساعد فزعة', 'Ask the assistant')}
+          className={`wa-fab fixed start-5 z-40 flex items-center rounded-full bg-brand-600 p-3.5 text-white shadow-lg ring-4 ring-white/70 transition hover:bg-brand-700 sm:bottom-6 sm:start-6 ${raised ? 'bottom-24' : 'bottom-5'}`}
         >
           <Sparkles className="size-6" aria-hidden="true" />
-          <span className={`hidden text-sm font-bold ${compact ? '' : 'sm:inline'}`}>{tr('اسأل مساعد فزعة', 'Ask the assistant')}</span>
         </button>
       )}
       {loaded && (

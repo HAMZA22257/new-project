@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
+  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, History, Clock, Truck, Mic,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
 import { CountUp } from '../components/Motion.jsx';
@@ -17,6 +17,7 @@ import { get } from '../lib/api.js';
 import { arCount, formatNumber, formatPrice, readTime } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { openAssistant } from '../lib/assistant.js';
+import { useVoiceInput } from '../lib/voice.js';
 import { OffersStrip } from '../components/Offers.jsx';
 import { recentCompanies } from '../lib/share.js';
 import { DealsStrip } from './Deals.jsx';
@@ -24,35 +25,82 @@ import { DealsStrip } from './Deals.jsx';
 // نفس الترتيب الافتراضي في الخادم (HOME_SECTIONS) — الأقسام التي لم يحفظها المالك بعد تظهر في مكانها
 const DEFAULT_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
 const DEFAULT_QUICK = ['ac', 'plumbing', 'electricity', 'cleaning', 'towing', 'car-maintenance'];
-const HOME_TILES = 16;
+// 13 = الكبيرة (2×2) + 12 صغيرة: صفوف كاملة في شبكة الأربعة أعمدة
+const HOME_TILES = 13;
 
 /*
-  الواجهة «فخامة»: عنوان هادي وواضح، بحث بالخدمة والحي، وعلى الجنب أقواس نجدية فيها أشهر الخدمات
-  وبطاقة عرض سعر (توصلك أسعار الشركات وتوافق بضغطة).
+  الواجهة (الشكل «د»): عنوان ضخم مائل زي الشعار، صندوق «اكتب مشكلتك» يفتح مساعد فزعة،
+  وعلى شريحة صفراء مائلة ثلاث بطاقات تحكي رحلة الطلب: طلب ← أفضل سعر ← الفني في الطريق.
 */
-function Arches({ services }) {
-  const { tr, L } = useI18n();
+function JourneyCards() {
+  const { tr } = useI18n();
   return (
-    <div className="arches" aria-hidden="true">
-      {services.slice(0, 3).map((s, i) => (
-        <div key={s.slug} className="arch" style={{ '--i': i }}>
-          <span className="arch-icon"><Icon name={s.icon} className="size-8" strokeWidth={1.5} /></span>
-          <span className="arch-name">{L(s)}</span>
+    <div className="journey" aria-hidden="true">
+      <div className="jc jc-1" style={{ '--i': 0 }}>
+        <span className="jc-tag jc-tag-mint"><Clock className="size-3.5" /> {tr('طلبك وصل لـ 3 شركات', 'Sent to 3 companies')}</span>
+        <p>{tr('«المكيف السبليت ما يبرد ويطلع صوت، غرفتين»', '“The split AC isn’t cooling and it’s noisy, two rooms”')}</p>
+      </div>
+      <div className="jc jc-2" style={{ '--i': 1 }}>
+        <span className="jc-tag jc-tag-sun"><Star className="size-3.5" /> {tr('أفضل سعر', 'Best price')}</span>
+        <div className="jc-co">
+          <span className="jc-av">{tr('ب', 'C')}</span>
+          <div>
+            <b>{tr('مؤسسة البرودة', 'Cool Air Co.')}</b>
+            <span className="jc-meta">
+              <span><BadgeCheck className="size-3.5" /> {tr('موثّقة', 'Verified')}</span>
+              <span><Star className="size-3.5 fill-current text-accent-400" /> 4.9</span>
+              <span>{tr('ترد خلال 15 دقيقة', 'Replies in 15 min')}</span>
+            </span>
+          </div>
         </div>
-      ))}
-      <div className="arch-quote">
-        <b>{tr('مؤسسة البرودة للتكييف', 'Cool Air Co.')}</b>
-        <span className="arch-meta">
-          <span><Star className="size-3.5 fill-current text-accent-400" /> 4.9</span>
-          <span>{tr('128 تقييم', '128 reviews')}</span>
-          <span>{tr('ترد خلال 15 دقيقة', 'Replies in 15 min')}</span>
-        </span>
-        <span className="arch-row">
+        <div className="jc-price">
           <b>{tr('250 ريال', 'SAR 250')}</b>
-          <span className="arch-ok">{tr('أوافق على العرض', 'Approve quote')}</span>
-        </span>
+          <span className="jc-ok">{tr('أوافق على العرض', 'Approve quote')}</span>
+        </div>
+      </div>
+      <div className="jc jc-3" style={{ '--i': 2 }}>
+        <span className="jc-tag jc-tag-sun"><Truck className="size-3.5" /> {tr('الفني في الطريق', 'Technician on the way')}</span>
+        <p>
+          {tr('يوصل خلال 30 دقيقة تقريبًا — رمز الوصول:', 'Arriving in about 30 min — arrival code:')} <b className="tracking-[0.25em] tabular-nums">4821</b>
+        </p>
       </div>
     </div>
+  );
+}
+
+/** «اكتب مشكلتك»: يفتح مساعد فزعة بالرسالة (يفهم المشكلة ويطلّع أفضل الشركات) — والمايك يكتب كلامك */
+function AskBar() {
+  const { tr, locale } = useI18n();
+  const [text, setText] = useState('');
+  const voice = useVoiceInput({ lang: locale === 'en' ? 'en-US' : 'ar-SA', onText: setText, onEnd: (said) => said && openAssistant(said) });
+  const submit = (e) => {
+    e.preventDefault();
+    openAssistant(text.trim());
+  };
+  return (
+    <form onSubmit={submit} className="ask-bar animate-rise" style={{ '--delay': '320ms' }} role="search">
+      <label className="min-w-0 flex-1">
+        <span className="sr-only">{tr('اكتب مشكلتك', 'Describe your problem')}</span>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value.slice(0, 300))}
+          placeholder={tr('اكتب مشكلتك… مثلًا: المكيف يقطر موية في الصالة', 'Describe it… e.g. the AC is dripping in the living room')}
+          className="ask-input"
+          enterKeyHint="send"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={() => (voice.supported ? (voice.listening ? voice.stop() : voice.start()) : openAssistant())}
+        className={cx('ask-mic', voice.listening && 'is-on')}
+        aria-label={voice.listening ? tr('وقّف التسجيل', 'Stop') : tr('قلها بصوتك', 'Say it')}
+      >
+        <Mic className="size-5" aria-hidden="true" />
+      </button>
+      <button type="submit" className="ask-go">
+        {tr('فزّعوا لي', 'Get help')}
+      </button>
+    </form>
   );
 }
 
@@ -61,51 +109,48 @@ function Hero() {
   const t = useContent();
   const { home } = useSite();
   const { serviceBySlug } = useCatalog();
+  const [picker, setPicker] = useState(false);
   const quick = (home?.quickServices?.length ? home.quickServices : DEFAULT_QUICK).map((slug) => serviceBySlug(slug)).filter(Boolean);
-  const badge = t('heroBadge', 'كل شركة متحقق من سجلها التجاري', 'Every company is checked against its commercial registration');
-  const title = t('heroTitle', 'خدمات بيتك،', 'Home services,');
-  const highlight = t('heroHighlight', 'بأيدي ناس تثق فيهم.', 'by people you can trust.');
+  const title = t('heroTitle', 'خرب شي؟', 'Something broke?');
+  const highlight = t('heroHighlight', 'نفزع لك الحين.', 'Help is on the way.');
 
   return (
-    <section className="hero hero-f under-header">
-      <div className="container-page relative pb-16 pt-10 sm:pb-20 sm:pt-14 lg:pb-24 lg:pt-16">
-        <div className="grid gap-12 lg:grid-cols-2 lg:items-center lg:gap-16">
+    <section className="hero hero-d under-header">
+      <div className="hero-slab hidden lg:block" aria-hidden="true" />
+      <div className="container-page relative pb-14 pt-8 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-12">
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:gap-6">
           <div>
-            {badge && (
-              <p className="animate-rise inline-flex items-center gap-2 text-[15px] font-medium text-accent-800">
-                <BadgeCheck className="size-5" aria-hidden="true" /> {badge}
-              </p>
-            )}
-            <h1 className="h-display mt-4">
+            <h1 className="h-slant">
               <span className="line-mask"><span style={{ '--l': 0 }}>{title}</span></span>
-              <span className="line-mask"><span style={{ '--l': 1 }}>{highlight}</span></span>
+              <span className="line-mask"><span className="text-brand-700" style={{ '--l': 1 }}>{highlight}</span></span>
             </h1>
             <p className="animate-rise lede mt-5 max-w-xl sm:text-lg" style={{ '--delay': '240ms' }}>
-              {t('heroSubtitle', 'قارن الشركات الموثّقة في حيّك بتقييمات حقيقية وأسعار واضحة، واطلب عرض سعر من أكثر من شركة بطلب واحد.', 'Compare verified companies near you with genuine reviews and clear prices, and get quotes from several of them with one request.')}
+              {t('heroSubtitle', 'اكتب المشكلة بكلامك ويوصل طلبك لأفضل الشركات الموثّقة في حيّك. توصلك أسعارهم، توافق بضغطة، ويجيك الفني في موعدك.', 'Describe the problem in your own words and it reaches the best verified companies near you. Get their prices, approve with one tap, and the technician comes on time.')}
             </p>
+            <AskBar />
+            {quick.length > 0 && (
+              <ul className="animate-rise mt-5 flex flex-wrap gap-2" style={{ '--delay': '400ms' }} aria-label={tr('الأكثر طلبًا', 'Popular')}>
+                {quick.map((s) => (
+                  <li key={s.slug}>
+                    <Link to={`/services/${s.slug}`} className="pill-outline">
+                      <Icon name={s.icon} className="size-4" /> {L(s)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" onClick={() => setPicker((v) => !v)} aria-expanded={picker} className="animate-rise mt-4 inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 hover:underline" style={{ '--delay': '480ms' }}>
+              <Search className="size-4" aria-hidden="true" />
+              {tr('تبي تختار الخدمة والحي بنفسك؟', 'Prefer to pick the service and area yourself?')}
+              <ChevronDown className={cx('size-4 transition', picker && 'rotate-180')} aria-hidden="true" />
+            </button>
+            {picker && (
+              <div className="mt-4">
+                <SearchBox />
+              </div>
+            )}
           </div>
-          <Arches services={quick} />
-        </div>
-        {/* البحث بعرض الصفحة تحت العنوان والأقواس (حقوله كثيرة) */}
-        <div className="lg:-mt-6">
-          <div className="animate-rise relative z-10 mt-8 lg:mt-0" style={{ '--delay': '320ms' }}>
-            <SearchBox />
-          </div>
-          {quick.length > 0 && (
-            <ul className="animate-rise mt-5 flex flex-wrap gap-2" style={{ '--delay': '400ms' }} aria-label={tr('الأكثر طلبًا', 'Popular')}>
-              {quick.map((s) => (
-                <li key={s.slug}>
-                  <Link to={`/services/${s.slug}`} className="hero-chip">
-                    <Icon name={s.icon} className="size-4 text-accent-800" /> {L(s)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          <button type="button" onClick={() => openAssistant()} className="animate-rise mt-5 inline-flex items-center gap-2 text-[15px] font-medium text-[var(--heading)] underline decoration-[var(--line)] decoration-2 underline-offset-[6px] transition hover:decoration-[var(--sun)]" style={{ '--delay': '480ms' }}>
-            <Sparkles className="size-4 text-accent-800" aria-hidden="true" />
-            {tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}
-          </button>
+          <JourneyCards />
         </div>
       </div>
     </section>
@@ -215,7 +260,7 @@ function Categories() {
           ))}
         </div>
 
-        <ServiceGrid key={active} className="content-start">
+        <ServiceGrid key={active} className="content-start bento-big">
           {shown.map((s, i) => (
             <ServiceTile key={s.id} service={s} to={`/services/${s.slug}`} hint={typesHint(s, L, tr)} className="tile-in" style={{ '--i': i }} />
           ))}

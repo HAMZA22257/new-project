@@ -8,7 +8,7 @@ import { loadFont, loadLatinFont } from './fonts.js';
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#15171a', pop: '#d1452b', sun: '#e4a73a', canvas: '#fbfaf7', font: 'plex', latinFont: 'plex' },
+  theme: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8', font: 'rubik', latinFont: 'rubik' },
   branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },

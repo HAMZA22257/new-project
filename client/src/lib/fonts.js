@@ -1,7 +1,6 @@
-// الخطوط الاختيارية (من لوحة الإدارة) تتحمّل فقط إذا انختارت — IBM Plex مضمّن دائمًا في index.css.
+// الخطوط الاختيارية (من لوحة الإدارة) تتحمّل فقط إذا انختارت — Rubik مضمّن دائمًا في index.css.
 // كذا ملف التنسيقات الأساسي يبقى خفيف ويفتح الموقع أسرع.
 const ARABIC = {
-  rubik: () => import('@fontsource-variable/rubik/wght.css'),
   almarai: () => Promise.all([import('@fontsource/almarai/400.css'), import('@fontsource/almarai/700.css'), import('@fontsource/almarai/800.css')]),
   plex: () => Promise.all([import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css')]),
   tajawal: () => Promise.all([import('@fontsource/tajawal/400.css'), import('@fontsource/tajawal/500.css'), import('@fontsource/tajawal/700.css')]),
@@ -9,7 +8,6 @@ const ARABIC = {
   readex: () => Promise.all([import('@fontsource/readex-pro/400.css'), import('@fontsource/readex-pro/600.css'), import('@fontsource/readex-pro/700.css')]),
 };
 const LATIN = {
-  rubik: () => import('@fontsource-variable/rubik/wght.css'),
   figtree: () => import('@fontsource-variable/figtree/wght.css'),
   jakarta: () => import('@fontsource-variable/plus-jakarta-sans/wght.css'),
   inter: () => import('@fontsource-variable/inter/wght.css'),
