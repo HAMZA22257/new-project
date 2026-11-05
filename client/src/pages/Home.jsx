@@ -5,6 +5,7 @@ import {
   BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
+import HomeProof from '../components/HomeProof.jsx';
 import { lastCity } from '../lib/lastCity.js';
 import RouteMap from '../components/RouteMap.jsx';
 import { CountUp } from '../components/Motion.jsx';
@@ -529,7 +530,16 @@ const FeaturedWithOffers = () => (
     <Featured />
   </>
 );
-const SECTIONS = { trust: Trust, categories: Categories, urgent: Urgent, featured: FeaturedWithOffers, how: How, cities: Cities, tips: Tips, companiesCta: CompaniesCta };
+function TrustAndProof() {
+  return (
+    <>
+      <Trust />
+      <HomeProof />
+    </>
+  );
+}
+
+const SECTIONS = { trust: TrustAndProof, categories: Categories, urgent: Urgent, featured: FeaturedWithOffers, how: How, cities: Cities, tips: Tips, companiesCta: CompaniesCta };
 
 export default function Home() {
   const { home } = useSite();

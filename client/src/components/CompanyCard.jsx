@@ -82,6 +82,7 @@ export function VerificationBadges({ company: c, className }) {
  */
 export default function CompanyCard({ company: c, comparable = false }) {
   const { tr, L, locale } = useI18n();
+  const qc = useQueryClient();
   const { cityById } = useCatalog();
   const { brandName } = useSite();
   const toggleFav = useFavoriteToggle();
@@ -106,7 +107,7 @@ export default function CompanyCard({ company: c, comparable = false }) {
             </p>
           )}
           <h3 className="text-[17px] font-bold leading-snug">
-            <Link to={`/companies/${c.slug}`} className="outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-4 focus-visible:after:ring-brand-200 group-hover:text-brand-700">
+            <Link to={`/companies/${c.slug}`} onPointerDown={() => qc.prefetchQuery({ queryKey: ['company', c.slug], queryFn: () => api(`/companies/${c.slug}`) })} className="outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-4 focus-visible:after:ring-brand-200 group-hover:text-brand-700">
               {c.name}
             </Link>
           </h3>

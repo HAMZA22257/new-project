@@ -10,7 +10,7 @@ import {
   Moon,
   Users,
 } from 'lucide-react';
-import { Alert, Avatar, Badge, Button, EmptyState, PageLoader, Pagination, Stars, cx } from '../components/ui.jsx';
+import { Alert, Avatar, Badge, Button, EmptyState, Pagination, Stars, cx } from '../components/ui.jsx';
 import { trackEvent, useCanSave, useFavoriteToggle, VerificationBadges } from '../components/CompanyCard.jsx';
 import { RequestModal, ReportModal } from '../components/CompanyModals.jsx';
 import ReviewPhotos from '../components/ReviewPhotos.jsx';
@@ -335,6 +335,28 @@ function CampaignMute({ companyId }) {
   );
 }
 
+/** هيكل بنفس شكل صفحة الشركة: الصفحة ما تنط لما توصل البيانات */
+function CompanySkeleton() {
+  const { tr } = useI18n();
+  return (
+    <div className="container-page py-6 sm:py-8" role="status" aria-busy="true">
+      <span className="sr-only">{tr('جاري التحميل', 'Loading')}</span>
+      <div className="flex items-center gap-4">
+        <div className="skeleton size-20 shrink-0 rounded-2xl sm:size-24" />
+        <div className="flex-1 space-y-3">
+          <div className="skeleton h-8 w-2/3 rounded-xl" />
+          <div className="skeleton h-4 w-1/2 rounded-lg" />
+        </div>
+      </div>
+      <div className="skeleton mt-6 h-24 rounded-[24px]" />
+      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="skeleton h-64 rounded-[24px]" />
+        <div className="skeleton h-48 rounded-[24px] max-lg:hidden" />
+      </div>
+    </div>
+  );
+}
+
 export default function CompanyPage({ mini = false }) {
   const toast = useToast();
   const { user } = useAuth();
@@ -394,7 +416,7 @@ export default function CompanyPage({ mini = false }) {
     return [...map.entries()];
   }, [data]);
 
-  if (isLoading) return <PageLoader />;
+  if (isLoading) return <CompanySkeleton />;
   if (error?.status === 404) return <NotFound />;
   if (error || !data) return <div className="container-page py-10"><Alert tone="error">{tr('ما قدرنا نفتح صفحة الشركة.', 'Could not load this company.')}</Alert></div>;
 

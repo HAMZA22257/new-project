@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, Star, X, ChevronLeft, ChevronRight, AlertTriangle, Info, CheckCircle2, XCircle } from 'lucide-react';
@@ -399,6 +399,30 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
   // آخر onClose في ref: لو الصفحة تعيد الرسم مع كل حرف (onClose جديد كل مرة)، ما نرجّع المؤشر لأول خانة
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // نوافذ تنشال من الصفحة كلها وهي مفتوحة ({x && <Modal open />}): نسخة منها تختفي بنفس الحركة
+  const rootRef = useRef(null);
+  const openRef = useRef(open);
+  const openedAt = useRef(0);
+  openRef.current = open;
+  useLayoutEffect(() => {
+    if (open) openedAt.current = Date.now();
+  }, [open]);
+  useLayoutEffect(
+    () => () => {
+      const el = rootRef.current;
+      if (!el || !openRef.current || Date.now() - openedAt.current < 150 || import.meta.env.MODE === 'test') return;
+      const ghost = el.cloneNode(true);
+      ghost.classList.add('modal-closing');
+      ghost.removeAttribute('role');
+      ghost.removeAttribute('aria-modal');
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.inert = true;
+      ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+      document.body.append(ghost);
+      setTimeout(() => ghost.remove(), 180);
+    },
+    []
+  );
   // الإغلاق بحركة قصيرة: تبقى مرسومة بآخر محتوى لحظة ما تنقفل
   const [mounted, setMounted] = useState(open);
   const last = useRef({ title, children, footer });
@@ -428,7 +452,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
   const view = last.current;
   // تُرسم في body: لا تتأثر بحركات الصفحة ولا تختفي تحت الهيدر. داخل الماركت تحتفظ بألوانه
   return createPortal(
-    <div className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4', inMarket && 'market-scope', !open && 'modal-closing')} role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={rootRef} className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4', inMarket && 'market-scope', !open && 'modal-closing')} role="dialog" aria-modal="true" aria-label={title}>
       <div className="modal-backdrop page-enter absolute inset-0 bg-black/55 lg:backdrop-blur-[2px]" onClick={onClose} />
       <div ref={ref} className={cx('modal-panel animate-rise relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', size)}>
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">

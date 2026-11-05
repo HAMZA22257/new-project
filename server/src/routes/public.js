@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { homeProof } from '../services/homeProof.js';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zEmail, zPhone, optional, zPage, zBool, zOptText } from '../lib/validation.js';
@@ -613,6 +614,11 @@ r.post(
 );
 
 // حالة المزايا العامة للواجهة (مختصر)
+// أرقام وآراء حقيقية للرئيسية (تظهر بس لما تكون كافية)
+r.get('/home-proof', limits.search, async (_req, res) => {
+  res.json(await homeProof());
+});
+
 r.get('/features', async (_req, res) => {
   res.json({ features: await features() });
 });

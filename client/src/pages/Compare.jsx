@@ -118,7 +118,7 @@ export function CompareTray() {
   const { items, remove, clear } = useCompare();
   if (!items.length) return null;
   return (
-    <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" role="region" aria-label={tr('المقارنة', 'Comparison')}>
+    <div className="fab-lift fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" role="region" aria-label={tr('المقارنة', 'Comparison')}>
       <div className="picker-pop flex max-w-full items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] py-2 ps-2 pe-3 shadow-[var(--shadow-float)]">
         <div className="flex -space-x-2 rtl:space-x-reverse">
           {items.map((c) => (

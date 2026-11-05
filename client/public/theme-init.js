@@ -20,7 +20,9 @@
     /* بدون تخزين: العربية افتراضيًا */
   }
   try {
-    root.setAttribute('data-intro', sessionStorage.getItem('fazaa-intro') ? 'short' : 'full');
+    // الشعار الكامل في الرئيسية بس: اللي جاي من رابط شركة أو خدمة يوصل لصفحته أسرع
+    var quick = sessionStorage.getItem('fazaa-intro') || location.pathname !== '/';
+    root.setAttribute('data-intro', quick ? 'short' : 'full');
   } catch (e) {
     root.setAttribute('data-intro', 'full');
   }

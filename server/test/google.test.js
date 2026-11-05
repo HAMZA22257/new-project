@@ -143,6 +143,25 @@ test('admins and accounts with two-step verification cannot bypass their second 
   assert.equal(r.me, null);
 });
 
+test('a Google account with two-step verification must enter its code, and is not locked out', async () => {
+  const { encrypt } = await import('../src/lib/crypto.js');
+  const { generateTotpSecret, totpCode } = await import('../src/lib/totp.js');
+  const sub = `g-${crypto.randomUUID()}`;
+  const first = await start();
+  const email = (await finish(first, claims(first.nonce, { sub }))).me.email;
+  const secret = generateTotpSecret();
+  await ctx.sql`UPDATE users SET totp_enabled = true, totp_secret_enc = ${encrypt(secret)} WHERE email = ${email}`;
+
+  const flow = await start(`?next=${encodeURIComponent('/account/wallet')}`);
+  const r = await finish(flow, claims(flow.nonce, { sub, email }));
+  assert.ok(r.location.startsWith('/login?mfa=1'), r.location);
+  assert.ok(r.location.includes('next=%2Faccount%2Fwallet'), r.location);
+  assert.equal(r.me, null, 'no session before the code');
+  const done = await flow.c.post('/api/auth/login/mfa', { code: totpCode(secret) });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal((await flow.c.get('/api/auth/me')).body.user.email, email);
+});
+
 test('rejected: forged state, missing cookie, wrong audience, wrong nonce, unverified email, cancelled', async () => {
   // state مزور
   const f1 = await start();

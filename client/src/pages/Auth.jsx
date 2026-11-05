@@ -110,11 +110,12 @@ export function Login() {
   usePageTitle(tr('تسجيل الدخول', 'Sign in'));
 
   const f = useForm({ email: '', password: '', remember: true });
-  const [step, setStep] = useState('password');
+  // بعد الدخول بجوجل: الخادم يرجّع أصحاب التحقق بخطوتين هنا لكتابة الرمز
+  const [step, setStep] = useState(params.get('mfa') === '1' ? 'mfa' : 'password');
   const [code, setCode] = useState('');
   // طريقة الرمز: code (رمز تطبيق المصادقة أو الرمز المرسل للبريد — نفس الخانة) أو recovery (رمز استرداد)
   const [mode, setMode] = useState('code');
-  const [mail, setMail] = useState({ sent: false, hint: '' });
+  const [mail, setMail] = useState({ sent: params.get('sent') === '1', hint: '' });
   const [cooldown, setCooldown] = useState(0);
   const [resending, setResending] = useState(false);
   const [mfaError, setMfaError] = useState(null);
@@ -288,7 +289,6 @@ const GOOGLE_ERRORS = {
   failed: ['ما قدرنا ندخلك بجوجل. جرّب مرة ثانية أو ادخل بالإيميل وكلمة المرور.', 'We couldn’t sign you in with Google. Try again, or use your email and password.'],
   email_unverified: ['إيميلك في حساب جوجل مو مؤكد.', 'The email on your Google account isn’t verified.'],
   admin: ['حساب الإدارة يدخل بالإيميل وكلمة المرور ورمز التحقق بس.', 'Admin accounts sign in with email, password and a verification code only.'],
-  two_factor: ['حسابك عليه التحقق بخطوتين، فادخل بالإيميل وكلمة المرور.', 'Your account uses two-step verification — please sign in with your email and password.'],
   suspended: ['هذا الحساب موقوف. كلّم فريق فزعة.', 'This account is suspended. Please contact the Fazaa team.'],
   registration_closed: ['التسجيل موقّف حاليًا.', 'Registration is closed right now.'],
 };

@@ -296,7 +296,7 @@ export function CompanyProfile({ company: c }) {
         />
       </section>
 
-      <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-white px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+      <div className="above-nav sticky bottom-0 -mx-4 border-t border-slate-200 bg-white px-4 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
         <Button type="submit" size="lg" loading={f.submitting}>{tr('احفظ كل التغييرات', 'Save all changes')}</Button>
       </div>
     </form>

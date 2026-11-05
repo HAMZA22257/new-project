@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  LayoutDashboard, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
+  LayoutDashboard, ShieldCheck, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
 } from 'lucide-react';
 import { BarChart, CompanyStatus, DashboardShell, ProgressRing, Sparkline } from '../../components/Dashboard.jsx';
 import { CountUp } from '../../components/Motion.jsx';
@@ -407,6 +407,41 @@ function KpiCard({ icon: IconC, label, value, series, hint }) {
   );
 }
 
+/** تنبيه لطيف لأصحاب الشركات: حسابهم فيه بيانات عملاء وفلوس، فالتحقق بخطوتين يستاهل دقيقة */
+function TwoStepNudge() {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem('fazaa_2fa_nudge') === 'off';
+    } catch {
+      return false;
+    }
+  });
+  if (user?.totpEnabled || hidden) return null;
+  const later = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem('fazaa_2fa_nudge', 'off');
+    } catch {
+      // التخزين مقفول: يظهر التنبيه مرة ثانية بس
+    }
+  };
+  return (
+    <div className="panel flex flex-wrap items-center gap-4 p-4 sm:p-5">
+      <span className="service-icon tone-1 shrink-0"><ShieldCheck className="size-5" aria-hidden="true" /></span>
+      <div className="min-w-[14rem] flex-1">
+        <p className="font-bold">{tr('احمِ حساب شركتك', 'Protect your company account')}</p>
+        <p className="text-sm text-slate-600">{tr('فعّل التحقق بخطوتين: حتى لو أحد عرف كلمة مرورك أو دخل إيميلك، ما يقدر يفتح حسابك بدون الرمز من جوالك. تاخذ دقيقة.', 'Turn on two-step verification: even with your password or email, nobody can open your account without the code on your phone. It takes a minute.')}</p>
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" to="/account/security">{tr('فعّلها الحين', 'Turn it on')}</Button>
+        <Button size="sm" variant="ghost" onClick={later}>{tr('لاحقًا', 'Later')}</Button>
+      </div>
+    </div>
+  );
+}
+
 function CompanyHome({ data }) {
   const { tr, locale } = useI18n();
   usePageTitle(data.company?.kind === 'individual' ? tr('لوحتي', 'My dashboard') : tr('لوحة الشركة', 'Company dashboard'));
@@ -428,6 +463,7 @@ function CompanyHome({ data }) {
   return (
     <div className="space-y-6">
       <StatusPanel company={c} completeness={data.completeness} />
+      <TwoStepNudge />
       <LiveCelebration company={c} />
       {/* درجة فزعة + نصايح ترفعها (تطلع بعد أول حساب للدرجة) */}
       <ScoreBreakdown score={c.fazaaScore} parts={c.fazaaScoreParts}>

@@ -264,21 +264,26 @@ r.post(
     }
 
     if (user.totp_enabled) {
-      const token = randomToken(32);
-      const challengeId = sha256(token);
-      await sql.begin(async (tx) => {
-        await tx`DELETE FROM mfa_challenges WHERE user_id = ${user.id}`;
-        await tx`INSERT INTO mfa_challenges (id, user_id, remember, expires_at) VALUES (${challengeId}, ${user.id}, ${remember}, ${addMs(MFA_TTL)})`;
-        await tx`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
-      });
-      res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });
-      const emailSent = await sendLoginCode(challengeId, user);
+      const emailSent = await startMfaChallenge(res, user, remember);
       return res.json({ mfaRequired: true, emailSent, emailHint: maskEmail(user.email) });
     }
 
     res.json(await completeLogin(req, res, user, remember));
   }
 );
+
+/** الخطوة الأولى تمت (كلمة المرور أو جوجل): نفتح تحدي الرمز ونرسل رمز بديل على الإيميل */
+async function startMfaChallenge(res, user, remember) {
+  const token = randomToken(32);
+  const challengeId = sha256(token);
+  await sql.begin(async (tx) => {
+    await tx`DELETE FROM mfa_challenges WHERE user_id = ${user.id}`;
+    await tx`INSERT INTO mfa_challenges (id, user_id, remember, expires_at) VALUES (${challengeId}, ${user.id}, ${remember}, ${addMs(MFA_TTL)})`;
+    await tx`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
+  });
+  res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });
+  return sendLoginCode(challengeId, user);
+}
 
 function checkRecoveryCode(user, input) {
   const normalized = String(input).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -692,8 +697,13 @@ r.get('/google/callback', limits.login, async (req, res) => {
   if (user) {
     if (user.status !== 'active') return googleFail(res, user.status === 'suspended' ? 'suspended' : 'failed');
     if (user.role === 'admin') return googleFail(res, 'admin');
-    if (user.totp_enabled) return googleFail(res, 'two_factor');
     if (user.google_sub && user.google_sub !== identity.sub) return googleFail(res, 'failed');
+    // جوجل يثبت الخطوة الأولى بس: أصحاب التحقق بخطوتين لازم يكتبون الرمز بعده
+    if (user.totp_enabled) {
+      const emailSent = await startMfaChallenge(res, user, true);
+      const query = new URLSearchParams({ mfa: '1', ...(emailSent ? { sent: '1' } : {}), ...(saved.next ? { next: saved.next } : {}) });
+      return res.redirect(302, `/login?${query}`);
+    }
     // حساب ما تأكد بريده: ممكن واحد سجّله ببريد غيره قبل صاحبه. جوجل أثبت المالك، فكلمة المرور والجلسات القديمة تنشال
     if (!user.email_verified_at) {
       await sql`UPDATE users SET password_hash = ${await hashPassword(randomToken(32))}, password_changed_at = now() WHERE id = ${user.id}`;

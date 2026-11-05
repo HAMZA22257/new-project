@@ -1527,6 +1527,63 @@ html:not(.intro-done) .line-mask > span {
   animation: fade-in 0.3s ease-out backwards;
 }
 
+/* الشريط السفلي في الجوال: نفس الهيدر العائم. --nav-space يرفع الأزرار العائمة والرسائل والفوتر فوقه */
+.bottom-nav {
+  position: fixed;
+  inset-inline: 10px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 5px;
+  border-radius: 26px;
+  background: color-mix(in oklab, var(--surface) 99%, transparent);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 34px -18px rgb(8 33 40 / 0.45);
+}
+.bottom-nav-link {
+  display: flex;
+  min-height: 50px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 21px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+.bottom-nav-link[aria-current="page"] svg {
+  animation: heart-pop 0.36s var(--ease-spring);
+}
+:root {
+  --nav-space: 0px;
+}
+@media (max-width: 767px) {
+  html[data-bottom-nav] {
+    --nav-space: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+.wa-fab,
+.fab-lift {
+  translate: 0 calc(var(--nav-space) * -1);
+}
+@media (min-width: 768px), print {
+  .bottom-nav {
+    display: none;
+  }
+}
+.above-nav {
+  bottom: var(--nav-space);
+}
+footer.deep {
+  padding-bottom: var(--nav-space);
+}
+
 /* النوافذ والرسائل تختفي بحركة قصيرة بدل ما تنقطع فجأة */
 .modal-closing {
   pointer-events: none;
