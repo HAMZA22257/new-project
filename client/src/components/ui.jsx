@@ -301,8 +301,10 @@ export function ErrorAlert({ error, className }) {
 
 export function Avatar({ src, name, size = 'size-14', className }) {
   if (src) return <img src={src} alt="" className={cx(size, 'shrink-0 rounded-lg border border-slate-200 bg-white object-cover', className)} loading="lazy" />;
+  // بدون شعار: أول حرف على لون هادي ثابت لكل اسم، فالقوائم ما تطلع كلها نفس المربع
+  const tone = [...String(name || '')].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 5;
   return (
-    <span className={cx(size, 'flex shrink-0 items-center justify-center rounded-lg bg-brand-600 text-xl font-bold text-white', className)} aria-hidden="true">
+    <span className={cx(size, `tone-${tone}`, 'flex shrink-0 items-center justify-center rounded-lg text-xl font-bold', className)} aria-hidden="true">
       {String(name || '?').trim().slice(0, 1)}
     </span>
   );
@@ -397,6 +399,18 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
   // آخر onClose في ref: لو الصفحة تعيد الرسم مع كل حرف (onClose جديد كل مرة)، ما نرجّع المؤشر لأول خانة
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  // الإغلاق بحركة قصيرة: تبقى مرسومة بآخر محتوى لحظة ما تنقفل
+  const [mounted, setMounted] = useState(open);
+  const last = useRef({ title, children, footer });
+  if (open) last.current = { title, children, footer };
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return undefined;
+    }
+    const t = setTimeout(() => setMounted(false), 170);
+    return () => clearTimeout(t);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement;
@@ -410,20 +424,21 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
       prev?.focus?.();
     };
   }, [open]);
-  if (!open) return null;
+  if (!open && !mounted) return null;
+  const view = last.current;
   // تُرسم في body: لا تتأثر بحركات الصفحة ولا تختفي تحت الهيدر. داخل الماركت تحتفظ بألوانه
   return createPortal(
-    <div className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4', inMarket && 'market-scope')} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="page-enter absolute inset-0 bg-black/55 lg:backdrop-blur-[2px]" onClick={onClose} />
-      <div ref={ref} className={cx('animate-rise relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', size)}>
+    <div className={cx('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4', inMarket && 'market-scope', !open && 'modal-closing')} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="modal-backdrop page-enter absolute inset-0 bg-black/55 lg:backdrop-blur-[2px]" onClick={onClose} />
+      <div ref={ref} className={cx('modal-panel animate-rise relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', size)}>
         <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
-          <h2 className="text-lg font-bold">{title}</h2>
+          <h2 className="text-lg font-bold">{view.title}</h2>
           <button type="button" data-close onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label={tr('إغلاق', 'Close')}>
             <X className="size-5" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-5">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-4 safe-bottom">{footer}</div>}
+        <div className="overflow-y-auto px-5 py-5">{view.children}</div>
+        {view.footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-4 safe-bottom">{view.footer}</div>}
       </div>
     </div>,
     document.body
@@ -446,18 +461,6 @@ export function ConfirmModal({ open, onClose, onConfirm, title, message, confirm
     >
       <p className="text-slate-700">{message}</p>
     </Modal>
-  );
-}
-
-export function SectionTitle({ title, subtitle, action }) {
-  return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 className="text-xl font-bold sm:text-2xl">{title}</h2>
-        {subtitle && <p className="mt-1 text-slate-600">{subtitle}</p>}
-      </div>
-      {action}
-    </div>
   );
 }
 

@@ -24,7 +24,7 @@ export default function ServiceFaq({ service, city, className }) {
       </h2>
       <div className="mt-4 divide-y divide-[var(--line)] overflow-hidden rounded-[24px] bg-[var(--surface)] ring-1 ring-[var(--line)]">
         {items.map((x, i) => (
-          <details key={x.qAr} className="group" open={i === 0}>
+          <details key={x.qAr} className="faq-item group" open={i === 0}>
             <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 font-bold marker:hidden hover:bg-[var(--mist)]">
               <span className="flex-1">{isAr ? x.qAr : x.qEn}</span>
               <ChevronDown className="size-5 shrink-0 text-slate-500 transition group-open:rotate-180" aria-hidden="true" />

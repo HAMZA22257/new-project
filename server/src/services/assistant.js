@@ -1213,10 +1213,6 @@ export async function topMisses(limit = 20) {
   return sql`SELECT phrase, hits, last_at FROM assistant_misses ORDER BY hits DESC, last_at DESC LIMIT ${limit}`;
 }
 
-export function invalidateAssistantIndex() {
-  index = null;
-}
-
 // ——— المساعد يفهم الصور: العميل يصوّر العطل، والمساعد يقول وش المشكلة غالبًا ويطلّع الشركات المناسبة ———
 const PHOTO_SCHEMA = {
   type: 'object',

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useSite } from '../lib/site.jsx';
-import { LOGO, MARK } from './logoArt.js';
+import { LOGO } from './logoArt.js';
 import { cx } from './ui.jsx';
 
 /*
@@ -15,20 +15,6 @@ export function Wordmark({ className, title }) {
         <path d={LOGO.word} fill="currentColor" />
         <path d={LOGO.bolt} className="logo-bolt" fill="#ffc53d" stroke="#12b76a" strokeWidth="7" strokeLinejoin="round" />
       </g>
-    </svg>
-  );
-}
-
-/** العلامة المربعة: الفاء والصاعقة على النعناعي (للأماكن الضيقة) */
-export function LogoMark({ className = 'size-9' }) {
-  const { x1, x2, y1, y2 } = MARK.box;
-  const side = Math.max(x2 - x1, y2 - y1) * 1.5;
-  const cx0 = (x1 + x2) / 2;
-  const cy0 = (y1 + y2) / 2;
-  return (
-    <svg viewBox={`${cx0 - side / 2} ${cy0 - side / 2} ${side} ${side}`} className={cx('shrink-0 rounded-[26%] bg-linear-to-br from-[#3ddc97] to-[#12b76a]', className)} aria-hidden="true">
-      <path d={MARK.fa} fill="#fff" />
-      <path d={MARK.bolt} fill="#ffc53d" stroke="#fff" strokeWidth="5" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -53,7 +39,3 @@ export default function Logo({ to = '/', className = 'h-[36px] sm:h-[40px]' }) {
   );
 }
 
-/** خط فاصل رفيع */
-export function SaduBand({ className }) {
-  return <div className={cx('block h-px w-full bg-slate-200', className)} aria-hidden="true" />;
-}

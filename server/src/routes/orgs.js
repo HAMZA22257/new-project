@@ -181,8 +181,8 @@ r.get('/spend', async (req, res) => {
 const csvCell = (v) => {
   const s = v == null ? '' : String(v);
   // بدون صيغ إكسل (حماية من حقن الصيغ)
-  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 r.get('/requests.csv', async (req, res) => {
   const o = await adminOrg(req);

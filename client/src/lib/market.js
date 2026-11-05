@@ -186,8 +186,4 @@ export function timelineNote(t, tr) {
   return n;
 }
 
-export function qtyInput(n) {
-  return n == null ? '' : String(n);
-}
-
 export { formatNumber };

@@ -314,7 +314,7 @@ r.post('/calendar-feed/reset', limits.write, async (req, res) => {
 r.get('/wallet', async (req, res) => {
   res.json(await walletSummary(req.user.id));
 });
-r.post('/wallet/redeem', limits.write, validate({ body: z.object({ code: z.string().trim().min(6).max(30) }) }), async (req, res) => {
+r.post('/wallet/redeem', limits.redeem, validate({ body: z.object({ code: z.string().trim().min(6).max(30) }) }), async (req, res) => {
   res.json(await redeemGift(req.user.id, req.v.body.code));
 });
 r.post(

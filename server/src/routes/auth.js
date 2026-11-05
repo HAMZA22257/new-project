@@ -643,7 +643,8 @@ r.post('/2fa/recovery-codes', requireAuth, limits.mfa, validate({ body: z.object
 // /google/start ← صفحة جوجل ← /google/callback ← جلسة جديدة ثم العودة للموقع.
 // حسابات الإدارة والحسابات المفعّل عليها التحقق بخطوتين لا تدخل بجوجل (تدخل بالباسورد + الرمز فقط).
 const OAUTH_TTL = 10 * MINUTE;
-const safePath = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') && p.length <= 300 ? p : null);
+// eslint-disable-next-line no-control-regex
+const safePath = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') && !/[\x00-\x1f\\]/.test(p) && p.length <= 300 ? p : null);
 
 function googleFail(res, reason) {
   res.clearCookie(COOKIE.oauth, baseCookie());
@@ -693,6 +694,11 @@ r.get('/google/callback', limits.login, async (req, res) => {
     if (user.role === 'admin') return googleFail(res, 'admin');
     if (user.totp_enabled) return googleFail(res, 'two_factor');
     if (user.google_sub && user.google_sub !== identity.sub) return googleFail(res, 'failed');
+    // حساب ما تأكد بريده: ممكن واحد سجّله ببريد غيره قبل صاحبه. جوجل أثبت المالك، فكلمة المرور والجلسات القديمة تنشال
+    if (!user.email_verified_at) {
+      await sql`UPDATE users SET password_hash = ${await hashPassword(randomToken(32))}, password_changed_at = now() WHERE id = ${user.id}`;
+      await destroyAllSessions(user.id);
+    }
     // ربط حساب جوجل بالحساب الموجود بنفس البريد (جوجل أكّد ملكية البريد) — ويُعتبر البريد مؤكدًا
     await sql`
       UPDATE users SET google_sub = ${identity.sub}, email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()

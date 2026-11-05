@@ -75,11 +75,6 @@ export default function ServiceQuestions({ service, value, onChange, errors = {}
   );
 }
 
-/** هل كل الأسئلة الإلزامية مجاوبة؟ */
-export function answersComplete(service, value) {
-  return (service?.questions || []).every((q) => !q.required || (value[q.id] != null && value[q.id] !== ''));
-}
-
 /** للإرسال مع الطلب (FormData) — نرسل بس لو للخدمة أسئلة */
 export function appendAnswers(form, service, value) {
   if (!service?.questions?.length) return;

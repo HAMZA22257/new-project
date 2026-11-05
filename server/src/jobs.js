@@ -55,6 +55,24 @@ const JOBS = [
   { name: 'company-stats', key: 73215108, everyMs: 60 * 60_000, run: async () => ({ responseTimes: await refreshResponseTimes(), ...(await refreshFazaaScores()), ...(await runInstantTips()) }) },
 ];
 
+/*
+  قاعدة البيانات ما ردت لحظة (الجهاز صحي من النوم، أو مشغول): العيب مو في المهمة نفسها.
+  ما نرسل تنبيه لكل مهمة، وتنعاد في الدورة الجاية. ولو طال الانقطاع نرسل تنبيه واحد لما ترجع.
+*/
+const DB_DOWN = /CONNECT_TIMEOUT|CONNECTION_(CLOSED|ENDED|DESTROYED)|ECONNREFUSED|ECONNRESET|EPIPE|ETIMEDOUT|57P01|57P03/;
+const DB_ALERT_MINUTES = 15;
+const retryNext = new Set();
+let dbDownSince = 0;
+
+export const isDbDown = (err) => DB_DOWN.test(`${err?.code || ''} ${err?.message || ''}`);
+
+function noteDbBack() {
+  if (!dbDownSince) return;
+  const minutes = Math.round((Date.now() - dbDownSince) / 60_000);
+  dbDownSince = 0;
+  if (minutes >= DB_ALERT_MINUTES) recordError({ source: 'job', message: `قاعدة البيانات ما كانت ترد لمدة ${minutes} دقيقة، ورجعت`, path: 'job:database' });
+}
+
 async function runJob(job) {
   try {
     // حجز التشغيل: نسخة واحدة فقط تأخذ المهمة في كل دورة
@@ -62,16 +80,24 @@ async function runJob(job) {
       const [{ locked }] = await tx`SELECT pg_try_advisory_xact_lock(${job.key}) AS locked`;
       if (!locked) return false;
       const [last] = await tx`SELECT last_run_at FROM job_runs WHERE name = ${job.name}`;
-      if (last && Date.now() - last.last_run_at.getTime() < job.everyMs * 0.9) return false;
+      if (!retryNext.has(job.name) && last && Date.now() - last.last_run_at.getTime() < job.everyMs * 0.9) return false;
       await tx`
         INSERT INTO job_runs (name, last_run_at, last_result) VALUES (${job.name}, now(), 'running')
         ON CONFLICT (name) DO UPDATE SET last_run_at = now(), last_result = 'running'`;
       return true;
     });
+    noteDbBack();
     if (!claimed) return;
+    retryNext.delete(job.name);
     const result = await job.run();
     await sql`UPDATE job_runs SET last_result = ${JSON.stringify(result ?? 'ok').slice(0, 300)} WHERE name = ${job.name}`;
   } catch (err) {
+    if (isDbDown(err)) {
+      dbDownSince ||= Date.now();
+      retryNext.add(job.name);
+      log.warn(`job ${job.name} waiting for the database`, { err });
+      return;
+    }
     log.error(`job ${job.name} failed`, { err });
     recordError({ source: 'job', message: `${job.name}: ${err?.message}`, stack: err?.stack, path: `job:${job.name}` });
     await sql`UPDATE job_runs SET last_result = ${`error: ${err.message}`.slice(0, 300)} WHERE name = ${job.name}`.catch(() => {});
@@ -79,10 +105,13 @@ async function runJob(job) {
 }
 
 export function startJobs() {
-  for (const job of JOBS) {
-    setTimeout(() => runJob(job), 5_000).unref();
-    setInterval(() => runJob(job), Math.min(job.everyMs, 5 * 60_000)).unref();
-  }
+  // المهام تبدأ وحدة ورا وحدة، مو كلها في نفس اللحظة: أخف على قاعدة البيانات وعلى الجهاز
+  JOBS.forEach((job, i) => {
+    setTimeout(() => {
+      runJob(job);
+      setInterval(() => runJob(job), Math.min(job.everyMs, 5 * 60_000)).unref();
+    }, 5_000 + i * 2_000).unref();
+  });
 }
 
 export { runJob, JOBS };

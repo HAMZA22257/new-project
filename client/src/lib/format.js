@@ -121,10 +121,6 @@ export function whatsappHref(p, text) {
   return `https://wa.me/${whatsappNumber(p)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 }
 
-export function initials(name) {
-  return String(name || '?').trim().slice(0, 1);
-}
-
 export const DAYS = [
   ['الأحد', 'Sunday'],
   ['الإثنين', 'Monday'],

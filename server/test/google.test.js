@@ -171,7 +171,24 @@ test('rejected: forged state, missing cookie, wrong audience, wrong nonce, unver
 });
 
 test('open redirects are refused: only same-site paths are kept as the return page', async () => {
-  const flow = await start(`?next=${encodeURIComponent('//evil.example/x')}`);
-  const r = await finish(flow, claims(flow.nonce));
-  assert.equal(r.location, '/account');
+  for (const bad of ['//evil.example/x', '/\\evil.example', '/\t/evil.example', '/x\\y']) {
+    const flow = await start(`?next=${encodeURIComponent(bad)}`);
+    const r = await finish(flow, claims(flow.nonce));
+    assert.equal(r.location, '/account', bad);
+  }
+});
+
+test('someone who registered another person’s email first loses the account when the real owner signs in with Google', async () => {
+  const { hashPassword } = await import('../src/lib/password.js');
+  const email = uniqueEmail('squatted');
+  await ctx.sql`
+    INSERT INTO users (name, email, password_hash, role)
+    VALUES ('منتحل', ${email}, ${await hashPassword('Strong#Pass2026')}, 'customer')`;
+  const squatter = ctx.client();
+  assert.equal((await squatter.post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 200);
+  const flow = await start();
+  const r = await finish(flow, claims(flow.nonce, { email }));
+  assert.equal(r.me.email, email);
+  assert.equal((await squatter.get('/api/auth/me')).body.user ?? null, null, 'the old session is gone');
+  assert.equal((await ctx.client().post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 401, 'the old password is gone');
 });

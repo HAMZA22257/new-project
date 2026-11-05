@@ -6,7 +6,11 @@ const ToastContext = createContext(null);
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
 
-  const dismiss = useCallback((id) => setItems((list) => list.filter((t) => t.id !== id)), []);
+  // الاختفاء بحركة قصيرة، وبعدها تنشال
+  const dismiss = useCallback((id) => {
+    setItems((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    setTimeout(() => setItems((list) => list.filter((t) => t.id !== id)), 180);
+  }, []);
   const show = useCallback(
     (message, type = 'success') => {
       const id = Math.random().toString(36).slice(2);
@@ -26,7 +30,7 @@ export function ToastProvider({ children }) {
           <div
             key={t.id}
             role="status"
-            className={`animate-rise pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ring-1 ring-white/10 ${
+            className={`${t.leaving ? 'toast-out' : 'animate-rise'} pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl px-4 py-3 text-sm font-medium text-white shadow-lg ring-1 ring-white/10 ${
               t.type === 'error' ? 'bg-red-600' : 'bg-ink-900'
             }`}
           >

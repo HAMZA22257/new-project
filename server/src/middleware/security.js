@@ -38,7 +38,7 @@ export const securityHeaders = helmet({
 });
 
 export function permissionsPolicy(_req, res, next) {
-  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), interest-cohort=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), accelerometer=(), gyroscope=(), magnetometer=(), display-capture=(), browsing-topics=()');
   next();
 }
 
@@ -158,6 +158,7 @@ export const limits = {
   emailResend: limiter('resend', { windowMs: 60 * MIN, limit: 5, byUser: true, shared: true }),
   otp: limiter('otp', { windowMs: 60 * MIN, limit: 6, byUser: true, shared: true }),
   write: limiter('write', { windowMs: 60 * MIN, limit: 60, byUser: true, shared: true }),
+  redeem: limiter('redeem', { windowMs: 60 * MIN, limit: 15, byUser: true, shared: true }),
   upload: limiter('upload', { windowMs: 60 * MIN, limit: 60, byUser: true, shared: true }),
   report: limiter('report', { windowMs: 24 * 60 * MIN, limit: 10, byUser: true, shared: true }),
   contact: limiter('contact', { windowMs: 60 * MIN, limit: 5, shared: true }),

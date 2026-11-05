@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom';
+import { safeHref } from '../lib/safeHref.js';
 import { useQuery } from '@tanstack/react-query';
 import {
   BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Share2, Sparkles, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
@@ -529,7 +530,8 @@ export default function CompanyPage({ mini = false }) {
                 <Button
                   variant={isFav ? 'danger-soft' : 'secondary'}
                   size="icon"
-                  onClick={async () => {
+                  onClick={async (e) => {
+                    e.currentTarget.classList.add('fav-clicked');
                     const next = await toggleFav(c.id, isFav);
                     if (next !== null) setFav(next);
                   }}
@@ -706,14 +708,14 @@ export default function CompanyPage({ mini = false }) {
               )}
               {c.website && (
                 <li>
-                  <a href={c.website} target="_blank" rel="noopener noreferrer nofollow" onClick={() => trackEvent(slug, 'website')} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50 hover:text-brand-700">
+                  <a href={safeHref(c.website)} target="_blank" rel="noopener noreferrer nofollow" onClick={() => trackEvent(slug, 'website')} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50 hover:text-brand-700">
                     <Globe className="size-4.5 text-slate-400" /> {tr('الموقع الإلكتروني', 'Website')} <ExternalLink className="size-3.5" />
                   </a>
                 </li>
               )}
               {Object.entries(c.socials || {}).map(([k, url]) => (
                 <li key={k}>
-                  <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-2.5 rounded-xl px-2 py-2 capitalize transition hover:bg-slate-50 hover:text-brand-700">
+                  <a href={safeHref(url)} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-2.5 rounded-xl px-2 py-2 capitalize transition hover:bg-slate-50 hover:text-brand-700">
                     <Globe className="size-4.5 text-slate-400" /> {k === 'x' ? 'X' : k} <ExternalLink className="size-3.5" />
                   </a>
                 </li>

@@ -375,6 +375,7 @@ export default function SearchPage() {
           <div className="animate-rise mt-5" style={{ '--delay': '100ms' }}>
             {!catalogLoading && (
               <SearchBox
+                slim
                 key={apiQs}
                 initial={{ q, service: params.get('service'), city: params.get('city'), area: params.get('area'), priceMax: params.get('priceMax') }}
               />

@@ -1,16 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatNumber } from '../lib/format.js';
-
-/** نص يظهر كلمة كلمة داخل عنصر عليه word-rise (الكلمة كاملة، فلا تتقطع الحروف العربية) */
-export function AnimatedWords({ text, start = 0 }) {
-  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
-  return words.map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && ' '}
-      <span className="word" style={{ '--w': start + i }}>{word}</span>
-    </Fragment>
-  ));
-}
 
 const canAnimate = () => typeof IntersectionObserver !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

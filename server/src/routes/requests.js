@@ -577,7 +577,7 @@ r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
 r.post('/quotes', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(quoteSchema, req.body);
   const ids = [...new Set(b.companyIds)];
-  const companies = await targetCompanies(ids, b.serviceId);
+  const companies = (await targetCompanies(ids, b.serviceId)).sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id));
   await validateRequestDetails(b);
   b.answerList = await buildAnswers(b.serviceId, b.answers);
   await assertRequestLimits(req.user.id, ids);
@@ -1171,7 +1171,7 @@ r.post('/:ref/work-photos/publish', requireAuth, limits.upload, validate({ param
 });
 
 // كود الخصم: نتأكد منه قبل الدفع (يطلع للعميل كم بيوفّر)
-r.post('/:ref/coupon', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: z.object({ code: z.string().trim().min(3).max(30) }) }), async (req, res) => {
+r.post('/:ref/coupon', requireAuth, limits.redeem, validate({ params: z.object({ ref: zRef }), body: z.object({ code: z.string().trim().min(3).max(30) }) }), async (req, res) => {
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side !== 'customer') throw forbidden();
   const gross = payableHalalas(row);

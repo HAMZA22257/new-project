@@ -308,7 +308,6 @@ export function CompanyProfile({ company: c }) {
 }
 
 const SPECIAL_LABELS = { ramadan: ['دوام رمضان', 'Ramadan hours'], eid: ['دوام العيد', 'Eid hours'], national: ['دوام اليوم الوطني', 'National Day hours'], other: ['دوام خاص', 'Special hours'] };
-export const specialLabel = (sh, tr) => tr(...(SPECIAL_LABELS[sh?.label] || SPECIAL_LABELS.other));
 
 /** "دوام رمضان والعيد": يطلع على بطاقتك وصفحتك قبل الفترة بأسبوع لين تخلص */
 function SpecialHours({ company: c }) {

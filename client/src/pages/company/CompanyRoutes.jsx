@@ -320,7 +320,7 @@ function StatusPanel({ company, completeness }) {
     return (
       <div className="flex flex-wrap items-center gap-4 rounded-[22px] bg-emerald-50 p-4 ring-1 ring-emerald-200 sm:p-5">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><BadgeCheck className="size-5.5" /></span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[14rem] flex-1">
           <p className="font-bold text-emerald-900">{individual ? tr('حسابك موثّق وتطلع للعملاء', 'You are verified and live') : tr('شركتك موثّقة وتطلع للعملاء', 'Your company is verified and live')}</p>
           <p className="text-sm text-emerald-800/80">{tr('خلّ أسعارك وأوقات دوامك محدّثة، ورد على الطلبات بسرعة عشان تجيك تقييمات أحسن.', 'Keep your prices and hours up to date and reply quickly — it leads to better reviews.')}</p>
         </div>

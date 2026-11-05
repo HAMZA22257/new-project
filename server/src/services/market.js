@@ -154,10 +154,6 @@ export async function assertCanBuy(user) {
   if (u?.market_suspended_at) throw new HttpError(403, 'market_buyer_suspended');
 }
 
-export async function ownCompany(userId, q = sql, { lock = false } = {}) {
-  return one(q`SELECT * FROM companies WHERE owner_id = ${userId} ${lock ? q`FOR UPDATE` : q``}`);
-}
-
 // ——— السجلات ———
 /** سجل عمليات السوق (داخل نفس المعاملة إن مُررت q) */
 export async function marketLog(q, { entityType, entityId = null, orderId = null, actorId = null, actorRole, action, from = null, to = null, note = null, data = null, ip = null }) {

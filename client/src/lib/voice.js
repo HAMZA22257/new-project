@@ -5,10 +5,6 @@ import { normalize } from './catalog.js';
 
 const Recognition = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 
-export function voiceSupported() {
-  return !!Recognition;
-}
-
 /** { supported, listening, start, stop } — onText(نص، نهائي؟) */
 export function useVoiceInput({ lang = 'ar-SA', onText, onEnd }) {
   const [listening, setListening] = useState(false);

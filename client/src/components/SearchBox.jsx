@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { lastCity, saveLastCity } from '../lib/lastCity.js';
 import { useNavigate } from 'react-router-dom';
 import { Search, MapPin, LocateFixed, Loader2, Map, Wallet, Mic, History } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
@@ -35,14 +36,15 @@ function rememberSearch(item) {
   }
 }
 
-export default function SearchBox({ initial = {}, variant = 'hero' }) {
+export default function SearchBox({ initial = {}, variant = 'hero', slim = false }) {
   const { tr, L, isAr } = useI18n();
   const { services, cities, serviceBySlug, cityBySlug } = useCatalog();
   const navigate = useNavigate();
   const initService = initial.service ? serviceBySlug(initial.service) : null;
   const [text, setText] = useState(initial.q || (initService ? L(initService) : ''));
   const [serviceSlug, setServiceSlug] = useState(initial.service || null);
-  const [city, setCity] = useState(initial.city || '');
+  // بحث جديد (الرئيسية): نبدأ بآخر مدينة اختارها. صفحة النتائج تاخذ مدينتها من الرابط
+  const [city, setCity] = useState(() => initial.city || (Object.keys(initial).length ? '' : lastCity()));
   const [area, setArea] = useState(initial.area || '');
   const [budget, setBudget] = useState(initial.priceMax || '');
   // موقعي ← أقرب مدينة، والنتائج بالأقرب أولًا
@@ -121,6 +123,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
       if (exact) service = exact.slug;
     }
     rememberSearch({ text: text.trim(), service: service || null, city: city || null });
+    saveLastCity(city);
     const max = Number(budget);
     navigate(
       `/search${toQuery({
@@ -154,7 +157,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
 
   return (
     <form onSubmit={submit} role="search" className={cx('w-full', hero && 'rounded-[32px] bg-white p-2.5 shadow-[var(--shadow-float)] ring-1 ring-[var(--line)] sm:p-3')}>
-      <div className="grid gap-2 md:grid-cols-[1.6fr_1fr_1fr_0.8fr_auto]">
+      <div className={cx('grid gap-2 md:grid-cols-[1.6fr_1fr_1fr_0.8fr_auto]', slim && 'max-md:grid-cols-[minmax(0,1fr)_auto]')}>
         <div className="relative">
           <label htmlFor="what" className="sr-only">{tr('وش تحتاج؟', 'What do you need?')}</label>
           <Search className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
@@ -227,6 +230,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
           )}
         </div>
 
+        <div className={cx('contents', slim && 'max-md:hidden')}>
         <Picker
           label={tr('المدينة', 'City')}
           icon={MapPin}
@@ -269,6 +273,7 @@ export default function SearchBox({ initial = {}, variant = 'hero' }) {
         />
 
         <BudgetPicker label={tr('الميزانية', 'Budget')} icon={Wallet} value={budget} onChange={setBudget} />
+        </div>
 
         <button type="submit" className="flex h-13 shrink-0 items-center justify-center gap-2 rounded-full bg-brand-600 px-8 text-base font-bold text-white shadow-[0_12px_24px_-12px] shadow-brand-600/70 transition hover:bg-brand-700 active:scale-[0.98]">
           <Search className="size-5" aria-hidden="true" />

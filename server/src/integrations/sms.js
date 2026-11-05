@@ -18,10 +18,6 @@ export function smsStatus() {
   return { configured: false, mode: 'none' };
 }
 
-export function smsConfigured() {
-  return smsStatus().configured;
-}
-
 async function post(url, { headers = {}, json, form }) {
   return fetch(url, {
     method: 'POST',

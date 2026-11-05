@@ -32,6 +32,8 @@ export function GuestOnly({ children }) {
 
 /** يمنع إعادة التوجيه إلى مواقع خارجية (Open Redirect) */
 export function safeNext(next, fallback = '/') {
-  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback;
+  // المتصفح يتجاهل المسافات الخفية والشرطة المعكوسة: «/‌\t/موقع» ممكن يطلع برّه الموقع
+  // eslint-disable-next-line no-control-regex
+  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || /[\x00-\x1f\\]/.test(next)) return fallback;
   return next;
 }

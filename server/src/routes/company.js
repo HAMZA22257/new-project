@@ -1061,7 +1061,7 @@ r.post(
 // كود الخصم: معاينة السعر بعد الخصم قبل الدفع
 r.post(
   '/billing/coupon',
-  limits.write,
+  limits.redeem,
   validate({ body: z.object({ planCode: z.string().trim().regex(/^[a-z0-9_]{2,40}$/), code: z.string().trim().min(3).max(30) }) }),
   async (req, res) => {
     const c = await getOwnCompany(req);

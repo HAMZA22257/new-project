@@ -23,10 +23,6 @@ export async function setSetting(key, value, userId = null, q = sql) {
   cache.set(key, { value, expires: Date.now() + CACHE_MS });
 }
 
-export function clearSettingsCache() {
-  cache.clear();
-}
-
 // ——— الألوان الجاهزة: هادئة ورسمية (لون أساسي داكن + لون ثانوي خافت + خلفية محايدة) ———
 // fazaa (الافتراضي) = ألوان الشعار بروح شبابية: أزرق مخضر أنصع من لون الشعار + برتقالي دافئ + أصفر مشمس + خلفية فاتحة نظيفة
 export const THEME_PRESETS = {

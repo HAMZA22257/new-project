@@ -5,6 +5,7 @@ import {
   BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
+import { lastCity } from '../lib/lastCity.js';
 import RouteMap from '../components/RouteMap.jsx';
 import { CountUp } from '../components/Motion.jsx';
 import CompanyCard from '../components/CompanyCard.jsx';
@@ -70,7 +71,8 @@ function Hero() {
   const { home } = useSite();
   const { serviceBySlug, cities } = useCatalog();
   const quick = (home?.quickServices?.length ? home.quickServices : DEFAULT_QUICK).map((slug) => serviceBySlug(slug)).filter(Boolean);
-  const city = cities.find((c) => c.slug === 'riyadh') || cities[0];
+  const saved = lastCity();
+  const city = cities.find((c) => c.slug === saved) || cities.find((c) => c.slug === 'riyadh') || cities[0];
   const badge = t('heroBadge', 'شركات موثّقة بسجل تجاري', 'Every business verified by commercial registration');
   const title = t('heroTitle', 'محتاج خدمة؟', 'Need something done?');
   const highlight = t('heroHighlight', 'خلّ البحث على فزعة.', 'Fazaa has you covered.');

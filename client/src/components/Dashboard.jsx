@@ -116,11 +116,6 @@ const COMPANY_STATUS = {
   deleted: ['محذوفة', 'Deleted', 'slate'],
 };
 
-export function companyStatusLabel(status, tr) {
-  const [ar, en] = COMPANY_STATUS[status] || [status, status];
-  return tr(ar, en);
-}
-
 export function CompanyStatus({ status }) {
   const { tr } = useI18n();
   const [ar, en, tone] = COMPANY_STATUS[status] || [status, status, 'slate'];

@@ -16,10 +16,14 @@ import { AddressChips, SaveAddressOption, saveRequestAddress, useAddresses } fro
 import { trackStep } from '../lib/funnel.js';
 import { videoProblem } from '../lib/video.js';
 
-function LoginPrompt({ onClose, reason }) {
+function LoginPrompt({ onClose, reason, resume }) {
   const { tr } = useI18n();
   const location = useLocation();
-  const next = encodeURIComponent(location.pathname + location.search);
+  // طلب من صفحة شركة: بعد الدخول يرجع للصفحة والنموذج مفتوح، بدل ما يضغط «اطلب» مرة ثانية
+  const back = new URLSearchParams(location.search);
+  if (resume && location.pathname.startsWith('/companies/')) back.set('resume', '1');
+  const query = back.toString();
+  const next = encodeURIComponent(location.pathname + (query ? `?${query}` : ''));
   return (
     <div className="text-center">
       <span className="mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
@@ -38,7 +42,7 @@ function LoginPrompt({ onClose, reason }) {
 export function CustomerGate({ onClose, reason }) {
   const { tr } = useI18n();
   const { user } = useAuth();
-  if (!user) return <LoginPrompt onClose={onClose} reason={reason} />;
+  if (!user) return <LoginPrompt onClose={onClose} reason={reason} resume />;
   if (user.role !== 'customer')
     return <Alert tone="info">{tr('طلبات الخدمة لحسابات العملاء بس. تقدر تكلّم الشركات على طول.', 'Service requests are for customer accounts. You can contact companies directly.')}</Alert>;
   if (!user.emailVerified)

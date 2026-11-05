@@ -1512,8 +1512,54 @@ html:not(.intro-done) .line-mask > span {
 [data-theme="dark"] .fazaa-map .leaflet-tile-pane {
   filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
 }
+.faq-item {
+  interpolate-size: allow-keywords;
+}
+.faq-item::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition: block-size 0.3s var(--ease-out), content-visibility 0.3s allow-discrete;
+}
+.faq-item[open]::details-content {
+  block-size: auto;
+}
 .faq-item[open] .faq-answer {
-  animation: rise 0.3s ease-out backwards;
+  animation: fade-in 0.3s ease-out backwards;
+}
+
+/* النوافذ والرسائل تختفي بحركة قصيرة بدل ما تنقطع فجأة */
+.modal-closing {
+  pointer-events: none;
+}
+.modal-closing .modal-backdrop {
+  animation: fade-out 0.17s ease forwards;
+}
+.modal-closing .modal-panel {
+  animation: sink-out 0.17s ease forwards;
+}
+.toast-out {
+  animation: sink-out 0.18s ease forwards;
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sink-out {
+  to {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* القلب ينبض مرة لحظة الحفظ (بعد الضغط بس، مو عند فتح الصفحة) */
+.fav-clicked[aria-pressed="true"] svg {
+  animation: heart-pop 0.42s var(--ease-spring);
+}
+@keyframes heart-pop {
+  40% {
+    transform: scale(1.35);
+  }
 }
 
 /*
@@ -1756,9 +1802,6 @@ main > div > .page-loader,
   :where([data-theme="dark"]) :is(.text-amber-600, .text-amber-800, .text-amber-900) {
     color: #f0c46e;
   }
-  :where([data-theme="dark"]) .text-violet-700 {
-    color: #c7b8fb;
-  }
   /*
     الأزرار والشارات المعبّاة بالنعناع: في الليلي النعناع أفتح، فالأبيض ما يقرا عليه (تباين 2.4)
     ← الكتابة تصير داكنة (تباين 8+). الوضع الفاتح ما يتغير.
@@ -1830,9 +1873,6 @@ main > div > .page-loader,
   --logo-speed: color-mix(in oklab, var(--brand) 55%, white);
 }
 /* الشعار الفاتح يظهر على الخلفيات الداكنة: الوضع الليلي، واللوحات العميقة (الفوتر) في الوضعين */
-:is([data-theme="dark"], .night, .deep) .logo-light {
-  display: none;
-}
 :is([data-theme="dark"], .night, .deep) .logo-dark {
   display: block;
 }

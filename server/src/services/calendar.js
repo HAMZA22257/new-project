@@ -42,7 +42,7 @@ export async function feedUrl(userId, { reset = false } = {}) {
   return `${config.apiPublicUrl}/api/calendar/${u.calendar_token}.ics`;
 }
 
-const esc = (s) => String(s || '').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, '\\n');
+const esc = (s) => String(s || '').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r\n|\r|\n/g, '\\n');
 const pad = (n) => String(n).padStart(2, '0');
 
 /** ملف التقويم (iCalendar) لصاحب الرابط: صاحب شركة ← كل مواعيد شركته، فني ← مواعيده هو */

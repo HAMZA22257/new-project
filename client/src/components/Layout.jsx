@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { MailWarning, Megaphone, WifiOff } from 'lucide-react';
 import Header from './Header.jsx';
 import Footer from './Footer.jsx';
+import { safeHref } from '../lib/safeHref.js';
 import WhatsAppFab from './WhatsAppFab.jsx';
 import AssistantLauncher from './AssistantLauncher.jsx';
 import { useEnterClass } from '../lib/motion.js';
@@ -92,7 +93,7 @@ function Announcement() {
         link.startsWith('/') ? (
           <Link to={link} className="underline-offset-4 hover:underline">{content}</Link>
         ) : (
-          <a href={link} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{content}</a>
+          <a href={safeHref(link)} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{content}</a>
         )
       ) : (
         content

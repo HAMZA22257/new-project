@@ -156,7 +156,8 @@ export default function CompanyCard({ company: c, comparable = false }) {
         {canSave && (
           <button
             type="button"
-            onClick={async () => {
+            onClick={async (e) => {
+              e.currentTarget.classList.add('fav-clicked');
               const next = await toggleFav(c.id, fav);
               if (next !== null) setFav(next);
             }}

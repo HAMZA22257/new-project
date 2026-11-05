@@ -21,21 +21,14 @@ const brandLogo = [path.join(config.clientDist, 'brand', 'fazaa-logo-dark.webp')
   fs.existsSync(p)
 );
 
-/** الخلفية: تدرج النعناعي + خطوط السرعة من الشعار (+ أي أشكال إضافية) */
+/** الخلفية: تدرج النعناعي (+ أي أشكال إضافية) */
 function background(shapes = '') {
-  const lines = [
-    [90, 70, 300, 'rgba(255,255,255,0.10)'],
-    [90, 100, 190, 'rgba(255,255,255,0.10)'],
-    [90, 130, 360, '#ffc53d'],
-  ]
-    .map(([x, y, w, fill]) => `<rect x="${x}" y="${y}" width="${w}" height="14" rx="7" fill="${fill}"/>`)
-    .join('');
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
     <defs>
       <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b5c38"/><stop offset="1" stop-color="#12b76a"/></linearGradient>
       <radialGradient id="glow" cx="0.15" cy="0.95" r="0.6"><stop offset="0" stop-color="#ffc53d" stop-opacity="0.18"/><stop offset="1" stop-color="#ffc53d" stop-opacity="0"/></radialGradient>
     </defs>
-    <rect width="${W}" height="${H}" fill="url(#g)"/><rect width="${W}" height="${H}" fill="url(#glow)"/>${lines}${shapes}
+    <rect width="${W}" height="${H}" fill="url(#g)"/><rect width="${W}" height="${H}" fill="url(#glow)"/>${shapes}
   </svg>`);
 }
 
@@ -105,7 +98,11 @@ const toJpeg = (base, layers) => sharp(base).composite(layers).flatten({ backgro
 /** صورة معاينة الموقع العامة (الرئيسية وباقي الصفحات) */
 export async function defaultOgImage() {
   if (cache.has('default')) return cache.get('default');
-  const layers = await logoLayer(560, Math.round((W - 560) / 2), 220);
+  const layers = await logoLayer(470, Math.round((W - 470) / 2), 90);
+  const line = await arabicLine('كل خدماتك في مكان واحد', { size: 64, maxWidth: 1000 }).catch(() => null);
+  if (line) layers.push({ input: line.input, left: Math.round((W - line.width) / 2), top: 425 });
+  const sub = await arabicLine('شركات موثّقة بسجل تجاري · أسعار وتقييمات حقيقية', { size: 36, maxWidth: 1000, color: '#ffe6a3', minSize: 28 }).catch(() => null);
+  if (sub) layers.push({ input: sub.input, left: Math.round((W - sub.width) / 2), top: 525 });
   return remember('default', await toJpeg(background(), layers));
 }
 

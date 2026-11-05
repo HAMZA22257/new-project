@@ -8,9 +8,6 @@ import { log } from '../lib/logger.js';
 
 let client = null;
 const getClient = () => (client ??= new Anthropic({ apiKey: config.ai.apiKey, timeout: 20_000, maxRetries: 1, ...(config.ai.baseUrl ? { baseURL: config.ai.baseUrl } : {}) }));
-export const resetClaudeClient = () => {
-  client = null;
-};
 
 const provider = () => (config.ai.apiKey ? 'claude' : config.ai.free.apiKey ? 'free' : null);
 
