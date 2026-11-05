@@ -1,6 +1,8 @@
 import { sql, one } from '../db/index.js';
+import { config } from '../config.js';
 import { log } from '../lib/logger.js';
-import { lookupCommercialRegistration, crNameMatches, wathqConfigured } from '../integrations/wathq.js';
+import { lookupCommercialRegistration, crNameMatches, wathqConfigured, isUnifiedNumber } from '../integrations/wathq.js';
+import { recordError } from './errorLog.js';
 import { companyCompleteness, transitionCompany, logVerification } from './companies.js';
 import { notify } from './notifications.js';
 
@@ -11,9 +13,44 @@ import { notify } from './notifications.js';
     - بدون مفتاح واثق: الشركات المرسلة تنتظر، وأول ما يُضاف المفتاح تتحقق المهمة الدورية منها تلقائيًا.
 */
 
+/*
+  كل استعلام من واثق مدفوع. تسجيل شركة واحدة يسأل عن نفس الرقم أكثر من مرة (الفحص، الإنشاء، الإرسال،
+  وتصحيح الاسم)، فالنتيجة تنحفظ يوم كامل وتنعاد مطابقة الاسم عليها مجانًا.
+  الرقم غير الموجود ينحفظ ساعة بس: ممكن يكون سجل جديد لسه ما وصل واثق.
+  والحد اليومي يحمي الرصيد: بعده الشركات تنتظر وتكمل المهمة الدورية في اليوم التالي.
+*/
+async function lookupOnce(crNumber) {
+  if (!wathqConfigured() || !isUnifiedNumber(crNumber)) return lookupCommercialRegistration(crNumber);
+  const saved = await one(sql`
+    SELECT result FROM wathq_lookups
+    WHERE cr_number = ${crNumber} AND checked_at > now() - CASE WHEN (result->>'found')::boolean THEN interval '24 hours' ELSE interval '1 hour' END`);
+  if (saved) return saved.result;
+
+  const [counted] = await sql`
+    INSERT INTO wathq_usage (day, paid) VALUES (CURRENT_DATE, 1)
+    ON CONFLICT (day) DO UPDATE SET paid = wathq_usage.paid + 1 WHERE wathq_usage.paid < ${config.wathq.dailyLimit}
+    RETURNING paid`;
+  if (!counted) {
+    log.warn('wathq daily limit reached', { limit: config.wathq.dailyLimit });
+    await recordError({ source: 'job', message: `واثق: وصلنا الحد اليومي (${config.wathq.dailyLimit} استعلام)، والشركات الجديدة تكمل بكرة لحالها`, path: 'job:wathq' });
+    return { mode: 'error', reason: 'daily_limit' };
+  }
+
+  const cr = await lookupCommercialRegistration(crNumber);
+  if (cr.mode === 'wathq') {
+    await sql`
+      INSERT INTO wathq_lookups (cr_number, result) VALUES (${crNumber}, ${sql.json(cr)})
+      ON CONFLICT (cr_number) DO UPDATE SET result = EXCLUDED.result, checked_at = now()`;
+  } else {
+    // ما وصلنا جواب من واثق: هذي المحاولة ما تنحسب من الحد
+    await sql`UPDATE wathq_usage SET paid = GREATEST(paid - 1, 0) WHERE day = CURRENT_DATE`;
+  }
+  return cr;
+}
+
 /** نتيجة المطابقة: { verified, reason?, cr } — reason: not_found | inactive | name_mismatch | needs_unified | unavailable */
 export async function matchCommercialRegistration(crNumber, names) {
-  const cr = await lookupCommercialRegistration(crNumber);
+  const cr = await lookupOnce(crNumber);
   if (cr.mode !== 'wathq') return { verified: false, reason: 'unavailable', cr };
   if (!cr.found) return { verified: false, reason: cr.reason === 'needs_unified_number' ? 'needs_unified' : 'not_found', cr };
   if (!cr.active) return { verified: false, reason: 'inactive', cr };

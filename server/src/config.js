@@ -167,6 +167,7 @@ export const config = {
   wathq: {
     apiKey: env.WATHQ_API_KEY || '',
     baseUrl: (env.WATHQ_BASE_URL || 'https://api.wathq.sa/v5/commercialregistration').replace(/\/+$/, ''),
+    dailyLimit: Math.max(1, int(env.WATHQ_DAILY_LIMIT, 30)),
   },
 
   moyasar: {

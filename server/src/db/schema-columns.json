@@ -1306,4 +1306,9 @@
 "webhook_events.type",
 "whatsapp_link_state.key",
 "whatsapp_link_state.updated_at",
-"whatsapp_link_state.value"]
+"whatsapp_link_state.value",
+"wathq_lookups.checked_at",
+"wathq_lookups.cr_number",
+"wathq_lookups.result",
+"wathq_usage.day",
+"wathq_usage.paid"]

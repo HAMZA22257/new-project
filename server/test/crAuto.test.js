@@ -14,10 +14,12 @@ const REGISTRY = {
 let wathq;
 let ctx;
 let admin;
+let paidCalls = 0;
 
 before(async () => {
   wathq = http.createServer((req, res) => {
     const cr = req.url.match(/\/info\/(\d+)/)?.[1];
+    paidCalls += 1;
     if (req.headers.apikey !== 'test-key') return res.writeHead(401).end();
     const row = REGISTRY[cr];
     if (!row) return res.writeHead(404).end();
@@ -109,6 +111,8 @@ test('the background check publishes waiting companies once their CR matches', a
 
   // شركة وصلت وواثق متعطل (نحاكيها: موثّقة لاحقًا) — تنتظر ثم تُنشر تلقائيًا
   REGISTRY['7004444444'] = { crName: 'مؤسسة الواحة للتنظيف', status: { name: 'نشط' } };
+  // الرقم غير الموجود ينعاد فحصه بعد ساعة (سجل جديد لسه ما وصل واثق)
+  await ctx.sql`UPDATE wathq_lookups SET checked_at = now() - interval '61 minutes' WHERE cr_number = '7004444444'`;
   const again = await owner.post('/api/company', { crNumber: '7004444444', name: 'الواحة للتنظيف', cityId: riyadh.id, phone: '0551234567' });
   assert.equal(again.status, 201, JSON.stringify(again.body));
   await completeProfile(owner);
@@ -122,3 +126,36 @@ test('the background check publishes waiting companies once their CR matches', a
   assert.equal(result.published, 1, JSON.stringify(result));
   assert.equal((await owner.get('/api/company')).body.company.status, 'verified');
 });
+
+test('each CR number is paid once a day: a second try only re-checks the name, for free', async () => {
+  const { matchCommercialRegistration } = await import('../src/services/crAuto.js');
+  REGISTRY['7005555555'] = { crName: 'مؤسسة النخبة للسباكة', status: { name: 'نشط' } };
+  const before = paidCalls;
+  assert.equal((await matchCommercialRegistration('7005555555', ['ورشة أخرى'])).reason, 'name_mismatch');
+  assert.equal((await matchCommercialRegistration('7005555555', ['مؤسسة النخبة للسباكة'])).verified, true);
+  assert.equal(paidCalls, before + 1, 'one paid lookup for two tries');
+  // رقم غير موجود: برضو ينحفظ، فتكرار نفس الرقم الغلط ما يكلف
+  await matchCommercialRegistration('7009999991', ['أي اسم']);
+  await matchCommercialRegistration('7009999991', ['أي اسم']);
+  assert.equal(paidCalls, before + 2);
+  // بعد يوم تنعاد المطابقة بنتيجة جديدة
+  await ctx.sql`UPDATE wathq_lookups SET checked_at = now() - interval '25 hours' WHERE cr_number = '7005555555'`;
+  await matchCommercialRegistration('7005555555', ['مؤسسة النخبة للسباكة']);
+  assert.equal(paidCalls, before + 3);
+});
+
+test('the daily limit stops paid lookups, and companies simply wait for the next day', async () => {
+  const { matchCommercialRegistration } = await import('../src/services/crAuto.js');
+  const { config } = await import('../src/config.js');
+  await ctx.sql`UPDATE wathq_usage SET paid = ${config.wathq.dailyLimit} WHERE day = CURRENT_DATE`;
+  const before = paidCalls;
+  const blocked = await matchCommercialRegistration('7009999992', ['أي اسم']);
+  assert.equal(blocked.reason, 'unavailable');
+  assert.equal(blocked.cr.reason, 'daily_limit');
+  assert.equal(paidCalls, before, 'nothing was paid');
+  // رقم محفوظ من قبل يشتغل حتى بعد الحد، لأنه مجاني
+  assert.equal((await matchCommercialRegistration('7001111111', ['مؤسسة البرودة المثالية للمقاولات'])).verified, true);
+  await ctx.sql`UPDATE wathq_usage SET paid = 0 WHERE day = CURRENT_DATE`;
+  assert.notEqual((await matchCommercialRegistration('7009999992', ['أي اسم'])).reason, 'unavailable');
+});
+
