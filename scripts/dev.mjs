@@ -117,26 +117,67 @@ if (!DEV_MODE) {
 const useBuilt = !DEV_MODE && fs.existsSync(path.join(CLIENT, 'dist', 'index.html'));
 const viteArgs = useBuilt ? [VITE, 'preview', '--logLevel', 'warn'] : [VITE, '--logLevel', 'warn'];
 // الخادم دائمًا على 4000 (الواجهة تمرر طلبات /api إليه) — لا نرث PORT من البيئة
-const startApi = () => start('API', ['--watch', 'src/index.js'], SERVER, { PORT: API_PORT });
+// بدون node --watch: كان يراقب حتى ملفات المكتبات (node_modules)، وويندوز (مكافح الفيروسات/الفهرسة) يلمسها وقت التشغيل،
+// فيعيد تشغيل الخادم 4-5 مرات ويطلع سيل أخطاء ECONNREFUSED. الحين نراقب server/src بس ونعيد التشغيل لما يتغير المحتوى فعلًا
+const startApi = () => start('API', ['src/index.js'], SERVER, { PORT: API_PORT });
 let api = startApi();
-start('WEB', viteArgs, CLIENT);
 
-// عند تعديل server/.env (مثل إعداد البريد أو الدفع من SETUP-SALLAH.bat) يُعاد تشغيل الخادم تلقائيًا
-fs.watchFile(path.join(SERVER, '.env'), { interval: 2000 }, (cur, prev) => {
-  if (stopping || cur.mtimeMs === prev.mtimeMs) return;
-  console.log('\n[API] settings changed (server/.env) — restarting the server...\n');
+function restartApi(why) {
+  if (stopping) return;
+  console.log(`\n[API] ${why} — restarting the server...\n`);
   const old = api;
   old.restarting = true;
   procs.splice(procs.indexOf(old), 1);
   killTree(old);
   setTimeout(() => {
     if (!stopping) api = startApi();
-  }, 1500);
+  }, 1000);
+}
+
+// عند تعديل server/.env (مثل إعداد البريد أو الدفع من SETUP-SALLAH.bat) يُعاد تشغيل الخادم تلقائيًا
+fs.watchFile(path.join(SERVER, '.env'), { interval: 2000 }, (cur, prev) => {
+  if (cur.mtimeMs !== prev.mtimeMs) restartApi('settings changed (server/.env)');
 });
+
+// تعديل كود الخادم: نقارن المحتوى نفسه (مو مجرد إشعار من ويندوز)، والتعديلات المتتالية تنجمع في إعادة تشغيل وحدة
+const SRC = path.join(SERVER, 'src');
+const CODE = /\.(js|mjs|json|sql)$/;
+const read = (f) => {
+  try {
+    return fs.readFileSync(f, 'utf8');
+  } catch {
+    return null;
+  }
+};
+const seen = new Map();
+let pending = null;
+try {
+  for (const f of fs.readdirSync(SRC, { recursive: true })) if (CODE.test(f)) seen.set(path.join(SRC, f), read(path.join(SRC, f)));
+  fs.watch(SRC, { recursive: true }, (_ev, name) => {
+    if (!name || !CODE.test(name)) return;
+    const f = path.join(SRC, name);
+    const now = read(f);
+    if (seen.get(f) === now) return;
+    seen.set(f, now);
+    clearTimeout(pending);
+    pending = setTimeout(() => restartApi(`code changed (${name.replace(/\\/g, '/')})`), 400);
+  });
+} catch {
+  /* المراقبة إضافة — الموقع يشتغل بدونها */
+}
+
+// الواجهة تبدأ بعد ما يرد الخادم (قبلها كل طلب من المتصفح كان يطبع خطأ ECONNREFUSED)
+for (let i = 0; i < 120 && !stopping; i++) {
+  if (await ping(`http://127.0.0.1:${API_PORT}/api/settings`)) break;
+  await new Promise((r) => setTimeout(r, 500));
+}
+start('WEB', viteArgs, CLIENT);
 
 // رسالة واضحة عندما يصبح الموقع جاهزًا فعلًا (الواجهة + الخادم + قاعدة البيانات)
 for (let i = 0; i < 180 && !stopping; i++) {
   if (await ping(`${WEB_URL}/api/settings`)) {
+    // المتصفح ينفتح من هنا (كان من PowerShell في START-SALLAH.bat وبعض الأجهزة ترفضه: «Access is denied»)
+    if (!process.env.SALLAH_NO_BROWSER && process.platform === 'win32') spawn('explorer.exe', [WEB_URL], { stdio: 'ignore', detached: true }).unref();
     const line = '='.repeat(56);
     console.log(`\n${line}\n  Fazaa is READY:    ${WEB_URL}\n  Fazaa Market:      ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${line}\n`);
     break;

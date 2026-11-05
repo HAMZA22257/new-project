@@ -523,7 +523,7 @@ export default function CompanyRoutes() {
     { to: '/company/performance', label: individual ? tr('أدائي', 'Performance') : tr('أداء شركتك', 'Performance'), icon: Gauge },
     { to: '/company/customers', label: tr('العملاء', 'Customers'), icon: Contact },
     { to: '/company/team', label: tr('الفريق', 'Team'), icon: HardHat },
-    { to: '/company/grow', label: individual ? tr('انشر صفحتي', 'Grow') : tr('انشر شركتك', 'Grow'), icon: Megaphone },
+    { to: '/company/grow', label: individual ? tr('انشر صفحتي', 'Grow') : tr('انشر شركتك', 'Grow'), icon: Send },
     { to: '/company/offerings', label: tr('الخدمات والأسعار', 'Services & prices'), icon: Tags },
     { to: '/company/gallery', label: tr('معرض الأعمال', 'Gallery'), icon: Image },
     { to: '/company/profile', label: individual ? tr('بياناتي', 'My info') : tr('بيانات الشركة', 'Company info'), icon: Building2 },

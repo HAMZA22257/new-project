@@ -70,7 +70,6 @@ function ColorField({ label, value, onChange, error }) {
 
 const PRESET_NAMES = {
   fazaa: ['نعناعي فزعة (افتراضي)', 'Fazaa mint (default)'],
-  fakhama: ['فخامة (لؤلؤي وأسود وزعفراني)', 'Fakhama (pearl, ink, saffron)'],
   palm: ['أخضر النخل', 'Palm green'],
   teal: ['أزرق مخضر (القديم)', 'Teal (old)'],
   calm: ['هادئ', 'Calm'],

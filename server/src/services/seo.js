@@ -56,7 +56,12 @@ const breadcrumbs = (items) => ({
   itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: abs(path) })),
 });
 
-/** بيانات الصفحة حسب المسار: { title, description, image, noindex } */
+// كل المسارات العليا في الواجهة (client/src/App.jsx) — مسار جديد هناك لازم ينضاف هنا
+const SPA_ROUTES = new Set(['about', 'account', 'admin', 'ask', 'best', 'business', 'c', 'cities', 'companies', 'company', 'compare', 'contact', 'deals', 'faq', 'fazaa-score', 'forgot-password', 'gift', 'help', 'history', 'how-it-works', 'login', 'market', 'now', 'price-calculator', 'prices', 'print', 'privacy', 'register', 'reset-password', 's', 'search', 'services', 'team', 'terms', 'tips', 'track', 'verify-email']);
+// صفحات تفاصيل يتحقق pageMeta من وجودها: لو وصل آخره معناها الرابط مو موجود
+const DETAIL_ROUTES = new Set(['best', 'c', 'cities', 'companies', 's', 'services', 'tips']);
+
+/** بيانات الصفحة حسب المسار: { title, description, image, noindex, notFound } */
 export async function pageMeta(pathname) {
   const [seo, branding] = await Promise.all([siteSetting('seo'), siteSetting('branding')]);
   const brand = branding.nameAr || 'فزعة';
@@ -96,7 +101,7 @@ export async function pageMeta(pathname) {
       if (!city) {
         // أسئلة وأجوبة الصفحة (نفس اللي ظاهر فيها) ← تطلع في نتيجة جوجل
         const faq = await serviceFaq(service).catch(() => []);
-        return page(`${service.nameAr} في السعودية`, `قارن شركات ${service.nameAr} الموثّقة في مدن السعودية${types ? ` (${types})` : ''}: الأسعار والتقييمات وشارات التوثيق، وكلّمهم على طول.`, {
+        return page(`${service.nameAr} في السعودية`, `قارن الشركات الموثّقة لخدمة ${service.nameAr} في مدن السعودية${types ? ` (${types})` : ''}: الأسعار والتقييمات وشارات التوثيق، وكلّمهم على طول.`, {
           jsonLd: faq.length ? faqJsonLd(faq) : undefined,
         });
       }
@@ -106,7 +111,7 @@ export async function pageMeta(pathname) {
       const guide = await priceGuide(service.id, city.id).catch(() => null);
       const prices = guide ? ` السعر عادةً من ${guide.low} لـ ${guide.high} ريال.` : '';
       const faq = await serviceFaq(service, city).catch(() => []);
-      return page(`${service.nameAr} في ${city.nameAr}`, `دوّر على شركات ${service.nameAr} الموثّقة في ${city.nameAr}${types ? ` (${types})` : ''}.${prices} قارن الأسعار والتقييمات وكلّمهم على طول عن طريق فزعة.`, {
+      return page(`${service.nameAr} في ${city.nameAr}`, `دوّر على الشركات الموثّقة لخدمة ${service.nameAr} في ${city.nameAr}${types ? ` (${types})` : ''}.${prices} قارن الأسعار والتقييمات وكلّمهم على طول عن طريق فزعة.`, {
         noindex: empty,
         jsonLd: faq.length ? [crumbs, faqJsonLd(faq)] : crumbs,
       });
@@ -222,7 +227,9 @@ export async function pageMeta(pathname) {
     const a = await one(sql`SELECT title_ar, excerpt_ar, body_ar FROM articles WHERE slug = ${parts[1]} AND status = 'published'`);
     if (a) return page(a.title_ar, a.excerpt_ar || a.body_ar, { type: 'article' });
   }
-  return site;
+  // رابط شركة أو خدمة أو مدينة أو مقال مو موجود، أو مسار ما تعرفه الواجهة: 404 حقيقي عشان جوجل ما يأرشفها كصفحات مكررة
+  const known = SPA_ROUTES.has(parts[0]) && !(DETAIL_ROUTES.has(parts[0]) && parts.length > 1);
+  return known ? site : { ...page('الصفحة مو موجودة', site.description), noindex: true, notFound: true };
 }
 
 /** يكتب العنوان والوصف ووسوم المعاينة داخل قالب index.html */

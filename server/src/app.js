@@ -234,7 +234,7 @@ export function createApp() {
         const meta = await pageMeta(req.path);
         // أول فتح أخف: الإعدادات وقائمة الخدمات داخل الصفحة (بدل طلبين وإعادة رسم بعد ما توصل)
         const boot = await Promise.all([publicSettings(), getCatalog()]).then(([settings, catalog]) => ({ settings, catalog })).catch(() => null);
-        res.type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: meta.canonical || req.path, boot }));
+        res.status(meta.notFound ? 404 : 200).type('html').send(renderIndex(indexTemplate(indexHtml), { ...meta, path: meta.canonical || req.path, boot }));
       } catch (err) {
         log.error('page meta failed', { path: req.path, err });
         res.sendFile(indexHtml, { dotfiles: 'allow' });

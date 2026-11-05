@@ -17,11 +17,11 @@ import { arCount, formatPrice } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 
 /** زر البداية: تسجيل شركة جديدة، أو لوحة الشركة لمن عنده حساب شركة */
-function StartButton({ size = 'lg', variant = 'primary', className }) {
+function StartButton({ size = 'lg', variant = 'primary', className, label }) {
   const { tr } = useI18n();
   const { user } = useAuth();
   if (user?.role === 'company') return <Button size={size} variant={variant} className={className} to="/company/billing">{tr('افتح اشتراك شركتك', 'Open your subscription')}</Button>;
-  return <Button size={size} variant={variant} className={className} to="/register?type=company">{tr('سجّل شركتك مجانًا', 'List your business for free')}</Button>;
+  return <Button size={size} variant={variant} className={className} to="/register?type=company">{label || tr('سجّل شركتك مجانًا', 'List your business for free')}</Button>;
 }
 
 /* معاينة توضيحية للوحة الشركة (ليست أرقامًا حقيقية) */
@@ -138,7 +138,7 @@ function Plans() {
             <p className="mt-1 text-[15px] text-slate-600">{L(free, 'description')}</p>
             <p className="mt-6 text-5xl font-extrabold text-ink-700">{tr('مجانًا', 'Free')}</p>
             <p className="mt-1 text-sm text-slate-500">{tr('بدون مدة ولا التزام', 'No term, no commitment')}</p>
-            <div className="mt-auto pt-8"><StartButton variant="secondary" size="lg" className="w-full" /></div>
+            <div className="mt-auto pt-8"><StartButton variant="secondary" size="lg" className="w-full" label={tr('ابدأ مجانًا', 'Start free')} /></div>
           </article>
         )}
         {pro && (
@@ -157,7 +157,7 @@ function Plans() {
                 ? tr(`يعادل ${formatPrice(Math.round(pro.price / 12), locale)} شهريًا — دفعة واحدة في السنة`, `About ${formatPrice(Math.round(pro.price / 12), locale)} a month — one payment a year`)
                 : tr('تدفع شهر بشهر، بدون خصم تلقائي', 'Pay month by month — nothing is charged automatically')}
             </p>
-            <div className="mt-auto pt-8"><StartButton size="lg" className="w-full" /></div>
+            <div className="mt-auto pt-8"><StartButton size="lg" className="w-full" label={tr('ابدأ بباقة Pro', 'Start with Pro')} /></div>
           </article>
         )}
       </div>

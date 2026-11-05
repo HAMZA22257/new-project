@@ -75,7 +75,7 @@ export default function ServiceLanding() {
         }
         title={title}
         subtitle={tr(
-          `قارن شركات ${L(service)} الموثّقة في ${where}: الأسعار والتقييمات وشارات التوثيق، وكلّمهم على طول.`,
+          `قارن الشركات الموثّقة لخدمة ${L(service)} في ${where}: الأسعار والتقييمات وشارات التوثيق، وكلّمهم على طول.`,
           `Compare verified ${L(service)} companies in ${where}: prices, reviews and badges — then contact them directly.`
         )}
       >

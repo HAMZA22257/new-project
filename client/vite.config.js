@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { defineConfig } from 'vite';
+import { createLogger, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
@@ -43,8 +43,37 @@ function preloadFonts() {
 // FAZAA_API_TARGET: لتوجيه نسخة تطوير ثانية لخادم آخر (مثل بيئة عرض مؤقتة) — الافتراضي خادم المشروع على 4000
 const API = process.env.FAZAA_API_TARGET || 'http://127.0.0.1:4000';
 
+// الخادم لسه يقوم (أو يعيد تشغيله بعد تعديل): بدل سيل أخطاء ECONNREFUSED في النافذة نرد 503 هادئ
+// والموقع يعيد المحاولة لحاله — ونطبع سطر واحد واضح كل 15 ثانية بالكثير
+const DOWN = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE']);
+let lastDownNote = 0;
+const logger = createLogger();
+const logError = logger.error.bind(logger);
+logger.error = (msg, opts) => {
+  if (DOWN.has(opts?.error?.code)) {
+    if (Date.now() - lastDownNote > 15000) {
+      lastDownNote = Date.now();
+      logger.warn('waiting for the server to be ready (it starts or restarts in a few seconds)...', { timestamp: true });
+    }
+    return;
+  }
+  logError(msg, opts);
+};
+const toApi = {
+  target: API,
+  changeOrigin: false,
+  configure(proxy) {
+    proxy.on('error', (err, _req, res) => {
+      if (!DOWN.has(err.code) || !res || !('req' in res) || res.headersSent || res.writableEnded) return;
+      res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '2' });
+      res.end(JSON.stringify({ error: 'الخادم يجهز الحين، ثواني وارجع حاول' }));
+    });
+  },
+};
+
 // في وضع التطوير: الواجهة على 5173 وطلبات /api و /uploads تُمرر للخادم على 4000 (نفس المصدر للكوكيز)
 export default defineConfig({
+  customLogger: logger,
   plugins: [react(), tailwindcss(), precompress(), preloadFonts()],
   // وضع التطوير أسرع في أول فتح: المكتبات تُجهَّز كلها عند التشغيل (بدل اكتشافها أثناء التصفح وإعادة تحميل الصفحة فجأة)،
   // وملفات الواجهة تُحضَّر مسبقًا في الخلفية فلا ينتظر المتصفح تحويلها عند أول زيارة لكل صفحة
@@ -57,12 +86,12 @@ export default defineConfig({
     strictPort: true,
     warmup: { clientFiles: ['./src/main.jsx', './src/App.jsx', './src/pages/**/*.jsx', './src/components/**/*.jsx'] },
     proxy: {
-      '/api': { target: API, changeOrigin: false },
-      '/uploads': { target: API, changeOrigin: false },
+      '/api': { ...toApi },
+      '/uploads': { ...toApi },
       // ويدجت الشركة وصور المعاينة وخريطة الموقع تجي من الخادم
-      '/embed': { target: API, changeOrigin: false },
-      '/og': { target: API, changeOrigin: false },
-      '/sitemap.xml': { target: API, changeOrigin: false },
+      '/embed': { ...toApi },
+      '/og': { ...toApi },
+      '/sitemap.xml': { ...toApi },
     },
   },
   // START-SALLAH.bat يفتح النسخة المبنية (vite preview) على نفس الرابط، وطلبات /api تروح للخادم بنفس الطريقة

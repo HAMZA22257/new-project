@@ -7,7 +7,7 @@ import { useI18n } from '../lib/i18n.jsx';
 export default function ServiceTile({ service, to, hint, className, style }) {
   const { L } = useI18n();
   return (
-    <Link to={to} className={cx('service-tile bento-tile spot outline-none', `tone-${(service.id || 0) % 5}`, className)} style={style}>
+    <Link to={to} className={cx('service-tile spot outline-none', className)} style={style}>
       <span className={cx('service-icon', `tone-${(service.id || 0) % 5}`)}>
         <Icon name={service.icon} className="size-[22px]" strokeWidth={1.8} />
       </span>
@@ -17,9 +17,9 @@ export default function ServiceTile({ service, to, hint, className, style }) {
   );
 }
 
-/** شبكة البلاطات (متجاوبة) — مربعات باستيل («د»)، و bento-big يكبّر أول خدمة */
+/** شبكة البلاطات (متجاوبة) */
 export function ServiceGrid({ children, className }) {
-  return <div className={cx('bento-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4', className)}>{children}</div>;
+  return <div className={cx('grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4', className)}>{children}</div>;
 }
 
 /** أول نوعين من أنواع الخدمة كنص قصير تحت اسمها */

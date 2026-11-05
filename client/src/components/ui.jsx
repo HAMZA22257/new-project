@@ -232,7 +232,7 @@ export function Spinner({ className = 'size-6' }) {
 export function PageLoader() {
   const { tr } = useI18n();
   return (
-    <div className="min-h-[40vh] space-y-4 py-2" role="status" aria-busy="true">
+    <div className="page-loader min-h-[40vh] space-y-4 py-2" role="status" aria-busy="true">
       <div className="skeleton h-7 w-1/3 rounded-xl" />
       <div className="skeleton h-4 w-2/3 rounded-lg" />
       <div className="grid gap-3 pt-2 sm:grid-cols-2">

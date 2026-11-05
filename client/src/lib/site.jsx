@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
 import { useI18n } from './i18n.jsx';
@@ -43,12 +43,6 @@ export const LATIN_FONT_FAMILIES = {
   plex: '"IBM Plex Sans"',
 };
 
-/** إضاءة اللون (0 أسود — 1 أبيض) */
-function luminance(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
 function applyTheme(theme) {
   const root = document.documentElement.style;
   for (const key of ['brand', 'pop', 'sun', 'canvas']) {
@@ -62,9 +56,6 @@ function applyTheme(theme) {
     loadLatinFont(theme.latinFont);
     root.setProperty('--latin-font', LATIN_FONT_FAMILIES[theme.latinFont]);
   }
-  // لون أساسي غامق (مثل حبر «فخامة»): في الوضع الليلي الأزرار والروابط تاخذ لون رملي فاتح بدله
-  if (HEX.test(theme?.brand || '') && luminance(theme.brand) < 0.08) root.setProperty('--brand-night', '#eadbbd');
-  else root.removeProperty('--brand-night');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && HEX.test(theme?.brand || '')) meta.setAttribute('content', theme.brand);
 }
@@ -96,10 +87,13 @@ export function SiteProvider({ children }) {
     link.href = logo || '/favicon.svg';
   }, [data]);
 
+  // الخادم يكتب وصف كل صفحة بالعربي (شركة، خدمة، مدينة…) — نبدّله بس لو الزائر حوّل للإنجليزي
+  const pageDescription = useRef(null);
   useEffect(() => {
-    const desc = isAr ? site.seo?.descriptionAr : site.seo?.descriptionEn;
     const meta = document.querySelector('meta[name="description"]');
-    if (meta && desc) meta.setAttribute('content', desc);
+    if (!meta) return;
+    pageDescription.current ??= meta.getAttribute('content');
+    meta.setAttribute('content', (!isAr && site.seo?.descriptionEn) || pageDescription.current);
   }, [site, isAr]);
 
   const value = useMemo(

@@ -237,13 +237,6 @@ html[lang="ar"] .font-mono.uppercase {
     text-wrap: balance;
     font-size: clamp(1.6rem, 1.15rem + 1.5vw, 2.25rem);
     line-height: 1.3;
-    /* «د»: نفس ميلان الشعار والواجهة */
-    font-weight: 900;
-    transform: skewX(-8deg);
-    transform-origin: 100% 0;
-  }
-  [dir="ltr"] .h-section {
-    transform-origin: 0 100%;
   }
   .lede {
     font-size: 1.075rem;
@@ -307,7 +300,7 @@ html[lang="ar"] .font-mono.uppercase {
     height: 56px;
     padding-inline: 10px;
     border-radius: 9999px;
-    /* بدون زجاج مغبّش: كان ينعاد رسمه مع كل حركة سكرول (على الكمبيوتر بعد الجوال) — خلفية شبه صلبة بنفس الشكل */
+    /* بدون زجاج مغبّش: كان ينعاد رسمه مع كل حركة سكرول — خلفية شبه صلبة بنفس الشكل */
     background: color-mix(in oklab, var(--surface) 97%, transparent);
     box-shadow: 0 0 0 1px var(--line), 0 12px 32px -22px rgb(8 33 40 / 0.4);
     transition: box-shadow 0.3s ease, background-color 0.3s ease;
@@ -328,7 +321,7 @@ html[lang="ar"] .font-mono.uppercase {
     }
   }
   .site-header.is-scrolled .header-bar {
-    background: color-mix(in oklab, var(--surface) 95%, transparent);
+    background: color-mix(in oklab, var(--surface) 99%, transparent);
     box-shadow: 0 0 0 1px var(--line), 0 18px 40px -20px rgb(8 33 40 / 0.45);
   }
   .nav-pill {
@@ -537,42 +530,6 @@ html[lang="ar"] .font-mono.uppercase {
   inset: 0;
   pointer-events: none;
 }
-/* «د» في كل صفحة: نفس الشريحة الصفراء المائلة اللي في الواجهة، أصغر وعلى الطرف */
-.page-top::before {
-  content: "";
-  position: absolute;
-  inset-block: -2rem 0;
-  inset-inline-end: -6%;
-  width: 22%;
-  background: var(--sun) repeating-linear-gradient(-14deg, transparent 0 34px, rgb(255 255 255 / 0.2) 34px 36px);
-  transform: skewX(-14deg);
-  transform-origin: top;
-  border-end-end-radius: 48px;
-  pointer-events: none;
-}
-[dir="ltr"] .page-top::before {
-  transform: skewX(14deg);
-}
-[data-theme="dark"] .page-top::before {
-  background-color: color-mix(in oklab, var(--sun) 60%, var(--color-canvas));
-}
-.page-top > :not(.street-grid) {
-  position: relative;
-}
-.page-top h1 {
-  font-weight: 900;
-  transform: skewX(-8deg);
-  transform-origin: 100% 0;
-}
-[dir="ltr"] .page-top h1 {
-  transform-origin: 0 100%;
-}
-@media (max-width: 639px) {
-  .page-top::before {
-    width: 14%;
-    inset-inline-end: -8%;
-  }
-}
 /* شريحة صغيرة داخل رؤوس الصفحات (أقسام، أنواع الخدمة...) */
 .hero-chip {
   display: inline-flex;
@@ -664,374 +621,6 @@ html[lang="ar"] .font-mono.uppercase {
 [dir="ltr"] .hero {
   --hero-x: 80%;
   --hero-x2: 66%;
-}
-
-/*
-  الواجهة «د» (اختارها صاحب الموقع للموقع كله): عنوان ضخم مائل، شريحة صفراء مائلة بخطوط خفيفة،
-  عليها ثلاث بطاقات تحكي رحلة الطلب، وصندوق «اكتب مشكلتك» غامق بزر أصفر.
-*/
-.hero-d {
-  --jc-dark: #1f2a24;
-  background: linear-gradient(180deg, var(--surface), var(--color-canvas) 92%);
-}
-[data-theme="dark"] .hero-d {
-  --jc-dark: color-mix(in oklab, var(--brand) 16%, #0e1612);
-}
-.h-slant {
-  font-weight: 900;
-  font-size: clamp(2.8rem, 1.1rem + 5.2vw, 5.9rem);
-  line-height: 1.16;
-  letter-spacing: -0.02em;
-  color: var(--heading);
-  transform: skewX(-8deg);
-  /* من فوق: الميلان يروح لتحت ويسار بدل ما يطلع برا الشاشة يمين */
-  transform-origin: 100% 0;
-}
-[dir="ltr"] .h-slant {
-  letter-spacing: -0.035em;
-  transform-origin: 0 100%;
-}
-/* عناوين الأقسام بنفس الميلان (لغة «د» في كل الصفحات) */
-.slant {
-  font-weight: 900;
-  transform: skewX(-8deg);
-  transform-origin: 100% 0;
-}
-[dir="ltr"] .slant {
-  transform-origin: 0 100%;
-}
-.hero-slab {
-  position: absolute;
-  inset-block: -5rem 0;
-  inset-inline-end: -5%;
-  width: 43%;
-  background: var(--sun);
-  transform: skewX(-14deg);
-  transform-origin: top;
-  border-end-end-radius: 64px;
-}
-[dir="ltr"] .hero-slab {
-  transform: skewX(14deg);
-}
-.hero-slab::after,
-.journey::before {
-  background-image: repeating-linear-gradient(-14deg, transparent 0 34px, rgb(255 255 255 / 0.2) 34px 36px);
-}
-.hero-slab::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-[data-theme="dark"] .hero-slab,
-[data-theme="dark"] .journey::before {
-  background-color: color-mix(in oklab, var(--sun) 72%, var(--color-canvas));
-}
-
-.journey {
-  position: relative;
-  min-height: 34rem;
-}
-.jc {
-  position: absolute;
-  width: min(20rem, 84%);
-  padding: 1.05rem 1.2rem;
-  border-radius: 26px;
-  background: var(--surface);
-  color: var(--heading);
-  box-shadow: 0 26px 50px -26px rgb(60 40 0 / 0.55);
-  animation: jc-in 0.8s var(--ease-spring) backwards;
-  animation-delay: calc(var(--intro-offset, 0s) + 0.45s + var(--i, 0) * 0.18s);
-}
-html:not(.intro-done) .jc {
-  animation-play-state: paused;
-}
-@keyframes jc-in {
-  from {
-    opacity: 0;
-    translate: 0 28px;
-    scale: 0.94;
-  }
-}
-.jc-1 {
-  top: 1.5rem;
-  inset-inline-start: 6%;
-  rotate: 3deg;
-}
-.jc-2 {
-  top: 11.25rem;
-  inset-inline-end: 0;
-  width: min(21.5rem, 90%);
-  rotate: -3deg;
-}
-.jc-3 {
-  top: 24rem;
-  inset-inline-start: 10%;
-  rotate: 2deg;
-  background: var(--jc-dark);
-  color: #fff;
-}
-.jc p {
-  margin-top: 0.6rem;
-  font-size: 1.02rem;
-  line-height: 1.65;
-}
-.jc-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  border-radius: 999px;
-  padding: 0.3rem 0.7rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-.jc-tag-mint {
-  background: color-mix(in oklab, var(--brand) 13%, var(--surface));
-  color: var(--color-brand-700);
-}
-.jc-tag-sun {
-  background: color-mix(in oklab, var(--sun) 30%, var(--surface));
-  color: #7a5200;
-}
-.jc-3 .jc-tag-sun {
-  background: var(--sun);
-  color: #1f2a24;
-}
-[data-theme="dark"] .jc-tag-sun:not(.jc-3 *) {
-  color: #f5c542;
-}
-.jc-co {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.7rem;
-}
-.jc-co b {
-  display: block;
-  font-weight: 800;
-}
-.jc-av {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.9rem;
-  height: 2.9rem;
-  border-radius: 16px;
-  background: var(--brand);
-  color: #06130c;
-  font-weight: 800;
-}
-.jc-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.7rem;
-  margin-top: 0.15rem;
-  font-size: 0.8rem;
-  color: var(--color-slate-500);
-}
-.jc-meta > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
-}
-.jc-price {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 0.8rem;
-}
-.jc-price b {
-  font-size: 1.85rem;
-  font-weight: 800;
-}
-.jc-ok {
-  border-radius: 999px;
-  background: var(--brand);
-  color: #06130c;
-  padding: 0.55rem 1rem;
-  font-size: 0.88rem;
-  font-weight: 800;
-}
-/* الجوال والتابلت: الشريحة الصفراء تصير خلف البطاقات بس */
-@media (max-width: 1023px) {
-  .journey {
-    min-height: 23.5rem;
-    margin-inline: -0.25rem;
-  }
-  .journey::before {
-    content: "";
-    position: absolute;
-    inset: -0.5rem -1.5rem;
-    background-color: var(--sun);
-    border-radius: 32px;
-    transform: skewY(-4deg);
-  }
-  .jc {
-    width: min(17.5rem, 80%);
-    padding: 0.85rem 1rem;
-  }
-  .jc-1 {
-    top: 0.75rem;
-  }
-  .jc-2 {
-    top: 7.6rem;
-    width: min(19rem, 86%);
-  }
-  .jc-3 {
-    top: 16.8rem;
-  }
-  .jc p {
-    font-size: 0.92rem;
-  }
-  .jc-price b {
-    font-size: 1.45rem;
-  }
-}
-
-.ask-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-top: 1.75rem;
-  padding: 0.4rem;
-  border-radius: 999px;
-  background: #1f2a24;
-  box-shadow: 0 18px 40px -24px rgb(20 40 30 / 0.6);
-}
-[data-theme="dark"] .ask-bar {
-  background: color-mix(in oklab, var(--brand) 12%, #101814);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.ask-bar:focus-within {
-  outline: 3px solid color-mix(in oklab, var(--sun) 75%, transparent);
-  outline-offset: 3px;
-}
-.ask-input {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0.85rem 1.1rem;
-  color: #fff;
-  font-size: 1.05rem;
-  outline: none;
-}
-.ask-input::placeholder {
-  color: #b9d6c6;
-}
-.ask-mic {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.9rem;
-  height: 2.9rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.1);
-  color: #fff;
-  transition: background-color 0.2s ease;
-}
-.ask-mic:hover {
-  background: rgb(255 255 255 / 0.18);
-}
-.ask-mic.is-on {
-  background: var(--pop);
-}
-.ask-go {
-  flex: none;
-  border-radius: 999px;
-  background: var(--sun);
-  color: #1f2a24;
-  padding: 0.95rem 1.6rem;
-  font-size: 1.05rem;
-  font-weight: 800;
-  transition: transform 0.3s var(--ease-spring), filter 0.2s ease;
-}
-.ask-go:hover {
-  filter: brightness(1.05);
-  transform: translateY(-1px) scale(1.02);
-}
-@media (max-width: 639px) {
-  .ask-input {
-    padding-inline: 0.8rem;
-    font-size: 1rem;
-  }
-  .ask-go {
-    padding: 0.85rem 1.05rem;
-  }
-}
-.pill-outline {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  border: 2px solid var(--heading);
-  border-radius: 999px;
-  background: var(--surface);
-  padding: 0.38rem 0.95rem;
-  color: var(--heading);
-  font-size: 0.95rem;
-  font-weight: 600;
-  transition: background-color 0.2s ease, color 0.2s ease;
-}
-.pill-outline:hover {
-  background: var(--heading);
-  color: var(--surface);
-}
-
-/* مربعات الخدمات (بنتو): ألوان باستيل، وأول خدمة كبيرة على الشاشات العريضة */
-.bento-tile {
-  min-height: 9.5rem;
-  border-color: transparent;
-  border-radius: 26px;
-  background: var(--tone-bg);
-  padding: 1.1rem;
-}
-/*
-  مرور الماوس على المربعات: حركة بس (ترتفع والأيقونة تميل) بدون ظل ولمعة وتغيير زوايا —
-  الرسم من جديد كان يعلّق السكرول لما الماوس يعدّي عليها (قسناها)، والحركة وحدها ما تحتاج رسم.
-*/
-.bento-tile.spot::before {
-  display: none;
-}
-.bento-tile:hover,
-.bento-tile:focus-visible {
-  border-color: transparent;
-  box-shadow: none;
-}
-.bento-tile:hover .service-icon,
-.bento-tile:focus-visible .service-icon {
-  border-radius: 15px;
-  background: rgb(255 255 255 / 0.75);
-  color: var(--heading);
-}
-/* الأيقونة فوق، والاسم مع الوصف تحت */
-.bento-tile > span:nth-child(2) {
-  margin-top: auto;
-}
-.bento-tile .service-icon {
-  background: rgb(255 255 255 / 0.75);
-  color: var(--heading);
-}
-[data-theme="dark"] .bento-tile .service-icon {
-  background: rgb(0 0 0 / 0.2);
-}
-@media (min-width: 1024px) {
-  .bento-grid.bento-big > .bento-tile:first-child {
-    grid-column: span 2;
-    grid-row: span 2;
-    padding: 1.6rem;
-  }
-  .bento-grid.bento-big > .bento-tile:first-child .service-icon {
-    width: 5rem;
-    height: 5rem;
-    border-radius: 26px;
-  }
-  .bento-grid.bento-big > .bento-tile:first-child .service-icon svg {
-    width: 2.4rem;
-    height: 2.4rem;
-  }
-  .bento-grid.bento-big > .bento-tile:first-child > span:nth-child(2) {
-    font-size: 2rem;
-    font-weight: 900;
-  }
 }
 /* العنوان: كل سطر يظهر من خلف قناع (حركة الكتابة نفسها هي العنصر المتحرك وليس لونًا مختلفًا) */
 .line-mask {
@@ -1970,15 +1559,7 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   opacity: 1;
   transform: none;
 }
-/* العناوين المايلة (لغة «د») تحافظ على ميلانها قبل الحركة وبعدها */
-.reveal-on [data-reveal] h2.h-section {
-  transform: translateY(22px) skewX(-8deg);
-}
-.reveal-on [data-reveal].in-view h2.h-section {
-  transform: skewX(-8deg);
-}
-/* البطاقات: كل بطاقة لوحدها لحظة ما توصلها، والبطاقات المتجاورة بفارق بسيط (--i = رقم العمود) */
-/* ظهور بالتدريج بس (بدون تحريك ولا تتابع): التحريك كان يعلّق السكرول وهي تظهر — قسناها: ~15 فريم بطيء ← ~5 */
+/* البطاقات: ظهور بالتدريج بس (بدون تحريك ولا تتابع) — التحريك كان يعلّق السكرول وهي تظهر */
 .reveal-on .reveal-items > * {
   opacity: 0;
   transition: opacity 0.35s ease;
@@ -1989,6 +1570,15 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
 /* الحركات الداخلية (بلاطات، رسوم بيانية، أشرطة، خط الخطوات) تنتظر وصول المستخدم لقسمها */
 .reveal-on :is([data-reveal], [data-animate]):not(.in-view) :is(.tile-in, .svg-bar, .bar-x, .spark-draw, .ring-draw, .bar-grow, .type-in, .track-progress, .step-dot, .timeline-item) {
   animation-play-state: paused;
+}
+
+/* الصفحات العامة ترجّع هيكل التحميل مباشرة بدون حاوية — ياخذ نفس عرض الصفحة وهوامشها فما تتحرك لما تجهز */
+main > div > .page-loader,
+.under-header > .page-loader {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
 }
 
 /*
@@ -2026,10 +1616,10 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   --ink: #e8efe9;
   --color-canvas: #0d1310;
   --canvas: #0d1310;
-  --deep: color-mix(in oklab, var(--brand-night, var(--brand)) 26%, #04100b);
-  --mist: color-mix(in oklab, var(--brand-night, var(--brand)) 9%, #0d1310);
+  --deep: color-mix(in oklab, var(--brand) 26%, #04100b);
+  --mist: color-mix(in oklab, var(--brand) 9%, #0d1310);
   --line: #26302a;
-  --brand-text: color-mix(in oklab, var(--brand-night, var(--brand)) 42%, white);
+  --brand-text: color-mix(in oklab, var(--brand) 42%, white);
 
   --color-slate-50: #1a221d;
   --color-slate-100: #202a24;
@@ -2047,16 +1637,16 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   --color-stone-200: #29342d;
   --color-stone-300: #36433b;
 
-  --color-brand-50: color-mix(in oklab, var(--brand-night, var(--brand)) 16%, #141b17);
-  --color-brand-100: color-mix(in oklab, var(--brand-night, var(--brand)) 26%, #141b17);
-  --color-brand-200: color-mix(in oklab, var(--brand-night, var(--brand)) 40%, #141b17);
-  --color-brand-300: color-mix(in oklab, var(--brand-night, var(--brand)) 62%, #141b17);
-  --color-brand-400: color-mix(in oklab, var(--brand-night, var(--brand)) 72%, white);
-  --color-brand-500: color-mix(in oklab, var(--brand-night, var(--brand)) 84%, white);
-  --color-brand-600: color-mix(in oklab, var(--brand-night, var(--brand)) 92%, white);
-  --color-brand-700: var(--brand-night, var(--brand));
-  --color-brand-800: color-mix(in oklab, var(--brand-night, var(--brand)) 80%, black);
-  --color-brand-900: color-mix(in oklab, var(--brand-night, var(--brand)) 62%, black);
+  --color-brand-50: color-mix(in oklab, var(--brand) 16%, #141b17);
+  --color-brand-100: color-mix(in oklab, var(--brand) 26%, #141b17);
+  --color-brand-200: color-mix(in oklab, var(--brand) 40%, #141b17);
+  --color-brand-300: color-mix(in oklab, var(--brand) 62%, #141b17);
+  --color-brand-400: color-mix(in oklab, var(--brand) 72%, white);
+  --color-brand-500: color-mix(in oklab, var(--brand) 84%, white);
+  --color-brand-600: color-mix(in oklab, var(--brand) 92%, white);
+  --color-brand-700: var(--brand);
+  --color-brand-800: color-mix(in oklab, var(--brand) 80%, black);
+  --color-brand-900: color-mix(in oklab, var(--brand) 62%, black);
 
   --color-coral-50: color-mix(in oklab, var(--pop) 14%, #141b17);
   --color-coral-100: color-mix(in oklab, var(--pop) 24%, #141b17);
@@ -2180,10 +1770,6 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
   }
   :where([data-theme="dark"]) :is(.bg-brand-500\!, .bg-brand-600\!).text-white\! {
     color: #06130c !important;
-  }
-  /* القائمة العلوية: الشريحة النشطة فوق المؤشر الفاتح في الليلي */
-  :where([data-theme="dark"]) :is(.nav-pill-active, .nav-pill-active:hover) {
-    color: #06130c;
   }
   /* السوق: الكهرماني في الليلي متوسط الغمق، والأبيض عليه أوضح من الداكن */
   :where([data-theme="dark"]) .market-scope :is(.bg-brand-500, .bg-brand-600, .bg-brand-700).text-white {

@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Search, Building2 } from 'lucide-react';
 import Logo from './Logo.jsx';
 import InstallApp from './InstallApp.jsx';
 import PaymentMethods from './PaymentMethods.jsx';
-import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
 import { savedTextSize, setTextSize } from '../lib/textSize.js';
@@ -122,15 +120,9 @@ export default function Footer() {
             <Logo className="h-[34px]" />
             <p className="mt-4 text-white/70">{tagline}</p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Button variant="white" to="/search"><Search className="size-4.5" /> {tr('دوّر على خدمة', 'Find a service')}</Button>
-            {registration?.companies !== false && (
-              <Button variant="outline-light" to="/business"><Building2 className="size-4.5" /> {tr('سجّل شركتك', 'List your business')}</Button>
-            )}
-          </div>
         </div>
 
-        <div className="grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[repeat(4,1fr)_1.2fr]">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 py-12 lg:grid-cols-[repeat(4,1fr)_1.2fr]">
           {cols.map((c) => (
             <div key={c.title}>
               <h3 className="mb-4 text-sm font-bold text-white">{c.title}</h3>

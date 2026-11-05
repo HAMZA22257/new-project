@@ -222,7 +222,6 @@ function Overview() {
                 icon={ClipboardList}
                 title={tr('ما عندك طلبات مفتوحة', 'No open requests')}
                 description={tr('اختر خدمة وأرسل طلبك لشركة موثّقة، وتابعه من هنا خطوة بخطوة.', 'Pick a service, send a request to a verified company, and follow it here step by step.')}
-                action={<Button to="/services"><Search className="size-4" /> {tr('دوّر على خدمة', 'Find a service')}</Button>}
               />
             )}
           </section>

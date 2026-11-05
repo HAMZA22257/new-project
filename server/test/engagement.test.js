@@ -148,6 +148,9 @@ test('company pages carry structured data so Google can show the rating stars', 
   const faq = await pageMeta('/faq');
   assert.equal(faq.jsonLd['@type'], 'FAQPage');
   assert.ok(faq.jsonLd.mainEntity.length > 0);
+  // روابط غير موجودة: 404 حقيقي، والصفحات المعروفة تبقى عادي
+  for (const p of ['/companies/no-such-co', '/services/no-such', '/tips/no-such', '/no-such-page']) assert.equal((await pageMeta(p)).notFound, true, p);
+  for (const p of ['/search', '/market/wanted', '/login', '/services', `/s/${company.slug}`]) assert.ok(!(await pageMeta(p)).notFound, p);
   // صفحة "خدمة في مدينة": مسار الصفحة + أسئلة وأجوبة الصفحة
   const landing = await pageMeta('/services/ac/riyadh');
   const blocks = [].concat(landing.jsonLd);

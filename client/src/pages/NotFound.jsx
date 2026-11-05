@@ -40,7 +40,9 @@ export default function NotFound() {
           <Button variant="secondary" to="/search"><Search className="size-4.5" /> {tr('دوّر على شركة', 'Find a company')}</Button>
           <Button variant="secondary" to="/now"><Siren className="size-4.5" /> {tr('فزعة الآن', 'Fazaa Now')}</Button>
         </div>
-        <div className="mt-8 text-start"><SearchBox variant="compact" /></div>
+      </div>
+      <div className="mx-auto mt-8 max-w-4xl"><SearchBox variant="compact" /></div>
+      <div className="text-center">
         <PopularServices />
         <p className="mt-6 text-sm text-slate-500">{tr('تحس فيه خطأ؟', 'Think this is a mistake?')} <Link to="/contact" className="link">{tr('بلّغنا', 'Tell us')}</Link></p>
       </div>

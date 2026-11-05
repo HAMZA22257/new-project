@@ -31,8 +31,6 @@ export function clearSettingsCache() {
 // fazaa (الافتراضي) = ألوان الشعار بروح شبابية: أزرق مخضر أنصع من لون الشعار + برتقالي دافئ + أصفر مشمس + خلفية فاتحة نظيفة
 export const THEME_PRESETS = {
   fazaa: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8' },
-  // «فخامة»: لؤلؤي + حبر + زعفراني، والأزرار سوداء (جرّبه صاحب الموقع ورجع للنعناعي — يبقى اختيار)
-  fakhama: { brand: '#15171a', pop: '#d1452b', sun: '#e4a73a', canvas: '#fbfaf7' },
   // ألوان سابقة متاحة للاختيار من لوحة الإدارة
   palm: { brand: '#0f6a4c', pop: '#c0432a', sun: '#e0a43a', canvas: '#ecefe8' },
   teal: { brand: '#0e7f8f', pop: '#c4561e', sun: '#ffc23d', canvas: '#eaf1f2' },
@@ -79,12 +77,12 @@ const DEFAULTS = {
   content: {
     heroBadgeAr: 'شركات موثّقة بسجل تجاري',
     heroBadgeEn: 'Every business verified by commercial registration',
-    heroTitleAr: 'خرب شي؟',
-    heroTitleEn: 'Something broke?',
-    heroHighlightAr: 'نفزع لك الحين.',
-    heroHighlightEn: 'Help is on the way.',
-    heroSubtitleAr: 'اكتب المشكلة بكلامك ويوصل طلبك لأفضل الشركات الموثّقة في حيّك. توصلك أسعارهم، توافق بضغطة، ويجيك الفني في موعدك.',
-    heroSubtitleEn: 'Describe the problem in your own words and it reaches the best verified companies near you. Get their prices, approve with one tap, and the technician comes on time.',
+    heroTitleAr: 'محتاج خدمة؟',
+    heroTitleEn: 'Need something done?',
+    heroHighlightAr: 'خلّ البحث على فزعة.',
+    heroHighlightEn: 'Fazaa has you covered.',
+    heroSubtitleAr: 'دوّر على الشركات ومقدمي الخدمات في مدينتك وحيّك، قارن الأسعار والتقييمات وشارات التوثيق، واختر اللي يناسبك.',
+    heroSubtitleEn: 'Find trusted, verified service companies in your city. Compare prices, reviews and credentials — then choose the one that’s right for you.',
     ctaTitleAr: 'عملاؤك يدوّرون عليك الحين. خلّهم يلقونك.',
     ctaTitleEn: 'Customers are looking for you. Make sure they find you.',
     ctaTextAr: 'سجّل شركتك برقم السجل التجاري، أضف خدماتك وأسعارك، وتجيك الطلبات والاتصالات على طول. التسجيل مجاني.',
