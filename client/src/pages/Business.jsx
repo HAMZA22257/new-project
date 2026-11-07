@@ -163,7 +163,7 @@ function Plans() {
       </div>
 
       {/* مقارنة المزايا */}
-      <div className="panel mt-6 overflow-x-auto">
+      <div className="panel mt-6 overflow-x-auto" tabIndex={0}>
         <table className="w-full min-w-[560px] text-[15px]">
           <caption className="sr-only">{tr('مقارنة الباقات', 'Plan comparison')}</caption>
           <thead>

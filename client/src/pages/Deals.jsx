@@ -59,7 +59,7 @@ export function DealCard({ d }) {
       <p className="text-sm text-slate-500">{[s && L(s), area ? L(area) : city && L(city)].filter(Boolean).join(' · ')}</p>
       <p className="mt-2 flex items-baseline gap-2">
         <span className="text-xl font-extrabold text-brand-700 tabular-nums">{formatPrice(d.dealPrice, locale)}</span>
-        <span className="text-sm text-slate-400 line-through tabular-nums">{formatPrice(d.basePrice, locale)}</span>
+        <span className="text-sm text-slate-500 line-through tabular-nums">{formatPrice(d.basePrice, locale)}</span>
         <span className="rounded-full bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-700">-{formatNumber(d.percent, locale)}%</span>
       </p>
       <div className="mt-3"><Progress d={d} /></div>
@@ -151,7 +151,7 @@ export function DealPage() {
         {d.details && <p className="whitespace-pre-line leading-8 text-slate-700">{d.details}</p>}
         <p className="flex flex-wrap items-baseline gap-3">
           <span className="text-3xl font-extrabold text-brand-700 tabular-nums">{formatPrice(d.dealPrice, locale)}</span>
-          <span className="text-lg text-slate-400 line-through tabular-nums">{formatPrice(d.basePrice, locale)}</span>
+          <span className="text-lg text-slate-500 line-through tabular-nums">{formatPrice(d.basePrice, locale)}</span>
           <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-sm font-bold text-rose-700">{tr(`خصم ${formatNumber(d.percent, locale)}%`, `${d.percent}% off`)}</span>
         </p>
         <Progress d={d} />

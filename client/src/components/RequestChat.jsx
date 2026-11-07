@@ -228,6 +228,7 @@ export function RequestChat({ r, side }) {
               ref={fileRef}
               type="file"
               accept="image/*,video/mp4,video/webm,video/quicktime"
+              aria-label={tr('أرفق صورة أو فيديو', 'Attach a photo or video')}
               className="sr-only"
               tabIndex={-1}
               onChange={async (e) => {

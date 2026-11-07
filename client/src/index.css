@@ -1027,6 +1027,15 @@ html:not(.intro-done) .line-mask > span {
 :where([data-theme="dark"]) .dash-link.is-active {
   color: var(--brand-text);
 }
+/* الجوال: الزر النشط معبّى بالنعناع، فالكتابة داكنة مثل باقي الأزرار */
+@media (max-width: 1023px) {
+  :where([data-theme="dark"]) .dash-link.is-active {
+    color: #06130c;
+  }
+  :where([data-theme="dark"]) .market-scope .dash-link.is-active {
+    color: #fff;
+  }
+}
 /* أعمدة الرسوم تطلع من الأسفل بالتتابع، والخطوط والحلقات تنرسم */
 .svg-bar {
   transform-box: fill-box;
@@ -1594,6 +1603,15 @@ footer.deep {
 .modal-closing .modal-panel {
   animation: sink-out 0.17s ease forwards;
 }
+.modal-closing.picker-pop {
+  animation: fade-out 0.15s ease forwards;
+}
+.modal-closing .sheet-backdrop {
+  animation: fade-out 0.17s ease forwards;
+}
+.modal-closing .sheet-panel {
+  animation: sink-out 0.17s ease forwards;
+}
 .toast-out {
   animation: sink-out 0.18s ease forwards;
 }
@@ -1865,7 +1883,9 @@ main > div > .page-loader,
   */
   :where([data-theme="dark"]) :is(.bg-brand-500, .bg-brand-600, .bg-brand-700, .chip-active).text-white,
   :where([data-theme="dark"]) .chip-active,
-  :where([data-theme="dark"]) .chip-active:hover {
+  :where([data-theme="dark"]) .chip-active:hover,
+  :where([data-theme="dark"]) .nav-pill-active,
+  :where([data-theme="dark"]) .nav-pill-active:hover {
     color: #06130c;
   }
   :where([data-theme="dark"]) :is(.bg-brand-500\!, .bg-brand-600\!).text-white\! {

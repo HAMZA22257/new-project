@@ -257,7 +257,7 @@ export default function BulkListings() {
               <Link to="/market/seller/listings" className="link">{tr('إعلاناتي', 'My listings')}</Link>.
             </Alert>
           )}
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>

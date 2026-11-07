@@ -1,0 +1,19 @@
+-- فهارس للأعمدة المرتبطة بالمستخدم والجداول الكبيرة: حذف حساب أو فتح سجله ما يمشي على الجدول كله
+CREATE INDEX IF NOT EXISTS request_events_actor_idx ON request_events (actor_id);
+CREATE INDEX IF NOT EXISTS payments_user_idx ON payments (user_id);
+CREATE INDEX IF NOT EXISTS request_payments_user_idx ON request_payments (user_id);
+CREATE INDEX IF NOT EXISTS market_payments_user_idx ON market_payments (user_id);
+CREATE INDEX IF NOT EXISTS market_messages_order_idx ON market_messages (order_id);
+CREATE INDEX IF NOT EXISTS market_orders_thread_idx ON market_orders (thread_id);
+CREATE INDEX IF NOT EXISTS market_transactions_payment_idx ON market_transactions (payment_id);
+CREATE INDEX IF NOT EXISTS market_transactions_payout_idx ON market_transactions (payout_id);
+CREATE INDEX IF NOT EXISTS questions_user_idx ON questions (user_id);
+CREATE INDEX IF NOT EXISTS question_answers_author_idx ON question_answers (author_id);
+CREATE INDEX IF NOT EXISTS answer_votes_user_idx ON answer_votes (user_id);
+CREATE INDEX IF NOT EXISTS group_deal_members_user_idx ON group_deal_members (user_id);
+CREATE INDEX IF NOT EXISTS customer_coupon_uses_user_idx ON customer_coupon_uses (user_id);
+CREATE INDEX IF NOT EXISTS company_customer_notes_customer_idx ON company_customer_notes (customer_id);
+CREATE INDEX IF NOT EXISTS company_mutes_user_idx ON company_mutes (user_id);
+CREATE INDEX IF NOT EXISTS contact_messages_user_idx ON contact_messages (user_id);
+CREATE INDEX IF NOT EXISTS error_logs_user_idx ON error_logs (user_id);
+CREATE INDEX IF NOT EXISTS service_requests_city_idx ON service_requests (city_id);

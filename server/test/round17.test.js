@@ -177,6 +177,12 @@ test('Fazaa Plus: pay through Moyasar, then double points, an extra payment disc
   await runLoyaltyJobs();
   const [pts] = await ctx.sql`SELECT points FROM loyalty_ledger WHERE reason = 'request_completed' AND request_id = (SELECT id FROM service_requests WHERE ref = ${ref})`;
   assert.equal(pts.points, 40);
+  // الخصم له سقف: 5% من 2000 = 100 ريال، بس أعلى خصم 50
+  const big = await newRequest(customer);
+  await ac.owner.post(`/api/requests/${big}/status`, { status: 'accepted' });
+  await ac.owner.post(`/api/requests/${big}/quote`, { amount: 2000 });
+  const bigPay = await customer.post(`/api/requests/${big}/pay`, {});
+  assert.equal(invoices.get(bigPay.body.url.split('/').pop()).amount, 195000);
   // الإلغاء المتأخر ما ينحسب
   const late = await newRequest(customer);
   await ctx.sql`UPDATE service_requests SET status = 'accepted', instant = true, appointment_date = ${day(0)}::date, appointment_time = 'evening' WHERE ref = ${late}`;

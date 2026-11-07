@@ -92,7 +92,7 @@ async function knowledgeBase() {
   if (kb && Date.now() - kb.at < INDEX_TTL) return kb;
   const [plus, commission] = await Promise.all([plusSettings().catch(() => ({})), serviceCommission().catch(() => ({}))]);
   const facts = {
-    plusMonthly: plus.monthly, plusYearly: plus.yearly, plusPoints: plus.pointsMultiplier, plusDiscount: plus.payDiscountPercent,
+    plusMonthly: plus.monthly, plusYearly: plus.yearly, plusPoints: plus.pointsMultiplier, plusDiscount: plus.payDiscountPercent, plusDiscountMax: plus.payDiscountMaxSar,
     commissionRegular: commission.regularPercent, commissionPro: commission.proPercent,
     freeCancelHours: FREE_CANCEL_HOURS, lateCancelLimit: LATE_CANCEL_LIMIT, releaseDays: RELEASE_DAYS,
   };

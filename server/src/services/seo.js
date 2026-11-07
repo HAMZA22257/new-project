@@ -66,10 +66,18 @@ export async function pageMeta(pathname) {
   const [seo, branding] = await Promise.all([siteSetting('seo'), siteSetting('branding')]);
   const brand = branding.nameAr || 'فزعة';
   const site = { title: seo.titleAr, description: seo.descriptionAr, image: '/og/default.jpg' };
-  const page = (title, description, extra = {}) => ({ ...site, title: `${title} | ${brand}`, description: clip(description), ...extra });
+  const page = (title, description, extra = {}) => ({ ...site, title: title.includes(brand) ? title : `${title} | ${brand}`, description: clip(description), ...extra });
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean).map((p) => decodeURIComponent(p));
 
-  if (!parts.length) return site;
+  if (!parts.length) {
+    return {
+      ...site,
+      jsonLd: [
+        { '@context': 'https://schema.org', '@type': 'Organization', name: brand, url: abs('/'), logo: abs('/brand/apple-touch-icon.png') },
+        { '@context': 'https://schema.org', '@type': 'WebSite', name: brand, url: abs('/'), inLanguage: 'ar', potentialAction: { '@type': 'SearchAction', target: `${abs('/search')}?q={search_term_string}`, 'query-input': 'required name=search_term_string' } },
+      ],
+    };
+  }
   if (parts[0] === 's' && parts.length === 2) return { ...(await pageMeta(`/companies/${parts[1]}`)), canonical: `/companies/${encodeURIComponent(parts[1])}` };
   if (parts[0] === 'c' && parts.length === 2 && /^[a-z0-9-]{3,50}$/.test(parts[1])) {
     const c = await one(sql`SELECT title, subtitle FROM campaign_pages WHERE slug = ${parts[1]} AND is_active`);
@@ -224,8 +232,11 @@ export async function pageMeta(pathname) {
     }
   }
   if (parts[0] === 'tips' && parts.length === 2) {
-    const a = await one(sql`SELECT title_ar, excerpt_ar, body_ar FROM articles WHERE slug = ${parts[1]} AND status = 'published'`);
-    if (a) return page(a.title_ar, a.excerpt_ar || a.body_ar, { type: 'article' });
+    const a = await one(sql`SELECT title_ar, excerpt_ar, body_ar, updated_at FROM articles WHERE slug = ${parts[1]} AND status = 'published'`);
+    if (a) {
+      const jsonLd = { '@context': 'https://schema.org', '@type': 'Article', headline: a.title_ar, description: clip(a.excerpt_ar || a.body_ar), dateModified: new Date(a.updated_at).toISOString(), inLanguage: 'ar', author: { '@type': 'Organization', name: brand }, publisher: { '@type': 'Organization', name: brand } };
+      return page(a.title_ar, a.excerpt_ar || a.body_ar, { type: 'article', jsonLd });
+    }
   }
   // رابط شركة أو خدمة أو مدينة أو مقال مو موجود، أو مسار ما تعرفه الواجهة: 404 حقيقي عشان جوجل ما يأرشفها كصفحات مكررة
   const known = SPA_ROUTES.has(parts[0]) && !(DETAIL_ROUTES.has(parts[0]) && parts.length > 1);
@@ -319,7 +330,7 @@ export function robotsTxt() {
     'User-agent: *',
     'Allow: /',
     // "/company/" بشرطة (وليس "/company") حتى لا تُمنع صفحات الشركات العامة "/companies/..."
-    ...['/api/', '/account', '/company/', '/company$', '/admin', '/market/seller', '/market/orders', '/market/messages', '/login', '/register', '/verify-email', '/reset-password', '/track/'].map(
+    ...['/api/', '/account', '/company/', '/company$', '/admin', '/market/seller', '/market/orders', '/market/messages', '/login', '/register', '/verify-email', '/reset-password', '/forgot-password', '/track/', '/team', '/print/', '/history/', '/market/saved'].map(
       (p) => `Disallow: ${p}`
     ),
     '',

@@ -209,6 +209,7 @@ test('seo: sitemap, robots and preview images', async () => {
   assert.match(robots, /Disallow: \/company\//);
   assert.doesNotMatch(robots, /Disallow: \/companies/);
   assert.match(robots, /Sitemap: .+\/sitemap\.xml/);
+  assert.ok(robots.includes('Disallow: /history/'), 'private history links stay out of Google');
 
   const sitemap = await client.get('/sitemap.xml');
   assert.match(sitemap.headers.get('content-type'), /xml/);

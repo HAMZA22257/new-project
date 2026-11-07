@@ -44,7 +44,7 @@ export function PlusPage() {
   }
   const perks = [
     tr(`نقاط مضاعفة ×${formatNumber(p.pointsMultiplier, locale)} على كل طلب يخلص`, `${p.pointsMultiplier}× points on every completed request`),
-    p.payDiscountPercent > 0 && tr(`خصم إضافي ${formatNumber(p.payDiscountPercent, locale)}% لما تدفع عن طريق فزعة`, `Extra ${p.payDiscountPercent}% off when you pay through Fazaa`),
+    p.payDiscountPercent > 0 && tr(`خصم إضافي ${formatNumber(p.payDiscountPercent, locale)}% (لين ${formatNumber(p.payDiscountMaxSar ?? 50, locale)} ريال) لما تدفع عن طريق فزعة`, `Extra ${p.payDiscountPercent}% off (up to ${p.payDiscountMaxSar ?? 50} SAR) when you pay through Fazaa`),
     tr('ألغِ الحجز الفوري متى ما بغيت بدون ما ينحسب عليك إلغاء متأخر', 'Cancel instant bookings anytime without a late-cancel mark'),
     tr('شارة «فزعة بلس» وأولوية في الدعم', 'A Plus badge and priority support'),
   ].filter(Boolean);

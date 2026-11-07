@@ -320,7 +320,7 @@ export function AdminCities() {
           )}
         </section>
       )}
-      <div className="card overflow-x-auto">
+      <div className="card overflow-x-auto" tabIndex={0}>
         <table className="w-full min-w-[560px] text-[15px]">
           <thead className="bg-slate-50 text-sm text-slate-600">
             <tr>

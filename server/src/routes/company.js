@@ -866,6 +866,9 @@ r.post('/phone/send-code', limits.otp, async (req, res) => {
   if (phoneCodeChannel() === 'sms' && !isSaudiMobile(c.phone)) throw badRequest('sms_saudi_only');
   const last = await one(sql`SELECT created_at FROM phone_otps WHERE company_id = ${c.id} AND channel = 'outbound' ORDER BY id DESC LIMIT 1`);
   if (last && Date.now() - last.created_at.getTime() < 60_000) throw new HttpError(429, 'otp_cooldown', { retryAfter: 60 });
+  // كل رسالة لها تكلفة: حد للموقع كله يوميًا غير حد كل شركة، عشان حسابات كثيرة ما تستهلك الرصيد
+  const [{ sentToday }] = await sql`SELECT count(*)::int AS "sentToday" FROM audit_logs WHERE created_at > now() - interval '1 day' AND action = 'company.phone_code_sent'`;
+  if (sentToday >= config.phoneCodesDailyLimit) throw new HttpError(429, 'otp_daily_limit');
 
   const code = randomDigits(6);
   await sql`DELETE FROM phone_otps WHERE company_id = ${c.id} AND channel = 'outbound'`;

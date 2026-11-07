@@ -44,10 +44,10 @@ function QrDesigns({ company }) {
   return (
     <div className="space-y-6">
       <Alert tone="info">{tr('اطبعها وحطها في المحل أو على السيارة. العميل يمسح الكود بكاميرا جواله ويفتح صفحتك على طول — ونعدّ لك كم واحد مسحها.', 'Print it for your shop or car. Customers scan with their phone camera and land on your page — we count every scan.')}</Alert>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* بوستر A4 */}
         <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-bold">{tr('بوستر للمحل (A4)', 'Shop poster (A4)')}</h3>
             <Button size="sm" onClick={() => printDesign('poster')}><Printer className="size-4" /> {tr('اطبع', 'Print')}</Button>
           </div>
@@ -71,7 +71,7 @@ function QrDesigns({ company }) {
         <div className="space-y-6">
           {/* ستيكر دائري */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold">{tr('ستيكر دائري (10 سم)', 'Round sticker (10 cm)')}</h3>
               <Button size="sm" variant="secondary" onClick={() => printDesign('round')}><Printer className="size-4" /> {tr('اطبع', 'Print')}</Button>
             </div>
@@ -82,7 +82,7 @@ function QrDesigns({ company }) {
           </section>
           {/* ستيكر سيارة */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-bold">{tr('ستيكر للسيارة', 'Car sticker')}</h3>
               <Button size="sm" variant="secondary" onClick={() => printDesign('car')}><Printer className="size-4" /> {tr('اطبع', 'Print')}</Button>
             </div>
@@ -116,7 +116,7 @@ function Widget({ g }) {
       </div>
       <div>
         <p className="label">{tr('الكود', 'Code')}</p>
-        <pre className="overflow-x-auto rounded-2xl bg-slate-900 p-4 text-xs leading-relaxed text-emerald-200" dir="ltr">{code}</pre>
+        <pre className="overflow-x-auto rounded-2xl bg-slate-900 p-4 text-xs leading-relaxed text-emerald-200" tabIndex={0} dir="ltr">{code}</pre>
         <Button className="mt-2" variant="secondary" onClick={() => copy(code)}><Copy className="size-4" /> {tr('انسخ الكود', 'Copy code')}</Button>
       </div>
     </div>

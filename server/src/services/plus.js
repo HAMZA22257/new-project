@@ -14,7 +14,7 @@ import { notify } from './notifications.js';
   الأسعار والمزايا تتعدل من لوحة الإدارة.
 */
 const KEY = 'plus.settings';
-export const PLUS_DEFAULTS = { enabled: true, monthly: 19, yearly: 190, pointsMultiplier: 2, payDiscountPercent: 5 };
+export const PLUS_DEFAULTS = { enabled: true, monthly: 19, yearly: 190, pointsMultiplier: 2, payDiscountPercent: 5, payDiscountMaxSar: 50 };
 export async function plusSettings() {
   return { ...PLUS_DEFAULTS, ...((await getSetting(KEY)) || {}) };
 }
@@ -26,6 +26,7 @@ export async function savePlusSettings(input, userId) {
     yearly: n(input.yearly, 1, 10000, 190),
     pointsMultiplier: Math.round(n(input.pointsMultiplier, 1, 5, 2)),
     payDiscountPercent: Math.round(n(input.payDiscountPercent, 0, 20, 5)),
+    payDiscountMaxSar: Math.round(n(input.payDiscountMaxSar, 0, 1000, 50)),
   };
   await setSetting(KEY, value, userId);
   return value;
@@ -41,7 +42,7 @@ export async function plusStatus(userId) {
     until: u?.plus_until || null,
     available: s.enabled && gateway.moyasarConfigured(),
     prices: { monthly: s.monthly, yearly: s.yearly },
-    perks: { pointsMultiplier: s.pointsMultiplier, payDiscountPercent: s.payDiscountPercent },
+    perks: { pointsMultiplier: s.pointsMultiplier, payDiscountPercent: s.payDiscountPercent, payDiscountMaxSar: s.payDiscountMaxSar },
   };
 }
 

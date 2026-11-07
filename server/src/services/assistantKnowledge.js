@@ -19,6 +19,7 @@ export function knowledge(f = {}) {
   const plusY = f.plusYearly ?? 190;
   const plusPts = f.plusPoints ?? 2;
   const plusDisc = f.plusDiscount ?? 5;
+  const plusMax = f.plusDiscountMax ?? 50;
   const comR = f.commissionRegular ?? 5;
   const comP = f.commissionPro ?? 3;
   return [
@@ -300,7 +301,7 @@ export function knowledge(f = {}) {
       q: ['وش فزعة بلس', 'اشتراك بلس', 'كم سعر الاشتراك', 'مزايا بلس', 'فزعه بلس', 'هل يستاهل الاشتراك', 'كيف اشترك في بلس', 'اصير مشترك في بلس'],
       qEn: ['what is fazaa plus', 'plus subscription', 'plus price'],
       keys: ['بلس', 'اشتراك', 'اشترك', 'مشترك', 'plus', 'subscription'],
-      a: [`👑 فزعة بلس: ${plusM} ريال بالشهر أو ${plusY} بالسنة (بدون تجديد تلقائي). المزايا: نقاط ×${plusPts} على كل طلب، خصم إضافي ${plusDisc}% لما تدفع عن طريق فزعة، وتلغي الحجز الفوري بدون ما ينحسب «إلغاء متأخر».`, `👑 Fazaa Plus: ${plusM} SAR/month or ${plusY}/year (no auto-renewal). Perks: ${plusPts}× points, extra ${plusDisc}% off when paying via Fazaa, and no late-cancel marks on instant bookings.`],
+      a: [`👑 فزعة بلس: ${plusM} ريال بالشهر أو ${plusY} بالسنة (بدون تجديد تلقائي). المزايا: نقاط ×${plusPts} على كل طلب، خصم إضافي ${plusDisc}% (لين ${plusMax} ريال) لما تدفع عن طريق فزعة، وتلغي الحجز الفوري بدون ما ينحسب «إلغاء متأخر».`, `👑 Fazaa Plus: ${plusM} SAR/month or ${plusY}/year (no auto-renewal). Perks: ${plusPts}× points, extra ${plusDisc}% off (up to ${plusMax} SAR) when paying via Fazaa, and no late-cancel marks on instant bookings.`],
       links: [{ l: ['فزعة بلس', 'Fazaa Plus'], to: '/account/plus' }],
       rel: ['points', 'cancel'],
     },

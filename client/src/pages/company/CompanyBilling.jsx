@@ -166,7 +166,7 @@ function PayDialog({ plan, data, companyName, onClose, onDone }) {
         <div className="flex items-baseline justify-between rounded-2xl bg-[var(--mist)] px-4 py-3">
           <span className="text-slate-600">{tr('المبلغ', 'Amount')}</span>
           <span className="flex items-baseline gap-2">
-            {deal && <span className="text-base text-slate-400 line-through tabular-nums">{formatPrice(plan.price, locale)}</span>}
+            {deal && <span className="text-base text-slate-500 line-through tabular-nums">{formatPrice(plan.price, locale)}</span>}
             <span className="text-2xl font-extrabold tabular-nums text-ink-700">{formatPrice(price, locale)}</span>
           </span>
         </div>
@@ -451,7 +451,7 @@ export default function CompanyBilling({ data: companyData }) {
         {data.payments.length === 0 ? (
           <p className="text-slate-500">{tr('ما فيه مدفوعات للحين.', 'No payments yet.')}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[640px] text-[15px]">
               <thead className="text-sm text-slate-500">
                 <tr>

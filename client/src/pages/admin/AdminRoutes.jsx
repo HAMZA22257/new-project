@@ -68,7 +68,7 @@ function Growth({ label, g }) {
             <dd className="flex items-center gap-2 font-bold tabular-nums">
               {formatNumber(value, locale)}
               {pct != null && (
-                <span className={cx('flex items-center gap-0.5 text-xs font-semibold', pct >= 0 ? 'text-emerald-600' : 'text-red-600')} dir="ltr">
+                <span className={cx('flex items-center gap-0.5 text-xs font-semibold', pct >= 0 ? 'text-emerald-700' : 'text-red-600')} dir="ltr">
                   {pct >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
                   {pct > 0 ? '+' : ''}{pct}%
                 </span>

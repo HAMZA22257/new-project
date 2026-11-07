@@ -120,18 +120,18 @@ export function MarketHome() {
             </div>
           </div>
           {/* لوحة الشروط بشكل بطاقة بيانات */}
-          <dl className="animate-rise overflow-hidden rounded-[26px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-lift)]" style={{ '--delay': '280ms' }}>
+          <div className="animate-rise overflow-hidden rounded-[26px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-lift)]" style={{ '--delay': '280ms' }}>
             <div className="market-stripe h-1.5" aria-hidden="true" />
             {facts.map((f) => (
               <div key={f.k} className="flex items-start gap-3 border-b border-[var(--line)] px-5 py-4 last:border-0">
                 <span className="market-icon size-10 rounded-xl!"><f.icon className="size-5" aria-hidden="true" /></span>
-                <div>
+                <dl>
                   <dt className="text-xs font-semibold text-slate-500">{f.k}</dt>
                   <dd className="mt-0.5 font-semibold text-ink-700">{f.v}</dd>
-                </div>
+                </dl>
               </div>
             ))}
-          </dl>
+          </div>
         </div>
       </section>
 

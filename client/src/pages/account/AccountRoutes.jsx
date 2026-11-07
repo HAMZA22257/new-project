@@ -46,7 +46,7 @@ function RequestCard({ r, to, i = 0, reorder = false }) {
   const stopped = r.status === 'rejected' || r.status === 'cancelled';
   const step = (PROGRESS[r.status] || 1) + (r.hasReview ? 1 : 0);
   return (
-    <li style={{ '--i': i % 2 }}>
+    <li className="min-w-0" style={{ '--i': i % 2 }}>
       <Link to={to} className="panel spot group relative isolate flex h-full flex-col gap-4 p-4 transition duration-300 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)] sm:p-5">
         <div className="flex items-start gap-3.5">
           <span className="service-icon"><Icon name={r.serviceIcon} className="size-[22px]" /></span>
@@ -68,7 +68,7 @@ function RequestCard({ r, to, i = 0, reorder = false }) {
             <span key={s} className={cx('h-1.5 flex-1 rounded-full', stopped ? 'bg-slate-200' : s <= step ? 'bg-brand-500' : 'bg-slate-200')} />
           ))}
         </div>
-        <div className="flex items-center justify-between gap-2 text-sm text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
           <span><bdi className="font-mono">{r.ref}</bdi> — {formatDate(r.createdAt, locale)}</span>
           <span className="flex items-center gap-2">
             {r.quoteGroup && <Badge tone="brand">{r.quoteAmount != null ? formatPrice(r.quoteAmount, locale) : tr('عرض سعر', 'Quote')}</Badge>}
@@ -118,9 +118,9 @@ function PastCompanies() {
       <h2 className="mb-3 text-lg font-bold">{tr('شركات تعاملت معها قبل', 'Companies you’ve used before')}</h2>
       <ul className="grid gap-3 sm:grid-cols-2">
         {list.map((c) => (
-          <li key={c.id} className="panel flex items-center gap-3 p-4">
+          <li key={c.id} className="panel flex min-w-0 flex-wrap items-center gap-3 p-4">
             <Avatar src={c.logo} name={c.name} size="size-12" className="rounded-xl" />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-40">
               <Link to={`/companies/${c.slug}`} className="line-clamp-2 font-bold leading-snug hover:text-brand-700">{c.name}</Link>
               <p className="truncate text-sm text-slate-500">
                 {L(c.lastService)} · {formatDate(c.lastAt, locale)}

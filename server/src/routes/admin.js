@@ -95,7 +95,7 @@ async function integrationsStatus() {
     whatsappLink: whatsappLinkStatus(),
     // الرابط الذي يُضاف في Google Cloud (ليس سرًا) — المفاتيح نفسها لا تُعرض
     google: { ...googleStatus(), redirectUri: googleRedirectUri() },
-    wathq: wathqStatus(),
+    wathq: { ...wathqStatus(), usedToday: (await one(sql`SELECT paid FROM wathq_usage WHERE day = CURRENT_DATE`))?.paid ?? 0, dailyLimit: config.wathq.dailyLimit, costSar: config.wathq.costSar },
     payments: moyasarStatus(),
     antivirus: antivirusStatus(),
     storage: { ...storage.status(), ...storageCheck },
@@ -1017,7 +1017,7 @@ r.get('/billing/plus', async (_req, res) => {
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM users WHERE plus_until > now()`;
   res.json({ plus: await plusSettings(), subscribers: n });
 });
-r.put('/billing/plus', requireRecentMfa, validate({ body: z.object({ enabled: z.boolean(), monthly: z.coerce.number().min(1).max(1000), yearly: z.coerce.number().min(1).max(10000), pointsMultiplier: z.coerce.number().int().min(1).max(5), payDiscountPercent: z.coerce.number().int().min(0).max(20) }) }), async (req, res) => {
+r.put('/billing/plus', requireRecentMfa, validate({ body: z.object({ enabled: z.boolean(), monthly: z.coerce.number().min(1).max(1000), yearly: z.coerce.number().min(1).max(10000), pointsMultiplier: z.coerce.number().int().min(1).max(5), payDiscountPercent: z.coerce.number().int().min(0).max(20), payDiscountMaxSar: z.coerce.number().int().min(0).max(1000).optional() }) }), async (req, res) => {
   const plus = await savePlusSettings(req.v.body, req.user.id);
   await audit(req, 'admin.plus_updated', { meta: plus });
   res.json({ plus });

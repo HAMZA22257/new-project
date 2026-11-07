@@ -56,7 +56,7 @@ function MonthExport() {
   return (
     <section className="panel flex flex-wrap items-end justify-between gap-3 p-4">
       <p className="text-sm text-slate-600">{tr('ملف Excel لطلبات الشهر المكتملة (القيمة، الضريبة، الدفع، العمولة، الإكرامية) — جاهز للمحاسب.', 'An Excel file of the month’s completed requests — ready for your accountant.')}</p>
-      <div className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <TextField className="w-44" type="month" label={tr('الشهر', 'Month')} value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         <AccountantExport month={month} />
       </div>

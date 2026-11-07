@@ -158,7 +158,7 @@ export function CoverageCard() {
     <section className="panel p-5 sm:p-6">
       <h2 className="text-lg font-bold">{tr('تغطية الخدمات (آخر 30 يوم)', 'Service coverage (last 30 days)')}</h2>
       <p className="mt-1 text-sm text-slate-500">{tr('خدمات عليها طلب في مدن ما فيها شركات كفاية — هنا تجيب شركات جديدة (ادعهم من رابط «للشركات»).', 'Where demand outpaces companies — recruit here.')}</p>
-      <div className="mt-3 overflow-x-auto">
+      <div className="mt-3 overflow-x-auto" tabIndex={0}>
         <table className="w-full min-w-[480px] text-sm">
           <thead className="text-slate-500"><tr className="border-b border-[var(--line)]"><th className="py-2 text-start font-semibold">{tr('الخدمة', 'Service')}</th><th className="py-2 text-start font-semibold">{tr('المدينة', 'City')}</th><th className="py-2 text-start font-semibold">{tr('طلبات', 'Demand')}</th><th className="py-2 text-start font-semibold">{tr('شركات', 'Companies')}</th><th className="py-2 text-start font-semibold">{tr('ضاعت', 'Lost')}</th></tr></thead>
           <tbody>
@@ -589,7 +589,7 @@ export function AdminPerformance() {
           {tr('أرقام 75% من الزوار (آخر 7 أيام). الأخضر ممتاز، الأصفر يحتاج تحسين، الأحمر بطيء.', '75th percentile of real visitors (last 7 days). Green is good, amber needs work, red is slow.')}
         </p>
         {rows.size ? (
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto" tabIndex={0}>
             <table className="w-full text-[15px]">
               <thead className="text-sm text-slate-500">
                 <tr>

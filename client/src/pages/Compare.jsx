@@ -71,7 +71,7 @@ export default function ComparePage() {
     <div>
       <PageHero title={tr('قارن الشركات', 'Compare companies')} subtitle={tr('التقييم والسعر والخبرة والتوثيق جنب بعض — واختر وأنت مرتاح.', 'Ratings, prices, experience and verification side by side.')} />
       <div className="container-page py-8">
-        <div className="overflow-x-auto pb-2">
+        <div className="overflow-x-auto pb-2" tabIndex={0}>
           <div className="grid min-w-[620px] gap-3" style={{ gridTemplateColumns: `minmax(130px, 0.8fr) repeat(${list.length}, minmax(0, 1fr))` }}>
             <div />
             {list.map((d, i) => (

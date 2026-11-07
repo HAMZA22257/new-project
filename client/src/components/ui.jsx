@@ -392,15 +392,8 @@ export function Pagination({ page, pageSize, total, onChange }) {
   );
 }
 
-export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg' }) {
-  const ref = useRef(null);
-  const { tr } = useI18n();
-  const inMarket = useLocation().pathname.startsWith('/market');
-  // آخر onClose في ref: لو الصفحة تعيد الرسم مع كل حرف (onClose جديد كل مرة)، ما نرجّع المؤشر لأول خانة
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  // نوافذ تنشال من الصفحة كلها وهي مفتوحة ({x && <Modal open />}): نسخة منها تختفي بنفس الحركة
-  const rootRef = useRef(null);
+/** لحظة ما ينشال العنصر من الصفحة: نسخة منه تختفي بحركة قصيرة بدل ما ينقطع فجأة (النوافذ وقوائم الاختيار) */
+export function useCloseGhost(rootRef, open, host) {
   const openRef = useRef(open);
   const openedAt = useRef(0);
   openRef.current = open;
@@ -418,11 +411,23 @@ export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg
       ghost.setAttribute('aria-hidden', 'true');
       ghost.inert = true;
       ghost.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
-      document.body.append(ghost);
+      (host?.current || document.body).append(ghost);
       setTimeout(() => ghost.remove(), 180);
     },
     []
   );
+}
+
+export function Modal({ open, onClose, title, children, footer, size = 'max-w-lg' }) {
+  const ref = useRef(null);
+  const { tr } = useI18n();
+  const inMarket = useLocation().pathname.startsWith('/market');
+  // آخر onClose في ref: لو الصفحة تعيد الرسم مع كل حرف (onClose جديد كل مرة)، ما نرجّع المؤشر لأول خانة
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // نوافذ تنشال من الصفحة كلها وهي مفتوحة ({x && <Modal open />}): نسخة منها تختفي بنفس الحركة
+  const rootRef = useRef(null);
+  useCloseGhost(rootRef, open);
   // الإغلاق بحركة قصيرة: تبقى مرسومة بآخر محتوى لحظة ما تنقفل
   const [mounted, setMounted] = useState(open);
   const last = useRef({ title, children, footer });

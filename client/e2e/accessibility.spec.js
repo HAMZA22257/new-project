@@ -18,9 +18,10 @@ const pages = () => [
   ['login', '/login'],
   ['faq', '/faq'],
   ['score', '/fazaa-score'],
+  ['market', '/market'],
 ];
 
-for (const [name, url] of [['home', '/'], ['search', ''], ['company', ''], ['login', ''], ['faq', ''], ['score', '']]) {
+for (const [name, url] of [['home', '/'], ['search', ''], ['company', ''], ['login', ''], ['faq', ''], ['score', ''], ['market', '']]) {
   test(`accessibility: ${name}`, async ({ page }) => {
     const target = url || pages().find(([n]) => n === name)[1];
     await page.goto(target);

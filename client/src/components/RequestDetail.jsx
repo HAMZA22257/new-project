@@ -517,29 +517,29 @@ export default function RequestDetail({ side }) {
               <CalendarX2 className="size-4.5" /> {tr(`سبب الإلغاء: ${cancelReasonLabel(r.cancelReason, tr)}`, `Cancelled because: ${cancelReasonLabel(r.cancelReason, tr)}`)}
             </p>
           )}
-          <dl className="mt-5 grid gap-3 text-[15px] sm:grid-cols-2">
+          <div className="mt-5 grid gap-3 text-[15px] sm:grid-cols-2">
             <div className="flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3 sm:col-span-2">
               <MapPin className="mt-0.5 size-4.5 shrink-0 text-brand-600" />
-              <div>
+              <dl>
                 <dt className="sr-only">{tr('الموقع', 'Location')}</dt>
                 <dd className="font-semibold text-slate-800">{[L(city), area ? L(area) : r.district].filter(Boolean).join(' — ')}</dd>
                 {r.address && <dd className="text-slate-600">{r.address}</dd>}
                 {r.contactHidden && <dd className="text-sm text-slate-500">{tr('العنوان التفصيلي يطلع بعد قبول الطلب', 'Full address shown after acceptance')}</dd>}
-              </div>
+              </dl>
             </div>
             {/* الوقت اللي اختاره العميل وهو يطلب — بعنوان واضح عشان ما يلخبط مع موعد الزيارة المحدد */}
             {!r.appointment && (
               <div className="flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3 sm:col-span-2">
                 <Clock className="mt-0.5 size-4.5 shrink-0 text-brand-600" />
-                <div>
+                <dl>
                   <dt className="text-sm text-slate-500">{side === 'customer' ? tr('الوقت اللي يناسبك', 'Your preferred time') : tr('الوقت اللي يناسب العميل', 'Customer’s preferred time')}</dt>
                   <dd className="font-semibold text-slate-800">
                     {[r.preferredDate && formatDate(r.preferredDate, locale), tr(...TIME[r.preferredTime || 'any'])].filter(Boolean).join(' — ')}
                   </dd>
-                </div>
+                </dl>
               </div>
             )}
-          </dl>
+          </div>
           {r.attachments.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2">
               {r.attachments.map((src) => (

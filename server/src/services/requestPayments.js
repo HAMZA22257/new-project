@@ -121,7 +121,10 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     let discount = 0;
     // فزعة بلس: خصم إضافي (تتحمله فزعة)
     const [cu] = await tx`SELECT plus_until FROM users WHERE id = ${user.id}`;
-    if (isPlus(cu)) discount += Math.floor((gross * (await plusSettings()).payDiscountPercent) / 100);
+    if (isPlus(cu)) {
+      const plus = await plusSettings();
+      discount += Math.min(Math.floor((gross * plus.payDiscountPercent) / 100), plus.payDiscountMaxSar * 100);
+    }
     if (usePoints) {
       // قفل لكل عميل: ما تنصرف نفس النقاط على دفعتين بنفس اللحظة
       await tx`SELECT pg_advisory_xact_lock(73215400, ${user.id})`;

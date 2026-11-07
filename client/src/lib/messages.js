@@ -103,6 +103,7 @@ const ERRORS = {
   phone_not_mobile: ['التوثيق برسالة يحتاج رقم جوال (مو أرضي). الأرقام الأرضية يتحقق منها فريقنا باتصال.', 'Verification by message needs a mobile number (not a landline). Our team verifies landlines by phone.'],
   sms_saudi_only: ['الرسائل النصية للأرقام السعودية بس. وثّق رقمك عن طريق الواتساب بدالها.', 'Text messages are for Saudi numbers only. Verify your number via WhatsApp instead.'],
   phone_already_verified: ['الرقم موثّق من قبل.', 'Phone already verified.'],
+  otp_daily_limit: ['وصلنا الحد اليومي لرموز الجوال. جرّب بكرة، أو وثّق رقمك برسالة واتساب.', 'The daily limit for phone codes was reached. Try tomorrow, or verify by WhatsApp message.'],
   otp_cooldown: ['انتظر دقيقة قبل ما تطلب رمز جديد.', 'Wait a minute before requesting a new code.'],
   otp_expired: ['الرمز انتهت صلاحيته. اطلب رمز جديد.', 'The code expired. Request a new one.'],
   has_open_requests: ['عندك طلبات أو طلبيات شغالة للحين. خلّصها أو ألغِها، وبعدين تقدر تحذف الحساب.', 'You still have requests or orders in progress. Finish or cancel them, then you can delete your account.'],

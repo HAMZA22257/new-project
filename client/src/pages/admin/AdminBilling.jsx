@@ -285,7 +285,7 @@ function Subscriptions() {
         ]} />
       </div>
       {isLoading ? <PageLoader /> : data.subscriptions.length ? (
-        <div className="card overflow-x-auto">
+        <div className="card overflow-x-auto" tabIndex={0}>
           <table className="w-full min-w-[640px] text-[15px]">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
@@ -344,7 +344,7 @@ function Payments() {
         ]} />
       </div>
       {isLoading ? <PageLoader /> : data.payments.length ? (
-        <div className="card overflow-x-auto">
+        <div className="card overflow-x-auto" tabIndex={0}>
           <table className="w-full min-w-[760px] text-[15px]">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
@@ -429,11 +429,11 @@ function PlusSettings() {
 }
 function PlusForm({ p, subscribers, onSaved }) {
   const { tr } = useI18n();
-  const f = useForm({ enabled: p.enabled, monthly: String(p.monthly), yearly: String(p.yearly), pointsMultiplier: String(p.pointsMultiplier), payDiscountPercent: String(p.payDiscountPercent) });
+  const f = useForm({ enabled: p.enabled, monthly: String(p.monthly), yearly: String(p.yearly), pointsMultiplier: String(p.pointsMultiplier), payDiscountPercent: String(p.payDiscountPercent), payDiscountMaxSar: String(p.payDiscountMaxSar ?? 50) });
   async function submit(e) {
     e.preventDefault();
     const v = f.values;
-    const res = await f.submit(() => put('/admin/billing/plus', { enabled: v.enabled, monthly: Number(v.monthly), yearly: Number(v.yearly), pointsMultiplier: Number(v.pointsMultiplier), payDiscountPercent: Number(v.payDiscountPercent) }));
+    const res = await f.submit(() => put('/admin/billing/plus', { enabled: v.enabled, monthly: Number(v.monthly), yearly: Number(v.yearly), pointsMultiplier: Number(v.pointsMultiplier), payDiscountPercent: Number(v.payDiscountPercent), payDiscountMaxSar: Number(v.payDiscountMaxSar) }));
     if (res?.plus) onSaved();
   }
   return (
@@ -449,6 +449,7 @@ function PlusForm({ p, subscribers, onSaved }) {
         <TextField type="number" min="1" label={tr('سنوي (ريال)', 'Yearly (SAR)')} value={f.values.yearly} onChange={f.set('yearly')} />
         <TextField type="number" min="1" max="5" label={tr('مضاعفة النقاط', 'Points multiplier')} value={f.values.pointsMultiplier} onChange={f.set('pointsMultiplier')} />
         <TextField type="number" min="0" max="20" label={tr('خصم الدفع (%)', 'Payment discount (%)')} value={f.values.payDiscountPercent} onChange={f.set('payDiscountPercent')} />
+        <TextField type="number" min="0" max="1000" label={tr('أعلى خصم للطلب (ريال)', 'Max discount per request (SAR)')} value={f.values.payDiscountMaxSar} onChange={f.set('payDiscountMaxSar')} />
         <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
       </form>
     </section>

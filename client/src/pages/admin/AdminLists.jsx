@@ -62,7 +62,7 @@ export function AdminUsers() {
       <ErrorAlert error={error} />
       {isLoading ? <PageLoader /> : (
         <>
-          <div className="card overflow-x-auto">
+          <div className="card overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[720px] text-[15px]">
               <thead className="bg-slate-50 text-sm text-slate-600">
                 <tr>
@@ -461,7 +461,7 @@ export function AdminRequests() {
       ]} />
       {isLoading ? <PageLoader /> : (
         <>
-          <div className="card overflow-x-auto">
+          <div className="card overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[640px] text-[15px]">
               <thead className="bg-slate-50 text-sm text-slate-600">
                 <tr>
@@ -587,7 +587,7 @@ export function AdminAudit() {
       ]} />
       {isLoading ? <PageLoader /> : (
         <>
-          <div className="card overflow-x-auto">
+          <div className="card overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>

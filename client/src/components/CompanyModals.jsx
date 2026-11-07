@@ -141,6 +141,7 @@ function VideoPick({ video, onChange }) {
         ref={ref}
         type="file"
         accept="video/mp4,video/webm,video/quicktime"
+        aria-label={tr('سجّل فيديو', 'Record a video')}
         capture="environment"
         className="sr-only"
         tabIndex={-1}

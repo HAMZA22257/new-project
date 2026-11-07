@@ -725,7 +725,7 @@ function SellerPayouts() {
         <h2 className="mb-3 font-sans text-lg font-bold">{tr('سجل المستحقات', 'Payout history')}</h2>
         <ErrorAlert error={payouts.error} />
         {payouts.isLoading ? <PageLoader /> : payouts.data?.payouts.length ? (
-          <div className="-mx-5 overflow-x-auto px-5">
+          <div className="-mx-5 overflow-x-auto px-5" tabIndex={0}>
             <table className="w-full min-w-[560px] text-sm">
               <thead className="text-start text-slate-500">
                 <tr><th className="py-2 text-start">{tr('الطلب', 'Order')}</th><th className="text-start">{tr('المبلغ', 'Amount')}</th><th className="text-start">{tr('الحالة', 'Status')}</th><th className="text-start">{tr('مرجع التحويل', 'Reference')}</th><th className="text-start">{tr('التاريخ', 'Date')}</th></tr>

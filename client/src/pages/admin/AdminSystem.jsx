@@ -119,8 +119,9 @@ function Integrations() {
 
         <Card icon={Landmark} title={tr('واثق — السجل التجاري', 'Wathq — commercial registration')} status={<StatusBadge ok={i.wathq.configured} label={i.wathq.configured ? tr('مربوط', 'Connected') : tr('تحقق يدوي', 'Manual verification')} />} envVars="WATHQ_API_KEY">
           <p>
+            {i.wathq.configured && <span className="mb-1 block font-semibold text-slate-800">{tr(`اليوم: ${i.wathq.usedToday} من ${i.wathq.dailyLimit} استعلام (${i.wathq.usedToday * i.wathq.costSar} ريال)`, `Today: ${i.wathq.usedToday} of ${i.wathq.dailyLimit} lookups (SAR ${i.wathq.usedToday * i.wathq.costSar})`)}</span>}
             {i.wathq.configured
-              ? tr('السجل ينفحص تلقائيًا من منصة واثق الرسمية لما تتسجل الشركة، وقرار الموافقة يبقى لكم.', 'CRs are checked automatically via the official Wathq platform; approval stays with you.')
+              ? tr('السجل ينفحص تلقائيًا من منصة واثق الرسمية لما تتسجل الشركة، والشركة المطابقة تنزل لحالها بدون مراجعة منكم.', 'CRs are checked automatically via the official Wathq platform; matching companies go live on their own.')
               : tr('بدون مفتاح واثق، التحقق يكون يدوي بمراجعة وثيقة السجل. ما تطلع أي شارة "موثّق" إلا بعد ما تقبلون الوثيقة.', 'Without a Wathq key, verification is manual from the uploaded CR document. No badge appears until you accept the document.')}
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-2">

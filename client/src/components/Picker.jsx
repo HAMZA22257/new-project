@@ -3,8 +3,15 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { normalize } from '../lib/catalog.js';
-import { cx } from './ui.jsx';
+import { cx, useCloseGhost } from './ui.jsx';
 import { intl } from '../lib/format.js';
+
+/** لوحة القائمة: تختفي بنفس حركة النوافذ لما تتسكر */
+function FadingPanel({ host, ...props }) {
+  const ref = useRef(null);
+  useCloseGhost(ref, true, host);
+  return <div ref={ref} {...props} />;
+}
 
 /** هل الشاشة صغيرة (جوال)؟ — القائمة تطلع من تحت كلوحة بدل قائمة منسدلة */
 function useIsPhone() {
@@ -85,14 +92,14 @@ function PopoverShell({ id, icon: IconC, label, display, placeholder, disabled, 
         <ChevronDown className={cx('size-4.5 shrink-0 text-slate-400 transition duration-300', open && 'rotate-180 text-brand-600')} aria-hidden="true" />
       </button>
       {open && !phone && (
-        <div className={cx('picker-pop absolute top-full z-40 mt-2 max-h-[min(420px,70vh)] overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-2 shadow-[var(--shadow-float)]', wide ? 'start-0 w-[min(340px,90vw)]' : 'inset-x-0 min-w-56')}>
+        <FadingPanel host={wrap} className={cx('picker-pop absolute top-full z-40 mt-2 max-h-[min(420px,70vh)] overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-2 shadow-[var(--shadow-float)]', wide ? 'start-0 w-[min(340px,90vw)]' : 'inset-x-0 min-w-56')}>
           {body}
-        </div>
+        </FadingPanel>
       )}
       {open &&
         phone &&
         createPortal(
-          <div className="fixed inset-0 z-[60]" role="presentation">
+          <FadingPanel className="fixed inset-0 z-[60]" role="presentation">
             <button type="button" className="sheet-backdrop absolute inset-0 bg-black/35" onClick={() => setOpen(false)} aria-label={tr('إغلاق', 'Close')} />
             <div className="sheet-panel absolute inset-x-0 bottom-0 flex max-h-[80dvh] flex-col rounded-t-[30px] bg-[var(--surface)] px-3 pb-[max(env(safe-area-inset-bottom),12px)] shadow-2xl">
               <div className="relative flex items-center justify-between px-2 pb-1 pt-4">
@@ -102,7 +109,7 @@ function PopoverShell({ id, icon: IconC, label, display, placeholder, disabled, 
               </div>
               <div className="flex min-h-0 flex-1 flex-col">{body}</div>
             </div>
-          </div>,
+          </FadingPanel>,
           document.body
         )}
     </div>

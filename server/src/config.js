@@ -164,10 +164,13 @@ export const config = {
     enabled: !isTest && bool(env.WHATSAPP_LINK, true),
   },
 
+  phoneCodesDailyLimit: Math.max(1, int(env.PHONE_CODES_DAILY_LIMIT, 300)),
+
   wathq: {
     apiKey: env.WATHQ_API_KEY || '',
     baseUrl: (env.WATHQ_BASE_URL || 'https://api.wathq.sa/v5/commercialregistration').replace(/\/+$/, ''),
     dailyLimit: Math.max(1, int(env.WATHQ_DAILY_LIMIT, 30)),
+    costSar: 5,
   },
 
   moyasar: {

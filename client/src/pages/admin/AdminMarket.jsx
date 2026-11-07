@@ -39,7 +39,7 @@ function Tag({ map, value }) {
 
 function Table({ head, children, min = 720 }) {
   return (
-    <div className="card overflow-x-auto">
+    <div className="card overflow-x-auto" tabIndex={0}>
       <table className="w-full text-[15px]" style={{ minWidth: min }}>
         <thead className="bg-slate-50 text-sm text-slate-600">
           <tr>{head.map((h) => <th key={h} className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr>

@@ -283,3 +283,17 @@ test('offerings validate price rules and support multiple price lines', async ()
   assert.equal(hijack.status, 404);
   assert.equal((await other.owner.del(`/api/company/offerings/${id}`)).status, 404);
 });
+
+test('phone codes stop at the site-wide daily limit, and the admin page shows Wathq use today', async () => {
+  const { config } = await import('../src/config.js');
+  const { owner } = await draftCompany();
+  const saved = config.phoneCodesDailyLimit;
+  config.phoneCodesDailyLimit = 0;
+  const blocked = await owner.post('/api/company/phone/send-code').finally(() => (config.phoneCodesDailyLimit = saved));
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'otp_daily_limit');
+  await ctx.sql`INSERT INTO wathq_usage (day, paid) VALUES (CURRENT_DATE, 3) ON CONFLICT (day) DO UPDATE SET paid = 3`;
+  const { wathq } = (await admin.get('/api/admin/integrations')).body.integrations;
+  assert.equal(wathq.usedToday, 3);
+  assert.equal(wathq.usedToday * wathq.costSar, 15);
+});

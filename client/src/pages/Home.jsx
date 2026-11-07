@@ -120,9 +120,11 @@ function Hero() {
             </ul>
           </div>
         )}
-        <button type="button" onClick={() => openAssistant()} className="animate-rise mt-4 inline-flex items-center gap-2 rounded-full bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100" style={{ '--delay': '480ms' }}>
+        <button type="button" onClick={() => openAssistant()} className="animate-rise mt-4 flex w-fit items-center gap-2 rounded-full bg-brand-50 max-sm:ms-auto sm:inline-flex px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100" style={{ '--delay': '480ms' }}>
           <Sparkles className="size-4" aria-hidden="true" />
-          {tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}
+          <span className="max-sm:hidden">{tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}</span>
+          {/* الجوال: نص أقصر وعلى الجهة الثانية عشان زر المساعد العائم ما يغطيه */}
+          <span className="sm:hidden">{tr('مو متأكد؟ اسأل مساعد فزعة', 'Not sure? Ask the Fazaa assistant')}</span>
         </button>
         {/* الجوال: الرسمة بعد البحث — أهم شي زر «دوّر» يبان في أول شاشة */}
         <div className="animate-rise -mb-2 mt-8 lg:hidden" style={{ '--delay': '520ms' }}>
@@ -193,7 +195,7 @@ function Categories() {
   const tabs = [{ id: 'all', label: tr('كل الأقسام', 'All categories'), icon: 'grid', count: all.length }, ...categories.map((c) => ({ id: c.id, label: L(c), icon: c.icon, count: c.services.length }))];
 
   return (
-    <section className="container-page py-20" data-reveal>
+    <section className="container-page py-12 sm:py-20" data-reveal>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="h-section">{tr('وش تحتاج اليوم؟', 'What do you need today?')}</h2>
@@ -294,7 +296,7 @@ function Featured() {
   const list = data?.featured || [];
   if (!list.length) return null;
   return (
-    <section className="container-page pt-20" data-reveal>
+    <section className="container-page pt-12 sm:pt-20" data-reveal>
       <div className="mb-7">
         <h2 className="h-section">{tr('شركات مميزة', 'Featured companies')}</h2>
         <p className="lede mt-2 text-[15px]">{tr('شركات مشتركة في باقة Pro تطلع هنا بالتناوب، وعليها علامة واضحة.', 'Pro members take turns appearing here, clearly labeled.')}</p>
@@ -356,18 +358,18 @@ function How() {
     [tr('كلّمهم أو اطلب', 'Get in touch'), tr('اتصل على طول، أو راسلهم واتساب، أو أرسل طلب.', 'Call, message on WhatsApp, or send a request.')],
   ];
   return (
-    <section className="mt-20 border-y border-[var(--line)] bg-[var(--surface)] py-20" data-reveal>
+    <section className="mt-12 sm:mt-20 border-y border-[var(--line)] bg-[var(--surface)] py-12 sm:py-20" data-reveal>
       <div className="container-page">
         <h2 className="h-section">{isAr ? `كيف تشتغل ${brandName}؟` : `How ${brandName} works`}</h2>
         <p className="lede mt-2">{tr('تدوّر وتقارن بدون تسجيل. تحتاج حساب بس لما تطلب أو تحفظ شركة.', 'Search and compare without an account. You only need one to send a request or save a company.')}</p>
         <div className="steps-track mt-12 hidden sm:block" aria-hidden="true"><span /></div>
-        <ol className="mt-6 grid gap-10 sm:grid-cols-3 sm:gap-8">
+        <ol className="mt-6 grid gap-6 sm:grid-cols-3 sm:gap-8">
           {steps.map(([title, text], i) => (
             <li key={title}>
               <span className="flex size-10 items-center justify-center rounded-full bg-brand-600 text-base font-bold text-white tabular-nums ring-4 ring-brand-50">{i + 1}</span>
               <h3 className="mt-4 text-lg font-bold">{title}</h3>
               <p className="mt-1 text-slate-600">{text}</p>
-              <div className="mt-5" aria-hidden="true"><StepArt step={i} /></div>
+              <div className="mt-5 max-sm:hidden" aria-hidden="true"><StepArt step={i} /></div>
             </li>
           ))}
         </ol>
@@ -383,7 +385,7 @@ function Cities() {
   if (!cities.length) return null;
   const shown = all ? cities : cities.slice(0, 12);
   return (
-    <section className="container-page pt-20" data-reveal>
+    <section className="container-page pt-12 sm:pt-20" data-reveal>
       <div className="grid gap-10 lg:grid-cols-[0.75fr_1.25fr] lg:gap-14">
         <div>
           <h2 className="h-section">{tr('في مدينتك', 'In your city')}</h2>
@@ -425,7 +427,7 @@ function Tips() {
   const list = data?.articles.slice(0, 3) || [];
   if (!list.length) return null;
   return (
-    <section className="container-page pt-20" data-reveal>
+    <section className="container-page pt-12 sm:pt-20" data-reveal>
       <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="h-section">{tr('نصائح فزعة', 'Fazaa tips')}</h2>
@@ -435,7 +437,7 @@ function Tips() {
       </div>
       <ul className="reveal-items grid gap-4 md:grid-cols-3">
         {list.map((a, i) => (
-          <li key={a.id} style={{ '--i': i }}>
+          <li key={a.id} className={cx(i === 2 && 'max-md:hidden')} style={{ '--i': i }}>
             <Link to={`/tips/${a.slug}`} className="spot group relative isolate flex h-full flex-col gap-4 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 transition hover:-translate-y-1 hover:border-brand-300 hover:shadow-[var(--shadow-lift)]">
               <span className="service-icon">
                 {a.service ? <Icon name={a.service.icon} className="size-[22px]" /> : <Lightbulb className="size-[22px]" />}
@@ -460,7 +462,7 @@ function CompaniesCta() {
   const monthly = plans.find((p) => p.billingPeriod === 'monthly');
   const yearly = plans.find((p) => p.billingPeriod === 'yearly');
   return (
-    <section className="container-page pt-20" data-reveal>
+    <section className="container-page pt-12 sm:pt-20" data-reveal>
       <div className="deep relative overflow-hidden rounded-[32px] px-6 py-12 sm:px-12 sm:py-16">
         <div className="deep-lines" aria-hidden="true" />
         <div className="relative grid items-center gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:gap-16">

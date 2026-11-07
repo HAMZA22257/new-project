@@ -100,7 +100,7 @@ export default function ProfileCard() {
           >
             <Camera className="size-4.5" />
           </button>
-          <input ref={fileRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} onChange={pick} />
+          <input ref={fileRef} type="file" accept="image/*" aria-label={tr('غيّر الصورة', 'Change photo')} className="sr-only" tabIndex={-1} onChange={pick} />
         </div>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-bold">{user.name}</h2>

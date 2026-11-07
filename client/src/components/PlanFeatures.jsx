@@ -26,7 +26,7 @@ export default function PlanFeatures({ plan }) {
   return (
     <ul className="my-5 space-y-2 text-[15px]">
       {items.map(([on, text]) => (
-        <li key={text} className={cx('flex items-start gap-2', !on && 'text-slate-400 line-through decoration-slate-300')}>
+        <li key={text} className={cx('flex items-start gap-2', !on && 'text-slate-500 line-through decoration-slate-300')}>
           <Check className={cx('mt-1 size-4 shrink-0', on ? 'text-brand-600' : 'text-slate-300')} aria-hidden="true" /> {text}
         </li>
       ))}

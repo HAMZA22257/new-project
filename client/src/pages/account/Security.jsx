@@ -12,6 +12,9 @@ import { formatDate, formatDateTime, timeAgo } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import DeleteAccount from '../../components/DeleteAccount.jsx';
 
+// الخادم يرجع الوصف بالعربي، وهذي الحالة الوحيدة اللي مو اسم متصفح
+const unknownDevice = (label, tr) => (label === 'جهاز غير معروف' ? tr(label, 'Unknown device') : label);
+
 function describeAgent(ua = '') {
   const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
   const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
@@ -46,7 +49,7 @@ function RecoveryCodes({ codes, onClose }) {
         >
           <Copy className="size-4" /> {tr('انسخ', 'Copy')}
         </Button>
-        <Button variant="secondary" size="sm" href={`data:text/plain;charset=utf-8,${encodeURIComponent(`Fazaa recovery codes\n\n${text}`)}`} download="sallah-recovery-codes.txt">
+        <Button variant="secondary" size="sm" href={`data:text/plain;charset=utf-8,${encodeURIComponent(`Fazaa recovery codes\n\n${text}`)}`} download="fazaa-recovery-codes.txt">
           <Download className="size-4" /> {tr('نزّل', 'Download')}
         </Button>
       </div>
@@ -315,7 +318,7 @@ function KnownDevices() {
           <li key={d.id} className="flex items-center gap-3 py-3">
             <div className="min-w-0 flex-1">
               <p className="font-medium">
-                <bdi dir="ltr">{d.label}</bdi> {d.current && <Badge tone="green" className="ms-1">{tr('هذا الجهاز', 'This device')}</Badge>}
+                <bdi dir="ltr">{unknownDevice(d.label, tr)}</bdi> {d.current && <Badge tone="green" className="ms-1">{tr('هذا الجهاز', 'This device')}</Badge>}
               </p>
               <p className="text-sm text-slate-500">
                 {tr('أول دخول', 'First seen')} {formatDate(d.firstSeen, locale)} · {tr('آخر دخول', 'Last sign-in')} {timeAgo(d.lastSeen, locale)}
@@ -342,7 +345,7 @@ function LoginHistory() {
       <ul className="mt-4 divide-y divide-slate-100">
         {logins.map((l, i) => (
           <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5 text-sm">
-            <span className="font-medium"><bdi dir="ltr">{l.device}</bdi></span>
+            <span className="font-medium"><bdi dir="ltr">{unknownDevice(l.device, tr)}</bdi></span>
             {l.method === 'google' && <Badge tone="brand">{tr('بجوجل', 'Google')}</Badge>}
             <span className="text-slate-500"><bdi dir="ltr">{l.ip}</bdi> · {formatDateTime(l.at, locale)}</span>
           </li>

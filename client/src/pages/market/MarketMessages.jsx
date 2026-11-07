@@ -183,6 +183,7 @@ function ThreadView({ id }) {
               ref={fileRef}
               type="file"
               accept="image/*"
+              aria-label={tr('أرفق صورة', 'Attach a photo')}
               className="sr-only"
               tabIndex={-1}
               onChange={(e) => {

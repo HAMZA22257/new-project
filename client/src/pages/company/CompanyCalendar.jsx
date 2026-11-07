@@ -65,7 +65,7 @@ export default function CompanyCalendar() {
           <h2 className="flex items-center gap-2 text-lg font-bold"><CalendarDays className="size-5 text-brand-600" /> {fmtDate(days[0])} — {fmtDate(days[6])}</h2>
           <p className="text-sm text-slate-500">{tr(`${inWeek} موعد هالأسبوع`, `${inWeek} appointments this week`)}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => setOffset((o) => o - 1)} aria-label={tr('الأسبوع اللي قبل', 'Previous week')}><Prev className="size-4" /></Button>
           <Button variant={offset === 0 ? 'primary' : 'secondary'} size="sm" onClick={() => setOffset(0)}>{tr('هالأسبوع', 'This week')}</Button>
           <Button variant="secondary" size="sm" onClick={() => setOffset((o) => o + 1)} aria-label={tr('الأسبوع الجاي', 'Next week')}><Next className="size-4" /></Button>
