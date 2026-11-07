@@ -3,7 +3,7 @@ import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden, badRequest } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zRef, zPage, zBool, cleanText } from '../lib/validation.js';
 import { randomRef, randomToken } from '../lib/crypto.js';
-import { DAY, isOpenAt, nextOpenAt, riyadhNow } from '../lib/time.js';
+import { DAY, dayInRange, isOpenAt, nextOpenAt, riyadhNow } from '../lib/time.js';
 import { saveImage, saveVoice, saveVideo, sendPrivateFile, sendPrivateVideo } from '../services/media.js';
 import { storage, publicUrl, thumbKey } from '../integrations/storage.js';
 import { effectivePlan, limitFor } from '../services/billing.js';
@@ -13,6 +13,7 @@ import { findCity, findArea, findService } from '../services/catalog.js';
 import { features } from '../services/settings.js';
 import { audit } from '../lib/audit.js';
 import { requireAuth, requireRole, requireVerifiedEmail, requireFeature } from '../middleware/auth.js';
+import { adminCan } from '../middleware/adminScopes.js';
 import { imageUpload, chatUpload } from '../middleware/upload.js';
 import { limits } from '../middleware/security.js';
 import { maskAbuse, findAbuse, reviewSignals } from '../services/moderation.js';
@@ -23,7 +24,7 @@ import { dedupe } from '../middleware/dedupe.js';
 import { technicianStats } from '../services/technicians.js';
 import { EVERY_CHOICES, createSchedule, scheduleForRequest, scheduleView } from '../services/schedules.js';
 import { invoiceEligible, issueInvoice, invoiceView } from '../services/invoices.js';
-import { paymentsEnabled, paymentView, createRequestCheckout, syncRequestPayments, releaseRequestPayment, refundForIssue, ISSUE_REASONS, commissionPercentFor, payableHalalas } from '../services/requestPayments.js';
+import { paymentsEnabled, paymentView, quoteExpired, createRequestCheckout, syncRequestPayments, releaseRequestPayment, refundForIssue, ISSUE_REASONS, commissionPercentFor, payableHalalas } from '../services/requestPayments.js';
 import { notifyAdmins } from '../services/notifications.js';
 import { CUSTOMER_TAGS, customerSummary, ownCustomerRating, rateCustomer } from '../services/customerRatings.js';
 import { countStep } from '../services/funnel.js';
@@ -82,7 +83,7 @@ async function loadRequestFor(req, ref, q = sql, { lock = false } = {}) {
     ${lock ? q`FOR UPDATE OF sr` : q``}`);
   if (!row) throw notFound();
   let side =
-    row.customer_id === req.user.id ? 'customer' : row.company_owner === req.user.id ? 'company' : req.user.role === 'admin' ? 'admin' : null;
+    row.customer_id === req.user.id ? 'customer' : row.company_owner === req.user.id ? 'company' : adminCan(req.user, 'support') ? 'admin' : null;
   let staff = false;
   if (!side && req.user.role === 'staff' && row.assigned_to === req.user.id) {
     if (await one(q`SELECT 1 FROM company_members WHERE company_id = ${row.company_id} AND user_id = ${req.user.id}`)) {
@@ -164,8 +165,9 @@ async function requestView(row, side, staff = false) {
     // توقيع العميل على العرض (يسقط لو تغيّر السعر)
     // العرض الكبير يتوقّع، والصغير (أقل من 1000) موافقة بضغطة — بدون صورة توقيع (url: null)
     quoteSigned: row.quote_signed_at && row.quote_amount != null && Number(row.quote_signed_amount) === Number(row.quote_amount) ? { at: row.quote_signed_at, url: row.quote_signature_key ? `/api/requests/${row.ref}/quote/signature` : null } : null,
-    canSignQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) >= SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status),
-    canApproveQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) < SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status),
+    canSignQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) >= SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status) && !quoteExpired(row),
+    canApproveQuote: side === 'customer' && row.quote_amount != null && Number(row.quote_amount) < SIGN_MIN_SAR && ['new', 'accepted', 'in_progress'].includes(row.status) && !quoteExpired(row),
+    quoteExpired: quoteExpired(row),
     // "رمز الوصول": للعميل الرمز نفسه، وللشركة إنه لازم تدخله
     arrivalCode: side === 'customer' && row.status === 'accepted' ? row.arrival_code : undefined,
     arrivedAt: row.arrived_at,
@@ -424,19 +426,15 @@ async function validateRequestDetails(b) {
   }
   if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
   if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
-  if (b.preferredDate) {
-    const today = new Date().toISOString().slice(0, 10);
-    const max = new Date(Date.now() + 120 * DAY).toISOString().slice(0, 10);
-    if (b.preferredDate < today || b.preferredDate > max) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
-  }
+  if (b.preferredDate && !dayInRange(b.preferredDate)) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
 }
 
 /** منع الإغراق: حتى 3 طلبات مفتوحة مع نفس الشركة، وحتى 10 طلبات جديدة بانتظار الرد */
-async function assertRequestLimits(customerId, companyIds) {
-  const [{ fresh }] = await sql`SELECT COUNT(*)::int AS fresh FROM service_requests WHERE customer_id = ${customerId} AND status = 'new'`;
-  const busy = await sql`
+async function assertRequestLimits(customerId, companyIds, q = sql) {
+  const [{ fresh }] = await q`SELECT COUNT(*)::int AS fresh FROM service_requests WHERE customer_id = ${customerId} AND status = 'new'`;
+  const busy = await q`
     SELECT 1 FROM service_requests
-    WHERE customer_id = ${customerId} AND company_id IN ${sql(companyIds)} AND status IN ('new', 'accepted', 'in_progress')
+    WHERE customer_id = ${customerId} AND company_id IN ${q(companyIds)} AND status IN ('new', 'accepted', 'in_progress')
     GROUP BY company_id HAVING COUNT(*) >= 3 LIMIT 1`;
   if (busy.length || fresh + companyIds.length > 10) throw new HttpError(409, 'too_many_open_requests');
 }
@@ -456,6 +454,9 @@ async function createRequests(req, b, companies, quoteGroup = null, { urgent = f
       perCompany.push({ company, keys: own, ref: `SL-${randomRef(8)}` });
     }
     const created = await sql.begin(async (tx) => {
+      // قفل لكل عميل: الإرسال المتزامن ما يعدّي حد الطلبات المفتوحة
+      await tx`SELECT pg_advisory_xact_lock(73215500, ${req.user.id})`;
+      await assertRequestLimits(req.user.id, companies.map((c) => c.id), tx);
       const out = [];
       for (const { company, keys: photos, ref } of perCompany) {
         const [row] = await tx`
@@ -505,7 +506,9 @@ r.post('/', ...requestGuards, dedupe(), async (req, res) => {
       SELECT p.label, p.price_type, p.amount_min, cs.title FROM prices p JOIN company_services cs ON cs.id = p.company_service_id
       WHERE p.id = ${b.priceId} AND cs.company_id = ${b.companyId} AND cs.service_id = ${b.serviceId} AND p.price_type IN ('fixed', 'from')`);
     if (!p) throw new HttpError(422, 'validation_failed', { fields: { priceId: 'invalid' } });
-    b.pkg = { label: [p.title, p.label].filter(Boolean).join(' — ').slice(0, 200), amount: p.amount_min };
+    // سعر «من»: أقل سعر مو السعر النهائي، فما ينحفظ كمبلغ يندفع — الشركة تحدده بعرض سعر
+    const isFrom = p.price_type === 'from';
+    b.pkg = { label: [p.title, p.label, isFrom ? `من ${Number(p.amount_min)} ريال` : null].filter(Boolean).join(' — ').slice(0, 200), amount: isFrom ? null : p.amount_min };
   }
   if (b.planId) {
     const p = await one(sql`SELECT * FROM maintenance_plans WHERE id = ${b.planId} AND company_id = ${b.companyId} AND service_id = ${b.serviceId} AND is_active`);
@@ -557,7 +560,8 @@ r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
     const c = await one(tx`SELECT * FROM companies WHERE id = ${b.companyId}`);
     if (!(await slotStillFree(tx, c, b.date, b.time))) throw new HttpError(409, 'slot_taken');
     // عربون (لو الشركة فعّلته والدفع عن طريق فزعة شغّال): يندفع خلال ساعة وإلا الحجز ينلغي
-    const deposit = paymentsEnabled() && c.instant_deposit_percent > 0 ? Math.max(1000, Math.round(Number(price.amount_min) * c.instant_deposit_percent)) : null;
+    // 10 ريال على الأقل، وما يزيد على سعر الخدمة نفسها
+    const deposit = paymentsEnabled() && c.instant_deposit_percent > 0 ? Math.min(Math.round(Number(price.amount_min) * 100), Math.max(1000, Math.round(Number(price.amount_min) * c.instant_deposit_percent))) || null : null;
     const [row] = await tx`
       INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address,
         contact_phone, answers, package_label, package_amount, status, accepted_at, appointment_date, appointment_time, instant, deposit_halalas, deposit_due_at)
@@ -705,6 +709,7 @@ async function chooseFromGroup(tx, req, group, ref) {
   if (!chosen) throw notFound();
   if (rows.some((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && x.id !== chosen.id)) throw new HttpError(409, 'quote_already_chosen');
   if (!chosen.quoted_at || !['new', 'accepted'].includes(chosen.status)) throw new HttpError(409, 'invalid_transition');
+  if (quoteExpired(chosen)) throw new HttpError(409, 'quote_expired');
   const others = rows.filter((x) => x.id !== chosen.id && ['new', 'accepted'].includes(x.status));
   // اختارها من قبل (والباقي انلغى): ما نعيد الإشعارات
   if (chosen.status === 'accepted' && !others.length) return;
@@ -862,9 +867,7 @@ r.post(
 
 /** الموعد: من اليوم لين 120 يوم */
 function assertAppointmentDate(date) {
-  const today = riyadhNow().date;
-  const max = new Date(Date.now() + 120 * DAY).toISOString().slice(0, 10);
-  if (date < today || date > max) throw new HttpError(422, 'validation_failed', { fields: { appointmentDate: 'invalid_date' } });
+  if (!dayInRange(date)) throw new HttpError(422, 'validation_failed', { fields: { appointmentDate: 'invalid_date' } });
 }
 
 // موعد الزيارة (تحديده أو تغييره) — الشركة فقط بعد قبول الطلب، ويوصل العميل إشعار وإيميل
@@ -1043,7 +1046,8 @@ const messageView = (m, side, ref) => ({
 
 r.get('/:ref/messages', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
-  const rows = await sql`SELECT * FROM request_messages WHERE request_id = ${row.id} ORDER BY created_at, id LIMIT 300`;
+  // آخر 300 رسالة (مو أول 300، وإلا الجديد ما يطلع في المحادثة الطويلة)
+  const rows = (await sql`SELECT * FROM request_messages WHERE request_id = ${row.id} ORDER BY created_at DESC, id DESC LIMIT 300`).reverse();
   if (side !== 'admin') {
     await sql`UPDATE request_messages SET read_at = now() WHERE request_id = ${row.id} AND sender_side <> ${side} AND read_at IS NULL`;
   }
@@ -1187,6 +1191,7 @@ r.post('/:ref/quote/sign', requireAuth, limits.upload, imageUpload({ field: 'sig
   const { row, side } = await loadRequestFor(req, ref);
   if (side !== 'customer') throw forbidden();
   if (row.quote_amount == null || Number(row.quote_amount) < SIGN_MIN_SAR || !['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+  if (quoteExpired(row)) throw new HttpError(409, 'quote_expired');
   const img = await saveImage(req.file.buffer, 'signatures', { visibility: 'private', maxSize: 800 });
   const old = row.quote_signature_key;
   await sql`UPDATE service_requests SET quote_signature_key = ${img.key}, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
@@ -1204,6 +1209,7 @@ r.post('/:ref/quote/approve', requireAuth, validate({ params: z.object({ ref: zR
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side !== 'customer') throw forbidden();
   if (row.quote_amount == null || Number(row.quote_amount) >= SIGN_MIN_SAR || !['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
+  if (quoteExpired(row)) throw new HttpError(409, 'quote_expired');
   const already = row.quote_signed_at && Number(row.quote_signed_amount) === Number(row.quote_amount);
   if (!already) {
     await sql.begin(async (tx) => {
@@ -1432,7 +1438,7 @@ r.post(
       const subtotal = round2(items.reduce((sum, it) => sum + it.qty * it.price, 0));
       const vatAmount = vat === 'added' ? round2(subtotal * 0.15) : vat === 'included' ? round2(subtotal - subtotal / 1.15) : 0;
       const total = vat === 'added' ? round2(subtotal + vatAmount) : subtotal;
-      if (total < 1) throw new HttpError(422, 'validation_failed', { fields: { amount: 'required' } });
+      if (total < 1 || total > 1_000_000) throw new HttpError(422, 'validation_failed', { fields: { amount: 'required' } });
       amount = total;
       details = { items: items.map((it) => ({ label: it.label, qty: it.qty, price: it.price, total: round2(it.qty * it.price) })), subtotal, vat, vatAmount, total, validDays: validDays ?? null };
     } else if (amount == null) {
@@ -1725,6 +1731,7 @@ r.post('/:ref/counter/:action', requireAuth, limits.write, validate({ params: z.
     if (side !== 'company' || staff) throw forbidden();
     if (!row.counter_amount || !['new', 'accepted'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
     if (req.v.params.action === 'accept') {
+      if (row.pay_status !== 'none') throw new HttpError(409, 'quote_locked_paid');
       // السعر المتفق عليه يصير العرض (البنود القديمة ما تطابقه، ونوع الضريبة يبقى)
       await tx`
         UPDATE service_requests SET quote_amount = counter_amount, quoted_at = now(), updated_at = now(),

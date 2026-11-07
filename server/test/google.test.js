@@ -211,3 +211,19 @@ test('someone who registered another person’s email first loses the account wh
   assert.equal((await squatter.get('/api/auth/me')).body.user ?? null, null, 'the old session is gone');
   assert.equal((await ctx.client().post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 401, 'the old password is gone');
 });
+
+test('a company owner who set a technician’s password through the invite link loses it when the real email owner signs in with Google', async () => {
+  const { hashPassword } = await import('../src/lib/password.js');
+  const email = uniqueEmail('invited');
+  // رابط الدعوة يأكد البريد، فالحساب يبان موثق وكلمة مروره عند صاحب الشركة
+  await ctx.sql`
+    INSERT INTO users (name, email, password_hash, role, email_verified_at)
+    VALUES ('فني مدعو', ${email}, ${await hashPassword('Strong#Pass2026')}, 'staff', now())`;
+  const owner = ctx.client();
+  assert.equal((await owner.post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 200);
+  const flow = await start();
+  const r = await finish(flow, claims(flow.nonce, { email }));
+  assert.equal(r.me.email, email);
+  assert.equal((await owner.get('/api/auth/me')).body.user ?? null, null, 'the owner’s session is gone');
+  assert.equal((await ctx.client().post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 401, 'and their password');
+});

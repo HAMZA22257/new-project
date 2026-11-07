@@ -37,6 +37,9 @@ const OPEN = new Set(['', 'stats', 'insights', 'funnel', 'coverage', 'performanc
 
 export const isOwner = (user) => user?.role === 'admin' && !user.adminScopes;
 
+/** صفحات الطلب والصفقة والمحادثة خارج لوحة الإدارة: المساعد يدخلها بصلاحية قسمها فقط */
+export const adminCan = (user, scope) => user?.role === 'admin' && (!user.adminScopes || user.adminScopes.includes(scope));
+
 /** للوحة الإدارة الرئيسية */
 export function requireAdminScope(req, _res, next) {
   const scopes = req.user?.adminScopes;

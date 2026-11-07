@@ -108,6 +108,8 @@ export function validate(schemas) {
     for (const key of ['params', 'query', 'body']) {
       if (!schemas[key]) continue;
       const result = schemas[key].safeParse(req[key] ?? {});
+      // رابط فيه رقم أو كود مو صحيح: الصفحة مو موجودة، مو خطأ في نموذج
+      if (!result.success && key === 'params') return next(new HttpError(404, 'not_found'));
       if (!result.success) return next(new HttpError(422, 'validation_failed', { fields: zodFields(result.error) }));
       req.v[key] = result.data;
     }

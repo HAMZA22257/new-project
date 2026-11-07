@@ -44,6 +44,13 @@ const OPEN_STATUSES = ['accepted', 'in_progress'];
 const toHalalas = (sar) => Math.round(Number(sar || 0) * 100);
 export const payableHalalas = (row) => (row.deposit_halalas ? Number(row.deposit_halalas) : toHalalas(row.quote_amount ?? row.package_amount ?? 0));
 export const paymentsEnabled = () => gateway.moyasarConfigured();
+/** عرض بمدة (validDays) انتهت والعميل ما وافق عليه قبلها: السعر سقط، والشركة ترسل عرض جديد */
+export function quoteExpired(row, now = Date.now()) {
+  const days = row.quote_items?.validDays;
+  if (!days || !row.quoted_at || row.quote_amount == null) return false;
+  if (row.quote_signed_at && Number(row.quote_signed_amount) === Number(row.quote_amount)) return false;
+  return now > new Date(row.quoted_at).getTime() + days * DAY;
+}
 
 // ——— "عندي مشكلة" قبل التحويل ———
 export const ISSUE_REASONS = ['not_done', 'poor_quality', 'no_show', 'overcharged', 'other'];
@@ -69,7 +76,7 @@ export function paymentView(row, side, issue = null, commissionPercent = null) {
   if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid - (row.tip_halalas || 0) / 100 + (row.pay_discount_halalas || 0) / 100 : null, tip: (row.tip_halalas || 0) / 100, commissionPercent, issue: issueView(issue, side) };
   if (side !== 'customer') return row.pay_status === 'none' ? null : { status: row.pay_status, paid };
   const amount = payableHalalas(row);
-  const canPay = paymentsEnabled() && row.pay_status === 'none' && OPEN_STATUSES.includes(row.status) && amount >= 100;
+  const canPay = paymentsEnabled() && row.pay_status === 'none' && OPEN_STATUSES.includes(row.status) && amount >= 100 && !quoteExpired(row);
   if (row.pay_status === 'none' && !canPay) return null;
   return {
     status: row.pay_status,
@@ -96,17 +103,20 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     const [r] = await tx`SELECT * FROM service_requests WHERE id = ${requestId} FOR UPDATE`;
     if (!r || r.customer_id !== user.id) throw forbidden();
     if (r.pay_status !== 'none' || !OPEN_STATUSES.includes(r.status)) throw new HttpError(409, 'invalid_transition');
+    if (quoteExpired(r)) throw new HttpError(409, 'quote_expired');
     const gross = payableHalalas(r);
     if (gross < 100) throw new HttpError(409, 'nothing_to_pay');
     // إكرامية للفني (اختيارية، لين 500 ريال وما تزيد على سعر الطلب)
     const tip = Math.max(0, Math.min(Math.round(tipHalalas) || 0, 50000, gross));
-    // فاتورة معلقة حديثة بنفس المبلغ: نرجّعها بدل ما ننشئ ثانية
+    // فاتورة معلقة حديثة بنفس الاختيارات: نرجّعها بدل ما ننشئ ثانية (ولو غيّر النقاط أو الرصيد أو الكود، فاتورة جديدة تطبّقها)
+    const wanted = couponCode ? await one(tx`SELECT id FROM customer_coupons WHERE code = ${String(couponCode).trim().toUpperCase()}`) : null;
     const recent = await one(tx`
       SELECT ref, checkout_url FROM request_payments
       WHERE request_id = ${r.id} AND kind = 'charge' AND status = 'pending' AND gross_halalas = ${gross} AND tip_halalas = ${tip}
+        AND (points_used > 0) = ${!!usePoints} AND (wallet_used_halalas > 0) = ${!!useWallet} AND coupon_id IS NOT DISTINCT FROM ${wanted?.id ?? null}
         AND checkout_url IS NOT NULL AND created_at > now() - interval '30 minutes'
       ORDER BY id DESC LIMIT 1`);
-    if (recent && !couponCode) return { reused: recent };
+    if (recent) return { reused: recent };
     let points = 0;
     let discount = 0;
     // فزعة بلس: خصم إضافي (تتحمله فزعة)
@@ -181,13 +191,15 @@ export async function activateRequestPayment(paymentId, { providerPaymentId = nu
     const [r] = await tx`
       SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
       WHERE sr.id = ${p.request_id} FOR UPDATE OF sr`;
-    const apply = r.pay_status === 'none' && [...OPEN_STATUSES, 'completed'].includes(r.status);
+    // فاتورة قديمة والسعر تغيّر بعدها: ما تنحسب سداد للطلب، وترجع للعميل ويدفع السعر الجديد
+    const apply = r.pay_status === 'none' && [...OPEN_STATUSES, 'completed'].includes(r.status) && Number(p.gross_halalas) === payableHalalas(r);
     await tx`
       UPDATE request_payments SET status = 'paid', applied = ${apply}, provider_payment_id = ${providerPaymentId}, fee_halalas = ${fee}, paid_at = now(), updated_at = now()
       WHERE id = ${p.id}`;
     if (!apply) return { status: 'paid', orphan: p.id };
     await tx`
-      UPDATE service_requests SET pay_status = 'held', paid_halalas = ${p.amount_halalas}, pay_discount_halalas = ${p.gross_halalas - (p.amount_halalas - Number(p.tip_halalas || 0))}, tip_halalas = ${p.tip_halalas || 0}, updated_at = now()
+      UPDATE service_requests SET pay_status = 'held', paid_halalas = ${p.amount_halalas}, pay_discount_halalas = ${p.gross_halalas - (p.amount_halalas - Number(p.tip_halalas || 0))}, tip_halalas = ${p.tip_halalas || 0},
+        counter_amount = NULL, counter_note = NULL, counter_at = NULL, updated_at = now()
       WHERE id = ${r.id}`;
     await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${r.id}, ${p.user_id}, 'paid')`;
     await notify(r.company_owner, 'request_paid', { ref: r.ref, amount: p.gross_halalas / 100 }, `/company/requests/${r.ref}`, { email: true }, tx);
@@ -268,7 +280,8 @@ export async function refundCharge(chargeId) {
   try {
     await gateway.refundPayment(charge.provider_payment_id, Number(charge.amount_halalas));
   } catch (err) {
-    await sql`UPDATE request_payments SET status = 'failed', failure_reason = ${err.code || 'gateway_error'}, updated_at = now() WHERE id = ${refund.id}`;
+    // ضغطتين مع بعض: الثانية ترجع خطأ من البوابة، وما تمسح نجاح الأولى
+    await sql`UPDATE request_payments SET status = 'failed', failure_reason = ${err.code || 'gateway_error'}, updated_at = now() WHERE id = ${refund.id} AND status <> 'succeeded'`;
     log.error('request refund failed', { ref: refund.ref, err });
     return false;
   }
@@ -278,6 +291,9 @@ export async function refundCharge(chargeId) {
     if (charge.applied) {
       const [r] = await tx`UPDATE service_requests SET pay_status = 'refunded', updated_at = now() WHERE id = ${charge.request_id} AND pay_status = 'held' RETURNING ref, customer_id`;
       if (r) await notify(r.customer_id, 'request_refunded', { ref: r.ref, amount: charge.amount_halalas / 100 }, `/account/requests/${r.ref}`, { email: true }, tx);
+    } else {
+      const [r] = await tx`SELECT ref, customer_id FROM service_requests WHERE id = ${charge.request_id}`;
+      await notify(r.customer_id, 'request_refunded', { ref: r.ref, amount: charge.amount_halalas / 100 }, `/account/requests/${r.ref}`, { email: true }, tx);
     }
   });
   return true;

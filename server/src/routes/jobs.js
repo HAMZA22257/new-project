@@ -3,6 +3,7 @@ import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zPage } from '../lib/validation.js';
 import { randomRef } from '../lib/crypto.js';
+import { dayInRange } from '../lib/time.js';
 import { audit } from '../lib/audit.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { requireAuth, requireVerifiedEmail } from '../middleware/auth.js';
@@ -70,6 +71,7 @@ r.post('/', requireAuth, requireVerifiedEmail, limits.write, async (req, res) =>
   if (req.user.role !== 'customer') throw forbidden();
   const b = parseOrThrow(jobSchema, req.body || {});
   noContacts(b.details, 'details');
+  if (b.preferredDate && !dayInRange(b.preferredDate)) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
   if (!(await one(sql`SELECT 1 FROM services WHERE id = ${b.serviceId} AND is_active`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
   if (b.serviceTypeId && !(await one(sql`SELECT 1 FROM service_types WHERE id = ${b.serviceTypeId} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceTypeId: 'invalid' } });
   if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
@@ -157,6 +159,7 @@ r.post(
     const c = await myCompany(req);
     const b = req.v.body;
     noContacts(b.note, 'note');
+    if (b.earliestDate && !dayInRange(b.earliestDate)) throw new HttpError(422, 'validation_failed', { fields: { earliestDate: 'invalid_date' } });
     const j = await one(sql`
       SELECT j.* FROM open_jobs j WHERE j.id = ${req.v.params.id} AND j.status = 'open' AND j.expires_at > now()
         AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)

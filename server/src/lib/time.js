@@ -44,3 +44,8 @@ export function nextOpenAt(hours, now = Date.now()) {
 export function isoDay(offsetDays = 0, from = Date.now()) {
   return new Date(from + offsetDays * DAY).toISOString().slice(0, 10);
 }
+
+/** اليوم (بتوقيت الرياض) بين اليوم و maxDays قدّام؟ للمواعيد والتواريخ اللي يدخلها المستخدم */
+export function dayInRange(date, maxDays = 120) {
+  return date >= riyadhNow().date && date <= new Date(Date.now() + maxDays * DAY).toISOString().slice(0, 10);
+}

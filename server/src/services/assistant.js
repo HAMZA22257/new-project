@@ -952,7 +952,7 @@ ${facts}`;
 }
 
 /** يحجز سؤال من حد اليوم (في القاعدة — يتحمّل إعادة تشغيل الخادم وأكثر من نسخة). false = وصلنا الحد */
-async function aiAllowed() {
+export async function aiAllowed() {
   const [row] = await sql`
     INSERT INTO ai_usage (day, count) VALUES (CURRENT_DATE, 1)
     ON CONFLICT (day) DO UPDATE SET count = ai_usage.count + 1 WHERE ai_usage.count < ${dailyLimit()}
@@ -1247,7 +1247,7 @@ export function assistantAbilities() {
 /** بصمة من العميل: نفرّغها لنص ونجاوب عليها كأنه كتبها */
 export async function assistantVoiceReply({ buffer, lang = 'ar', context = {}, history = [], user = null }) {
   const mime = voiceMime(buffer);
-  const said = (await transcribe(buffer, mime, lang))?.slice(0, 500) || '';
+  const said = (await aiAllowed()) ? (await transcribe(buffer, mime, lang))?.slice(0, 500) || '' : '';
   if (!said) {
     const en = lang === 'en';
     const idx = await serviceIndex();

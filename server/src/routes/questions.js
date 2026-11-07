@@ -5,6 +5,7 @@ import { validate, z, zText, zOptText, optional, zId, zPage } from '../lib/valid
 import { audit } from '../lib/audit.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { requireAuth, requireVerifiedEmail } from '../middleware/auth.js';
+import { adminCan } from '../middleware/adminScopes.js';
 import { limits } from '../middleware/security.js';
 import { maskAbuse } from '../services/moderation.js';
 import { companyCard } from '../services/companies.js';
@@ -155,7 +156,7 @@ r.post('/answers/:id/helpful', requireAuth, limits.write, validate({ params: z.o
 r.delete('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const q = await one(sql`SELECT id, user_id FROM questions WHERE id = ${req.v.params.id} AND status = 'visible'`);
   if (!q) throw notFound();
-  if (q.user_id !== req.user.id && req.user.role !== 'admin') throw forbidden();
+  if (q.user_id !== req.user.id && !adminCan(req.user, 'moderation')) throw forbidden();
   await sql`UPDATE questions SET status = 'hidden' WHERE id = ${q.id}`;
   await audit(req, 'question.hidden', { targetType: 'question', targetId: q.id });
   res.json({ ok: true });
@@ -163,9 +164,11 @@ r.delete('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async
 r.delete('/answers/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const a = await one(sql`SELECT id, question_id, author_id FROM question_answers WHERE id = ${req.v.params.id} AND status = 'visible'`);
   if (!a) throw notFound();
-  if (a.author_id !== req.user.id && req.user.role !== 'admin') throw forbidden();
+  if (a.author_id !== req.user.id && !adminCan(req.user, 'moderation')) throw forbidden();
   await sql.begin(async (tx) => {
-    await tx`UPDATE question_answers SET status = 'hidden' WHERE id = ${a.id}`;
+    // صاحب الجواب يحذفه نهائي (عشان يقدر يجاوب من جديد)، والإدارة تخفيه وما يرجع
+    if (a.author_id === req.user.id) await tx`DELETE FROM question_answers WHERE id = ${a.id}`;
+    else await tx`UPDATE question_answers SET status = 'hidden' WHERE id = ${a.id}`;
     await tx`UPDATE questions SET answers_count = GREATEST(answers_count - 1, 0) WHERE id = ${a.question_id}`;
   });
   await audit(req, 'answer.hidden', { targetType: 'question_answer', targetId: a.id });

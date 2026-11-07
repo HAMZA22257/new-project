@@ -33,7 +33,7 @@ export function errorHandler(err, req, res, _next) {
   if (err?.code === PG.foreignKeyViolation || err?.code === PG.restrictViolation) {
     return res.status(409).json({ error: { code: 'in_use_or_missing_reference' } });
   }
-  if (err?.code === PG.checkViolation) return res.status(422).json({ error: { code: 'validation_failed' } });
+  if (err?.code === PG.checkViolation || PG.badInput.includes(err?.code)) return res.status(422).json({ error: { code: 'validation_failed' } });
 
   // خطأ غير متوقع: يُسجل في الخادم فقط، ولا تُرسل تفاصيله للمستخدم
   log.error('unhandled error', { id: req.id, method: req.method, path: req.originalUrl.split('?')[0], err });

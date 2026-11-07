@@ -1,4 +1,5 @@
 import { sql, one } from '../db/index.js';
+import { adminCan } from '../middleware/adminScopes.js';
 import { HttpError, notFound } from '../lib/errors.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { publicUrl } from '../integrations/storage.js';
@@ -25,7 +26,7 @@ export async function loadThreadFor(user, threadId, q = sql) {
     LEFT JOIN companies bc ON bc.owner_id = t.buyer_id AND bc.status = 'verified'
     WHERE t.id = ${threadId}`);
   if (!t) throw notFound();
-  const side = t.buyer_id === user.id ? 'buyer' : t.seller_owner_id === user.id ? 'seller' : user.role === 'admin' ? 'admin' : null;
+  const side = t.buyer_id === user.id ? 'buyer' : t.seller_owner_id === user.id ? 'seller' : adminCan(user, 'finance') ? 'admin' : null;
   if (!side) throw notFound();
   return { thread: t, side };
 }

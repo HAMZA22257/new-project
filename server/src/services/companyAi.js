@@ -3,6 +3,7 @@ import { HttpError, notFound } from '../lib/errors.js';
 import { aiStatus, askClaudeJson } from '../integrations/claude.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { priceGuide } from './discovery.js';
+import { aiAllowed } from './assistant.js';
 
 /*
   مساعد الكتابة للشركات (بالذكاء الاصطناعي): يكتب وصف الشركة، ورد على العميل في المحادثة، ويقترح بنود عرض السعر.
@@ -47,7 +48,7 @@ async function loadRequest(company, ref) {
 export async function companyAiWrite(company, { kind, ref, hint }) {
   if (!aiStatus().configured) throw new HttpError(503, 'ai_not_configured');
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM audit_logs WHERE action = 'company.ai_write' AND target_type = 'company' AND target_id = ${company.id} AND created_at > now() - interval '1 day'`;
-  if (n >= DAILY_PER_COMPANY) throw new HttpError(429, 'ai_daily_limit');
+  if (n >= DAILY_PER_COMPANY || !(await aiAllowed())) throw new HttpError(429, 'ai_daily_limit');
   const note = hint ? `\nThe company owner's notes (follow them): ${hint}` : '';
 
   if (kind === 'description') {

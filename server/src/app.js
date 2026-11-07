@@ -113,7 +113,7 @@ export function createApp() {
   });
 
   // ويدجت الشركة لموقعها الخاص (iframe من أي موقع) — صفحة ثابتة بدون سكربت
-  app.get('/embed/company/:slug', async (req, res, next) => {
+  app.get('/embed/company/:slug', limits.search, async (req, res, next) => {
     try {
       const company = await one(sql`
         SELECT * FROM companies c WHERE slug = ${String(req.params.slug).slice(0, 60)} AND status = 'verified'

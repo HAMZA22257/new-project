@@ -28,21 +28,27 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 export async function teamStatement(companyId, month, userId = null) {
   const rows = await sql`
-    SELECT m.user_id, u.name, m.pay_percent, m.pay_fixed::float8 AS pay_fixed,
+    SELECT m.user_id, u.name, m.removed, m.pay_percent, m.pay_fixed::float8 AS pay_fixed,
            COUNT(sr.id)::int AS jobs,
            COALESCE(SUM(COALESCE(sr.quote_amount, sr.package_amount, 0)), 0)::float8 AS revenue,
            COALESCE(SUM(sr.tip_halalas), 0)::float8 / 100 AS tips,
            ROUND(AVG(rv.rating)::numeric, 1)::float8 AS rating
-    FROM company_members m JOIN users u ON u.id = m.user_id
+    FROM (
+      SELECT company_id, user_id, pay_percent, pay_fixed, false AS removed FROM company_members WHERE company_id = ${companyId}
+      UNION ALL
+      SELECT company_id, user_id, pay_percent, pay_fixed, true FROM company_ex_members WHERE company_id = ${companyId}
+    ) m JOIN users u ON u.id = m.user_id
     LEFT JOIN service_requests sr ON sr.assigned_to = m.user_id AND sr.company_id = m.company_id AND sr.status = 'completed'
       AND to_char(sr.completed_at AT TIME ZONE 'Asia/Riyadh', 'YYYY-MM') = ${month}
     LEFT JOIN reviews rv ON rv.request_id = sr.id AND rv.status = 'published'
     WHERE m.company_id = ${companyId} ${userId ? sql`AND m.user_id = ${userId}` : sql``}
-    GROUP BY m.user_id, u.name, m.pay_percent, m.pay_fixed
+    GROUP BY m.user_id, u.name, m.pay_percent, m.pay_fixed, m.removed
+    HAVING NOT m.removed OR COUNT(sr.id) > 0
     ORDER BY revenue DESC`;
   const out = rows.map((r) => ({
     userId: r.user_id,
     name: r.name,
+    removed: r.removed,
     payPercent: r.pay_percent,
     payFixed: r.pay_fixed,
     jobs: r.jobs,

@@ -117,7 +117,7 @@ r.post(
   async (req, res) => {
     if (req.user.role !== 'customer') throw forbidden();
     const out = await sql.begin(async (tx) => {
-      const [d] = await tx`SELECT d.*, c.owner_id FROM group_deals d JOIN companies c ON c.id = d.company_id WHERE d.id = ${req.v.params.id} FOR UPDATE OF d`;
+      const [d] = await tx`SELECT d.*, c.owner_id FROM group_deals d JOIN companies c ON c.id = d.company_id AND c.status = 'verified' WHERE d.id = ${req.v.params.id} FOR UPDATE OF d`;
       if (!d) throw notFound();
       if (d.owner_id === req.user.id) throw forbidden();
       if (!['open', 'reached'].includes(d.status) || new Date(d.ends_at) < new Date()) throw new HttpError(409, 'deal_closed');

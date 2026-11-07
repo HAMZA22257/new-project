@@ -67,6 +67,8 @@ export const PG = {
   foreignKeyViolation: '23503',
   restrictViolation: '23001',
   checkViolation: '23514',
+  // تاريخ مستحيل (2026-13-45) أو محرف صفر في الرابط: إدخال غلط من المستخدم
+  badInput: ['22007', '22008', '22021', '22P05'],
 };
 
 export async function closeDb() {

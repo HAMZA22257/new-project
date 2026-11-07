@@ -118,7 +118,7 @@ export async function redeemGift(userId, rawCode) {
   const code = String(rawCode || '').toUpperCase().replace(/[\s-]/g, '');
   return sql.begin(async (tx) => {
     const [g] = await tx`SELECT * FROM gift_cards WHERE code = ${code} FOR UPDATE`;
-    if (!g || g.status === 'pending' || g.status === 'failed' || g.status === 'cancelled') throw new HttpError(404, 'gift_not_found');
+    if (!g || !['paid', 'redeemed'].includes(g.status)) throw new HttpError(404, 'gift_not_found');
     if (g.status === 'redeemed') throw new HttpError(409, 'gift_used');
     if (new Date(g.expires_at) < new Date()) throw new HttpError(409, 'gift_expired');
     await tx`UPDATE gift_cards SET status = 'redeemed', redeemed_by = ${userId}, redeemed_at = now() WHERE id = ${g.id}`;

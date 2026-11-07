@@ -1,5 +1,6 @@
 import { effectivePlan } from './billing.js';
 import { sql, one } from '../db/index.js';
+import { adminCan } from '../middleware/adminScopes.js';
 import { config } from '../config.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
 import { randomRef } from '../lib/crypto.js';
@@ -57,7 +58,7 @@ export async function loadOrderFor(user, ref, q = sql, { lock = false } = {}) {
     FROM market_orders o JOIN companies co ON co.id = o.company_id
     WHERE o.ref = ${ref} ${lock ? q`FOR UPDATE OF o` : q``}`);
   if (!order) throw notFound();
-  const side = order.buyer_id === user.id ? 'buyer' : order.seller_owner_id === user.id ? 'seller' : user.role === 'admin' ? 'admin' : null;
+  const side = order.buyer_id === user.id ? 'buyer' : order.seller_owner_id === user.id ? 'seller' : adminCan(user, 'finance') ? 'admin' : null;
   if (!side) throw notFound();
   return { order, side };
 }

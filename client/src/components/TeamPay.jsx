@@ -72,7 +72,7 @@ export function TeamStatement() {
           <tbody>
             {data.rows.map((r) => (
               <tr key={r.userId} className="border-b border-[var(--line)] last:border-0">
-                <td className="py-2.5 font-semibold">{r.name}</td>
+                <td className="py-2.5 font-semibold">{r.name}{r.removed && <span className="ms-1.5 text-xs font-normal text-slate-500">{tr('(طلع من الفريق)', '(left the team)')}</span>}</td>
                 <td className="py-2.5 tabular-nums">{formatNumber(r.jobs, locale)}</td>
                 <td className="py-2.5 tabular-nums">{formatPrice(r.revenue, locale)}</td>
                 <td className="py-2.5">{r.rating ? <span className="inline-flex items-center gap-1"><Star className="size-3.5 fill-amber-400 text-amber-400" /> {formatNumber(r.rating, locale)}</span> : '—'}</td>

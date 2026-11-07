@@ -475,6 +475,10 @@ test('IDOR: strangers cannot see orders, threads or disputes (404); buyers canno
   assert.equal((await seller.owner.put('/api/admin/market/settings', { commissionPercent: 0 })).status, 403);
   const [{ thread_id }] = await ctx.sql`SELECT thread_id FROM market_orders WHERE ref = ${ref}`;
   assert.equal((await stranger.get(`/api/market/threads/${thread_id}`)).status, 404);
+  const content = await createAdmin(ctx);
+  await ctx.sql`UPDATE users SET admin_scopes = '{content}' WHERE email = ${content.email}`;
+  assert.equal((await content.get(`/api/market/orders/${ref}`)).status, 404, 'a content helper cannot open orders');
+  assert.equal((await content.get(`/api/market/threads/${thread_id}`)).status, 404, 'or their chats');
   assert.equal((await act(buyer, ref, 'cancel')).status, 200);
   assert.equal((await act(buyer, ref, 'hack')).status, 422);
 });

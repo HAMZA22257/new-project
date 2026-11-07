@@ -1480,8 +1480,10 @@ r.post(
 );
 r.post('/team/:userId/invite', limits.write, validate({ params: z.object({ userId: zId }) }), async (req, res) => {
   const c = await getOwnCompany(req);
-  const m = await one(sql`SELECT u.id, u.name, u.email FROM company_members m JOIN users u ON u.id = m.user_id WHERE m.company_id = ${c.id} AND m.user_id = ${req.v.params.userId} AND u.status = 'active'`);
+  const m = await one(sql`SELECT u.id, u.name, u.email, u.google_sub FROM company_members m JOIN users u ON u.id = m.user_id WHERE m.company_id = ${c.id} AND m.user_id = ${req.v.params.userId} AND u.status = 'active'`);
   if (!m) throw notFound();
+  // الرابط يوصل صاحب الشركة: حساب أثبته الفني بجوجل ما ينفتح بكلمة مرور منه
+  if (m.google_sub) throw conflict('member_uses_google');
   const link = await inviteLink(m.id);
   sendMail({ to: m.email, ...emails.teamInvite(m.name, c.name, link) }).catch(() => {});
   res.json({ inviteLink: link });
@@ -1489,11 +1491,15 @@ r.post('/team/:userId/invite', limits.write, validate({ params: z.object({ userI
 r.delete('/team/:userId', limits.write, validate({ params: z.object({ userId: zId }) }), async (req, res) => {
   const c = await getOwnCompany(req);
   await sql.begin(async (tx) => {
-    const [m] = await tx`DELETE FROM company_members WHERE company_id = ${c.id} AND user_id = ${req.v.params.userId} RETURNING user_id`;
+    const [m] = await tx`DELETE FROM company_members WHERE company_id = ${c.id} AND user_id = ${req.v.params.userId} RETURNING user_id, pay_percent, pay_fixed`;
     if (!m) throw notFound();
+    // مستحقاته عن الشغل اللي خلّصه تبقى في كشف الشهر
+    await tx`
+      INSERT INTO company_ex_members (company_id, user_id, pay_percent, pay_fixed) VALUES (${c.id}, ${m.user_id}, ${m.pay_percent}, ${m.pay_fixed})
+      ON CONFLICT (company_id, user_id) DO UPDATE SET pay_percent = EXCLUDED.pay_percent, pay_fixed = EXCLUDED.pay_fixed, removed_at = now()`;
     // حساب الفني يتوقف، وطلباته المفتوحة ترجع لصاحب الشركة
     await tx`UPDATE users SET status = 'suspended', status_reason = 'removed_from_team', updated_at = now() WHERE id = ${m.user_id} AND role = 'staff'`;
-    await tx`UPDATE service_requests SET assigned_to = NULL WHERE assigned_to = ${m.user_id} AND company_id = ${c.id}`;
+    await tx`UPDATE service_requests SET assigned_to = NULL WHERE assigned_to = ${m.user_id} AND company_id = ${c.id} AND status IN ('new', 'accepted', 'in_progress')`;
     await destroyAllSessions(m.user_id, {}, tx);
     await audit(req, 'company.team_removed', { targetType: 'user', targetId: m.user_id }, tx);
   });

@@ -198,7 +198,7 @@ function QuoteBox({ r, side, onUpdated }) {
             <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
             {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
             <FairPrice className="mt-1.5" amount={r.quote.amount} serviceSlug={r.service?.slug} cityId={r.cityId} areaId={r.areaId} />
-            {r.quoteSigned ? <p className="mt-1.5 text-sm font-semibold text-emerald-700">{r.quoteSigned.url ? tr('✍️ اعتمدت العرض بتوقيعك', '✍️ You signed this quote') : tr('✅ وافقت على العرض', '✅ You approved this quote')}</p> : r.canSignQuote ? <div className="mt-2"><SignQuote r={r} onDone={onUpdated} /></div> : r.canApproveQuote && <div className="mt-2"><ApproveQuote r={r} onDone={onUpdated} /></div>}
+            {r.quoteSigned ? <p className="mt-1.5 text-sm font-semibold text-emerald-700">{r.quoteSigned.url ? tr('✍️ اعتمدت العرض بتوقيعك', '✍️ You signed this quote') : tr('✅ وافقت على العرض', '✅ You approved this quote')}</p> : r.canSignQuote ? <div className="mt-2"><SignQuote r={r} onDone={onUpdated} /></div> : r.canApproveQuote ? <div className="mt-2"><ApproveQuote r={r} onDone={onUpdated} /></div> : r.quoteExpired && <p className="mt-1.5 text-sm font-semibold text-amber-700">{tr('انتهت مدة هذا العرض. راسل الشركة عشان ترسل لك عرض جديد.', 'This quote has expired. Message the company for a new one.')}</p>}
           </div>
         ) : (
           <p className="text-slate-700">{tr('ننتظر عرض سعر الشركة.', 'Waiting for the company’s quote.')}</p>

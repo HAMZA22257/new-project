@@ -180,6 +180,8 @@ async function submissionStatus(tx, listing, review) {
   const settings = await marketSettings();
   const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM market_listing_images WHERE listing_id = ${listing.id}`;
   if (!n) throw new HttpError(422, 'listing_needs_image');
+  // إعلان بكمية صفر ما ينزل السوق كأنه متوفر
+  if (Number(listing.quantity_available) <= 0) throw new HttpError(422, 'validation_failed', { fields: { quantity: 'required' } });
   return settings.requireListingReview || review.length ? 'pending_review' : 'published';
 }
 

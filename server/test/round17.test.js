@@ -293,6 +293,14 @@ test('AI writing for companies: description, chat reply and quote items — neve
   assert.equal((await other.owner.post('/api/company/ai/write', { kind: 'reply', ref })).status, 404);
 });
 
+test('AI writing counts against the site-wide daily limit', async () => {
+  await ctx.sql`INSERT INTO ai_usage (day, count) VALUES (CURRENT_DATE, 100000) ON CONFLICT (day) DO UPDATE SET count = 100000`;
+  const res = await ac.owner.post('/api/company/ai/write', { kind: 'description' });
+  await ctx.sql`DELETE FROM ai_usage`;
+  assert.equal(res.status, 429);
+  assert.equal(res.body.error.code, 'ai_daily_limit');
+});
+
 test('the Android app link file is served (empty until the app is set up)', async () => {
   const res = await ctx.client().get('/.well-known/assetlinks.json');
   assert.equal(res.status, 200);

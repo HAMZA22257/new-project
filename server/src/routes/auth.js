@@ -186,14 +186,15 @@ r.post(
   async (req, res) => {
     if (req.user.emailVerified) return res.json({ user: await userPayload(req.user.id) });
     const row = await one(sql`SELECT * FROM email_codes WHERE user_id = ${req.user.id} AND expires_at > now() ORDER BY id DESC LIMIT 1`);
-    if (!row || row.attempts >= 5 || row.email.toLowerCase() !== req.user.email.toLowerCase()) {
-      throw new HttpError(422, 'validation_failed', { fields: { code: 'code_expired' } });
-    }
+    // المحاولة تنحسب قبل الفحص (ذريًا): طلبات متزامنة ما تتجاوز الحد
+    const [slot] = row && row.email.toLowerCase() === req.user.email.toLowerCase()
+      ? await sql`UPDATE email_codes SET attempts = attempts + 1 WHERE id = ${row.id} AND attempts < 5 RETURNING attempts`
+      : [];
+    if (!slot) throw new HttpError(422, 'validation_failed', { fields: { code: 'code_expired' } });
     const expected = hmac(`email:${req.user.id}:${req.user.email.toLowerCase()}:${req.v.body.code}`);
     if (!safeEqual(row.code_hash, expected)) {
-      await sql`UPDATE email_codes SET attempts = attempts + 1 WHERE id = ${row.id}`;
       await audit(req, 'auth.email_code_failed');
-      throw new HttpError(422, 'validation_failed', { fields: { code: 'invalid_code' }, attemptsLeft: Math.max(0, 4 - row.attempts) });
+      throw new HttpError(422, 'validation_failed', { fields: { code: 'invalid_code' }, attemptsLeft: Math.max(0, 5 - slot.attempts) });
     }
     await sql.begin(async (tx) => {
       await tx`UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = ${req.user.id}`;
@@ -298,9 +299,12 @@ function checkRecoveryCode(user, input) {
 
 r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().trim().min(6).max(20) }) }), async (req, res) => {
   const token = req.cookies?.[COOKIE.mfa];
-  const challenge = token ? await one(sql`SELECT * FROM mfa_challenges WHERE id = ${sha256(token)} AND expires_at > now()`) : null;
-  if (!challenge || challenge.attempts >= 5) {
-    if (challenge) await sql`DELETE FROM mfa_challenges WHERE id = ${challenge.id}`;
+  // المحاولة تنحسب قبل الفحص (ذريًا): طلبات متزامنة ما تتجاوز الحد
+  const [challenge] = token
+    ? await sql`UPDATE mfa_challenges SET attempts = attempts + 1 WHERE id = ${sha256(token)} AND expires_at > now() AND attempts < 5 RETURNING *`
+    : [];
+  if (!challenge) {
+    if (token) await sql`DELETE FROM mfa_challenges WHERE id = ${sha256(token)}`;
     res.clearCookie(COOKIE.mfa, { ...baseCookie(), sameSite: 'strict' });
     throw new HttpError(401, 'mfa_expired');
   }
@@ -341,9 +345,8 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
   }
 
   if (!success) {
-    await sql`UPDATE mfa_challenges SET attempts = attempts + 1 WHERE id = ${challenge.id}`;
     await audit(req, 'auth.mfa_failed', { actorId: user.id });
-    throw new HttpError(401, 'invalid_code', { attemptsLeft: Math.max(0, 4 - challenge.attempts) });
+    throw new HttpError(401, 'invalid_code', { attemptsLeft: Math.max(0, 5 - challenge.attempts) });
   }
 
   await sql`DELETE FROM mfa_challenges WHERE id = ${challenge.id}`;
@@ -376,9 +379,11 @@ r.post('/step-up/email', requireAuth, limits.mfa, async (req, res) => {
 
 r.post('/step-up', requireAuth, limits.mfa, validate({ body: z.object({ code: z.string().trim().min(6).max(20) }) }), async (req, res) => {
   const digits = req.v.body.code.replace(/\s/g, '');
-  const s = await one(sql`SELECT stepup_code_hash, stepup_sent_at, stepup_attempts FROM sessions WHERE id = ${req.sessionId}`);
-  if (!s) throw new HttpError(401, 'auth_required');
-  if (s.stepup_attempts >= 5) {
+  // المحاولة تنحسب قبل الفحص (ذريًا): طلبات متزامنة ما تتجاوز الحد
+  const [s] = await sql`
+    UPDATE sessions SET stepup_attempts = stepup_attempts + 1 WHERE id = ${req.sessionId} AND stepup_attempts < 5
+    RETURNING stepup_code_hash, stepup_sent_at`;
+  if (!s) {
     await sql`UPDATE sessions SET stepup_code_hash = NULL WHERE id = ${req.sessionId}`;
     throw new HttpError(429, 'too_many_requests');
   }
@@ -400,7 +405,6 @@ r.post('/step-up', requireAuth, limits.mfa, validate({ body: z.object({ code: z.
     }
   }
   if (!method) {
-    await sql`UPDATE sessions SET stepup_attempts = stepup_attempts + 1 WHERE id = ${req.sessionId}`;
     await audit(req, 'auth.step_up_failed');
     throw new HttpError(422, 'validation_failed', { fields: { code: 'invalid_code' } });
   }
@@ -523,6 +527,8 @@ r.post(
     await sql.begin(async (tx) => {
       await tx`UPDATE users SET password_hash = ${hash}, password_changed_at = now(), updated_at = now() WHERE id = ${user.id}`;
       await destroyAllSessions(user.id, { exceptId: req.sessionId }, tx);
+      // رابط استعادة قديم (مثلاً في بريد مخترق) ما يرجع يغيّر كلمة المرور الجديدة
+      await tx`DELETE FROM auth_tokens WHERE user_id = ${user.id} AND purpose = 'reset_password'`;
       await audit(req, 'auth.password_changed', {}, tx);
     });
     sendMail({ to: user.email, ...emailsFor(user.locale).passwordChanged(user.name) }).catch(() => {});
@@ -705,7 +711,8 @@ r.get('/google/callback', limits.login, async (req, res) => {
       return res.redirect(302, `/login?${query}`);
     }
     // حساب ما تأكد بريده: ممكن واحد سجّله ببريد غيره قبل صاحبه. جوجل أثبت المالك، فكلمة المرور والجلسات القديمة تنشال
-    if (!user.email_verified_at) {
+    // وحساب الفني: رابط دعوته يوصل صاحب الشركة، فأول دخول بجوجل هو أول إثبات حقيقي للبريد
+    if (!user.email_verified_at || (user.role === 'staff' && !user.google_sub)) {
       await sql`UPDATE users SET password_hash = ${await hashPassword(randomToken(32))}, password_changed_at = now() WHERE id = ${user.id}`;
       await destroyAllSessions(user.id);
     }

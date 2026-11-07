@@ -47,12 +47,14 @@ r.post('/moyasar/webhook', async (req, res) => {
   const eventId = typeof body.id === 'string' ? body.id.slice(0, 100) : null;
   if (!eventId) throw new HttpError(400, 'invalid_event');
 
-  // حفظ الحدث مرة واحدة فقط (منع المعالجة المكررة) — بدون الرمز السري
+  // حفظ الحدث مرة واحدة فقط (منع المعالجة المكررة) — بدون الرمز السري.
+  // حدث انقطعت معالجته (processed_at فاضي) يتعالج لما ميسّر يعيد إرساله؛ تفعيل الدفعة نفسه ما ينحسب مرتين
   const { secret_token: _omit, ...safe } = body;
   const inserted = await sql`
     INSERT INTO webhook_events (provider, event_id, type, live, payload)
     VALUES ('moyasar', ${eventId}, ${String(body.type || '').slice(0, 60)}, ${typeof body.live === 'boolean' ? body.live : null}, ${sql.json(safe)})
-    ON CONFLICT (provider, event_id) DO NOTHING RETURNING id`;
+    ON CONFLICT (provider, event_id) DO UPDATE SET type = EXCLUDED.type WHERE webhook_events.processed_at IS NULL
+    RETURNING id`;
   if (!inserted.count) return res.json({ received: true, duplicate: true });
 
   const result = await handleGatewayNotification(invoiceIdsFrom(body.data ? { invoice_id: body.data.invoice_id } : body));

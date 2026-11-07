@@ -531,7 +531,8 @@ export function useForm(initial) {
   useEffect(() => {
     if (!failed) return;
     const scope = [...document.querySelectorAll('[role="dialog"]')].pop() || document;
-    const el = scope.querySelector('[aria-invalid="true"]') || scope.querySelector('[role="alert"]');
+    // أول خطأ في الصفحة من فوق لتحت (خانة، أو نص خطأ تحت أسئلة وخيارات ما لها حقل)
+    const el = scope.querySelector('[aria-invalid="true"], [role="alert"], p.text-red-600, p.text-rose-600');
     if (!el) return;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     if (el.matches('input, textarea, select')) el.focus({ preventScroll: true });
