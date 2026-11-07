@@ -44,34 +44,32 @@ test('money and sensitive admin actions need a fresh two-step confirmation (step
   const wrong = await admin.post('/api/auth/step-up', { code: '000000' });
   assert.equal(wrong.status, 422);
 
-  // رمز يُرسل للبريد ← يؤكد الهوية لمدة 15 دقيقة
-  const sent = await admin.post('/api/auth/step-up/email');
-  assert.equal(sent.status, 200, JSON.stringify(sent.body));
-  assert.equal((await admin.post('/api/auth/step-up/email')).status, 429, 'one email per minute');
-  const mail = [...(await outbox())].reverse().find((m) => m.to === admin.email && /تأكيد عملية حساسة/.test(m.subject));
-  assert.ok(mail, 'step-up code emailed');
-  const code = mail.subject.match(/\d{6}/)[0];
-  const ok = await admin.post('/api/auth/step-up', { code });
+  // الإدارة: رمز الإيميل مقفول، والتطبيق يؤكد الهوية لمدة 15 دقيقة
+  const { totpCode, currentStep } = await import('../src/lib/totp.js');
+  const emailed = await admin.post('/api/auth/step-up/email');
+  assert.equal(emailed.status, 403);
+  assert.equal(emailed.body.error.code, 'admin_app_only');
+  assert.ok(!(await outbox()).some((m) => m.to === admin.email && /تأكيد عملية حساسة/.test(m.subject)), 'no step-up code is emailed to admins');
+  await ctx.sql`UPDATE users SET totp_last_step = NULL WHERE email = ${admin.email}`;
+  const ok = await admin.post('/api/auth/step-up', { code: totpCode(admin.totpSecret, currentStep()) });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.equal(ok.body.method, 'email');
-  assert.equal((await admin.post('/api/auth/step-up', { code })).status, 422, 'email code is single use');
+  assert.equal(ok.body.method, 'app');
   const again = await grant();
   assert.notEqual(again.status, 403, JSON.stringify(again.body));
 
   const [row] = await ctx.sql`SELECT meta FROM audit_logs WHERE action = 'auth.step_up_passed' ORDER BY id DESC LIMIT 1`;
-  assert.equal(row.meta.method, 'email');
+  assert.equal(row.meta.method, 'app');
 });
 
-test('step-up with the authenticator app works too, and brute force is capped', async () => {
+test('step-up brute force is capped', async () => {
   const { totpCode, currentStep } = await import('../src/lib/totp.js');
   await ageAdminSession(30);
   await ctx.sql`UPDATE sessions SET stepup_attempts = 0 WHERE user_id = (SELECT id FROM users WHERE email = ${admin.email})`;
   for (let i = 0; i < 5; i++) assert.equal((await admin.post('/api/auth/step-up', { code: String(100000 + i) })).status, 422);
   assert.equal((await admin.post('/api/auth/step-up', { code: '123456' })).status, 429, 'locked after 5 wrong codes');
-  // رمز بريد جديد يفتح المحاولات من جديد
-  await ctx.sql`UPDATE sessions SET stepup_sent_at = now() - interval '2 minutes' WHERE user_id = (SELECT id FROM users WHERE email = ${admin.email})`;
-  assert.equal((await admin.post('/api/auth/step-up/email')).status, 200);
-  const res = await admin.post('/api/auth/step-up', { code: totpCode(admin.totpSecret, currentStep() + 1) });
+  await ctx.sql`UPDATE sessions SET stepup_attempts = 0 WHERE user_id = (SELECT id FROM users WHERE email = ${admin.email})`;
+  await ctx.sql`UPDATE users SET totp_last_step = NULL WHERE email = ${admin.email}`;
+  const res = await admin.post('/api/auth/step-up', { code: totpCode(admin.totpSecret, currentStep()) });
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.method, 'app');
 });

@@ -323,16 +323,16 @@ const PLANS = [
   },
   {
     code: 'pro_monthly', tier: 'pro', billing_period: 'monthly', name_ar: 'فزعة Pro — شهري', name_en: 'Fazaa Pro — Monthly',
-    description_ar: 'شارة Pro، وظهور أعلى في البحث وقسم الشركات المميزة، وفريق فنيين لين 15، وسجل عملائك، والرد التلقائي، ونص عمولة الماركت، وصور وخدمات بلا حدود.',
-    description_en: 'Pro badge, higher placement in search and the Featured section, up to 15 technicians, your customer list, auto-reply, half the market commission, and unlimited photos and services.',
-    price_halalas: 15000, duration_days: 30, max_photos: null, max_services: null,
+    description_ar: 'تشوف طلبات السوق قبل غيرك بنص ساعة وتقدّم عروض بلا حد، وترتيب أقوى في البحث، وقسم الشركات المميزة، وشارة Pro، وفريق لين 15 فني، وسجل عملائك، والرد التلقائي، وExcel للمحاسب، ونص عمولة الماركت، وصور وخدمات بلا حدود.',
+    description_en: 'See job-board posts 30 minutes before others with unlimited offers, stronger search ranking, the Featured section, a Pro badge, up to 15 technicians, your customer list, auto-reply, accountant Excel, half the market commission, and unlimited photos and services.',
+    price_halalas: 19900, duration_days: 30, max_photos: null, max_services: null,
     features: { websiteLink: true, featured: true, analyticsDays: 365, teamMembers: 15, crm: true, autoReply: true, proBadge: true, searchBoost: true, marketCommissionDiscount: 50 }, sort_order: 1,
   },
   {
     code: 'pro_yearly', tier: 'pro', billing_period: 'yearly', name_ar: 'فزعة Pro — سنوي', name_en: 'Fazaa Pro — Yearly',
-    description_ar: 'كل مزايا Pro بدفعة وحدة في السنة: 1000 ريال بدل 1800 — توفّر 800 ريال.',
-    description_en: 'All Pro features with one payment a year: 1,000 SAR instead of 1,800 — save 800 SAR.',
-    price_halalas: 100000, duration_days: 365, max_photos: null, max_services: null,
+    description_ar: 'كل مزايا Pro بدفعة وحدة في السنة: 1,990 ريال بدل 2,388 — شهرين مجانًا.',
+    description_en: 'All Pro features with one payment a year: 1,990 SAR instead of 2,388 — two months free.',
+    price_halalas: 199000, duration_days: 365, max_photos: null, max_services: null,
     features: { websiteLink: true, featured: true, analyticsDays: 365, teamMembers: 15, crm: true, autoReply: true, proBadge: true, searchBoost: true, marketCommissionDiscount: 50 }, sort_order: 2,
   },
 ];

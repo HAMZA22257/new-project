@@ -146,22 +146,22 @@ test('"I have a problem": the payout stops; the company fixes it, the customer d
   assert.equal(refundCalls.at(-1).amount, 40000);
 });
 
-test('a problem the company ignores for 7 days is refunded automatically; Pro companies pay 3% commission', async () => {
+test('a problem the company ignores for 7 days is refunded automatically; Pro companies pay the same 7% commission', async () => {
   const customer = await registerVerified(ctx);
   const ignored = await paidRequest(customer, 200);
   await customer.post(`/api/requests/${ignored}/pay-issue`, { reason: 'no_show' });
   await ctx.sql`UPDATE payment_issues SET created_at = now() - interval '8 days' WHERE request_id = (SELECT id FROM service_requests WHERE ref = ${ignored})`;
   await jobs();
   assert.equal((await customer.get(`/api/requests/${ignored}`)).body.request.payment.status, 'refunded');
-  // Pro: 3%
+  // نفس النسبة للكل
   await ctx.sql`UPDATE companies SET plan = 'pro', plan_expires_at = now() + interval '30 days' WHERE id = ${ac.companyId}`;
   const ok = await paidRequest(customer, 1000);
   await complete(ok);
   assert.equal((await customer.post(`/api/requests/${ok}/release`)).status, 200);
   const [p] = await ctx.sql`SELECT * FROM request_payouts WHERE request_id = (SELECT id FROM service_requests WHERE ref = ${ok})`;
-  assert.equal(Number(p.commission_percent), 3);
-  assert.equal(p.commission_halalas, 3000);
-  assert.equal(p.amount_halalas, 100000 - 3000 - 200);
+  assert.equal(Number(p.commission_percent), 7);
+  assert.equal(p.commission_halalas, 7000);
+  assert.equal(p.amount_halalas, 100000 - 7000 - 200);
   await ctx.sql`UPDATE companies SET plan = 'free', plan_expires_at = NULL WHERE id = ${ac.companyId}`;
   // الإدارة تعدّل النسب
   const set = await admin.put('/api/admin/billing/service-commission', { regularPercent: 4.5, proPercent: 2 });

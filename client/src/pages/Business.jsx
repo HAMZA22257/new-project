@@ -113,10 +113,17 @@ function Plans() {
     [tr('شارات التحقق (السجل التجاري ورقم التواصل)', 'Verification badges (CR & contact)'), true, true],
     [tr('صور معرض الأعمال', 'Portfolio photos'), lim(free?.limits.photos, tr('صور', 'photos')), lim(pro?.limits.photos, '')],
     [tr('الخدمات والأسعار', 'Services & prices'), lim(free?.limits.services, tr('خدمات', 'services')), lim(pro?.limits.services, '')],
+    [tr('طلبات السوق الجديدة', 'New job-board posts'), tr('بعد نص ساعة', 'After 30 minutes'), tr('أول ما تنزل', 'Right away')],
+    [tr('عروض سوق الطلبات', 'Job-board offers'), tr('10 بالشهر', '10 a month'), tr('بلا حدود', 'Unlimited')],
+    [tr('ترتيب أقوى في البحث وشارة Pro', 'Stronger search ranking & Pro badge'), false, true],
     [tr('الظهور في قسم "شركات مميزة"', 'A spot in Featured companies'), !!free?.features.featured, !!pro?.features.featured],
+    [tr('فريق الفنيين', 'Technicians'), free?.features.teamMembers ?? 1, tr(`لين ${pro?.features.teamMembers ?? 15}`, `Up to ${pro?.features.teamMembers ?? 15}`)],
+    [tr('سجل عملائك والرد التلقائي', 'Customer list & auto-reply'), !!free?.features.crm, !!pro?.features.crm],
+    [tr('Excel شهري للمحاسب', 'Monthly Excel for your accountant'), false, true],
+    [tr('كتابة بالذكاء الاصطناعي', 'AI drafts'), tr('10 باليوم', '10 a day'), tr('40 باليوم', '40 a day')],
     [tr('روابط موقعك وحساباتك الاجتماعية', 'Website & social links'), !!free?.features.websiteLink, !!pro?.features.websiteLink],
     [tr('الإحصائيات', 'Analytics'), tr(`آخر ${free?.features.analyticsDays || 30} يومًا`, `${free?.features.analyticsDays || 30} days`), tr(`آخر ${pro?.features.analyticsDays || 365} يومًا`, `${pro?.features.analyticsDays || 365} days`)],
-    [tr('عمولة (بس لو العميل دفع عن طريق فزعة)', 'Commission (only when the customer pays through Fazaa)'), `${data?.serviceCommission?.regularPercent ?? 5}%`, `${data?.serviceCommission?.proPercent ?? 3}%`],
+    [tr('عمولة (بس لو العميل دفع عن طريق فزعة)', 'Commission (only when the customer pays through Fazaa)'), `${data?.serviceCommission?.regularPercent ?? 7}%`, `${data?.serviceCommission?.proPercent ?? 3}%`],
   ];
   const cell = (v) =>
     v === true ? <Check className="mx-auto size-5 text-brand-600" aria-label={tr('متاح', 'Included')} /> : v === false ? <Minus className="mx-auto size-5 text-slate-300" aria-label={tr('غير متاح', 'Not included')} /> : <span className="font-semibold text-slate-800">{v}</span>;
@@ -205,6 +212,8 @@ export default function Business() {
   const { faq, registration } = useSite();
   const { services, cities } = useCatalog();
   usePageTitle(tr('للشركات ومقدمي الخدمات', 'For businesses'));
+  const { data: plansData } = useQuery({ queryKey: ['plans'], queryFn: () => get('/plans'), staleTime: 5 * 60_000 });
+  const commissionPercent = plansData?.serviceCommission?.regularPercent ?? 7;
 
   const benefits = [
     [LayoutTemplate, tr('صفحة احترافية لشركتك', 'A professional page'), tr('شعارك وخدماتك وأسعارك وصور شغلك وأوقات الدوام في صفحة وحدة تشاركها مع عملائك.', 'Your logo, services, prices, photos and hours on one page you can share with customers.')],
@@ -254,11 +263,11 @@ export default function Business() {
                 {[
                   [services.length, tr(arCount(services.length, 'خدمة تقدر تعرضها', 'خدمات تقدر تعرضها'), 'services to list')],
                   [cities.length, tr(arCount(cities.length, 'مدينة في المملكة', 'مدن في المملكة'), 'cities')],
-                  [0, tr('عمولة على خدماتك', 'commission')],
+                  [`${commissionPercent}%`, tr('عمولة بس لو الدفع عن طريق فزعة', 'commission, only when paid through Fazaa')],
                 ].map(([n, label]) => (
                   <div key={label} className="border-[var(--line)] px-4 first:ps-0 not-first:border-s">
                     <dt className="sr-only">{label}</dt>
-                    <dd className="text-3xl font-extrabold text-ink-700">{n ? <CountUp value={n} locale={locale} /> : '0%'}</dd>
+                    <dd className="text-3xl font-extrabold text-ink-700">{typeof n === 'number' ? <CountUp value={n} locale={locale} /> : n}</dd>
                     <dd className="text-sm text-slate-500">{label}</dd>
                   </div>
                 ))}

@@ -82,6 +82,10 @@ before(async () => {
   buyer = await registerVerified(ctx, { name: 'مشتري المواد' });
   catalog = (await ctx.client().get('/api/catalog')).body;
   meta = (await ctx.client().get('/api/market/meta')).body;
+  // الحسابات هنا مكتوبة على 10% (الافتراضي الحين 7%)
+  const { marketSettings, saveMarketSettings } = await import('../src/services/marketSettings.js');
+  assert.equal((await marketSettings()).commissionPercent, 7, 'default is 7%');
+  await saveMarketSettings({ ...(await marketSettings()), commissionPercent: 10 });
 });
 after(async () => {
   gateway.close();
@@ -687,7 +691,7 @@ test('saved listings are stored in the database per user', async () => {
 
 test('admin: commission is configurable (new orders only), settings are validated, analytics are real', async () => {
   const settings = (await admin.get('/api/admin/market/settings')).body.settings;
-  assert.equal(settings.commissionPercent, 10, 'default is 10%');
+  assert.equal(settings.commissionPercent, 10);
   assert.equal((await admin.put('/api/admin/market/settings', { ...settings, commissionPercent: 60 })).status, 422);
   assert.equal((await admin.put('/api/admin/market/settings', { ...settings, bankTransferEnabled: true, bankIban: '' })).status, 422);
 

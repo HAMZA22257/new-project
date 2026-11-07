@@ -9,7 +9,7 @@ const KEY = 'market.settings';
 
 export const MARKET_DEFAULTS = {
   enabled: true,
-  commissionPercent: 10,
+  commissionPercent: 7,
   requireListingReview: true,
   paymentWindowHours: 72,
   inquiryExpiryDays: 7,

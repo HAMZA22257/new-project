@@ -98,7 +98,6 @@ test('post a job: companies bid, the customer chooses one and it becomes an acce
   const other = await verifiedCompany(ctx, admin, { name: 'شركة ثانية تقدّم سعر' });
   const posted = await customer.post('/api/jobs', { serviceId: ac.service.id, details: 'أبي تنظيف 3 مكيفات سبليت في الشقة', cityId: riyadh().id, contactPhone: '0559876543' });
   assert.equal(posted.status, 201, JSON.stringify(posted.body));
-  assert.ok(posted.body.notified >= 2);
   const id = posted.body.job.id;
   const board = (await ac.owner.get('/api/jobs/board')).body;
   assert.ok(JSON.stringify(board).includes('أبي تنظيف 3 مكيفات'), 'the job shows on the board');
@@ -311,4 +310,46 @@ test('the Android app link file is served (empty until the app is set up)', asyn
   const res = await ctx.client().get('/.well-known/assetlinks.json');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, []);
+});
+
+test('Pro on the job board: Pro sees new jobs first, free companies after 30 minutes (or at once when no Pro serves it), 10 free offers a month', async () => {
+  const { runJobFreeAlerts } = await import('../src/services/jobAlerts.js');
+  const free = await verifiedCompany(ctx, admin, { name: 'سباكة مجانية للوحة', serviceSlug: 'plumbing' });
+  const post = async () => {
+    const customer = await registerVerified(ctx);
+    const res = await customer.post('/api/jobs', { serviceId: free.service.id, details: 'تسريب ماء تحت مغسلة المطبخ', cityId: free.city.id, contactPhone: '0559876543' });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.job.id;
+  };
+  const seen = async (co, id) => (await co.owner.get('/api/jobs/board')).body.jobs.some((j) => j.id === id);
+
+  // ما فيه ولا شركة Pro تخدم الشغل: يوصل للكل الحين، والعميل ما ينتظر
+  const open = await post();
+  assert.ok(await seen(free, open));
+
+  // فيه شركة Pro: تشوفه أول، والمجانية بعد نص ساعة
+  const pro = await verifiedCompany(ctx, admin, { name: 'سباكة Pro للوحة', serviceSlug: 'plumbing', cityId: free.city.id });
+  await ctx.sql`UPDATE companies SET plan = 'pro', plan_expires_at = now() + interval '30 days' WHERE id = ${pro.companyId}`;
+  const early = await post();
+  assert.ok(await seen(pro, early));
+  assert.ok(!(await seen(free, early)));
+  assert.ok((await free.owner.get('/api/jobs/board')).body.proOnly >= 1);
+  assert.equal((await free.owner.get(`/api/jobs/${early}`)).status, 404);
+  assert.equal((await free.owner.post(`/api/jobs/${early}/bids`, { amount: 200 })).status, 404);
+  await ctx.sql`UPDATE open_jobs SET created_at = now() - interval '31 minutes' WHERE id = ${early}`;
+  assert.ok((await runJobFreeAlerts()).jobFreeAlerts >= 1);
+  assert.ok(await seen(free, early));
+
+  // الباقة المجانية: 10 عروض جديدة بالشهر، و Pro بلا حد
+  const cols = (await ctx.sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'open_jobs' AND column_name <> 'id'`).map((c) => c.column_name);
+  for (let i = 0; i < 10; i++) {
+    const [copy] = await ctx.sql`INSERT INTO open_jobs (${ctx.sql(cols)}) SELECT ${ctx.sql(cols)} FROM open_jobs WHERE id = ${open} RETURNING id`;
+    await ctx.sql`INSERT INTO job_bids (job_id, company_id, amount) VALUES (${copy.id}, ${free.companyId}, 100)`;
+  }
+  assert.equal((await free.owner.get('/api/jobs/board')).body.bidsLeft, 0);
+  const blocked = await free.owner.post(`/api/jobs/${early}/bids`, { amount: 200 });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.error.code, 'job_bids_limit');
+  assert.equal((await pro.owner.post(`/api/jobs/${early}/bids`, { amount: 190 })).status, 201);
+  assert.equal((await pro.owner.get('/api/jobs/board')).body.bidsLeft, undefined, 'no counter for Pro');
 });

@@ -23,9 +23,9 @@ import { checkCoupon } from './customerCoupons.js';
 */
 export const RELEASE_DAYS = 3;
 
-// ——— عمولة فزعة على الخدمات (بس على المدفوع عن طريق فزعة): 5% للعادي و 3% لـ Pro، وتتعدل من لوحة الإدارة ———
+// ——— عمولة فزعة على الخدمات (بس على المدفوع عن طريق فزعة): 7% للكل (نص السوق)، وتتعدل من لوحة الإدارة ———
 const COMMISSION_KEY = 'services.commission';
-export const COMMISSION_DEFAULTS = { regularPercent: 5, proPercent: 3 };
+export const COMMISSION_DEFAULTS = { regularPercent: 7, proPercent: 7 };
 export async function serviceCommission() {
   return { ...COMMISSION_DEFAULTS, ...((await getSetting(COMMISSION_KEY)) || {}) };
 }

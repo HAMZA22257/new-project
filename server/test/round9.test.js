@@ -232,9 +232,9 @@ test('add the visit to the phone calendar (.ics with a reminder)', async () => {
   assert.equal((await new Client(ctx.base).request('GET', `/api/requests/${ref}/calendar.ics`)).status, 401);
 });
 
-test('Pro perks: yearly 1000 SAR, team size, Pro badge, half market commission', async () => {
+test('Pro perks: yearly 1990 SAR, team size, Pro badge, half market commission', async () => {
   const plans = (await company.owner.get('/api/company/billing')).body.plans;
-  assert.equal(plans.find((p) => p.code === 'pro_yearly').price, 1000);
+  assert.equal(plans.find((p) => p.code === 'pro_yearly').price, 1990);
   const free = await verifiedCompany(ctx, admin, { name: 'شركة مجانية للفريق', serviceSlug: 'plumbing' });
   assert.equal((await free.owner.get('/api/company/team')).body.max, 1);
   assert.equal((await free.owner.post('/api/company/team', { name: 'فني أول', email: uniqueEmail('t1') })).status, 201);

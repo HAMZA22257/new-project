@@ -25,7 +25,7 @@ import { saveImage, saveCompanyDocument, sendPrivateFile, saveLogo } from '../se
 import { notifyAdmins, notify } from '../services/notifications.js';
 import { matchCommercialRegistration, saveCrResult, autoPublish } from '../services/crAuto.js';
 import { findCity, findArea, findService } from '../services/catalog.js';
-import { refreshCompanySearch, companyCompleteness, transitionCompany, logVerification, reviewPhotos } from '../services/companies.js';
+import { isPro, refreshCompanySearch, companyCompleteness, transitionCompany, logVerification, reviewPhotos } from '../services/companies.js';
 import {
   effectivePlan, PRO_FEATURES, limitFor, listPlans, planView, createCheckout, verifyPayment, paymentView, companyPayments, setCancelAtPeriodEnd,
   bankSettings, bankReady, submitBankTransfer, cancelBankTransfer,
@@ -1649,6 +1649,7 @@ const STATUS_AR = { completed: 'مكتمل', in_progress: 'قيد التنفيذ
 const PAY_AR = { none: 'دفع للشركة مباشرة', held: 'محفوظ عند فزعة', released: 'تحوّل لك', refunded: 'رجع للعميل' };
 r.get('/export/month', validate({ query: z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }) }), async (req, res) => {
   const c = await getOwnCompany(req);
+  if (!isPro(c)) throw new HttpError(403, 'pro_required', { feature: 'accountantExport' });
   const { month } = req.v.query;
   const rows = await sql`
     SELECT sr.ref, sr.completed_at, sr.status, s.name_ar, u.name AS customer, sr.quote_amount, sr.package_amount, sr.quote_items, sr.pay_status, sr.tip_halalas,

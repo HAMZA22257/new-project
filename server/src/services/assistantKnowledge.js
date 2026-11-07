@@ -20,8 +20,10 @@ export function knowledge(f = {}) {
   const plusPts = f.plusPoints ?? 2;
   const plusDisc = f.plusDiscount ?? 5;
   const plusMax = f.plusDiscountMax ?? 50;
-  const comR = f.commissionRegular ?? 5;
-  const comP = f.commissionPro ?? 3;
+  const comR = f.commissionRegular ?? 7;
+  const comP = f.commissionPro ?? 7;
+  const comPro = comP === comR ? '' : ` (و${comP}% لمشتركي Pro)`;
+  const comProEn = comP === comR ? '' : ` (${comP}% on Pro)`;
   return [
     // ——— الطلبات والمواعيد ———
     {
@@ -530,7 +532,7 @@ export function knowledge(f = {}) {
       q: ['كم العمولة', 'فزعة تاخذ كم', 'نسبة فزعة', 'هل فيه رسوم', 'عمولة'],
       qEn: ['commission', 'fees', 'how much does fazaa take'],
       keys: ['عموله', 'نسبه', 'رسوم', 'commission', 'fees'],
-      a: [`💼 التسجيل والطلبات مجانية. العمولة بس على المبالغ اللي يدفعها العميل عن طريق فزعة: ${comR}% (و${comP}% لمشتركي Pro). اللي يدفعه لك العميل مباشرة ما عليه عمولة، والإكرامية توصلك كاملة.`, `💼 Joining and requests are free. Commission applies only to payments made via Fazaa: ${comR}% (${comP}% on Pro). Direct payments have no commission and tips are passed on in full.`],
+      a: [`💼 التسجيل والطلبات مجانية. العمولة بس على المبالغ اللي يدفعها العميل عن طريق فزعة: ${comR}%${comPro}. اللي يدفعه لك العميل مباشرة ما عليه عمولة، والإكرامية توصلك كاملة.`, `💼 Joining and requests are free. Commission applies only to payments made via Fazaa: ${comR}% (${comP}% on Pro). Direct payments have no commission and tips are passed on in full.`],
       links: [{ l: ['الباقات والدفع', 'Plans & billing'], to: '/company/billing' }],
       rel: ['payouts', 'pro'],
     },
@@ -548,7 +550,7 @@ export function knowledge(f = {}) {
       q: ['وش باقة برو', 'فزعة pro', 'اشتراك الشركات', 'كيف اطلع اول البحث'],
       qEn: ['pro plan', 'business subscription', 'rank higher'],
       keys: ['برو', 'pro', 'باقه', 'اول البحث'],
-      a: ['⭐ باقة Pro للشركات: شارة Pro، دفعة بسيطة في الترتيب، فريق لين 15 فني، عروض أكثر، ردود تلقائية، وعمولة أقل. الترتيب الأساسي بدرجة فزعة — حسّن ردك وتقييماتك وملفك.', '⭐ Pro: badge, a small ranking boost, up to 15 technicians, more offers, auto-replies and lower commission. Ranking is mainly by the Fazaa score.'],
+      a: ['⭐ باقة Pro للشركات: تشوف طلبات السوق قبل غيرك بنص ساعة وتقدّم عروض بلا حد، ترتيب أقوى، شارة Pro، فريق لين 15 فني، سجل عملائك، ردود تلقائية، Excel للمحاسب، ونص عمولة الماركت. الترتيب الأساسي بدرجة فزعة — حسّن ردك وتقييماتك وملفك.', '⭐ Pro: badge, a small ranking boost, up to 15 technicians, more offers, auto-replies and lower commission. Ranking is mainly by the Fazaa score.'],
       links: [{ l: ['الباقات', 'Plans'], to: '/company/billing' }],
       rel: ['score', 'commission'],
     },

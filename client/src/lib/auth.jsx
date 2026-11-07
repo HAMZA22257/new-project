@@ -36,7 +36,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(
     async (email, password, remember) => {
       const res = await post('/auth/login', { email, password, remember });
-      if (res.mfaRequired) return { mfaRequired: true, emailSent: !!res.emailSent, emailHint: res.emailHint };
+      if (res.mfaRequired) return { mfaRequired: true, emailSent: !!res.emailSent, emailAllowed: res.emailAllowed !== false, emailHint: res.emailHint };
       setUser(res.user);
       return { user: res.user };
     },

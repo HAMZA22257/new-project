@@ -83,7 +83,7 @@ export function MarketHome() {
 
   const facts = [
     { icon: BadgeCheck, k: tr('البائعين', 'Sellers'), v: tr('منشآت موثّقة بسجل تجاري بس', 'CR-verified businesses only') },
-    { icon: Percent, k: tr('العمولة', 'Commission'), v: tr(`${formatNumber(meta?.commissionPercent ?? 10, locale)}% على الصفقات المكتملة بس`, `${meta?.commissionPercent ?? 10}% on completed deals only`) },
+    { icon: Percent, k: tr('العمولة', 'Commission'), v: tr(`${formatNumber(meta?.commissionPercent ?? 7, locale)}% على الصفقات المكتملة بس`, `${meta?.commissionPercent ?? 10}% on completed deals only`) },
     { icon: CreditCard, k: tr('الدفع', 'Payment'), v: tr('عن طريق بوابة سعودية — يتحوّل للبائع بعد الاستلام', 'Saudi gateway — the seller is paid after delivery') },
     { icon: Scale, k: tr('النزاعات', 'Disputes'), v: tr('قرار محايد من إدارة فزعة', 'Neutral decision by the Fazaa team') },
   ];
@@ -230,8 +230,8 @@ export function MarketHome() {
               <p className="flex items-center gap-2 font-bold"><Percent className="size-5 text-accent-400" aria-hidden="true" /> {tr('عمولة واضحة', 'Simple, transparent commission')}</p>
               <p className="mt-2 text-sm text-white/80">
                 {tr(
-                  `عمولة فزعة ${formatNumber(meta?.commissionPercent ?? 10, locale)}% من قيمة البضاعة في الصفقة المكتملة. مثلًا: بيع بقيمة 1,000 ريال ← العمولة ${formatNumber((meta?.commissionPercent ?? 10) * 10, locale)} ريال.`,
-                  `Fazaa charges ${meta?.commissionPercent ?? 10}% of the goods value on completed deals. Example: a SAR 1,000 sale → SAR ${(meta?.commissionPercent ?? 10) * 10} commission.`
+                  `عمولة فزعة ${formatNumber(meta?.commissionPercent ?? 7, locale)}% من قيمة البضاعة في الصفقة المكتملة. مثلًا: بيع بقيمة 1,000 ريال ← العمولة ${formatNumber((meta?.commissionPercent ?? 10) * 10, locale)} ريال.`,
+                  `Fazaa charges ${meta?.commissionPercent ?? 7}% of the goods value on completed deals. Example: a SAR 1,000 sale → SAR ${(meta?.commissionPercent ?? 10) * 10} commission.`
                 )}
               </p>
             </div>

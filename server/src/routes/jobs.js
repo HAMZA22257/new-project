@@ -12,6 +12,8 @@ import { maskAbuse } from '../services/moderation.js';
 import { companyCard } from '../services/companies.js';
 import { findCity, findArea } from '../services/catalog.js';
 import { notify } from '../services/notifications.js';
+import { isPro } from '../services/companies.js';
+import { announceJob } from '../services/jobAlerts.js';
 import { countStep } from '../services/funnel.js';
 
 /*
@@ -22,12 +24,9 @@ import { countStep } from '../services/funnel.js';
 const r = Router();
 const MAX_OPEN_JOBS = 3;
 const MAX_BIDS = 12;
-const NOTIFY_LIMIT = 40;
-
-const servesJob = (alias = 'c') => sql`
-  (${sql(alias)}.city_id = j.city_id OR EXISTS (
-    SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${sql(alias)}.id AND sa.city_id = j.city_id
-      AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))`;
+// الباقة المجانية: عدد العروض الجديدة بالشهر (Pro بلا حد)
+const FREE_BIDS_MONTHLY = 10;
+const bidsThisMonth = (companyId) => one(sql`SELECT COUNT(*)::int AS n FROM job_bids WHERE company_id = ${companyId} AND created_at >= date_trunc('month', now())`);
 
 const jobView = (j, { mine = false } = {}) => ({
   id: j.id,
@@ -83,16 +82,9 @@ r.post('/', requireAuth, requireVerifiedEmail, limits.write, async (req, res) =>
     VALUES (${req.user.id}, ${b.serviceId}, ${b.serviceTypeId}, ${b.cityId}, ${b.areaId}, ${b.district ?? null}, ${maskAbuse(b.details).text}, ${b.budget},
             ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone}, ${b.address ?? null})
     RETURNING *`;
-  // نبلّغ الشركات اللي تقدم الخدمة في المدينة (الأعلى درجة أول)
-  const companies = await sql`
-    SELECT c.id, c.owner_id FROM companies c, (SELECT ${job.city_id}::int AS city_id, ${job.area_id}::int AS area_id) j
-    WHERE c.status = 'verified' AND c.accepts_requests AND (c.vacation_until IS NULL OR c.vacation_until < current_date)
-      AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id AND cs.service_id = ${job.service_id})
-      AND ${servesJob()} AND c.owner_id <> ${req.user.id}
-    ORDER BY c.fazaa_score DESC NULLS LAST LIMIT ${NOTIFY_LIMIT}`;
-  for (const c of companies) await notify(c.owner_id, 'open_job_new', { id: job.id }, `/company/jobs/${job.id}`, {}).catch(() => {});
-  await audit(req, 'job.posted', { targetType: 'open_job', targetId: job.id, meta: { companies: companies.length } });
-  res.status(201).json({ job: jobView(job, { mine: true }), notified: companies.length });
+  const notified = await announceJob(job);
+  await audit(req, 'job.posted', { targetType: 'open_job', targetId: job.id, meta: { companies: notified } });
+  res.status(201).json({ job: jobView(job, { mine: true }), notified });
 });
 
 r.get('/mine', requireAuth, async (req, res) => {
@@ -113,16 +105,23 @@ async function myCompany(req) {
 r.get('/board', requireAuth, validate({ query: z.object({ page: zPage }) }), async (req, res) => {
   const c = await myCompany(req);
   const size = 20;
+  const pro = isPro(c);
   const where = sql`
     j.status = 'open' AND j.expires_at > now() AND j.customer_id <> ${req.user.id}
     AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)
     AND ${sql`(${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))`}`;
-  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM open_jobs j WHERE ${where}`;
+  const visible = pro ? sql`true` : sql`j.free_notified_at IS NOT NULL`;
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM open_jobs j WHERE ${where} AND ${visible}`;
   const rows = await sql`
     SELECT j.*, (SELECT COUNT(*)::int FROM job_bids b WHERE b.job_id = j.id AND b.status <> 'withdrawn') AS bids,
            (SELECT row_to_json(b) FROM job_bids b WHERE b.job_id = j.id AND b.company_id = ${c.id}) AS my_bid
-    FROM open_jobs j WHERE ${where} ORDER BY j.created_at DESC LIMIT ${size} OFFSET ${(req.v.query.page - 1) * size}`;
-  res.json({ total: n, page: req.v.query.page, pageSize: size, jobs: rows.map((j) => ({ ...jobView(j), myBid: j.my_bid ? bidView(j.my_bid) : null })) });
+    FROM open_jobs j WHERE ${where} AND ${visible} ORDER BY j.created_at DESC LIMIT ${size} OFFSET ${(req.v.query.page - 1) * size}`;
+  // الباقة المجانية: كم شغل ينتظرها، وكم عرض باقي لها هالشهر
+  const free = pro ? {} : {
+    proOnly: (await one(sql`SELECT COUNT(*)::int AS n FROM open_jobs j WHERE ${where} AND j.free_notified_at IS NULL`)).n,
+    bidsLeft: Math.max(0, FREE_BIDS_MONTHLY - (await bidsThisMonth(c.id)).n),
+  };
+  res.json({ ...free, total: n, page: req.v.query.page, pageSize: size, jobs: rows.map((j) => ({ ...jobView(j), myBid: j.my_bid ? bidView(j.my_bid) : null })) });
 });
 
 r.get('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (req, res) => {
@@ -139,6 +138,7 @@ r.get('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (r
   // شركة: الشغل بدون بيانات العميل + عرضها هي
   const c = await myCompany(req);
   const mine = await one(sql`SELECT * FROM job_bids WHERE job_id = ${j.id} AND company_id = ${c.id}`);
+  if (!mine && !isPro(c) && !j.free_notified_at) throw notFound();
   res.json({ job: jobView(j), myBid: mine ? bidView(mine) : null });
 });
 
@@ -166,6 +166,11 @@ r.post(
         AND (${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id))`);
     if (!j) throw notFound();
     if (j.customer_id === req.user.id) throw forbidden();
+    if (!isPro(c)) {
+      if (!j.free_notified_at) throw notFound();
+      const earlier = await one(sql`SELECT 1 FROM job_bids WHERE job_id = ${j.id} AND company_id = ${c.id}`);
+      if (!earlier && (await bidsThisMonth(c.id)).n >= FREE_BIDS_MONTHLY) throw new HttpError(403, 'job_bids_limit');
+    }
     const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM job_bids WHERE job_id = ${j.id} AND status <> 'withdrawn' AND company_id <> ${c.id}`;
     if (n >= MAX_BIDS) throw new HttpError(409, 'job_full');
     const [bid] = await sql`

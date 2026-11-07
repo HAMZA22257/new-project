@@ -783,6 +783,7 @@
 "open_jobs.details",
 "open_jobs.district",
 "open_jobs.expires_at",
+"open_jobs.free_notified_at",
 "open_jobs.id",
 "open_jobs.preferred_date",
 "open_jobs.preferred_time",

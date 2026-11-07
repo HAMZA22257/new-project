@@ -26,6 +26,13 @@ export function JobsBoard() {
         <h2 className="flex items-center gap-2 text-lg font-bold"><Megaphone className="size-5 text-brand-600" /> {tr('سوق الطلبات', 'Job board')}</h2>
         <p className="mt-1 text-[15px] text-slate-600">{tr('عملاء نشروا شغلهم بدون ما يختارون شركة. قدّم سعر واضح — العميل يقارن ويختار، ولو اختارك يصير طلب مقبول عندك على طول.', 'Customers posted jobs without picking a company. Send a clear price — if they choose you, it becomes an accepted request.')}</p>
       </section>
+      {data?.proOnly > 0 && (
+        <p className="panel p-4 text-[15px] font-semibold text-brand-800">
+          {tr(`فيه ${data.proOnly} شغل جديد يشوفونه مشتركين Pro الحين، ويوصلك بعد نص ساعة.`, `${data.proOnly} new job(s) are visible to Pro now and reach you in 30 minutes.`)}{' '}
+          <Link to="/company/billing" className="link">{tr('رقّ لـ Pro', 'Upgrade to Pro')}</Link>
+        </p>
+      )}
+      {data?.bidsLeft != null && <p className="text-sm text-slate-500">{tr(`باقي لك ${data.bidsLeft} من 10 عروض هالشهر.`, `${data.bidsLeft} of 10 offers left this month.`)}</p>}
       {jobs.length ? (
         <>
           <ul className="space-y-3">

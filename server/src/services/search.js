@@ -120,7 +120,7 @@ function orderBy(q, sort, f) {
     default:
       // Pro: دفعة بسيطة بين الشركات المتقاربة (الجودة والتقييم يبقون الأساس)
       // درجة فزعة (الجودة الحقيقية) + دفعة صغيرة لـ Pro بين المتقاربين — الجديد بلا درجة يعتبر متوسط (50)
-      return q`score DESC, COALESCE(c.fazaa_score, 50) + (c.plan = 'pro' AND c.plan_expires_at > now())::int * 4 DESC, ${bayes} + ${trust} DESC`;
+      return q`score DESC, COALESCE(c.fazaa_score, 50) + (c.plan = 'pro' AND c.plan_expires_at > now())::int * 8 DESC, ${bayes} + ${trust} DESC`;
   }
 }
 

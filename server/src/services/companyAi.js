@@ -4,12 +4,13 @@ import { aiStatus, askClaudeJson } from '../integrations/claude.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { priceGuide } from './discovery.js';
 import { aiAllowed } from './assistant.js';
+import { isPro } from './companies.js';
 
 /*
   مساعد الكتابة للشركات (بالذكاء الاصطناعي): يكتب وصف الشركة، ورد على العميل في المحادثة، ويقترح بنود عرض السعر.
   الشركة تراجع النص وتعدّله قبل ما ترسله — ما ينرسل شي لحاله. بدون أرقام تواصل أو روابط أبدًا.
 */
-const DAILY_PER_COMPANY = 40;
+const dailyLimitFor = (company) => (isPro(company) ? 40 : 10);
 const SYSTEM = `You help service companies on Fazaa, a Saudi services marketplace, write short texts in natural Saudi Arabic: friendly, polite, professional and clear.
 Rules: never include phone numbers, emails, links, social media handles or any contact details. Do not invent facts, warranties, discounts or prices that are not in the given data.
 Never offer free consultations, free visits, discounts or special offers, and never ask the customer to call or contact you outside Fazaa — unless the given data says so.
@@ -48,7 +49,7 @@ async function loadRequest(company, ref) {
 export async function companyAiWrite(company, { kind, ref, hint }) {
   if (!aiStatus().configured) throw new HttpError(503, 'ai_not_configured');
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM audit_logs WHERE action = 'company.ai_write' AND target_type = 'company' AND target_id = ${company.id} AND created_at > now() - interval '1 day'`;
-  if (n >= DAILY_PER_COMPANY || !(await aiAllowed())) throw new HttpError(429, 'ai_daily_limit');
+  if (n >= dailyLimitFor(company) || !(await aiAllowed())) throw new HttpError(429, 'ai_daily_limit');
   const note = hint ? `\nThe company owner's notes (follow them): ${hint}` : '';
 
   if (kind === 'description') {

@@ -4,6 +4,7 @@ import { Button, ErrorAlert, Modal, TextField } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { post, setStepUpHandler } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
+import { useAuth } from '../lib/auth.jsx';
 
 /**
  * تأكيد الهوية للعمليات الحساسة (Step-up): لما الخادم يرد reauth_required تظهر هذه النافذة،
@@ -17,6 +18,7 @@ export default function StepUpDialog() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [emailNote, setEmailNote] = useState('');
+  const appOnly = useAuth().user?.role === 'admin';
   const pending = useRef(null);
 
   useEffect(() => {
@@ -101,9 +103,11 @@ export default function StepUpDialog() {
           <Button type="submit" loading={busy === 'confirm'} disabled={code.replace(/\D/g, '').length !== 6}>
             {tr('تأكيد', 'Confirm')}
           </Button>
-          <Button variant="ghost" onClick={sendEmail} loading={busy === 'email'}>
-            <Mail className="size-4.5" /> {tr('أرسل لي رمز على الإيميل', 'Email me a code')}
-          </Button>
+          {!appOnly && (
+            <Button variant="ghost" onClick={sendEmail} loading={busy === 'email'}>
+              <Mail className="size-4.5" /> {tr('أرسل لي رمز على الإيميل', 'Email me a code')}
+            </Button>
+          )}
         </div>
         {emailNote && <p className="text-sm text-slate-600">{emailNote}</p>}
       </form>

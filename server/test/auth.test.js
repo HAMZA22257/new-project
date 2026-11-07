@@ -171,8 +171,22 @@ test('admin login requires TOTP; replaying the same code is rejected', async () 
   assert.equal(replay.status, 401);
 });
 
-test('admin sign-in code by email: sent after the right password, single use, bound to the attempt, resend has a cooldown', async () => {
+test('admins sign in with the app or a recovery code only: no emailed code', async () => {
   const admin = await createAdmin(ctx);
+  const c = ctx.client();
+  const first = await c.post('/api/auth/login', { email: admin.email, password: 'Owner#Pass2026!' });
+  assert.equal(first.body.mfaRequired, true);
+  assert.equal(first.body.emailSent, false);
+  assert.equal(first.body.emailAllowed, false);
+  assert.ok(!(await outbox()).some((m) => m.to === admin.email && /رمز الدخول/.test(m.subject)));
+  const resend = await c.post('/api/auth/login/mfa/email');
+  assert.equal(resend.status, 403);
+  assert.equal(resend.body.error.code, 'admin_app_only');
+});
+
+test('sign-in code by email for other two-step accounts: sent after the right password, single use, bound to the attempt, resend has a cooldown', async () => {
+  const admin = await createAdmin(ctx);
+  await ctx.sql`UPDATE users SET role = 'customer' WHERE email = ${admin.email}`;
   const box = await outbox();
   const codeFromMail = () => {
     const mail = [...box].reverse().find((m) => m.to === admin.email && /رمز الدخول/.test(m.subject));
@@ -206,8 +220,7 @@ test('admin sign-in code by email: sent after the right password, single use, bo
 
   const ok = await c.post('/api/auth/login/mfa', { code });
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.equal(ok.body.user.role, 'admin');
-  assert.equal((await c.get('/api/admin/stats')).status, 200);
+  assert.equal(ok.body.user.role, 'customer');
 
   // نفس الرمز لا يُقبل في محاولة دخول جديدة
   const c2 = ctx.client();

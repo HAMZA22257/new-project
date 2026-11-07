@@ -96,7 +96,8 @@ function maskEmail(email) {
 
 /** يرسل رمز دخول جديدًا مرتبطًا بمحاولة الدخول. يعيد true فقط إذا خرجت الرسالة فعلًا إلى البريد */
 async function sendLoginCode(challengeId, user) {
-  if (!emailConfigured()) return false;
+  // الإدارة: الإيميل مو خطوة ثانية حقيقية (كلمة مرور + إيميل مسروق يكفون)، فالتطبيق أو رمز الاسترداد بس
+  if (!emailConfigured() || user.role === 'admin') return false;
   const code = randomDigits(6);
   await sql`
     UPDATE mfa_challenges SET email_code_hash = ${hmac(`mfa:${challengeId}:${code}`)}, email_code_sent_at = now(),
@@ -266,7 +267,7 @@ r.post(
 
     if (user.totp_enabled) {
       const emailSent = await startMfaChallenge(res, user, remember);
-      return res.json({ mfaRequired: true, emailSent, emailHint: maskEmail(user.email) });
+      return res.json({ mfaRequired: true, emailSent, emailAllowed: user.role !== 'admin', emailHint: maskEmail(user.email) });
     }
 
     res.json(await completeLogin(req, res, user, remember));
@@ -360,6 +361,7 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
 const STEP_UP_CODE_TTL = 10 * MINUTE;
 
 r.post('/step-up/email', requireAuth, limits.mfa, async (req, res) => {
+  if (req.user.role === 'admin') throw new HttpError(403, 'admin_app_only');
   const s = await one(sql`SELECT stepup_sent_at FROM sessions WHERE id = ${req.sessionId}`);
   if (!s) throw new HttpError(401, 'auth_required');
   const since = s.stepup_sent_at ? Date.now() - s.stepup_sent_at.getTime() : Infinity;
@@ -424,6 +426,7 @@ r.post('/login/mfa/email', limits.emailResend, async (req, res) => {
   }
   const user = await one(sql`SELECT * FROM users WHERE id = ${challenge.user_id} AND status = 'active'`);
   if (!user) throw new HttpError(401, 'mfa_expired');
+  if (user.role === 'admin') throw new HttpError(403, 'admin_app_only');
   // نمد صلاحية المحاولة حتى يتسع الوقت لاستخدام الرمز الجديد
   await sql`UPDATE mfa_challenges SET expires_at = ${addMs(MFA_TTL)} WHERE id = ${challenge.id}`;
   res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });

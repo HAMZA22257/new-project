@@ -142,7 +142,7 @@ export function Login() {
     const res = await f.submit((v) => login(v.email.trim(), v.password, v.remember));
     if (!res) return;
     if (res.mfaRequired) {
-      setMail({ sent: res.emailSent, hint: res.emailHint || '', unavailable: false });
+      setMail({ sent: res.emailSent, allowed: res.emailAllowed, hint: res.emailHint || '', unavailable: false });
       setMode('code');
       setCooldown(res.emailSent ? 60 : 0);
       setCode('');
@@ -216,7 +216,9 @@ export function Login() {
             <div className="flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-600">
               <Mail className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
               <p>
-                {mail.sent ? (
+                {mail.allowed === false ? (
+                  tr('حساب الإدارة يدخل برمز تطبيق المصادقة أو رمز الاسترداد بس.', 'Admin accounts sign in with the authenticator app or a recovery code only.')
+                ) : mail.sent ? (
                   <>
                     {mail.hint
                       ? tr(`أو اكتب الرمز اللي أرسلناه على إيميلك ${mail.hint} (صالح 10 دقايق، وشيّك على Spam).`, `Or enter the code we emailed to ${mail.hint} (valid 10 minutes; check Spam).`)

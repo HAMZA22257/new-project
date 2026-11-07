@@ -101,11 +101,14 @@ test('accountant export: an Excel file of the month’s completed requests', asy
   const ref = await newRequest(customer);
   await ctx.sql`UPDATE service_requests SET status = 'completed', completed_at = now(), quote_amount = 345, quoted_at = now() WHERE ref = ${ref}`;
   const month = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 7);
+  assert.equal((await ac.owner.get(`/api/company/export/month?month=${month}`)).body.error.code, 'pro_required', 'the accountant file is a Pro feature');
+  await ctx.sql`UPDATE companies SET plan = 'pro', plan_expires_at = now() + interval '1 day' WHERE id = ${ac.companyId}`;
   const res = await ac.owner.get(`/api/company/export/month?month=${month}`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /spreadsheetml/);
   assert.equal(res.buffer.subarray(0, 2).toString(), 'PK');
   assert.equal((await ac.owner.get('/api/company/export/month?month=2026-13')).status, 422);
+  await ctx.sql`UPDATE companies SET plan = 'free', plan_expires_at = NULL WHERE id = ${ac.companyId}`;
 });
 
 test('customer signature on a big quote; void when the price changes', async () => {

@@ -99,10 +99,10 @@ test('checkout: unverified companies cannot pay; price comes from the database, 
 
   const { url, payment } = await checkout('pro_monthly', { amount: 1, price: 1 });
   assert.match(url, /^https:\/\/checkout\.moyasar\.com\//);
-  assert.equal(payment.amount_halalas, 15000, '150 SAR');
+  assert.equal(payment.amount_halalas, 19900, '199 SAR');
   assert.equal(payment.status, 'pending');
   const sent = invoices.get(payment.provider_id).request;
-  assert.equal(sent.amount, 15000);
+  assert.equal(sent.amount, 19900);
   assert.equal(sent.currency, 'SAR');
   // إشعار الخادم يُرسل فقط لعنوان عام https (هنا localhost: التأكيد يتم بالتحقق من ميسّر عند العودة)
   assert.equal(sent.callback_url, undefined);
@@ -124,7 +124,7 @@ test('payment is verified server-side with the gateway; tampered amounts never a
   assert.equal(tampered.body.billing.plan, 'free');
 
   // الدفع الصحيح
-  invoices.get(payment.provider_id).amount = 15000;
+  invoices.get(payment.provider_id).amount = 19900;
   const paid = await co.owner.post(`/api/company/billing/payments/${ref}/verify`);
   assert.equal(paid.body.payment.status, 'paid');
   assert.equal(paid.body.billing.plan, 'pro');
@@ -141,14 +141,14 @@ test('payment is verified server-side with the gateway; tampered amounts never a
 test('webhook: rejects bad secret; activates once; duplicate events are ignored; renewal extends the period', async () => {
   const before = (await co.owner.get('/api/company/billing')).body.billing.expiresAt;
   const { payment } = await checkout('pro_yearly');
-  assert.equal(payment.amount_halalas, 100000, '1000 SAR/year (saves 800 vs 12 × 150)');
+  assert.equal(payment.amount_halalas, 199000, '1990 SAR/year (two months free vs 12 × 199)');
   payInvoice(payment.provider_id);
   const event = {
     id: crypto.randomUUID(),
     type: 'payment_paid',
     secret_token: WEBHOOK_SECRET,
     live: false,
-    data: { id: crypto.randomUUID(), status: 'paid', amount: 100000, invoice_id: payment.provider_id },
+    data: { id: crypto.randomUUID(), status: 'paid', amount: 199000, invoice_id: payment.provider_id },
   };
   const anon = ctx.client();
   const bad = await anon.request('POST', '/api/payments/moyasar/webhook', { body: { ...event, secret_token: 'wrong' }, csrf: false, origin: null });
@@ -262,7 +262,7 @@ test('bank transfer: off until the admin adds an account; one pending per compan
   assert.equal((await send()).status, 409, 'only one pending transfer at a time');
   const [row] = await ctx.sql`SELECT * FROM payments WHERE ref = ${first.body.ref}`;
   assert.equal(row.provider, 'bank_transfer');
-  assert.equal(row.amount_halalas, 100000, 'price comes from the plan, never from the client');
+  assert.equal(row.amount_halalas, 199000, 'price comes from the plan, never from the client');
   assert.equal(row.payer_reference, 'TRX-1001');
 
   // الإدارة ترى التحويل وترفضه → يعود للشركة كفاشل مع إشعار
