@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Code2, Copy, Gift, Globe, Megaphone, TrendingUp, MessageCircle, Printer, QrCode, Share2, Sticker, Users } from 'lucide-react';
 import { Wordmark } from '../../components/Logo.jsx';
+import CouponManager from '../../components/CouponManager.jsx';
 import { Alert, Avatar, Button, ErrorAlert, PageLoader, Segmented, StatCard, TextArea, TextField, cx, useForm } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -250,6 +251,7 @@ export default function CompanyGrow() {
             { value: 'widget', label: tr('ويدجت لموقعك', 'Website widget') },
             { value: 'campaign', label: tr('ذكّر عملاءك', 'Message customers') },
             { value: 'referral', label: tr('ادعُ شركة', 'Invite a business') },
+            { value: 'coupons', label: tr('أكواد خصم', 'Discount codes') },
           ]}
         />
         <span className="flex items-center gap-3 text-sm text-slate-500">
@@ -260,7 +262,7 @@ export default function CompanyGrow() {
       <Opportunities />
       <section className="panel flex flex-wrap items-center gap-4 p-5">
         <span className="service-icon tone-0 size-12!"><Globe className="size-6" /></span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <h2 className="font-bold">{tr('موقعك الخاص', 'Your own website')}</h2>
           <p className="text-sm text-slate-600">{tr('صفحة شركتك لحالها بدون أي شركة ثانية — حطها في انستقرام وقوقل ماب وبطاقة العمل.', 'Your company page on its own, no other companies — put it on Instagram, Google Maps and business cards.')}</p>
           <p className="mt-1 truncate text-sm font-semibold text-brand-700" dir="ltr">{data.subdomainUrl || data.miniUrl}</p>
@@ -272,7 +274,7 @@ export default function CompanyGrow() {
       </section>
       <section className="panel flex flex-wrap items-center gap-4 p-5">
         <span className="service-icon tone-1 size-12!"><Gift className="size-6" /></span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <h2 className="font-bold">{tr('جيب عملاءك لفزعة', 'Bring your customers to Fazaa')}</h2>
           <p className="text-sm text-slate-600">{tr('أرسل هالرابط لعملاءك (واتساب أو رسالة): اللي يسجّل منه ياخذ 50 نقطة هدية ويتابع شركتك — توصله عروضك وتقدر ترسل له «ذكّر عملاءك».', 'Send this link to your customers: anyone who signs up gets 50 points and follows you — they get your offers and messages.')}</p>
           <p className="mt-1 text-sm font-semibold">{tr(`سجّل منه ${formatNumber(data.invitedCustomers || 0, locale)} عميل`, `${data.invitedCustomers || 0} customers joined`)}</p>
@@ -285,6 +287,7 @@ export default function CompanyGrow() {
         {tab === 'widget' && <Widget g={data} />}
         {tab === 'referral' && <Referral g={data} />}
         {tab === 'campaign' && <Campaigns />}
+        {tab === 'coupons' && <CouponManager company />}
       </section>
       <p className="flex items-center gap-1.5 text-xs text-slate-500"><Sticker className="size-3.5" /> {tr('نصيحة: الستيكر الدائري يطلع أحلى على ورق لاصق لامع.', 'Tip: round stickers look best on glossy sticker paper.')}</p>
     </div>

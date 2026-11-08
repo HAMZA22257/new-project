@@ -23,6 +23,7 @@ export default function PlanFeatures({ plan }) {
     [!!f.crm, tr('سجل عملائك: طلباتهم وملاحظاتك عنهم', 'Your customer list with notes')],
     [!!f.autoReply, tr('رد تلقائي فوري على كل طلب جديد', 'Instant auto-reply to every new request')],
     [!!f.marketCommissionDiscount, f.marketCommissionDiscount ? tr(`خصم ${f.marketCommissionDiscount}% على عمولة فزعة ماركت`, `${f.marketCommissionDiscount}% off the Fazaa Market commission`) : tr('خصم على عمولة فزعة ماركت', 'Discount on the market commission')],
+    [pro, tr('أكواد خصم خاصة لعملائك', 'Your own discount codes for customers')],
     [pro, tr('Excel شهري للمحاسب', 'Monthly Excel for your accountant')],
     [true, pro ? tr('40 كتابة بالذكاء الاصطناعي باليوم', '40 AI drafts a day') : tr('10 كتابات بالذكاء الاصطناعي باليوم', '10 AI drafts a day')],
     [!!f.websiteLink, tr('روابط موقعك وحساباتك الاجتماعية', 'Website & social links on your page')],

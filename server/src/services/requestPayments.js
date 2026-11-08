@@ -11,7 +11,7 @@ import { getSetting, setSetting } from './settings.js';
 import { isPro } from './companies.js';
 import { isPlus, plusSettings } from './plus.js';
 import { walletBalance } from './gifts.js';
-import { checkCoupon } from './customerCoupons.js';
+import { checkCoupon, companyCouponDiscount } from './customerCoupons.js';
 
 /*
   "ادفع عن طريق فزعة" لطلبات الخدمات (الدفع المضمون):
@@ -73,7 +73,7 @@ export const issueView = (i, side) =>
 /** قسم الدفع في صفحة الطلب */
 export function paymentView(row, side, issue = null, commissionPercent = null) {
   const paid = row.paid_halalas != null ? row.paid_halalas / 100 : null;
-  if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid - (row.tip_halalas || 0) / 100 + (row.pay_discount_halalas || 0) / 100 : null, tip: (row.tip_halalas || 0) / 100, commissionPercent, issue: issueView(issue, side) };
+  if (side === 'company') return row.pay_status === 'none' ? null : { status: row.pay_status, paid, gross: paid != null ? paid - (row.tip_halalas || 0) / 100 + ((row.pay_discount_halalas || 0) - (row.pay_own_discount_halalas || 0)) / 100 : null, ownDiscount: (row.pay_own_discount_halalas || 0) / 100, tip: (row.tip_halalas || 0) / 100, commissionPercent, issue: issueView(issue, side) };
   if (side !== 'customer') return row.pay_status === 'none' ? null : { status: row.pay_status, paid };
   const amount = payableHalalas(row);
   const canPay = paymentsEnabled() && row.pay_status === 'none' && OPEN_STATUSES.includes(row.status) && amount >= 100 && !quoteExpired(row);
@@ -201,7 +201,7 @@ export async function activateRequestPayment(paymentId, { providerPaymentId = nu
       WHERE id = ${p.id}`;
     if (!apply) return { status: 'paid', orphan: p.id };
     await tx`
-      UPDATE service_requests SET pay_status = 'held', paid_halalas = ${p.amount_halalas}, pay_discount_halalas = ${p.gross_halalas - (p.amount_halalas - Number(p.tip_halalas || 0))}, tip_halalas = ${p.tip_halalas || 0},
+      UPDATE service_requests SET pay_status = 'held', paid_halalas = ${p.amount_halalas}, pay_discount_halalas = ${p.gross_halalas - (p.amount_halalas - Number(p.tip_halalas || 0))}, pay_own_discount_halalas = ${await companyCouponDiscount(p.id, tx)}, tip_halalas = ${p.tip_halalas || 0},
         counter_amount = NULL, counter_note = NULL, counter_at = NULL, updated_at = now()
       WHERE id = ${r.id}`;
     await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${r.id}, ${p.user_id}, 'paid')`;
@@ -315,11 +315,13 @@ export async function releaseRequestPayment(requestId, { force = false } = {}) {
     if (!charge) return null;
     const fee = Number(charge.fee_halalas || 0);
     const gross = Number(charge.gross_halalas || charge.amount_halalas);
+    // كود خصم الشركة نفسها: ينقص من مبلغها، والعمولة على السعر بعد خصمها
+    const price = gross - (await companyCouponDiscount(charge.id, tx));
     const percent = await commissionPercentFor(r);
-    const commission = Math.round((gross * percent) / 100);
+    const commission = Math.round((price * percent) / 100);
     // الإكرامية توصل كاملة (بدون عمولة)
     const tip = Number(charge.tip_halalas || 0);
-    const amount = Math.max(0, gross - fee - commission) + tip;
+    const amount = Math.max(0, price - fee - commission) + tip;
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${r.company_id}`);
     const ready = acct?.status === 'verified';
     await tx`

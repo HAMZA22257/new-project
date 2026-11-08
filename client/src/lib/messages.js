@@ -103,6 +103,7 @@ const ERRORS = {
   phone_not_mobile: ['التوثيق برسالة يحتاج رقم جوال (مو أرضي). الأرقام الأرضية يتحقق منها فريقنا باتصال.', 'Verification by message needs a mobile number (not a landline). Our team verifies landlines by phone.'],
   sms_saudi_only: ['الرسائل النصية للأرقام السعودية بس. وثّق رقمك عن طريق الواتساب بدالها.', 'Text messages are for Saudi numbers only. Verify your number via WhatsApp instead.'],
   phone_already_verified: ['الرقم موثّق من قبل.', 'Phone already verified.'],
+  too_many_coupons: ['وصلت 20 كود شغّال. وقّف كود قديم قبل ما تضيف جديد.', 'You have 20 active codes. Pause an old one first.'],
   admin_app_only: ['حساب الإدارة يتأكد برمز تطبيق المصادقة أو رمز الاسترداد بس.', 'Admin accounts confirm with the authenticator app or a recovery code only.'],
   job_bids_limit: ['خلصت عروضك المجانية لهالشهر (10 عروض). رقّ لـ Pro وقدّم بلا حد.', 'You’ve used this month’s 10 free offers. Upgrade to Pro for unlimited offers.'],
   otp_daily_limit: ['وصلنا الحد اليومي لرموز الجوال. جرّب بكرة، أو وثّق رقمك برسالة واتساب.', 'The daily limit for phone codes was reached. Try tomorrow, or verify by WhatsApp message.'],

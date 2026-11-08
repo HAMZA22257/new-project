@@ -323,8 +323,8 @@ const PLANS = [
   },
   {
     code: 'pro_monthly', tier: 'pro', billing_period: 'monthly', name_ar: 'فزعة Pro — شهري', name_en: 'Fazaa Pro — Monthly',
-    description_ar: 'تشوف طلبات السوق قبل غيرك بنص ساعة وتقدّم عروض بلا حد، وترتيب أقوى في البحث، وقسم الشركات المميزة، وشارة Pro، وفريق لين 15 فني، وسجل عملائك، والرد التلقائي، وExcel للمحاسب، ونص عمولة الماركت، وصور وخدمات بلا حدود.',
-    description_en: 'See job-board posts 30 minutes before others with unlimited offers, stronger search ranking, the Featured section, a Pro badge, up to 15 technicians, your customer list, auto-reply, accountant Excel, half the market commission, and unlimited photos and services.',
+    description_ar: 'تشوف طلبات السوق قبل غيرك بنص ساعة وتقدّم عروض بلا حد، وترتيب أقوى في البحث، وقسم الشركات المميزة، وشارة Pro، وفريق لين 15 فني، وسجل عملائك، والرد التلقائي، وأكواد خصم خاصة لعملائك، وExcel للمحاسب، ونص عمولة الماركت، وصور وخدمات بلا حدود.',
+    description_en: 'See job-board posts 30 minutes before others with unlimited offers, stronger search ranking, the Featured section, a Pro badge, up to 15 technicians, your customer list, auto-reply, your own discount codes for customers, accountant Excel, half the market commission, and unlimited photos and services.',
     price_halalas: 19900, duration_days: 30, max_photos: null, max_services: null,
     features: { websiteLink: true, featured: true, analyticsDays: 365, teamMembers: 15, crm: true, autoReply: true, proBadge: true, searchBoost: true, marketCommissionDiscount: 50 }, sort_order: 1,
   },

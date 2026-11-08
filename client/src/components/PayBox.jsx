@@ -155,7 +155,7 @@ export function PayBox({ r, side }) {
         <span className="font-bold">
           {side === 'company'
             ? {
-                held: tr(`العميل دفع ${formatPrice(p.gross ?? p.paid, locale)} عن طريق فزعة — محفوظة وتتحول لك بعد ما يخلص الشغل${p.commissionPercent ? ` (ناقص عمولة فزعة ${formatNumber(p.commissionPercent, locale)}% ورسوم الدفع)` : ''}`, `The customer paid ${formatPrice(p.gross ?? p.paid, locale)} via Fazaa — held until the job is done${p.commissionPercent ? ` (minus Fazaa's ${p.commissionPercent}% commission and payment fees)` : ''}`),
+                held: tr(`العميل دفع ${formatPrice(p.gross ?? p.paid, locale)}${p.ownDiscount ? ` (بعد كود خصمك ${formatPrice(p.ownDiscount, locale)})` : ''} عن طريق فزعة — محفوظة وتتحول لك بعد ما يخلص الشغل${p.commissionPercent ? ` (ناقص عمولة فزعة ${formatNumber(p.commissionPercent, locale)}% ورسوم الدفع)` : ''}`, `The customer paid ${formatPrice(p.gross ?? p.paid, locale)}${p.ownDiscount ? ` (after your code, -${formatPrice(p.ownDiscount, locale)})` : ''} via Fazaa — held until the job is done${p.commissionPercent ? ` (minus Fazaa's ${p.commissionPercent}% commission and payment fees)` : ''}`),
                 released: tr('المبلغ تحوّل لمستحقاتك', 'The payment was released to your payouts'),
                 refunded: tr('المبلغ رجع للعميل', 'The payment was refunded to the customer'),
               }[p.status]

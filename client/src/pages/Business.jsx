@@ -119,6 +119,7 @@ function Plans() {
     [tr('الظهور في قسم "شركات مميزة"', 'A spot in Featured companies'), !!free?.features.featured, !!pro?.features.featured],
     [tr('فريق الفنيين', 'Technicians'), free?.features.teamMembers ?? 1, tr(`لين ${pro?.features.teamMembers ?? 15}`, `Up to ${pro?.features.teamMembers ?? 15}`)],
     [tr('سجل عملائك والرد التلقائي', 'Customer list & auto-reply'), !!free?.features.crm, !!pro?.features.crm],
+    [tr('أكواد خصم خاصة لعملائك', 'Your own discount codes for customers'), false, true],
     [tr('Excel شهري للمحاسب', 'Monthly Excel for your accountant'), false, true],
     [tr('كتابة بالذكاء الاصطناعي', 'AI drafts'), tr('10 باليوم', '10 a day'), tr('40 باليوم', '40 a day')],
     [tr('روابط موقعك وحساباتك الاجتماعية', 'Website & social links'), !!free?.features.websiteLink, !!pro?.features.websiteLink],

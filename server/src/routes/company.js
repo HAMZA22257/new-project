@@ -1,3 +1,4 @@
+import { couponView as customerCouponView, customerCouponSchema, createCustomerCoupon } from '../services/customerCoupons.js';
 import { isIP } from 'node:net';
 import { Router } from 'express';
 import { WARRANTY_CHOICES } from '../services/warranty.js';
@@ -1510,6 +1511,35 @@ r.delete('/team/:userId', limits.write, validate({ params: z.object({ userId: zI
 });
 
 // ——— سجل العملاء: مين طلب من الشركة قبل، وكم مرة، وملاحظاتها عن كل عميل ———
+// ——— أكواد خصم الشركة لعملائها (من مزايا Pro): العميل يكتبه وهو يدفع عن طريق فزعة، والخصم من مبلغ الشركة ———
+const MAX_ACTIVE_COUPONS = 20;
+const ownCoupons = async (companyId) => (await sql`SELECT * FROM customer_coupons WHERE company_id = ${companyId} ORDER BY created_at DESC LIMIT 100`).map(customerCouponView);
+async function proCompany(req) {
+  const c = await getOwnCompany(req);
+  if (!isPro(c)) throw new HttpError(403, 'pro_required', { feature: 'coupons' });
+  return c;
+}
+r.get('/coupons', async (req, res) => {
+  const c = await proCompany(req);
+  res.json({ coupons: await ownCoupons(c.id) });
+});
+r.post('/coupons', limits.write, validate({ body: customerCouponSchema }), async (req, res) => {
+  const c = await proCompany(req);
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM customer_coupons WHERE company_id = ${c.id} AND is_active`;
+  if (n >= MAX_ACTIVE_COUPONS) throw new HttpError(409, 'too_many_coupons', { max: MAX_ACTIVE_COUPONS });
+  await createCustomerCoupon(req.v.body, { userId: req.user.id, companyId: c.id });
+  await audit(req, 'company.coupon_created', { targetType: 'company', targetId: c.id, meta: { code: req.v.body.code } });
+  res.status(201).json({ coupons: await ownCoupons(c.id) });
+});
+// إيقاف/تشغيل: مسموح حتى بعد ما ينتهي Pro (عشان يوقف كود)
+r.patch('/coupons/:id', validate({ params: z.object({ id: zId }), body: z.object({ isActive: z.boolean() }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  if (req.v.body.isActive && !isPro(c)) throw new HttpError(403, 'pro_required', { feature: 'coupons' });
+  const rows = await sql`UPDATE customer_coupons SET is_active = ${req.v.body.isActive} WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING id`;
+  if (!rows.count) throw notFound();
+  res.json({ coupons: await ownCoupons(c.id) });
+});
+
 r.get('/customers', validate({ query: z.object({ q: zOptText(60), page: zPage }) }), async (req, res) => {
   const c = await getOwnCompany(req);
   await requireProFeature(c, 'crm');

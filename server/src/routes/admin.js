@@ -49,7 +49,7 @@ import { funnelReport } from '../services/funnel.js';
 import { decideIdentity } from '../services/identity.js';
 import { plusSettings, savePlusSettings } from '../services/plus.js';
 import { adminReply, thread } from '../services/support.js';
-import { couponView as customerCouponView } from '../services/customerCoupons.js';
+import { couponView as customerCouponView, customerCouponSchema, createCustomerCoupon } from '../services/customerCoupons.js';
 import { pageView as campaignPageView } from '../services/campaignPages.js';
 import { ADMIN_SCOPES, requireAdminScope, requireOwner } from '../middleware/adminScopes.js';
 
@@ -1129,37 +1129,17 @@ r.get('/coverage', async (_req, res) => {
 });
 
 // ——— أكواد خصم العملاء (على الدفع عن طريق فزعة) ———
-const customerCouponSchema = z
-  .object({
-    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,30}$/),
-    percentOff: optional(z.coerce.number().int().min(1).max(90)),
-    amountOff: optional(z.coerce.number().min(1).max(10_000)),
-    maxDiscount: optional(z.coerce.number().min(1).max(10_000)),
-    minAmount: optional(z.coerce.number().min(1).max(100_000)),
-    maxUses: optional(z.coerce.number().int().min(1).max(100_000)),
-    firstOrderOnly: z.boolean().default(false),
-    cityId: optional(zId),
-    serviceId: optional(zId),
-    expiresAt: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-    note: zOptText(200),
-  })
-  .refine((b) => (b.percentOff == null) !== (b.amountOff == null), { message: 'one_discount', path: ['percentOff'] });
-const listCustomerCoupons = async () => (await sql`SELECT * FROM customer_coupons ORDER BY created_at DESC LIMIT 200`).map(customerCouponView);
+const listCustomerCoupons = async () => (await sql`SELECT * FROM customer_coupons WHERE company_id IS NULL ORDER BY created_at DESC LIMIT 200`).map(customerCouponView);
+r.get('/company-coupons', async (_req, res) => {
+  const rows = await sql`SELECT cc.*, c.name AS company_name FROM customer_coupons cc JOIN companies c ON c.id = cc.company_id ORDER BY cc.created_at DESC LIMIT 300`;
+  res.json({ coupons: rows.map(customerCouponView) });
+});
 r.get('/customer-coupons', async (_req, res) => {
   res.json({ coupons: await listCustomerCoupons() });
 });
 r.post('/customer-coupons', requireRecentMfa, validate({ body: customerCouponSchema }), async (req, res) => {
   const b = req.v.body;
-  const h = (v) => (v == null ? null : Math.round(v * 100));
-  try {
-    await sql`
-      INSERT INTO customer_coupons (code, percent_off, amount_off, max_discount, min_amount, max_uses, first_order_only, city_id, service_id, expires_at, note, created_by)
-      VALUES (${b.code}, ${b.percentOff ?? null}, ${h(b.amountOff)}, ${h(b.maxDiscount)}, ${h(b.minAmount)}, ${b.maxUses ?? null}, ${b.firstOrderOnly},
-              ${b.cityId ?? null}, ${b.serviceId ?? null}, ${b.expiresAt ? `${b.expiresAt}T23:59:59+03:00` : null}, ${b.note}, ${req.user.id})`;
-  } catch (err) {
-    if (err.code === '23505') throw new HttpError(422, 'validation_failed', { fields: { code: 'coupon_exists' } });
-    throw err;
-  }
+  await createCustomerCoupon(b, { userId: req.user.id });
   await audit(req, 'admin.customer_coupon_created', { meta: { code: b.code } });
   res.status(201).json({ coupons: await listCustomerCoupons() });
 });

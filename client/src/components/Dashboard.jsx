@@ -22,7 +22,7 @@ export function DashboardShell({ title, subtitle, nav, children, aside }) {
       <div className="container-page py-6 sm:py-8">
         <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
           <nav aria-label={tr('قائمة لوحة التحكم', 'Dashboard menu')} className="no-scrollbar -mx-4 overflow-x-auto px-4 lg:mx-0 lg:overflow-visible lg:px-0">
-            <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)]">
+            <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:-m-2 lg:max-h-[calc(100dvh-var(--header-h)-1.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:p-2">
               <ul className="flex gap-1.5 lg:flex-col lg:gap-0.5 lg:rounded-[22px] lg:bg-[var(--surface)] lg:p-2 lg:shadow-[var(--shadow-card)] lg:ring-1 lg:ring-[var(--line)]">
                 {nav.filter(Boolean).map((item) => (
                   <li key={item.to} className="shrink-0">

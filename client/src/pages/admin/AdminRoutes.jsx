@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { UserCog, LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge } from 'lucide-react';
+import { UserCog, LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge, TicketPercent } from 'lucide-react';
 
 import { BarChart, DashboardShell } from '../../components/Dashboard.jsx';
 import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../components/ui.jsx';
@@ -10,6 +10,7 @@ import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../compo
 const loadAdminSite = () => import('./AdminSite.jsx');
 const loadAdminMarket = () => import('./AdminMarket.jsx');
 const loadAdminBilling = () => import('./AdminBilling.jsx');
+const loadAdminCoupons = () => import('./AdminCoupons.jsx');
 const loadAdminSystem = () => import('./AdminSystem.jsx');
 const named = (loader, name) => page(loader, name);
 const loadArticles = () => import('./AdminArticles.jsx');
@@ -21,6 +22,7 @@ const AdminArticle = named(loadArticles, 'AdminArticle');
 const AdminSite = page(loadAdminSite);
 const AdminMarket = page(loadAdminMarket);
 const AdminBilling = page(loadAdminBilling);
+const AdminCoupons = page(loadAdminCoupons);
 const AdminSystem = page(loadAdminSystem);
 const loadOps = () => import('./AdminOps.jsx');
 const AdminErrors = named(loadOps, 'AdminErrors');
@@ -156,6 +158,7 @@ export default function AdminRoutes() {
     { to: '/admin/catalog', scope: 'content', label: tr('التصنيفات والخدمات', 'Categories & services'), icon: Tags },
     { to: '/admin/cities', scope: 'content', label: tr('المدن', 'Cities'), icon: MapPin },
     { to: '/admin/billing', scope: 'finance', label: tr('الباقات والمدفوعات', 'Plans & payments'), icon: CreditCard },
+    { to: '/admin/coupons', scope: 'finance', label: tr('أكواد الخصم', 'Discount codes'), icon: TicketPercent },
     { to: '/admin/site', scope: 'content', label: tr('محتوى الموقع والمظهر', 'Site content & theme'), icon: Palette },
     { to: '/admin/articles', scope: 'content', label: tr('نصائح فزعة (المقالات)', 'Tips (articles)'), icon: BookOpen },
     { to: '/admin/messages', scope: 'support', label: tr('رسائل التواصل', 'Messages'), icon: Mail },
@@ -188,6 +191,7 @@ export default function AdminRoutes() {
         <Route path="cities" element={<AdminCities />} />
         <Route path="messages" element={<AdminMessages />} />
         <Route path="billing" element={<AdminBilling />} />
+        <Route path="coupons" element={<AdminCoupons />} />
         <Route path="site" element={<AdminSite />} />
         <Route path="articles" element={<AdminArticles />} />
         <Route path="articles/:id" element={<AdminArticle />} />

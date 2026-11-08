@@ -344,3 +344,47 @@ test('instant booking deposit: pay within an hour or the booking is cancelled; a
   const [payout] = await ctx.sql`SELECT * FROM request_payouts WHERE request_id = (SELECT id FROM service_requests WHERE ref = ${second.body.ref})`;
   assert.ok(payout, 'the deposit goes to the company');
 });
+
+test('company discount codes (Pro): only on that company’s work, the discount comes off the company’s payout, commission on the discounted price', async () => {
+  const customer = await registerVerified(ctx);
+  assert.equal((await ac.owner.get('/api/company/coupons')).body.error.code, 'pro_required');
+  const other = await verifiedCompany(ctx, admin, { name: 'شركة ثانية للأكواد' });
+  await ctx.sql`UPDATE companies SET plan = 'pro', plan_expires_at = now() + interval '30 days' WHERE id IN (${ac.companyId}, ${other.companyId})`;
+  const made = await ac.owner.post('/api/company/coupons', { code: 'BARD10', percentOff: 10 });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.equal(made.body.coupons[0].companyId, ac.companyId);
+  assert.equal((await other.owner.post('/api/company/coupons', { code: 'OTHER10', percentOff: 10 })).status, 201);
+  assert.equal((await other.owner.post('/api/company/coupons', { code: 'BARD10', amountOff: 20 })).status, 422, 'codes are unique site-wide');
+  // الإدارة تشوف أكواد الشركات في قائمة لحالها
+  assert.ok((await admin.get('/api/admin/company-coupons')).body.coupons.some((c) => c.code === 'BARD10' && c.companyName));
+  assert.ok(!(await admin.get('/api/admin/customer-coupons')).body.coupons.some((c) => c.code === 'BARD10'));
+
+  const ref = await newRequest(customer);
+  assert.equal((await ac.owner.post(`/api/requests/${ref}/status`, { status: 'accepted' })).status, 200);
+  assert.equal((await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 1000 })).status, 200);
+  assert.equal((await customer.post(`/api/requests/${ref}/coupon`, { code: 'OTHER10' })).body.error.code, 'coupon_not_here');
+  assert.equal((await customer.post(`/api/requests/${ref}/coupon`, { code: 'BARD10' })).body.discount, 100);
+  const pay = await customer.post(`/api/requests/${ref}/pay`, { couponCode: 'BARD10' });
+  assert.equal(pay.status, 200, JSON.stringify(pay.body));
+  const invoiceId = pay.body.url.split('/').pop();
+  assert.equal(invoices.get(invoiceId).amount, 90000);
+  payInvoice(invoiceId);
+  await customer.post(`/api/requests/${ref}/pay/sync`);
+  const seen = (await ac.owner.get(`/api/requests/${ref}`)).body.request.payment;
+  assert.equal(seen.ownDiscount, 100);
+  assert.equal(seen.gross, 900, 'the company sees what it actually charged');
+
+  await complete(ref);
+  assert.equal((await customer.post(`/api/requests/${ref}/release`)).status, 200);
+  const [p] = await ctx.sql`SELECT * FROM request_payouts WHERE request_id = (SELECT id FROM service_requests WHERE ref = ${ref})`;
+  const commission = Math.round((90000 * Number(p.commission_percent)) / 100);
+  assert.equal(p.commission_halalas, commission, 'commission on the price after the company’s own discount');
+  assert.equal(p.amount_halalas, 90000 - p.fee_halalas - commission);
+
+  // Pro انتهى: الكود يوقف
+  await ctx.sql`UPDATE companies SET plan = 'free', plan_expires_at = NULL WHERE id IN (${ac.companyId}, ${other.companyId})`;
+  const later = await newRequest(customer);
+  await ac.owner.post(`/api/requests/${later}/status`, { status: 'accepted' });
+  await ac.owner.post(`/api/requests/${later}/quote`, { amount: 500 });
+  assert.equal((await customer.post(`/api/requests/${later}/coupon`, { code: 'BARD10' })).body.error.code, 'coupon_invalid');
+});
