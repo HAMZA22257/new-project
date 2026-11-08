@@ -99,7 +99,10 @@ function PostJobModal({ onClose, onPosted }) {
   const { services, cities, serviceById } = useCatalog();
   const toast = useToast();
   const qc = useQueryClient();
-  const f = useForm({ serviceId: '', serviceTypeId: '', cityId: String(cities[0]?.id || ''), areaId: '', details: '', budget: '', preferredDate: '', preferredTime: 'any', contactPhone: user?.phone || '', address: '' });
+  // «رأي تاني» من صفحة طلب فيه عرض سعر: نفس الخدمة والمدينة والتفاصيل جاهزة
+  const [prefill] = useSearchParams();
+  const secondOpinion = prefill.get('budget') ? tr(`\n\nعندي عرض سعر بـ ${prefill.get('budget')} ريال وأبي أقارنه.`, `\n\nI have a quote of SAR ${prefill.get('budget')} and want to compare.`) : '';
+  const f = useForm({ serviceId: prefill.get('service') || '', serviceTypeId: '', cityId: prefill.get('city') || String(cities[0]?.id || ''), areaId: '', details: prefill.get('details') ? `${prefill.get('details')}${secondOpinion}`.slice(0, 1000) : '', budget: prefill.get('budget') || '', preferredDate: '', preferredTime: 'any', contactPhone: user?.phone || '', address: '' });
   const service = serviceById(f.values.serviceId);
   const city = cities.find((c) => c.id === Number(f.values.cityId));
   async function submit(e) {

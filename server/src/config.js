@@ -214,6 +214,8 @@ export const config = {
         : env.FREE_AI_API_KEY || (!env.FREE_AI_BASE_URL && /groq\.com/.test(env.STT_BASE_URL || 'groq.com') ? env.STT_API_KEY || '' : ''),
       baseUrl: ((isTest && env.FREE_AI_TEST_BASE_URL) || env.FREE_AI_BASE_URL || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
       model: env.FREE_AI_MODEL || 'qwen/qwen3.8-27b',
+      // للصور («صوّر المشكلة»): موديل ثاني اختياري — الأساسي (qwen) يشوف الصور أصلًا
+      visionModel: env.FREE_AI_VISION_MODEL || '',
     },
   },
   // تفريغ البصمات لنص (المساعد يفهم الصوت): أي خدمة بنفس واجهة OpenAI — Groq افتراضيًا (مجاني للبداية)

@@ -37,6 +37,7 @@ import { OffersBanner } from '../components/Offers.jsx';
 import { rememberCompany, shareLink } from '../lib/share.js';
 import { rememberCompanyInvite } from '../lib/referral.js';
 import { useToast } from '../lib/toast.jsx';
+import { CompanyFaqs, FeesNote, IntroVideo, WhenVisible } from '../components/CompanyExtras.jsx';
 
 // الخريطة تُحمّل فقط إذا كان للشركة موقع (مكتبة الخرائط ثقيلة)
 const LocationMap = lazy(() => import('../components/LocationMap.jsx'));
@@ -542,6 +543,7 @@ export default function CompanyPage({ mini = false }) {
                     </span>
                   )}
                 </div>
+                <FeesNote className="mt-3" urgentFee={c.urgentFee} nightFee={c.nightFee} />
                 <VerificationBadges company={c} className="mt-3" />
               </div>
             </div>
@@ -696,9 +698,11 @@ export default function CompanyPage({ mini = false }) {
           {data.offers?.length > 0 && <OffersBanner offers={data.offers} onOrder={canRequest ? orderOffer : null} />}
           {data.plans?.length > 0 && <PlanCards plans={data.plans} onSubscribe={canRequest ? orderPlan : null} />}
 
+          <IntroVideo src={c.introVideo} />
           {data.gallery.length > 0 && <Gallery items={data.gallery} onOpen={setLightbox} />}
 
           <Reviews slug={slug} company={c} summary={data.reviewsSummary} onReport={setReport} />
+          <CompanyFaqs faqs={c.faqs} />
         </div>
 
         <aside className="space-y-5 lg:sticky lg:top-[calc(var(--header-h)+4.5rem)] lg:self-start">
@@ -774,9 +778,11 @@ export default function CompanyPage({ mini = false }) {
 
           {c.hasLocation && (
             <section className="panel overflow-hidden">
-              <Suspense fallback={<div className="h-48 animate-pulse bg-slate-100" />}>
-                <LocationMap lat={c.lat} lng={c.lng} label={c.name} className="fazaa-map h-48 w-full" />
-              </Suspense>
+              <WhenVisible placeholder={<div className="h-48 bg-slate-100" />}>
+                <Suspense fallback={<div className="h-48 animate-pulse bg-slate-100" />}>
+                  <LocationMap lat={c.lat} lng={c.lng} label={c.name} className="fazaa-map h-48 w-full" />
+                </Suspense>
+              </WhenVisible>
               <a href={`https://www.google.com/maps?q=${c.lat},${c.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 px-5 py-3 text-[15px] font-semibold text-brand-700 transition hover:bg-slate-50">
                 <span className="flex items-center gap-2"><MapPin className="size-4.5" /> {tr('افتح الموقع في الخرائط', 'Open in Maps')}</span>
                 <ExternalLink className="size-4" />

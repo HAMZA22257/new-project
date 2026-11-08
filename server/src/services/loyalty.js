@@ -13,6 +13,16 @@ import { returnCoupon } from './customerCoupons.js';
   الخصم تتحمله فزعة — الشركة تستلم قيمة الطلب كاملة.
 */
 export const POINTS = { requestCompleted: 20, review: 10, referral: 100 };
+// مستويات العملاء حسب الطلبات المكتملة: كل مستوى نقاطه أكثر (بلس ياخذ الأعلى بينهم)
+export const TIERS = [
+  { name: 'gold', min: 10, multiplier: 1.5 },
+  { name: 'silver', min: 3, multiplier: 1.25 },
+];
+export function tierFor(completed) {
+  const tier = TIERS.find((t) => completed >= t.min) || null;
+  const next = [...TIERS].reverse().find((t) => completed < t.min) || null;
+  return { name: tier?.name ?? null, multiplier: tier?.multiplier ?? 1, completed, next: next ? { name: next.name, at: next.min } : null };
+}
 export const REDEEM = { block: 100, sarPerBlock: 5, maxShare: 0.2 };
 const REFERRAL_YEARLY_CAP = 20;
 const MONTHLY_REQUEST_AWARDS = 5;
@@ -69,7 +79,7 @@ export async function attachUserReferral(userId, code) {
 }
 
 export async function loyaltySummary(userId) {
-  const [balance, history, code, [invites]] = await Promise.all([
+  const [balance, history, code, [invites], [done]] = await Promise.all([
     pointsBalance(userId),
     sql`
       SELECT l.points, l.reason, l.created_at, sr.ref FROM loyalty_ledger l LEFT JOIN service_requests sr ON sr.id = l.request_id
@@ -79,6 +89,7 @@ export async function loyaltySummary(userId) {
       SELECT COUNT(*)::int AS invited,
              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM loyalty_ledger l WHERE l.user_id = u.id AND l.reason = 'referral_invitee'))::int AS rewarded
       FROM users u WHERE u.referred_by = ${userId}`,
+    sql`SELECT COUNT(*)::int AS n FROM service_requests WHERE customer_id = ${userId} AND status = 'completed'`,
   ]);
   return {
     balance,
@@ -86,6 +97,7 @@ export async function loyaltySummary(userId) {
     rules: { ...POINTS, ...REDEEM },
     history: history.map((h) => ({ points: h.points, reason: h.reason, ref: h.ref, createdAt: h.created_at })),
     referral: { code, invited: invites.invited, rewarded: invites.rewarded },
+    tier: tierFor(done.n),
   };
 }
 
@@ -94,7 +106,8 @@ export async function runLoyaltyJobs() {
   const plus = await plusSettings();
   const completed = await sql`
     INSERT INTO loyalty_ledger (user_id, points, reason, request_id)
-    SELECT sr.customer_id, ${POINTS.requestCompleted}::int * (CASE WHEN u.plus_until > now() THEN ${plus.pointsMultiplier}::int ELSE 1 END), 'request_completed', sr.id
+    SELECT sr.customer_id, ROUND(${POINTS.requestCompleted}::int * GREATEST(CASE WHEN u.plus_until > now() THEN ${plus.pointsMultiplier}::int ELSE 1 END,
+             (SELECT CASE WHEN COUNT(*) >= ${TIERS[0].min} THEN ${TIERS[0].multiplier}::numeric WHEN COUNT(*) >= ${TIERS[1].min} THEN ${TIERS[1].multiplier}::numeric ELSE 1 END FROM service_requests x WHERE x.customer_id = sr.customer_id AND x.status = 'completed')))::int, 'request_completed', sr.id
     FROM service_requests sr JOIN users u ON u.id = sr.customer_id AND u.status = 'active' AND u.role = 'customer'
     JOIN companies c ON c.id = sr.company_id AND c.owner_id <> sr.customer_id
     WHERE sr.status = 'completed' AND sr.completed_at > now() - interval '30 days'

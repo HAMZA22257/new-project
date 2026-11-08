@@ -46,7 +46,7 @@ export default function Footer() {
       ['/help', tr('مركز المساعدة', 'Help center')],
       ['/contact', tr('تواصل معنا', 'Contact us')],
       ['/terms', tr('الشروط والأحكام', 'Terms of use')],
-      ['/privacy', tr('سياسة الخصوصية', 'Privacy policy')],
+      ['/privacy', tr('سياسة الخصوصية', 'Privacy policy')], ['/accessibility', tr('سهولة الوصول', 'Accessibility')], ['/status', tr('حالة الخدمة', 'Service status')],
     ];
     return (
       <footer className="deep relative mt-12">
@@ -106,7 +106,7 @@ export default function Footer() {
       title: tr('قانوني', 'Legal'),
       links: [
         ['/terms', tr('الشروط والأحكام', 'Terms of use')],
-        ['/privacy', tr('سياسة الخصوصية', 'Privacy policy')],
+        ['/privacy', tr('سياسة الخصوصية', 'Privacy policy')], ['/accessibility', tr('سهولة الوصول', 'Accessibility')], ['/status', tr('حالة الخدمة', 'Service status')],
       ],
     },
   ];

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, HardHat, Link2, MessageCircle, Star, Trash2, UserPlus } from 'lucide-react';
-import { Alert, Button, ConfirmModal, EmptyState, ErrorAlert, Modal, PageLoader, TextField, cx, useForm } from '../../components/ui.jsx';
+import { Alert, Button, ConfirmModal, EmptyState, ErrorAlert, Modal, PageLoader, TextField, cx, useForm, Checkbox } from '../../components/ui.jsx';
 import PhoneField from '../../components/PhoneField.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
-import { del, get, post } from '../../lib/api.js';
+import { del, get, post, patch } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { arPlural, formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
@@ -90,6 +90,29 @@ function AddMember({ onClose, onAdded }) {
 }
 
 /** فريق الشركة: حسابات للفنيين، كل فني يشوف الطلبات اللي توزعها عليه بس */
+/** توزيع الطلبات تلقائيًا: لما تقبل طلب يروح للفني اللي شغله أقل */
+function AutoAssign() {
+  const { tr, locale } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['my-company'], queryFn: () => get('/company') });
+  const on = !!data?.company?.autoAssign;
+  async function toggle(e) {
+    try {
+      await patch('/company', { autoAssign: e.target.checked });
+      qc.invalidateQueries({ queryKey: ['my-company'] });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  }
+  if (!data) return null;
+  return (
+    <section className="panel p-5">
+      <Checkbox checked={on} onChange={toggle} label={tr('وزّع الطلبات على الفنيين تلقائيًا', 'Assign requests to technicians automatically')} description={tr('لما تقبل طلب، يروح على طول للفني اللي عنده شغل أقل (وبعدين اللي صار له أطول وقت بدون طلب). تقدر تغيّره من صفحة الطلب.', 'When you accept a request it goes to the technician with the fewest open jobs. You can still change it on the request page.')} />
+    </section>
+  );
+}
+
 export default function CompanyTeam() {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
@@ -122,6 +145,7 @@ export default function CompanyTeam() {
         </div>
         <Button onClick={() => setAdding(true)} disabled={full}><UserPlus className="size-4.5" /> {tr('أضف فني', 'Add technician')}</Button>
       </section>
+      <AutoAssign />
       {full && <Alert tone="info">{tr(`وصلت الحد (${formatNumber(data.max, locale)} فنيين).`, `You reached the limit (${data.max}).`)}</Alert>}
       {team.length ? (
         <ul className="grid gap-3 sm:grid-cols-2">

@@ -35,18 +35,20 @@ import SignQuote, { ApproveQuote } from './SignaturePad.jsx';
 
 const TIME = { morning: ['الصبح', 'Morning'], afternoon: ['العصر', 'Afternoon'], evening: ['المسا', 'Evening'], any: ['أي وقت', 'Any time'] };
 
-export function ReviewForm({ refCode, onDone, existing = null, onCancel }) {
+export function ReviewForm({ refCode, onDone, existing = null, onCancel, techName = null }) {
   const { tr } = useI18n();
   const f = useForm(
     existing
-      ? { quality: existing.quality, punctuality: existing.punctuality, conduct: existing.conduct, value: existing.value, comment: existing.comment || '' }
-      : { quality: 0, punctuality: 0, conduct: 0, value: 0, comment: '' }
+      ? { quality: existing.quality, punctuality: existing.punctuality, conduct: existing.conduct, value: existing.value, techRating: existing.techRating || 0, comment: existing.comment || '' }
+      : { quality: 0, punctuality: 0, conduct: 0, value: 0, techRating: 0, comment: '' }
   );
   const [photos, setPhotos] = useState([]);
   const complete = f.values.quality && f.values.punctuality && f.values.conduct && f.values.value;
   async function submit(e) {
     e.preventDefault();
-    const ok = await f.submit((v) => {
+    const ok = await f.submit(({ techRating, ...rest }) => {
+      // نجمة الفني اختيارية: ما تنرسل لو ما اختارها
+      const v = techName && techRating ? { ...rest, techRating } : rest;
       if (existing) return put(`/requests/${refCode}/review`, { ...v, comment: v.comment || null });
       const form = new FormData();
       for (const [k, val] of Object.entries(v)) form.append(k, val ?? '');
@@ -67,6 +69,7 @@ export function ReviewForm({ refCode, onDone, existing = null, onCancel }) {
         <StarInput label={tr('الالتزام بالموعد', 'Punctuality')} value={f.values.punctuality} onChange={f.set('punctuality')} />
         <StarInput label={tr('التعامل', 'Conduct')} value={f.values.conduct} onChange={f.set('conduct')} />
         <StarInput label={tr('السعر مقابل الخدمة', 'Value for money')} value={f.values.value} onChange={f.set('value')} />
+        {techName && <StarInput label={tr(`الفني ${techName} (اختياري)`, `Technician ${techName} (optional)`)} value={f.values.techRating} onChange={f.set('techRating')} />}
       </div>
       <TextArea label={tr('تعليقك (اختياري)', 'Comment (optional)')} rows={3} maxLength={1500} value={f.values.comment} onChange={f.set('comment')} error={f.errors.comment} />
       {!existing && <PhotoPicker
@@ -208,6 +211,10 @@ function QuoteBox({ r, side, onUpdated }) {
         {r.quote && <Button variant="secondary" href={`/print/quote/${r.ref}`} target="_blank" rel="noopener"><Printer className="size-4.5" /> {tr('اطبع / PDF', 'Print / PDF')}</Button>}
         {r.invoiceAvailable && <Button variant="secondary" href={`/print/invoice/${r.ref}`} target="_blank" rel="noopener"><ReceiptText className="size-4.5" /> {tr('الفاتورة الضريبية', 'Tax invoice')}</Button>}
         {r.quoteGroup && <Button variant="soft" to={`/account/quotes/${r.quoteGroup}`}>{tr('قارن كل العروض', 'Compare all quotes')}</Button>}
+        {/* «رأي تاني»: نفس الطلب ينعرض على شركات ثانية في سوق الطلبات، وتقارن */}
+        {r.quote && ['new', 'accepted'].includes(r.status) && (!r.payment || r.payment.status === 'none') && (
+          <Button variant="ghost" to={`/account/jobs?new=1&service=${r.service?.id || ''}&city=${r.cityId || ''}&budget=${r.quote.amount}&details=${encodeURIComponent(String(r.details || '').slice(0, 800))}`}>{tr('خذ رأي تاني', 'Get a second opinion')}</Button>
+        )}
       </div>
       {r.quote?.items?.length > 0 && <div className="w-full"><QuoteItemsTable quote={r.quote} /></div>}
       <CounterBox r={r} side="customer" />
@@ -494,7 +501,7 @@ export default function RequestDetail({ side }) {
       {side !== 'admin' && <RequestChat r={r} side={side} />}
 
       {r.warranty && <WarrantyBox r={r} side={side} onUpdated={(res) => qc.setQueryData(['request', ref], res)} />}
-      {r.canReview && <ReviewForm refCode={r.ref} onDone={() => { qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr('شكرًا! نشرنا تقييمك 💚 وبتنضاف لك 10 نقاط خلال دقايق — تقدر تخصمها من دفعتك الجاية.', 'Thanks! Your review is live 💚 10 points will be added shortly — use them on your next payment.')); }} />}
+      {r.canReview && <ReviewForm refCode={r.ref} techName={r.technician?.name} onDone={() => { qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr('شكرًا! نشرنا تقييمك 💚 وبتنضاف لك 10 نقاط خلال دقايق — تقدر تخصمها من دفعتك الجاية.', 'Thanks! Your review is live 💚 10 points will be added shortly — use them on your next payment.')); }} />}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <section className="panel p-5 sm:p-6">
@@ -641,6 +648,7 @@ export default function RequestDetail({ side }) {
       {r.review && editingReview ? (
         <ReviewForm
           refCode={r.ref}
+          techName={r.technician?.name}
           existing={r.review}
           onCancel={() => setEditingReview(false)}
           onDone={() => {

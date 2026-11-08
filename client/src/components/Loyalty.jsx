@@ -6,6 +6,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { get } from '../lib/api.js';
 import { formatDate, formatNumber, formatPrice, whatsappHref } from '../lib/format.js';
+import { Link } from 'react-router-dom';
 
 const REASONS = {
   request_completed: ['طلب خلص', 'Completed request'],
@@ -51,6 +52,13 @@ export function LoyaltyCard() {
             `+${r.requestCompleted} per completed request, +${r.review} per review. Every ${r.block} points = SAR ${r.sarPerBlock} off when you pay via Fazaa.`
           )}
         </p>
+        {data.tier && (
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            {data.tier.name && <span className={data.tier.name === 'gold' ? 'rounded-full bg-amber-100 px-2.5 py-0.5 font-bold text-amber-900' : 'rounded-full bg-slate-100 px-2.5 py-0.5 font-bold text-slate-700'}>{data.tier.name === 'gold' ? tr('🥇 عميل ذهبي — نقاط ×1.5', '🥇 Gold — 1.5× points') : tr('🥈 عميل فضي — نقاط ×1.25', '🥈 Silver — 1.25× points')}</span>}
+            {data.tier.next && <span className="text-slate-600">{tr(`باقي ${data.tier.next.at - data.tier.completed} طلب وتصير ${data.tier.next.name === 'gold' ? 'ذهبي' : 'فضي'}`, `${data.tier.next.at - data.tier.completed} more jobs to ${data.tier.next.name}`)}</span>}
+            <Link to="/account/year" className="link ms-auto">{tr('سنتك مع فزعة ←', 'Your year with Fazaa →')}</Link>
+          </p>
+        )}
         {history.length > 0 && (
           <ul className="mt-4 space-y-1.5 text-sm">
             {history.map((h, i) => (

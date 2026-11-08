@@ -6,7 +6,7 @@ import compression from 'compression';
 import { config } from './config.js';
 import { sql, one } from './db/index.js';
 import { log } from './lib/logger.js';
-import { pageMeta, renderIndex, indexTemplate, sitemapXml, robotsTxt } from './services/seo.js';
+import { pageMeta, renderIndex, indexTemplate, sitemapXml, robotsTxt, llmsTxt } from './services/seo.js';
 import { defaultOgImage, companyOgImage } from './services/og.js';
 import { securityHeaders, permissionsPolicy, csrfProtection, noStore, limits, requestId, requestLog } from './middleware/security.js';
 import { loadSession } from './services/sessions.js';
@@ -84,6 +84,13 @@ export function createApp() {
     }
   });
   app.get('/robots.txt', (_req, res) => res.type('text/plain; charset=utf-8').send(robotsTxt()));
+  app.get('/llms.txt', async (_req, res, next) => {
+    try {
+      res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(await llmsTxt());
+    } catch (err) {
+      next(err);
+    }
+  });
   app.get('/sitemap.xml', async (_req, res, next) => {
     try {
       res.setHeader('Cache-Control', 'public, max-age=3600');

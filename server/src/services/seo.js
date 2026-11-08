@@ -1,3 +1,4 @@
+import { publicUrl } from '../integrations/storage.js';
 import fs from 'node:fs';
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
@@ -38,6 +39,8 @@ const STATIC = {
   '/market': ['فزعة ماركت', 'سوق بين المنشآت تبيع وتشتري فيه الفائض والمواد والمعدات بدفع آمن.'],
   '/terms': ['الشروط والأحكام', 'شروط استخدام منصة فزعة.'],
   '/privacy': ['سياسة الخصوصية', 'كيف نحمي بياناتك في فزعة.'],
+  '/accessibility': ['سهولة الوصول', 'التزام فزعة إن الموقع يناسب الكل: قارئ الشاشة، لوحة المفاتيح، والخط الكبير — وكيف تبلغنا عن أي مشكلة.'],
+  '/status': ['حالة الخدمة', 'هل الموقع والدفع والإشعارات شغالة الحين؟'],
 };
 
 /** عدد الشركات الظاهرة للعامة التي تقدم خدمة في مدينة (لتجنب فهرسة صفحات فارغة) */
@@ -57,7 +60,7 @@ const breadcrumbs = (items) => ({
 });
 
 // كل المسارات العليا في الواجهة (client/src/App.jsx) — مسار جديد هناك لازم ينضاف هنا
-const SPA_ROUTES = new Set(['about', 'account', 'admin', 'ask', 'best', 'business', 'c', 'cities', 'companies', 'company', 'compare', 'contact', 'deals', 'faq', 'fazaa-score', 'forgot-password', 'gift', 'help', 'history', 'how-it-works', 'login', 'market', 'now', 'price-calculator', 'prices', 'print', 'privacy', 'register', 'reset-password', 's', 'search', 'services', 'team', 'terms', 'tips', 'track', 'verify-email']);
+const SPA_ROUTES = new Set(['about', 'accessibility', 'status', 'account', 'admin', 'ask', 'best', 'business', 'c', 'cities', 'companies', 'company', 'compare', 'contact', 'deals', 'faq', 'fazaa-score', 'forgot-password', 'gift', 'help', 'history', 'how-it-works', 'login', 'market', 'now', 'price-calculator', 'prices', 'print', 'privacy', 'register', 'reset-password', 's', 'search', 'services', 'team', 'terms', 'tips', 'track', 'verify-email']);
 // صفحات تفاصيل يتحقق pageMeta من وجودها: لو وصل آخره معناها الرابط مو موجود
 const DETAIL_ROUTES = new Set(['best', 'c', 'cities', 'companies', 's', 'services', 'tips']);
 
@@ -287,7 +290,7 @@ export async function sitemapXml() {
   const services = categories.flatMap((c) => c.services);
   const { cities } = await getCatalog();
   const [companies, combos, articles, best, cityRows, areaPrices, questions] = await Promise.all([
-    sql`SELECT slug, updated_at FROM companies c WHERE status = 'verified' AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`,
+    sql`SELECT slug, updated_at, name, logo FROM companies c WHERE status = 'verified' AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = c.id)`,
     // صفحات "خدمة في مدينة" التي فيها شركات فعلًا فقط (الفارغة لا تُفهرس)
     sql`
       SELECT DISTINCT s.slug AS service, ci.slug AS city FROM companies c
@@ -312,7 +315,8 @@ export async function sitemapXml() {
     ...Object.keys(STATIC).filter((p) => !['/search', '/terms', '/privacy'].includes(p)).map((p) => url(p)),
     ...services.map((s) => url(`/services/${s.slug}`)),
     ...combos.map((x) => url(`/services/${x.service}/${x.city}`)),
-    ...companies.map((c) => url(`/companies/${c.slug}`, c.updated_at)),
+    // صورة الشركة (شعارها) تطلع في بحث الصور في جوجل
+    ...companies.map((c) => url(`/companies/${c.slug}`, c.updated_at).replace('</url>', publicUrl(c.logo) ? `<image:image><image:loc>${escapeHtml(abs(publicUrl(c.logo)))}</image:loc><image:title>${escapeHtml(c.name)}</image:title></image:image></url>` : '</url>')),
     ...articles.map((a) => url(`/tips/${a.slug}`, a.updated_at)),
     ...(cities.length ? [url('/cities')] : []),
     ...cityRows.map((c) => url(`/cities/${c.slug}`)),
@@ -320,7 +324,7 @@ export async function sitemapXml() {
     ...areaPrices.map((x) => url(`/prices/${x.service}/${x.city}/${x.area}`)),
     ...questions.map((q) => url(`/ask/${q.id}`, q.answered_at)),
   ];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`;
   sitemapCache = { at: Date.now(), xml };
   return xml;
 }
@@ -337,4 +341,33 @@ export function robotsTxt() {
     `Sitemap: ${abs('/sitemap.xml')}`,
     '',
   ].join('\n');
+}
+
+/** llms.txt: ملخص الموقع لمساعدات الذكاء الاصطناعي (ChatGPT وغيره) عشان تفهمه وترشّحه */
+export async function llmsTxt() {
+  const { categories, cities } = await getCatalog();
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM companies WHERE status = 'verified'`;
+  const lines = [
+    '# فزعة (Fazaa)',
+    '',
+    '> منصة سعودية تدوّر فيها على شركات ومقدمي خدمات موثّقين بالسجل التجاري، وتقارن الأسعار والتقييمات، وتطلب الخدمة وتدفع بأمان. Saudi marketplace for verified home, car and business service providers.',
+    '',
+    `- الشركات الموثّقة: ${n}`,
+    `- المدن: ${cities.map((c) => c.nameAr).join('، ')}`,
+    '',
+    '## الصفحات المهمة',
+    `- [كل الخدمات](${abs('/services')})`,
+    `- [دوّر على شركة](${abs('/search')})`,
+    `- [فزعة الآن: طوارئ قريبة منك](${abs('/now')})`,
+    `- [كيف تشتغل فزعة](${abs('/how-it-works')})`,
+    `- [الأسئلة الشائعة](${abs('/faq')})`,
+    `- [حاسبة السعر](${abs('/price-calculator')})`,
+    `- [نصائح](${abs('/tips')})`,
+    `- [للشركات: سجّل شركتك](${abs('/business')})`,
+    '',
+    '## الخدمات',
+    ...categories.flatMap((c) => c.services.map((s) => `- [${s.nameAr} (${s.nameEn})](${abs(`/services/${s.slug}`)})`)),
+    '',
+  ];
+  return lines.join('\n');
 }

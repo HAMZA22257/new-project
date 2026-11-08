@@ -492,6 +492,7 @@ export default function AdminBilling() {
   usePageTitle(tr('الباقات والمدفوعات', 'Plans & payments'));
   return (
     <div className="space-y-8">
+      <Revenue />
       <PendingTransfers />
       <Payments />
       <Plans />
@@ -501,5 +502,39 @@ export default function AdminBilling() {
       <PlusSettings />
       <Subscriptions />
     </div>
+  );
+}
+
+/** تقرير الإيرادات الشهري: الاشتراكات، عمولة الخدمات والماركت، بلس، وناقص خصومات أكواد فزعة */
+function Revenue() {
+  const { tr, locale } = useI18n();
+  const { data } = useQuery({ queryKey: ['admin-revenue'], queryFn: () => get('/admin/revenue') });
+  const months = (data?.months || []).filter((m, i) => i < 3 || m.net !== 0);
+  if (!months.length) return null;
+  const cols = [
+    ['subscriptions', tr('اشتراكات Pro', 'Pro')],
+    ['services', tr('عمولة الخدمات', 'Service fees')],
+    ['market', tr('عمولة الماركت', 'Market fees')],
+    ['plus', tr('فزعة بلس', 'Plus')],
+    ['coupons', tr('خصومات الأكواد', 'Code discounts')],
+    ['net', tr('الصافي', 'Net')],
+  ];
+  return (
+    <section className="panel space-y-3 p-5 sm:p-6">
+      <h2 className="font-sans text-lg font-bold">{tr('الإيرادات بالشهر', 'Revenue by month')}</h2>
+      <div className="overflow-x-auto" tabIndex={0}>
+        <table className="w-full min-w-[640px] text-sm">
+          <thead><tr className="text-start text-slate-500">{[tr('الشهر', 'Month'), ...cols.map((c) => c[1])].map((h) => <th key={h} className="px-2 py-2 text-start font-semibold">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-[var(--line)]">
+            {months.map((m) => (
+              <tr key={m.month}>
+                <td className="px-2 py-2 font-semibold"><bdi dir="ltr">{m.month}</bdi></td>
+                {cols.map(([k]) => <td key={k} className={k === 'net' ? 'px-2 py-2 font-bold tabular-nums text-brand-800' : k === 'coupons' ? 'px-2 py-2 tabular-nums text-rose-700' : 'px-2 py-2 tabular-nums'}>{k === 'coupons' && m[k] ? '−' : ''}{formatPrice(m[k], locale)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

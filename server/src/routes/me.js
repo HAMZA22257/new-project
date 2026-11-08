@@ -28,6 +28,7 @@ import { historyItems, createShare, shareView } from '../services/history.js';
 import { config } from '../config.js';
 import { GIFT_AMOUNTS, createGiftCheckout, redeemGift, syncGifts, walletSummary } from '../services/gifts.js';
 import { feedUrl } from '../services/calendar.js';
+import { yearInReview } from '../services/yearReview.js';
 import { thread, ticketView, userReply } from '../services/support.js';
 
 const r = Router();
@@ -505,6 +506,11 @@ r.get('/reviews', async (req, res) => {
       photos: photos.get(x.id) || [],
     })),
   });
+});
+
+// «سنتك مع فزعة»: ملخص السنة للعميل
+r.get('/year', requireAuth, validate({ query: z.object({ year: z.coerce.number().int().min(2024).max(2100).optional() }) }), async (req, res) => {
+  res.json(await yearInReview(req.user.id, req.v.query.year ?? Number(riyadhNow().toISOString().slice(0, 4))));
 });
 
 export default r;

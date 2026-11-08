@@ -1,3 +1,6 @@
+import { aiStatus } from '../integrations/claude.js';
+import { emailStatus } from '../integrations/email.js';
+import { sendPrivateVideo } from '../services/media.js';
 import { Router } from 'express';
 import { homeProof } from '../services/homeProof.js';
 import { sql, one } from '../db/index.js';
@@ -351,6 +354,19 @@ r.get('/companies/:slug/instant-slots', validate({ params: slugParams }), async 
   res.json({ days: await instantSlots(c) });
 });
 
+r.get('/companies/:slug/video', validate({ params: slugParams }), async (req, res) => {
+  const c = await one(sql`SELECT intro_video, intro_video_mime FROM companies WHERE slug = ${req.v.params.slug} AND status = 'verified'`);
+  if (!c?.intro_video) throw notFound();
+  await sendPrivateVideo(req, res, c.intro_video, c.intro_video_mime);
+});
+
+// حالة الخدمة (صفحة /status): شغال ولا لا بس — بدون أي تفاصيل أو مفاتيح
+r.get('/status', async (_req, res) => {
+  const db = await sql`SELECT 1`.then(() => true).catch(() => false);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ checkedAt: new Date(), services: { site: true, database: db, payments: moyasarStatus().configured, email: emailStatus().configured, assistant: aiStatus().configured } });
+});
+
 r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => {
   const { company: c, isOwner, isAdmin } = await loadPublicCompany(req, req.v.params.slug);
 
@@ -443,6 +459,10 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       pro: isPro(c),
       fazaaScore: c.fazaa_score_at ? c.fazaa_score : null,
       warrantyDays: c.warranty_days || 0,
+      urgentFee: c.urgent_fee != null ? Number(c.urgent_fee) : null,
+      nightFee: c.night_fee != null ? Number(c.night_fee) : null,
+      faqs: c.faqs || [],
+      introVideo: c.intro_video ? `/api/companies/${c.slug}/video` : null,
       fazaaScoreParts: c.fazaa_score_at ? c.fazaa_score_parts : null,
       responseMinutes: c.response_sample >= 3 ? c.response_minutes : null,
       rating: round1(c.rating_avg),

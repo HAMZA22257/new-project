@@ -35,6 +35,7 @@ import { SupportList, SupportThread } from './Support.jsx';
 import { WalletPage } from './Wallet.jsx';
 import { MaintenanceHistory } from './History.jsx';
 import { PlusBadge, PlusPage } from './Plus.jsx';
+import YearReview from './YearReview.jsx';
 
 // مكان الطلب على مساره (لشريط التقدم الصغير في البطاقة)
 const PROGRESS = { new: 1, quoted: 1, accepted: 2, in_progress: 3, completed: 4 };
@@ -562,6 +563,7 @@ export default function AccountRoutes() {
         <Route path="jobs" element={customerOnly(<MyJobs />)} />
         <Route path="home" element={customerOnly(<MyHome />)} />
         <Route path="plus" element={customerOnly(<PlusPage />)} />
+        <Route path="year" element={customerOnly(<YearReview />)} />
         <Route path="history" element={customerOnly(<MaintenanceHistory />)} />
         <Route path="wallet" element={customerOnly(<WalletPage />)} />
         <Route path="support" element={<SupportList />} />

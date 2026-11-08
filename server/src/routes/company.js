@@ -1,3 +1,5 @@
+import { saveVideo } from '../services/media.js';
+import { chatUpload } from '../middleware/upload.js';
 import { couponView as customerCouponView, customerCouponSchema, createCustomerCoupon } from '../services/customerCoupons.js';
 import { isIP } from 'node:net';
 import { Router } from 'express';
@@ -135,6 +137,11 @@ async function ownView(c) {
     paymentMethods: c.payment_methods || [],
     acceptsRequests: c.accepts_requests,
     femaleTeam: c.female_team,
+    urgentFee: c.urgent_fee != null ? Number(c.urgent_fee) : null,
+    nightFee: c.night_fee != null ? Number(c.night_fee) : null,
+    faqs: c.faqs || [],
+    autoAssign: !!c.auto_assign,
+    introVideo: c.intro_video ? `/api/companies/${c.slug}/video` : null,
     weeklyReport: c.weekly_report,
     instantCapacity: c.instant_capacity,
     instantDepositPercent: c.instant_deposit_percent,
@@ -339,6 +346,11 @@ const patchSchema = z
     vacationNote: zOptText(200),
     // الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3) — يطلع في عرض السعر
     vatNumber: z.string().trim().regex(/^3\d{13}3$/).nullable(),
+    // رسوم الطوارئ والشغل بالليل (تطلع للعميل قبل ما يطلب)، وأسئلة شائعة خاصة بالشركة، والتوزيع التلقائي على الفنيين
+    urgentFee: z.coerce.number().min(0).max(2000).nullable(),
+    nightFee: z.coerce.number().min(0).max(2000).nullable(),
+    faqs: z.array(z.object({ q: zText(3, 150), a: zText(2, 600) })).max(10),
+    autoAssign: z.boolean(),
   })
   .partial();
 
@@ -364,6 +376,13 @@ r.patch('/', limits.write, validate({ body: patchSchema }), async (req, res) => 
   if (b.instantCapacity !== undefined) fields.instant_capacity = b.instantCapacity;
   if (b.instantDepositPercent !== undefined) fields.instant_deposit_percent = b.instantDepositPercent;
   if (b.warrantyDays !== undefined) fields.warranty_days = b.warrantyDays;
+  if (b.urgentFee !== undefined) fields.urgent_fee = b.urgentFee || null;
+  if (b.nightFee !== undefined) fields.night_fee = b.nightFee || null;
+  if (b.autoAssign !== undefined) fields.auto_assign = b.autoAssign;
+  if (b.faqs !== undefined) {
+    for (const [i, x] of b.faqs.entries()) if (detectContactInfo(`${x.q} ${x.a}`).found) throw new HttpError(422, 'contact_info_blocked', { fields: { [`faqs.${i}`]: 'contact_info' } });
+    fields.faqs = sql.json(b.faqs);
+  }
   if (b.instantBlockedDates !== undefined) {
     const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
     fields.instant_blocked_dates = [...new Set(b.instantBlockedDates)].filter((d) => d >= today).sort();
@@ -1511,6 +1530,67 @@ r.delete('/team/:userId', limits.write, validate({ params: z.object({ userId: zI
 });
 
 // ——— سجل العملاء: مين طلب من الشركة قبل، وكم مرة، وملاحظاتها عن كل عميل ———
+// ——— قوالب عروض الأسعار الجاهزة ———
+const templateItems = z.object({
+  items: z.array(z.object({ label: zText(1, 120), qty: z.coerce.number().min(0.01).max(9999), price: z.coerce.number().min(0).max(1_000_000) })).min(1).max(20),
+  vat: z.enum(['none', 'added', 'included']).default('none'),
+  validDays: z.coerce.number().int().min(1).max(90).nullable().optional(),
+});
+const listTemplates = async (companyId) =>
+  (await sql`SELECT id, name, items FROM quote_templates WHERE company_id = ${companyId} ORDER BY name LIMIT 50`).map((t) => ({ id: t.id, name: t.name, ...t.items }));
+r.get('/quote-templates', async (req, res) => {
+  const c = await getOwnCompany(req);
+  res.json({ templates: await listTemplates(c.id) });
+});
+r.post('/quote-templates', limits.write, validate({ body: templateItems.extend({ name: zText(2, 80) }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const { name, ...items } = req.v.body;
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM quote_templates WHERE company_id = ${c.id}`;
+  if (n >= 50) throw new HttpError(409, 'too_many_templates');
+  await sql`INSERT INTO quote_templates (company_id, name, items) VALUES (${c.id}, ${name}, ${sql.json(items)})`;
+  res.status(201).json({ templates: await listTemplates(c.id) });
+});
+r.delete('/quote-templates/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  await sql`DELETE FROM quote_templates WHERE id = ${req.v.params.id} AND company_id = ${c.id}`;
+  res.json({ templates: await listTemplates(c.id) });
+});
+
+// ——— فيديو تعريفي قصير في صفحة الشركة (لين 25 ميجا) ———
+r.post('/intro-video', limits.upload, chatUpload({ maxSizeMb: 25 }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  assertEditable(c);
+  const file = req.files?.video?.[0];
+  if (!file) throw new HttpError(422, 'validation_failed', { fields: { video: 'required' } });
+  const video = await saveVideo(file.buffer, 'company-video');
+  await sql`UPDATE companies SET intro_video = ${video.key}, intro_video_mime = ${video.mime}, updated_at = now() WHERE id = ${c.id}`;
+  if (c.intro_video) await storage.delete(c.intro_video).catch(() => {});
+  await audit(req, 'company.intro_video', { targetType: 'company', targetId: c.id });
+  res.json({ introVideo: `/api/companies/${c.slug}/video` });
+});
+r.delete('/intro-video', async (req, res) => {
+  const c = await getOwnCompany(req);
+  if (c.intro_video) await storage.delete(c.intro_video).catch(() => {});
+  await sql`UPDATE companies SET intro_video = NULL, intro_video_mime = NULL, updated_at = now() WHERE id = ${c.id}`;
+  res.json({ introVideo: null });
+});
+
+// ——— خريطة الطلب في مدينتك (من مزايا Pro): الأحياء اللي فيها طلب أكثر على خدماتك آخر 60 يوم ———
+r.get('/demand', async (req, res) => {
+  const c = await getOwnCompany(req);
+  if (!isPro(c)) throw new HttpError(403, 'pro_required', { feature: 'demand' });
+  const rows = await sql`
+    SELECT a.id, a.name_ar, a.name_en, COUNT(*)::int AS n FROM (
+      SELECT area_id FROM service_requests WHERE city_id = ${c.city_id} AND area_id IS NOT NULL AND created_at > now() - interval '60 days'
+        AND service_id IN (SELECT service_id FROM company_services WHERE company_id = ${c.id})
+      UNION ALL
+      SELECT area_id FROM open_jobs WHERE city_id = ${c.city_id} AND area_id IS NOT NULL AND created_at > now() - interval '60 days'
+        AND service_id IN (SELECT service_id FROM company_services WHERE company_id = ${c.id})
+    ) d JOIN areas a ON a.id = d.area_id
+    GROUP BY a.id HAVING COUNT(*) >= 2 ORDER BY n DESC LIMIT 15`;
+  res.json({ areas: rows.map((x) => ({ id: x.id, nameAr: x.name_ar, nameEn: x.name_en, count: x.n })) });
+});
+
 // ——— أكواد خصم الشركة لعملائها (من مزايا Pro): العميل يكتبه وهو يدفع عن طريق فزعة، والخصم من مبلغ الشركة ———
 const MAX_ACTIVE_COUPONS = 20;
 const ownCoupons = async (companyId) => (await sql`SELECT * FROM customer_coupons WHERE company_id = ${companyId} ORDER BY created_at DESC LIMIT 100`).map(customerCouponView);

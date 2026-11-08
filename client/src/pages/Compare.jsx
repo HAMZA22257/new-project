@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueries } from '@tanstack/react-query';
-import { BadgeCheck, CheckCircle2, Clock, MapPin, MessageCircle, PhoneCall, Scale, Search, Sparkle, Star, Trophy, X, XCircle } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, Clock, MapPin, MessageCircle, PhoneCall, Scale, Search, Share2, Sparkle, Star, Trophy, X, XCircle } from 'lucide-react';
 import PageHero from '../components/PageHero.jsx';
 import { Avatar, Badge, Button, EmptyState, PageLoader, cx } from '../components/ui.jsx';
 import { useCompare } from '../lib/compare.js';
@@ -9,6 +9,8 @@ import { useCatalog } from '../lib/catalog.js';
 import { get } from '../lib/api.js';
 import { arCount, formatNumber, formatPrice, telHref, whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { shareLink } from '../lib/share.js';
+import { useToast } from '../lib/toast.jsx';
 
 /** أقل سعر معروض عند الشركة (من أسعار خدماتها) */
 function priceFrom(offerings) {
@@ -25,6 +27,7 @@ export default function ComparePage() {
   const { cityById } = useCatalog();
   const [params] = useSearchParams();
   const { items, remove } = useCompare();
+  const toast = useToast();
   usePageTitle(tr('قارن الشركات', 'Compare companies'));
   const slugs = (params.get('c') || items.map((i) => i.slug).join(',')).split(',').filter(Boolean).slice(0, 3);
   const results = useQueries({ queries: slugs.map((slug) => ({ queryKey: ['company', slug], queryFn: () => get(`/companies/${slug}`) })) });
@@ -71,6 +74,11 @@ export default function ComparePage() {
     <div>
       <PageHero title={tr('قارن الشركات', 'Compare companies')} subtitle={tr('التقييم والسعر والخبرة والتوثيق جنب بعض — واختر وأنت مرتاح.', 'Ratings, prices, experience and verification side by side.')} />
       <div className="container-page py-8">
+        <div className="mb-4 flex justify-end">
+          <Button variant="secondary" size="sm" onClick={async () => { const done = await shareLink({ title: tr('ساعدني أختار', 'Help me choose'), text: tr('وش رأيك؟ أي شركة أختار؟', 'Which company should I pick?'), url: `${window.location.origin}/compare?c=${list.map((d) => d.company.slug).join(',')}` }); if (done === 'copied') toast.success(tr('نسخنا رابط المقارنة', 'Comparison link copied')); }}>
+            <Share2 className="size-4" /> {tr('شارك المقارنة', 'Share comparison')}
+          </Button>
+        </div>
         <div className="overflow-x-auto pb-2" tabIndex={0}>
           <div className="grid min-w-[620px] gap-3" style={{ gridTemplateColumns: `minmax(130px, 0.8fr) repeat(${list.length}, minmax(0, 1fr))` }}>
             <div />

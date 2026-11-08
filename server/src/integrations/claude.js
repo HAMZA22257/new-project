@@ -43,9 +43,10 @@ export function parseJsonReply(text) {
 }
 
 async function freeJson({ system, messages, schema, maxTokens }) {
-  const { apiKey, baseUrl, model } = config.ai.free;
+  const { apiKey, baseUrl, model, visionModel } = config.ai.free;
+  const withImage = messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image'));
   const body = {
-    model,
+    model: withImage && visionModel ? visionModel : model,
     max_tokens: maxTokens,
     messages: [{ role: 'system', content: system + jsonRule(schema) }, ...messages.map((m) => ({ role: m.role, content: toOpenAi(m.content) }))],
     response_format: { type: 'json_object' },

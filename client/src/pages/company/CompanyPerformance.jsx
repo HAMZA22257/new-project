@@ -7,6 +7,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { get } from '../../lib/api.js';
 import { formatNumber } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { DemandAreas } from '../../components/CompanyExtras.jsx';
 
 const pct = (v, locale) => (v == null ? '—' : `${formatNumber(Math.round(v * 100), locale)}%`);
 
@@ -77,6 +78,7 @@ export default function CompanyPerformance() {
   const p = peers || {};
   return (
     <div className="space-y-5">
+      <DemandAreas />
       <MonthExport />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

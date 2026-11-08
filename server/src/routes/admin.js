@@ -1,3 +1,4 @@
+import { emailsFor } from '../integrations/email.js';
 import { Router } from 'express';
 import { aiUsageToday, topMisses } from '../services/assistant.js';
 import { aiStatus } from '../integrations/claude.js';
@@ -1129,6 +1130,42 @@ r.get('/coverage', async (_req, res) => {
 });
 
 // ——— أكواد خصم العملاء (على الدفع عن طريق فزعة) ———
+// ——— تنبيه احتيال: حسابات كثيرة بنفس الجوال أو نفس الجهاز، وكود «أول طلب» انستخدم من نفس الجوال أكثر من مرة ———
+r.get('/fraud', async (_req, res) => {
+  const person = sql`json_build_object('id', u.id, 'name', u.name, 'email', u.email, 'role', u.role, 'createdAt', u.created_at)`;
+  const [phones, devices, coupons] = await Promise.all([
+    sql`SELECT u.phone AS key, json_agg(${person} ORDER BY u.id) AS users FROM users u WHERE u.phone IS NOT NULL AND u.role IN ('customer', 'company')
+        GROUP BY u.phone HAVING COUNT(*) >= 2 ORDER BY COUNT(*) DESC LIMIT 50`,
+    sql`SELECT left(d.device, 8) AS key, json_agg(DISTINCT ${person}::jsonb) AS users FROM user_devices d JOIN users u ON u.id = d.user_id
+        GROUP BY d.device HAVING COUNT(DISTINCT u.id) >= 3 ORDER BY COUNT(DISTINCT u.id) DESC LIMIT 50`,
+    sql`SELECT c.code || ' · ' || u.phone AS key, json_agg(DISTINCT ${person}::jsonb) AS users FROM customer_coupon_uses cu
+        JOIN customer_coupons c ON c.id = cu.coupon_id AND c.first_order_only JOIN users u ON u.id = cu.user_id
+        WHERE u.phone IS NOT NULL GROUP BY c.code, u.phone HAVING COUNT(DISTINCT cu.user_id) >= 2 LIMIT 50`,
+  ]);
+  res.json({ phones, devices, coupons });
+});
+
+// ——— تقرير الإيرادات الشهري (آخر 12 شهر): الاشتراكات، العمولات، بلس، وخصومات أكواد فزعة ———
+r.get('/revenue', async (_req, res) => {
+  const rows = await sql`
+    WITH m AS (SELECT generate_series(date_trunc('month', now()) - interval '11 months', date_trunc('month', now()), interval '1 month') AS month)
+    SELECT to_char(m.month, 'YYYY-MM') AS month,
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at) = m.month)::bigint AS subscriptions,
+      (SELECT COALESCE(SUM(commission_halalas), 0) FROM request_payouts WHERE date_trunc('month', created_at) = m.month)::bigint AS services,
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM market_transactions WHERE type = 'commission' AND date_trunc('month', created_at) = m.month)::bigint AS market,
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM plus_payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at) = m.month)::bigint AS plus,
+      (SELECT COALESCE(SUM(cu.discount), 0) FROM customer_coupon_uses cu JOIN customer_coupons c ON c.id = cu.coupon_id AND c.company_id IS NULL
+        WHERE date_trunc('month', cu.created_at) = m.month)::bigint AS coupons
+    FROM m ORDER BY m.month DESC`;
+  const sar = (h) => Number(h) / 100;
+  res.json({
+    months: rows.map((x) => {
+      const income = sar(x.subscriptions) + sar(x.services) + sar(x.market) + sar(x.plus);
+      return { month: x.month, subscriptions: sar(x.subscriptions), services: sar(x.services), market: sar(x.market), plus: sar(x.plus), coupons: sar(x.coupons), net: Math.round((income - sar(x.coupons)) * 100) / 100 };
+    }),
+  });
+});
+
 const listCustomerCoupons = async () => (await sql`SELECT * FROM customer_coupons WHERE company_id IS NULL ORDER BY created_at DESC LIMIT 200`).map(customerCouponView);
 r.get('/company-coupons', async (_req, res) => {
   const rows = await sql`SELECT cc.*, c.name AS company_name FROM customer_coupons cc JOIN companies c ON c.id = cc.company_id ORDER BY cc.created_at DESC LIMIT 300`;
@@ -1793,6 +1830,7 @@ r.post(
       bodyAr: zText(0, 600),
       bodyEn: zText(0, 600),
       link: z.string().trim().max(200).regex(/^\/(?!\/)[\w\-./?=&%#]*$/).optional().or(z.literal('')),
+      email: z.boolean().default(false),
     }),
   }),
   async (req, res) => {
@@ -1803,8 +1841,19 @@ r.post(
       INSERT INTO notifications (user_id, type, data, link)
       SELECT id, 'broadcast', ${sql.json(data)}, ${b.link || null} FROM users WHERE status = 'active' ${roleFilter}
       RETURNING id`;
-    await audit(req, 'admin.notification_broadcast', { meta: { audience: b.audience, recipients: inserted.count, titleAr: b.titleAr } });
-    res.json({ ok: true, recipients: inserted.count });
+    await audit(req, 'admin.notification_broadcast', { meta: { audience: b.audience, recipients: inserted.count, titleAr: b.titleAr, email: b.email } });
+    // الإيميل في الخلفية (ما ينتظر المدير): كل واحد بلغته
+    if (b.email) {
+      const people = await sql`SELECT name, email, locale FROM users WHERE status = 'active' AND email_verified_at IS NOT NULL ${roleFilter} LIMIT 5000`;
+      (async () => {
+        for (const u of people) {
+          const en = u.locale === 'en';
+          const text = [en ? b.titleEn : b.titleAr, en ? b.bodyEn : b.bodyAr].filter(Boolean).join(' — ');
+          await sendMail({ to: u.email, ...emailsFor(u.locale).notification(u.name, text, b.link ? `${config.appUrl}${b.link}` : null) }).catch(() => {});
+        }
+      })();
+    }
+    res.json({ ok: true, recipients: inserted.count, emailed: b.email });
   }
 );
 

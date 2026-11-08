@@ -11,6 +11,7 @@ const loadAdminSite = () => import('./AdminSite.jsx');
 const loadAdminMarket = () => import('./AdminMarket.jsx');
 const loadAdminBilling = () => import('./AdminBilling.jsx');
 const loadAdminCoupons = () => import('./AdminCoupons.jsx');
+const loadAdminFraud = () => import('./AdminFraud.jsx');
 const loadAdminSystem = () => import('./AdminSystem.jsx');
 const named = (loader, name) => page(loader, name);
 const loadArticles = () => import('./AdminArticles.jsx');
@@ -23,6 +24,7 @@ const AdminSite = page(loadAdminSite);
 const AdminMarket = page(loadAdminMarket);
 const AdminBilling = page(loadAdminBilling);
 const AdminCoupons = page(loadAdminCoupons);
+const AdminFraud = page(loadAdminFraud);
 const AdminSystem = page(loadAdminSystem);
 const loadOps = () => import('./AdminOps.jsx');
 const AdminErrors = named(loadOps, 'AdminErrors');
@@ -151,6 +153,7 @@ export default function AdminRoutes() {
     { to: '/admin', end: true, label: tr('الإحصائيات', 'Overview'), icon: LayoutDashboard },
     { to: '/admin/companies', scope: 'companies', label: tr('الشركات', 'Companies'), icon: Building2 },
     { to: '/admin/users', scope: 'owner', label: tr('المستخدمون', 'Users'), icon: Users },
+    { to: '/admin/fraud', scope: 'owner', label: tr('تنبيهات الاحتيال', 'Fraud signals'), icon: ShieldAlert },
     { to: '/admin/reports', scope: 'moderation', label: tr('البلاغات', 'Reports'), icon: Flag },
     { to: '/admin/reviews', scope: 'moderation', label: tr('التقييمات', 'Reviews'), icon: Star },
     { to: '/admin/requests', scope: 'support', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
@@ -192,6 +195,7 @@ export default function AdminRoutes() {
         <Route path="messages" element={<AdminMessages />} />
         <Route path="billing" element={<AdminBilling />} />
         <Route path="coupons" element={<AdminCoupons />} />
+        <Route path="fraud" element={<AdminFraud />} />
         <Route path="site" element={<AdminSite />} />
         <Route path="articles" element={<AdminArticles />} />
         <Route path="articles/:id" element={<AdminArticle />} />

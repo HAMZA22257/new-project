@@ -285,6 +285,7 @@ export function notificationText(n, tr) {
     question_answered: [`${d.company} جاوبت على سؤالك 💬`, `${d.company} answered your question 💬`],
     plus_active: [`اشتراكك في فزعة بلس شغّال ${d.period === 'yearly' ? 'لسنة' : 'لشهر'} 👑 استمتع بالمزايا`, `Your Fazaa Plus is active for a ${d.period === 'yearly' ? 'year' : 'month'} 👑`],
     asset_due: [`موعد صيانة «${d.label}» قرّب (${d.date}) — اطلبها بضغطة من «بيتي»`, `Service for "${d.label}" is due soon (${d.date}) — request it from My home`],
+    site_check: [`فحص الموقع الشهري: ${d.broken} صفحة فيها مشكلة و${d.slow} بطيئة من ${d.checked}`, `Monthly site check: ${d.broken} broken and ${d.slow} slow pages out of ${d.checked}`],
     open_job_new: [`عميل نشر شغل في خدماتك ومدينتك — قدّم سعرك قبل غيرك`, `A customer posted a job in your services and city — send your price first`],
     open_job_bid: [`${d.company} قدّمت سعر ${d.amount} ريال على شغلك — قارن واختار`, `${d.company} offered SAR ${d.amount} for your job — compare and choose`],
     open_job_won: [`العميل اختار عرضك (${d.amount} ريال) 🎉 صار طلب مقبول ${d.ref} — تواصل معه وحدد الموعد`, `The customer chose your offer (SAR ${d.amount}) 🎉 It is now accepted request ${d.ref}`],

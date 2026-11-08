@@ -134,6 +134,7 @@ const EMAIL_TEXT = {
   bank_transfer_submitted: (d) => `تحويل بنكي جديد ينتظر التأكيد: ${d.company} — ${d.amount} ريال (${d.ref})`,
   bank_transfer_rejected: (d) => `ما قدرنا نأكد التحويل البنكي ${d.ref}${d.reason ? `: ${d.reason}` : ''}`,
   broadcast: (d) => d.titleAr || 'إشعار من إدارة فزعة',
+  site_check: (d) => `فحص الموقع الشهري: ${d.broken} صفحة فيها مشكلة و${d.slow} بطيئة من ${d.checked}${d.sample ? ` (${d.sample})` : ''}`,
   // ——— فزعة ماركت ———
   market_inquiry_new: (d) => `طلب شراء جديد ${d.ref} على إعلانك: ${d.title}`,
   market_order_confirmed: (d) => `البائع أكّد طلبك ${d.ref} بإجمالي ${d.total} ريال — كمّل الدفع داخل فزعة`,

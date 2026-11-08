@@ -1,3 +1,4 @@
+import { autoAssign } from '../services/technicians.js';
 import { Router } from 'express';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden, badRequest } from '../lib/errors.js';
@@ -184,6 +185,7 @@ async function requestView(row, side, staff = false) {
           punctuality: review.punctuality,
           conduct: review.conduct,
           value: review.value,
+          techRating: review.tech_rating ?? null,
           comment: review.comment,
           reply: review.reply,
           status: review.status,
@@ -851,6 +853,10 @@ r.post(
             completed_count = completed_count + ${next === 'completed' ? 1 : 0}
           WHERE id = ${row.company_id}`;
         const appointment = next === 'accepted' && appointmentDate ? { date: appointmentDate, time: appointmentTime || 'any' } : undefined;
+        if (next === 'accepted') {
+          const tech = await autoAssign(tx, row, req.user.id);
+          if (tech) await notify(tech.id, 'request_assigned', { ref: row.ref, service: row.service_ar }, `/team/jobs/${row.ref}`, { email: true }, tx);
+        }
         await notify(row.customer_id, NOTIFY_CUSTOMER[next], { ref: row.ref, company: row.company_name, appointment }, `/account/requests/${row.ref}`, { email: true }, tx);
         if (staff) await notify(row.company_owner, 'staff_update', { ref: row.ref, staff: req.user.name, status: next }, `/company/requests/${row.ref}`, {}, tx);
       } else {
@@ -1479,7 +1485,7 @@ r.get('/:ref/attachments/:id', requireAuth, validate({ params: z.object({ ref: z
 
 // ——— التقييم الموثّق (بعد إكمال الطلب فقط، مرة واحدة) — مع صور اختيارية للعمل المنجز (عامة مثل التقييم) ———
 const star = z.coerce.number().int().min(1).max(5);
-const reviewSchema = z.object({ quality: star, punctuality: star, conduct: star, value: star, comment: zOptText(1500) });
+const reviewSchema = z.object({ quality: star, punctuality: star, conduct: star, value: star, techRating: star.optional().nullable(), comment: zOptText(1500) });
 r.post(
   '/:ref/review',
   requireAuth,
@@ -1509,8 +1515,8 @@ r.post(
         let review;
         try {
           [review] = await tx`
-            INSERT INTO reviews (request_id, company_id, customer_id, quality, punctuality, conduct, value, rating, comment, status, auto_flag, auto_signals, moderation_note)
-            VALUES (${row.id}, ${row.company_id}, ${req.user.id}, ${b.quality}, ${b.punctuality}, ${b.conduct}, ${b.value}, ${rating}, ${b.comment},
+            INSERT INTO reviews (request_id, company_id, customer_id, quality, punctuality, conduct, value, rating, tech_rating, comment, status, auto_flag, auto_signals, moderation_note)
+            VALUES (${row.id}, ${row.company_id}, ${req.user.id}, ${b.quality}, ${b.punctuality}, ${b.conduct}, ${b.value}, ${rating}, ${row.assigned_to ? (b.techRating ?? null) : null}, ${b.comment},
                     ${flag ? 'hidden' : 'published'}, ${flag}, ${flag === 'suspected_fake' ? tx.json(check.signals) : null},
                     ${flag === 'abuse' ? 'auto: ألفاظ مسيئة' : flag ? 'auto: إشارات تقييم مشبوه' : null})
             RETURNING id`;
@@ -1604,7 +1610,7 @@ r.put(
       const status = abusive || keepHidden ? 'hidden' : 'published';
       held = abusive ? 'abuse' : keepHidden ? review.auto_flag || 'hidden' : null;
       await tx`
-        UPDATE reviews SET quality = ${b.quality}, punctuality = ${b.punctuality}, conduct = ${b.conduct}, value = ${b.value}, rating = ${rating},
+        UPDATE reviews SET tech_rating = ${row.assigned_to ? (b.techRating ?? null) : null}, quality = ${b.quality}, punctuality = ${b.punctuality}, conduct = ${b.conduct}, value = ${b.value}, rating = ${rating},
           comment = ${b.comment}, status = ${status}, auto_flag = ${abusive ? 'abuse' : status === 'published' ? null : review.auto_flag}, updated_at = now()
         WHERE id = ${review.id}`;
       await refreshCompanyRating(row.company_id, tx);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Mail, MessageSquare, Landmark, CreditCard, ShieldCheck, HardDrive, Send, CheckCircle2, CircleDashed, AlertTriangle, Wallet, QrCode, Smartphone, Unlink, Loader2, LogIn } from 'lucide-react';
-import { Alert, Badge, Button, ErrorAlert, PageLoader, SelectField, TextArea, TextField, useForm } from '../../components/ui.jsx';
+import { Alert, Badge, Button, ErrorAlert, PageLoader, SelectField, TextArea, TextField, useForm, Checkbox } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { get, post, del } from '../../lib/api.js';
@@ -383,7 +383,7 @@ function WhatsappLink() {
 function Broadcast() {
   const { tr } = useI18n();
   const toast = useToast();
-  const f = useForm({ audience: 'all', titleAr: '', titleEn: '', bodyAr: '', bodyEn: '', link: '' });
+  const f = useForm({ email: false,  audience: 'all', titleAr: '', titleEn: '', bodyAr: '', bodyEn: '', link: '' });
   async function submit(e) {
     e.preventDefault();
     const res = await f.submit((v) => post('/admin/notifications/broadcast', v));
@@ -409,6 +409,7 @@ function Broadcast() {
         <TextArea label={tr('النص (عربي)', 'Body (Arabic)')} rows={3} maxLength={600} value={f.values.bodyAr} onChange={f.set('bodyAr')} error={f.errors.bodyAr} />
         <TextArea label={tr('النص (إنجليزي)', 'Body (English)')} dir="ltr" rows={3} maxLength={600} value={f.values.bodyEn} onChange={f.set('bodyEn')} error={f.errors.bodyEn} />
         <div className="sm:col-span-2">
+          <Checkbox label={tr('أرسلها بالإيميل كمان', 'Also send by email')} checked={f.values.email} onChange={(e) => f.setValues((x) => ({ ...x, email: e.target.checked }))} />
           <Button type="submit" loading={f.submitting}><Send className="size-4.5" /> {tr('إرسال', 'Send')}</Button>
         </div>
       </form>

@@ -9,6 +9,7 @@ import { AppointmentFields, appointmentText } from './RequestChat.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { del, get, post } from '../lib/api.js';
 import { formatNumber, formatOpensAt, formatPrice, formatTime, intl, timeAgo, whatsappHref } from '../lib/format.js';
+import { QuoteTemplates } from './CompanyExtras.jsx';
 
 const LocationMap = lazy(() => import('./LocationMap.jsx'));
 
@@ -310,6 +311,7 @@ export function QuoteItemsEditor({ value, onChange }) {
   const t = quoteTotals(items, value.vat);
   return (
     <div className="space-y-3">
+      <QuoteTemplates value={value} onApply={(tpl) => onChange({ ...value, ...tpl })} />
       <div className="space-y-2">
         {items.map((it, i) => (
           <div key={i} className="grid grid-cols-[minmax(0,1fr)_70px_100px_auto] items-end gap-2">

@@ -26,6 +26,7 @@ const load = {
   best: () => import('./pages/BestPage.jsx'),
   tips: () => import('./pages/Tips.jsx'),
   statics: () => import('./pages/Static.jsx'),
+  trust: () => import('./pages/Trust.jsx'),
   auth: () => import('./pages/Auth.jsx'),
   account: () => import('./pages/account/AccountRoutes.jsx'),
   companyPanel: () => import('./pages/company/CompanyRoutes.jsx'),
@@ -62,6 +63,8 @@ const HowItWorks = page(load.statics, 'HowItWorks');
 const About = page(load.statics, 'About');
 const Contact = page(load.statics, 'Contact');
 const Legal = page(load.statics, 'Legal');
+const AccessibilityPage = page(load.trust, 'Accessibility');
+const StatusPage = page(load.trust, 'ServiceStatus');
 const Login = page(load.auth, 'Login');
 const Register = page(load.auth, 'Register');
 const ForgotPassword = page(load.auth, 'ForgotPassword');
@@ -144,6 +147,8 @@ export default function App() {
             <Route path="tips/:slug" element={<TipArticle />} />
             <Route path="terms" element={<Legal kind="terms" />} />
             <Route path="privacy" element={<Legal kind="privacy" />} />
+            <Route path="accessibility" element={<AccessibilityPage />} />
+            <Route path="status" element={<StatusPage />} />
             <Route path="track/:token" element={<TrackPage />} />
             <Route path="prices/:service/:city/:area" element={<AreaPricesPage />} />
             <Route path="market/*" element={<MarketRoutes />} />

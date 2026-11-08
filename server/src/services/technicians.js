@@ -6,7 +6,7 @@ export async function technicianStats(userIds) {
   if (!ids.length) return new Map();
   const rows = await sql`
     SELECT sr.assigned_to AS id,
-           ROUND(AVG(rv.rating)::numeric, 1)::float8 AS rating,
+           ROUND(AVG(COALESCE(rv.tech_rating, rv.rating))::numeric, 1)::float8 AS rating,
            COUNT(rv.id)::int AS rating_count,
            COUNT(*) FILTER (WHERE sr.status = 'completed')::int AS completed
     FROM service_requests sr
@@ -77,4 +77,21 @@ export async function myEarnings(userId, month) {
     totals: { jobs: list.length, revenue: round2(list.reduce((a, j) => a + j.value, 0)), earning: round2(list.reduce((a, j) => a + j.earning, 0)) },
     pay: { percent: member.pay_percent, fixed: member.pay_fixed },
   };
+}
+
+/** الشركة مفعّلة التوزيع التلقائي: الطلب المقبول يروح للفني اللي عنده شغل مفتوح أقل (وبعدها اللي أخذ آخر طلب من زمان) */
+export async function autoAssign(tx, row, actorId) {
+  if (row.assigned_to) return null;
+  const co = await tx`SELECT auto_assign FROM companies WHERE id = ${row.company_id}`;
+  if (!co[0]?.auto_assign) return null;
+  const [tech] = await tx`
+    SELECT u.id, u.name FROM company_members m JOIN users u ON u.id = m.user_id AND u.status = 'active'
+    WHERE m.company_id = ${row.company_id}
+    ORDER BY (SELECT COUNT(*) FROM service_requests sr WHERE sr.assigned_to = u.id AND sr.status IN ('accepted', 'in_progress')),
+             (SELECT MAX(sr.accepted_at) FROM service_requests sr WHERE sr.assigned_to = u.id) NULLS FIRST, u.id
+    LIMIT 1`;
+  if (!tech) return null;
+  await tx`UPDATE service_requests SET assigned_to = ${tech.id}, updated_at = now() WHERE id = ${row.id}`;
+  await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${actorId}, 'assigned', ${`${tech.name} (تلقائي)`})`;
+  return tech;
 }

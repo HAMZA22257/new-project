@@ -13,6 +13,7 @@ import { errorMessage } from '../../lib/messages.js';
 import { DAYS, displayPhone, formatDate } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { SavedRepliesManager } from '../../components/SavedReplies.jsx';
+import { CompanyExtrasEditor } from '../../components/CompanyExtras.jsx';
 
 const PAYMENTS = [
   ['cash', 'نقدًا', 'Cash'],
@@ -300,6 +301,7 @@ export function CompanyProfile({ company: c }) {
         <Button type="submit" size="lg" loading={f.submitting}>{tr('احفظ كل التغييرات', 'Save all changes')}</Button>
       </div>
     </form>
+    <CompanyExtrasEditor company={c} onSaved={refresh} />
     <VacationCard company={c} />
     {/* الردود الجاهزة لها نموذجها الخاص (برا نموذج بيانات الشركة) */}
     <SavedRepliesManager />
