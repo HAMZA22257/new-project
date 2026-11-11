@@ -476,7 +476,8 @@ r.post('/forgot-password', limits.passwordReset, validate({ body: z.object({ ema
   if (user) {
     const token = await issueAuthToken(user.id, 'reset_password', 30 * MINUTE);
     const link = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
-    await sendMail({ to: user.email, ...emailsFor(user.locale).resetPassword(user.name, link) });
+    // بدون انتظار الإرسال: وقت الرد ما يكشف إن البريد مسجّل (sendMail ما يرمي خطأ)
+    sendMail({ to: user.email, ...emailsFor(user.locale).resetPassword(user.name, link) });
     await audit(req, 'auth.password_reset_requested', { actorId: user.id });
   } else {
     await verifyDummy('x'); // زمن استجابة متقارب

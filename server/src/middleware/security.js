@@ -148,6 +148,10 @@ export const limits = {
   // عامة (في الذاكرة لكل نسخة — سريعة)
   api: limiter('api', { windowMs: 15 * MIN, limit: 900 }),
   search: limiter('search', { windowMs: MIN, limit: 120 }),
+  // الصفحات العامة خارج /api (صفحة الموقع، صور المعاينة، خريطة الموقع): كل وحدة تكلّف استعلام أو رسم صورة
+  pages: limiter('pages', { windowMs: MIN, limit: 300 }),
+  // الصفحات العامة خارج /api (صفحة الموقع، صور المعاينة، خريطة الموقع): كل وحدة تكلّف استعلام أو رسم صورة
+  pages: limiter('pages', { windowMs: MIN, limit: 300 }),
   events: limiter('events', { windowMs: 5 * MIN, limit: 200 }),
   admin: limiter('admin', { windowMs: 15 * MIN, limit: 1500, byUser: true }),
   // حساسة (مشتركة عبر PostgreSQL)

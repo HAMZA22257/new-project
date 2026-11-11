@@ -85,6 +85,8 @@ export const config = {
     )
   ),
   trustProxy: int(env.TRUST_PROXY, 0),
+  // خلف Cloudflare: سر تضيفه قاعدة هناك على كل طلب (ترويسة X-Origin-Auth) — الطلب اللي معه نصدّق عنوان الزائر اللي يرسله Cloudflare (deploy/CLOUDFLARE-AR.md)
+  originSecret: env.ORIGIN_SECRET || '',
   secretKey: loadSecret(),
   dataDir,
   clientDist: resolvePath(env.CLIENT_DIST, '../client/dist'),
@@ -246,6 +248,7 @@ export function assertProductionConfig() {
     problems.push('STORAGE_DRIVER must be "local" or "s3"');
   }
   if (config.moyasar.secretKey && !config.moyasar.webhookSecret) problems.push('MOYASAR_WEBHOOK_SECRET is required when MOYASAR_SECRET_KEY is set');
+  if (config.originSecret && config.originSecret.length < 24) problems.push('ORIGIN_SECRET must be at least 24 characters');
   if (!config.trustProxy) {
     // تحذير فقط: خلف Render/Railway/Nginx بدون TRUST_PROXY يرى الخادم عنوان الوسيط لكل الزوار فتشترك حدود المحاولات بينهم
     console.warn('[sallah] TRUST_PROXY is 0 — behind a hosting proxy (Render, Railway, Nginx) set TRUST_PROXY=1 so rate limits use the real visitor IP.');

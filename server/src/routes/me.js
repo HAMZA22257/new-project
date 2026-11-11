@@ -421,7 +421,7 @@ r.get('/past-companies', async (req, res) => {
   const rows = await sql`
     SELECT * FROM (
       SELECT DISTINCT ON (c.id) c.*, sr.ref AS last_ref, sr.completed_at AS last_at, s.name_ar AS last_service_ar, s.name_en AS last_service_en,
-             (SELECT COUNT(*) FROM service_requests x WHERE x.customer_id = ${req.user.id} AND x.company_id = c.id AND x.status = 'completed')::int AS times
+             (COUNT(*) OVER (PARTITION BY c.id))::int AS times
       FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
       WHERE sr.customer_id = ${req.user.id} AND sr.status = 'completed' AND c.status = 'verified'
       ORDER BY c.id, sr.completed_at DESC
@@ -510,7 +510,7 @@ r.get('/reviews', async (req, res) => {
 
 // «سنتك مع فزعة»: ملخص السنة للعميل
 r.get('/year', requireAuth, validate({ query: z.object({ year: z.coerce.number().int().min(2024).max(2100).optional() }) }), async (req, res) => {
-  res.json(await yearInReview(req.user.id, req.v.query.year ?? Number(riyadhNow().toISOString().slice(0, 4))));
+  res.json(await yearInReview(req.user.id, req.v.query.year ?? Number(riyadhNow().date.slice(0, 4))));
 });
 
 export default r;

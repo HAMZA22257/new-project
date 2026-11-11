@@ -11,6 +11,7 @@ import { get, patch, post, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { displayPhone, formatDate, formatDateTime, formatPrice, priceLabel } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { safeHref } from '../../lib/safeHref.js';
 import { BulkBar, ExportButton, SelectBox, useSelection } from './AdminOps.jsx';
 
 export function AdminCompanies() {
@@ -433,7 +434,7 @@ export function AdminCompany() {
             <div><dt className="text-sm text-slate-500">{tr('صاحب الحساب', 'Owner')}</dt><dd><Link to={`/admin/users/${owner.id}`} className="link">{owner.name}</Link> — <bdi className="text-slate-600">{owner.email}</bdi> {owner.emailVerified && <Badge tone="green">{tr('البريد مؤكد', 'Email verified')}</Badge>}</dd></div>
             {c.whatsapp && <div><dt className="text-sm text-slate-500">{tr('واتساب', 'WhatsApp')}</dt><dd dir="ltr" className="text-start">{displayPhone(c.whatsapp)}</dd></div>}
             {c.email && <div><dt className="text-sm text-slate-500">{tr('بريد الشركة', 'Company email')}</dt><dd><bdi>{c.email}</bdi></dd></div>}
-            {c.website && <div><dt className="text-sm text-slate-500">{tr('الموقع', 'Website')}</dt><dd><a href={c.website} target="_blank" rel="noopener noreferrer nofollow" className="link ltr">{c.website}</a></dd></div>}
+            {c.website && <div><dt className="text-sm text-slate-500">{tr('الموقع', 'Website')}</dt><dd><a href={safeHref(c.website)} target="_blank" rel="noopener noreferrer nofollow" className="link ltr">{c.website}</a></dd></div>}
             <div><dt className="text-sm text-slate-500">{tr('مناطق الخدمة', 'Service areas')}</dt><dd>{areaLines.join(' — ') || '—'}</dd></div>
           </dl>
           <h3 className="mb-2 mt-5 font-bold">{tr('الوصف', 'Description')}</h3>

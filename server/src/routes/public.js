@@ -354,7 +354,7 @@ r.get('/companies/:slug/instant-slots', validate({ params: slugParams }), async 
   res.json({ days: await instantSlots(c) });
 });
 
-r.get('/companies/:slug/video', validate({ params: slugParams }), async (req, res) => {
+r.get('/companies/:slug/video', limits.search, validate({ params: slugParams }), async (req, res) => {
   const c = await one(sql`SELECT intro_video, intro_video_mime FROM companies WHERE slug = ${req.v.params.slug} AND status = 'verified'`);
   if (!c?.intro_video) throw notFound();
   await sendPrivateVideo(req, res, c.intro_video, c.intro_video_mime);

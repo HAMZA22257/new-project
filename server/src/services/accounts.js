@@ -98,6 +98,7 @@ export async function deleteAccount(user, { audit } = {}) {
         UNION ALL SELECT d.storage_key FROM market_listing_documents d JOIN market_listings l ON l.id = d.listing_id WHERE l.company_id = ${company.id}`;
       keys.push(...files.map((r) => r.k));
       if (company.logo) keys.push(company.logo);
+      if (company.intro_video) keys.push(company.intro_video);
       await tx`DELETE FROM portfolio_images WHERE company_id = ${company.id}`;
       await tx`DELETE FROM commercial_documents WHERE company_id = ${company.id}`;
       await tx`DELETE FROM market_listing_images WHERE listing_id IN (SELECT id FROM market_listings WHERE company_id = ${company.id})`;
@@ -113,7 +114,7 @@ export async function deleteAccount(user, { audit } = {}) {
         UPDATE companies SET status = 'deleted', status_reason = 'account_deleted', name = 'شركة محذوفة', slug = ${`deleted-${company.id}`},
           cr_number = NULL, cr_legal_name = NULL, cr_activities = DEFAULT, vat_number = NULL, description = DEFAULT, logo = NULL,
           phone = NULL, whatsapp = NULL, email = NULL, website = NULL, socials = DEFAULT, address = NULL, lat = NULL, lng = NULL,
-          accepts_requests = false, vacation_note = NULL, search_text = '', updated_at = now()
+          accepts_requests = false, vacation_note = NULL, search_text = '', intro_video = NULL, intro_video_mime = NULL, faqs = DEFAULT, updated_at = now()
         WHERE id = ${company.id}`;
       companyDeleted = true;
       // حسابات الفنيين تابعة للشركة: تنحذف معها

@@ -189,11 +189,11 @@ export async function saveVideo(buffer, folder = 'video') {
 }
 /** الفيديو الخاص: يدعم طلب جزء من الملف (Range) — بدونه الآيفون ما يشغّل الفيديو */
 export async function sendPrivateVideo(req, res, key, mime) {
-  const file = await storage.get(key);
+  // الجزء المطلوب ينقرا من التخزين ويتبث مباشرة: ما يتحمّل الفيديو كله (لين 25 ميجا) في الذاكرة لكل طلب
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  const range = m && (m[1] || m[2]) ? (m[1] ? { start: Number(m[1]), end: m[2] ? Number(m[2]) : undefined } : { suffix: Number(m[2]) }) : undefined;
+  const file = await storage.get(key, range);
   if (!file) throw new HttpError(404, 'not_found');
-  const chunks = [];
-  for await (const chunk of file.stream) chunks.push(chunk);
-  const buf = Buffer.concat(chunks);
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; sandbox");
@@ -201,22 +201,19 @@ export async function sendPrivateVideo(req, res, key, mime) {
   res.setHeader('Content-Type', mime);
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('Accept-Ranges', 'bytes');
-  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-  if (!m || (!m[1] && !m[2])) {
-    res.setHeader('Content-Length', String(buf.length));
-    return res.end(buf);
-  }
-  let start = m[1] ? Number(m[1]) : Math.max(0, buf.length - Number(m[2]));
-  let end = m[1] && m[2] ? Number(m[2]) : buf.length - 1;
-  end = Math.min(end, buf.length - 1);
-  if (start > end || start >= buf.length) {
-    res.setHeader('Content-Range', `bytes */${buf.length}`);
+  if (file.invalid) {
+    res.setHeader('Content-Range', `bytes */${file.total ?? '*'}`);
     return res.status(416).end();
   }
-  res.status(206);
-  res.setHeader('Content-Range', `bytes ${start}-${end}/${buf.length}`);
-  res.setHeader('Content-Length', String(end - start + 1));
-  res.end(buf.subarray(start, end + 1));
+  if (range && file.total != null) {
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${file.start}-${file.end}/${file.total}`);
+  }
+  if (file.size != null) res.setHeader('Content-Length', String(file.size));
+  file.stream.on('error', () => res.destroy());
+  // الزائر قفل قبل ما يخلص: نقفل قراءة الملف
+  res.on('close', () => file.stream.destroy());
+  file.stream.pipe(res);
 }
 
 /** إرسال ملف خاص بأمان بعد التحقق من الصلاحية: الصور تُعرض، وملفات PDF تُنزَّل فقط */

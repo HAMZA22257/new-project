@@ -33,7 +33,8 @@ import fileRoutes from './routes/files.js';
 import staffRoutes from './routes/staff.js';
 import { openApiDocument } from './openapi.js';
 import { companyWidgetHtml } from './services/embed.js';
-import { hmac } from './lib/crypto.js';
+import { isIP } from 'node:net';
+import { hmac, safeEqual } from './lib/crypto.js';
 import { riyadhNow } from './lib/time.js';
 
 // البنية: الواجهة ← API ← المصادقة والصلاحيات ← الخدمات (منطق العمل) ← قاعدة البيانات / التخزين / التكاملات
@@ -41,6 +42,15 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  // خلف Cloudflare: عنوان الزائر الحقيقي يوصل في CF-Connecting-IP. نصدّقه بس لو الطلب معه السر اللي تضيفه قاعدة Cloudflare —
+  // غير كذا أي أحد يكلّم الاستضافة مباشرة يزوّر عنوانه ويتخطى حدود المحاولات (الدخول، التسجيل، المساعد...)
+  if (config.originSecret) {
+    app.use((req, _res, next) => {
+      const ip = req.get('cf-connecting-ip');
+      if (ip && isIP(ip) && safeEqual(req.get('x-origin-auth'), config.originSecret)) Object.defineProperty(req, 'ip', { value: ip });
+      next();
+    });
+  }
   app.use(requestId);
   app.use(securityHeaders);
   app.use(permissionsPolicy);
@@ -84,14 +94,14 @@ export function createApp() {
     }
   });
   app.get('/robots.txt', (_req, res) => res.type('text/plain; charset=utf-8').send(robotsTxt()));
-  app.get('/llms.txt', async (_req, res, next) => {
+  app.get('/llms.txt', limits.pages, async (_req, res, next) => {
     try {
       res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(await llmsTxt());
     } catch (err) {
       next(err);
     }
   });
-  app.get('/sitemap.xml', async (_req, res, next) => {
+  app.get('/sitemap.xml', limits.pages, async (_req, res, next) => {
     try {
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.type('application/xml').send(await sitemapXml());
@@ -99,7 +109,7 @@ export function createApp() {
       next(err);
     }
   });
-  app.get('/og/default.jpg', async (_req, res, next) => {
+  app.get('/og/default.jpg', limits.pages, async (_req, res, next) => {
     try {
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.type('image/jpeg').send(await defaultOgImage());
@@ -107,7 +117,7 @@ export function createApp() {
       next(err);
     }
   });
-  app.get('/og/company/:slug.jpg', async (req, res, next) => {
+  app.get('/og/company/:slug.jpg', limits.pages, async (req, res, next) => {
     try {
       const company = await one(sql`
         SELECT * FROM companies c WHERE slug = ${String(req.params.slug).slice(0, 60)} AND status = 'verified'
@@ -232,7 +242,7 @@ export function createApp() {
     );
     // ملف قديم من نسخة سابقة (بعد تحديث الموقع) يرجع 404 مو صفحة HTML — عشان الواجهة تعرف وتعيد التحميل
     app.use('/assets', (_req, res) => res.status(404).type('text/plain').send('Not found'));
-    app.use(async (req, res, next) => {
+    app.use(limits.pages, async (req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
       if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
       res.setHeader('Cache-Control', 'no-cache');

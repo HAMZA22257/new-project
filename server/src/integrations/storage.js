@@ -44,11 +44,17 @@ function localDriver() {
       await fs.promises.mkdir(path.dirname(full), { recursive: true });
       await fs.promises.writeFile(full, buffer, { mode: 0o600, flag: 'wx' });
     },
-    async get(key) {
+    // range = { start, end? } أو { suffix } (آخر N بايت): يرجع الجزء المطلوب بس، بدون تحميل الملف كله في الذاكرة
+    async get(key, range) {
       const full = resolve(key);
       try {
         const stat = await fs.promises.stat(full);
-        return { stream: fs.createReadStream(full), size: stat.size };
+        if (!range) return { stream: fs.createReadStream(full), size: stat.size };
+        const total = stat.size;
+        const start = range.start ?? Math.max(0, total - range.suffix);
+        const end = range.start == null ? total - 1 : Math.min(range.end ?? total - 1, total - 1);
+        if (start > end || start >= total) return { invalid: true, total };
+        return { stream: fs.createReadStream(full, { start, end }), size: end - start + 1, start, end, total };
       } catch {
         return null;
       }
@@ -89,14 +95,17 @@ async function s3Driver() {
         })
       );
     },
-    async get(key) {
+    async get(key, range) {
       assertKey(key);
       try {
-        const out = await client.send(new GetObjectCommand({ Bucket: s.bucket, Key: key }));
+        const Range = range ? (range.start == null ? `bytes=-${range.suffix}` : `bytes=${range.start}-${range.end ?? ''}`) : undefined;
+        const out = await client.send(new GetObjectCommand({ Bucket: s.bucket, Key: key, Range }));
         const body = out.Body;
         const stream = body instanceof Readable ? body : Readable.fromWeb(body.transformToWebStream());
-        return { stream, size: out.ContentLength ?? null };
+        const part = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(out.ContentRange || '');
+        return { stream, size: out.ContentLength ?? null, ...(part ? { start: Number(part[1]), end: Number(part[2]), total: Number(part[3]) } : {}) };
       } catch (err) {
+        if (range && (err?.name === 'InvalidRange' || err?.$metadata?.httpStatusCode === 416)) return { invalid: true };
         if (err?.name === 'NoSuchKey' || err?.$metadata?.httpStatusCode === 404) return null;
         throw err;
       }
@@ -122,8 +131,8 @@ export const storage = {
   async put(key, buffer, { contentType }) {
     return (await driver()).put(key, buffer, { contentType });
   },
-  async get(key) {
-    return (await driver()).get(key);
+  async get(key, range) {
+    return (await driver()).get(key, range);
   },
   async delete(key) {
     if (!key) return;

@@ -18,6 +18,8 @@ const SCOPE_OF = {
   billing: 'finance',
   coupons: 'finance',
   'customer-coupons': 'finance',
+  'company-coupons': 'finance',
+  revenue: 'finance',
   plans: 'finance',
   payments: 'finance',
   subscriptions: 'finance',

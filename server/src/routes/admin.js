@@ -625,6 +625,7 @@ r.delete('/companies/:id', requireRecentMfa, validate({ params: z.object({ id: z
   if (req.v.body.confirm.trim() !== c.name.trim()) throw new HttpError(422, 'validation_failed', { fields: { confirm: 'confirm_mismatch' } });
   const keys = [
     c.logo,
+    c.intro_video,
     ...(await sql`SELECT storage_key FROM portfolio_images WHERE company_id = ${c.id}`).map((x) => x.storage_key),
     ...(await sql`SELECT storage_key FROM commercial_documents WHERE company_id = ${c.id}`).map((x) => x.storage_key),
     ...(await sql`
@@ -1878,9 +1879,12 @@ r.get('/catalog', async (_req, res) => {
   const [categories, services, types, cities, areas] = await Promise.all([
     sql`SELECT * FROM categories ORDER BY sort_order, id`,
     sql`
-      SELECT s.*, (SELECT COUNT(DISTINCT company_id) FROM company_services cs WHERE cs.service_id = s.id)::int AS companies,
-             (SELECT COUNT(*) FROM service_requests sr WHERE sr.service_id = s.id)::int AS requests
-      FROM services s ORDER BY sort_order, id`,
+      SELECT s.*, COALESCE(cs.n, 0) AS companies, COALESCE(sr.n, 0) AS requests
+      FROM services s
+      -- عدّ واحد لكل جدول (كان استعلام لكل خدمة: 94 مسح لجدول الطلبات)
+      LEFT JOIN (SELECT service_id, COUNT(DISTINCT company_id)::int AS n FROM company_services GROUP BY 1) cs ON cs.service_id = s.id
+      LEFT JOIN (SELECT service_id, COUNT(*)::int AS n FROM service_requests GROUP BY 1) sr ON sr.service_id = s.id
+      ORDER BY s.sort_order, s.id`,
     sql`SELECT * FROM service_types ORDER BY sort_order, id`,
     sql`SELECT ci.*, (SELECT COUNT(*) FROM companies c WHERE c.city_id = ci.id)::int AS companies FROM cities ci ORDER BY sort_order, id`,
     sql`SELECT * FROM areas ORDER BY sort_order, id`,

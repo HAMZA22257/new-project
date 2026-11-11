@@ -139,6 +139,10 @@ r.get('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (r
   const c = await myCompany(req);
   const mine = await one(sql`SELECT * FROM job_bids WHERE job_id = ${j.id} AND company_id = ${c.id}`);
   if (!mine && !isPro(c) && !j.free_notified_at) throw notFound();
+  // بدون عرض منها: تشوف بس الشغل اللي في خدماتها ومدنها (نفس شرط سوق الطلبات) — ما تتصفح شغل كل المدن برقمه
+  if (!mine && !(await one(sql`
+    SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = ${j.service_id}
+      AND (${c.city_id === j.city_id} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = ${j.city_id}))`))) throw notFound();
   res.json({ job: jobView(j), myBid: mine ? bidView(mine) : null });
 });
 

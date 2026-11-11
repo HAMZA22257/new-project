@@ -388,3 +388,27 @@ test('company discount codes (Pro): only on that company’s work, the discount 
   await ac.owner.post(`/api/requests/${later}/quote`, { amount: 500 });
   assert.equal((await customer.post(`/api/requests/${later}/coupon`, { code: 'BARD10' })).body.error.code, 'coupon_invalid');
 });
+
+test('a big company code with Fazaa Plus: Fazaa never sends the company more than the customer paid', async () => {
+  const customer = await registerVerified(ctx);
+  await ctx.sql`UPDATE users SET plus_until = now() + interval '30 days' WHERE email = ${customer.email}`;
+  await ctx.sql`UPDATE companies SET plan = 'pro', plan_expires_at = now() + interval '30 days' WHERE id = ${ac.companyId}`;
+  // اختبار قبله نزّل العمولة لـ 2%: نرجعها للأصل (7%) — الضمان هذا قائم طول ما العمولة مو أقل من خصم بلس
+  assert.equal((await admin.put('/api/admin/billing/service-commission', { regularPercent: 7, proPercent: 7 })).status, 200);
+  assert.equal((await ac.owner.post('/api/company/coupons', { code: 'BIG90', percentOff: 90 })).status, 201);
+  const ref = await newRequest(customer);
+  assert.equal((await ac.owner.post(`/api/requests/${ref}/status`, { status: 'accepted' })).status, 200);
+  assert.equal((await ac.owner.post(`/api/requests/${ref}/quote`, { amount: 1000 })).status, 200);
+  const pay = await customer.post(`/api/requests/${ref}/pay`, { couponCode: 'BIG90' });
+  assert.equal(pay.status, 200, JSON.stringify(pay.body));
+  const invoiceId = pay.body.url.split('/').pop();
+  // 1000 − 900 (كود الشركة) = 100، وخصم بلس 5% على الـ 100 مو على الـ 1000
+  assert.equal(invoices.get(invoiceId).amount, 9500);
+  payInvoice(invoiceId);
+  await customer.post(`/api/requests/${ref}/pay/sync`);
+  await complete(ref);
+  assert.equal((await customer.post(`/api/requests/${ref}/release`)).status, 200);
+  const [p] = await ctx.sql`SELECT * FROM request_payouts WHERE request_id = (SELECT id FROM service_requests WHERE ref = ${ref})`;
+  assert.ok(p.amount_halalas + p.fee_halalas <= 9500, `payout ${p.amount_halalas} + fee ${p.fee_halalas} is more than the 9500 the customer paid`);
+  await ctx.sql`UPDATE companies SET plan = 'free', plan_expires_at = NULL WHERE id = ${ac.companyId}`;
+});

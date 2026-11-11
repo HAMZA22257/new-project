@@ -118,28 +118,33 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
       ORDER BY id DESC LIMIT 1`);
     if (recent) return { reused: recent };
     let points = 0;
-    let discount = 0;
+    // قفل لكل عميل: ما تنصرف نفس النقاط على دفعتين بنفس اللحظة
+    if (usePoints) await tx`SELECT pg_advisory_xact_lock(73215400, ${user.id})`;
+    const checked = couponCode ? await checkCoupon(couponCode, { user, request: r, gross, q: tx, lock: true }) : null;
+    // كود الشركة نفسها ينحسب أول، وخصومات فزعة (بلس والنقاط) على السعر بعده: العمولة تنحسب على هالسعر،
+    // ولو انحسبت الخصومات على السعر الأصلي فزعة تحوّل للشركة أكثر من اللي دفعه العميل
+    const ownCoupon = !!checked?.coupon.company_id;
+    const own = ownCoupon ? Math.max(0, Math.min(checked.discount, gross - 100)) : 0;
+    const price = gross - own;
+    let discount = own;
     // فزعة بلس: خصم إضافي (تتحمله فزعة)
     const [cu] = await tx`SELECT plus_until FROM users WHERE id = ${user.id}`;
     if (isPlus(cu)) {
       const plus = await plusSettings();
-      discount += Math.min(Math.floor((gross * plus.payDiscountPercent) / 100), plus.payDiscountMaxSar * 100);
+      discount += Math.min(Math.floor((price * plus.payDiscountPercent) / 100), plus.payDiscountMaxSar * 100, Math.max(0, price - 100));
     }
     if (usePoints) {
-      // قفل لكل عميل: ما تنصرف نفس النقاط على دفعتين بنفس اللحظة
-      await tx`SELECT pg_advisory_xact_lock(73215400, ${user.id})`;
-      const r = redeemable(await pointsBalance(user.id, tx), gross);
-      points = r.points;
-      discount += r.discountHalalas;
+      const red = redeemable(await pointsBalance(user.id, tx), price);
+      points = red.points;
+      discount += red.discountHalalas;
+    }
+    // كود خصم من الإدارة (تتحمله فزعة): على الباقي بعد بلس والنقاط
+    let coupon = null;
+    if (checked) {
+      coupon = { id: checked.coupon.id, discount: ownCoupon ? own : Math.max(0, Math.min(checked.discount, gross - discount - 100)) };
+      if (!ownCoupon) discount += coupon.discount;
     }
     // رصيد فزعة (بطاقات الهدايا): ينخصم من الباقي، ويبقى ريال واحد على الأقل يندفع بالبطاقة
-    // كود خصم (من الإدارة)
-    let coupon = null;
-    if (couponCode) {
-      const checked = await checkCoupon(couponCode, { user, request: r, gross, q: tx, lock: true });
-      coupon = { id: checked.coupon.id, discount: Math.max(0, Math.min(checked.discount, gross - discount - 100)) };
-      discount += coupon.discount;
-    }
     let wallet = 0;
     if (useWallet) {
       await tx`SELECT pg_advisory_xact_lock(73215401, ${user.id})`;

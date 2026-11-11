@@ -26,9 +26,12 @@
 | Security ← Settings | **Security Level: Medium** | |
 | Security ← Bots | **Bot Fight Mode: Off** ⚠️ | لو انشغّل ممكن يوقف إشعارات الدفع من ميسّر |
 
-## 3) إعداد واحد في Render بعد ما تشغّل Proxy
-في Render ← **Environment**: غيّر `TRUST_PROXY` من `1` إلى **`2`** (Cloudflare + Render = وسيطين).
-بدونها، كل الزوار يطلعون للموقع كأنهم عنوان واحد (عنوان Cloudflare)، وحدود المحاولات (مثل محاولات الدخول) توقف الكل مع بعض.
+## 3) عنوان الزائر الحقيقي (مهم للأمان)
+1. في Render ← **Environment** ← أضف `ORIGIN_SECRET` بقيمة عشوائية طويلة (40 حرف وأكثر)، واترك `TRUST_PROXY` على `1`.
+2. في Cloudflare ← **Rules ← Transform Rules ← Modify Request Header ← Create rule**: على كل الطلبات (All incoming requests) ← **Set static** ← Header name: `X-Origin-Auth` ← Value: نفس القيمة بالضبط.
+
+بكذا الموقع يعرف عنوان كل زائر من Cloudflare، وحدود المحاولات (مثل محاولات الدخول) تشتغل لكل زائر لحاله.
+**لا تخلّي `TRUST_PROXY` = `2`**: اللي يكلّم عنوان Render مباشرة يقدر وقتها يزوّر عنوانه ويتخطى حدود المحاولات.
 
 ## 4) لو صار هجوم
 **Overview ← Under Attack Mode: On** — يفحص كل زائر ثواني قبل ما يدخل. رجّعه Off أول ما يهدى الوضع.
