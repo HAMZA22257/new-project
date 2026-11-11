@@ -113,8 +113,11 @@ export async function registerVerified(ctx, { email = uniqueEmail(), accountType
   const c = ctx.client();
   const res = await c.post('/api/auth/register', { name, email, password: 'Strong#Pass2026', accountType, acceptTerms: true });
   assert.equal(res.status, 201, JSON.stringify(res.body));
-  const token = await lastToken(email, '/verify-email');
-  assert.equal((await c.post('/api/auth/verify-email', { token })).status, 200);
+  // التسجيل ما يدخّل الحساب: الرمز اللي وصل البريد يأكده ويدخّله
+  const mail = [...(await outbox())].reverse().find((m) => m.to === email && /^[0-9]{6} /.test(m.subject));
+  assert.ok(mail, 'no confirmation code for ' + email);
+  const ok = await c.post('/api/auth/verify-email-code', { email, code: mail.subject.slice(0, 6) });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
   c.email = email;
   return c;
 }

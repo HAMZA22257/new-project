@@ -153,57 +153,73 @@ r.post(
     if (!emailConfigured()) throw new HttpError(503, 'email_unavailable');
     checkPasswordStrength(password, { email, name });
 
-    const exists = await one(sql`SELECT id FROM users WHERE email = ${email}`);
-    if (exists) throw new HttpError(409, 'email_taken', { fields: { email: 'email_taken' } });
     await assertDeliverable(email);
 
+    // نفس الرد ونفس الوقت تقريبًا سواء البريد مسجّل أو لا (ما نكشف مين عنده حساب):
+    // الحساب الجديد ما يدخل إلا بعد ما يأكد بريده بالرمز، وصاحب البريد المسجّل يوصله تنبيه بدل الرمز
     const hash = await hashPassword(password);
-    let user;
-    try {
-      [user] = await sql`
-        INSERT INTO users (name, email, phone, password_hash, role, business_kind, password_changed_at)
-        VALUES (${name}, ${email}, ${phone}, ${hash}, ${accountType}, ${businessKind}, now())
-        RETURNING id, name, email, role`;
-    } catch (err) {
-      if (err.code === '23505') throw new HttpError(409, 'email_taken', { fields: { email: 'email_taken' } });
-      throw err;
+    let user = null;
+    if (!(await one(sql`SELECT id FROM users WHERE email = ${email}`))) {
+      try {
+        [user] = await sql`
+          INSERT INTO users (name, email, phone, password_hash, role, business_kind, password_changed_at)
+          VALUES (${name}, ${email}, ${phone}, ${hash}, ${accountType}, ${businessKind}, now())
+          RETURNING id, name, email, role`;
+      } catch (err) {
+        if (err.code !== '23505') throw err;
+      }
     }
-
-    const emailSent = await sendVerificationEmail(user);
-    await createSession(req, res, user, { remember: true });
-    // أول جهاز للحساب (بدون تنبيه) — الدخول بعدين من جهاز ثاني ينبّه
-    await trackDevice(req, res, user.id);
-    await audit(req, 'auth.register', { actorId: user.id, targetType: 'user', targetId: user.id, meta: { role: accountType, emailSent } });
-    res.status(201).json({ user: await userPayload(user.id), emailSent });
+    let emailSent;
+    if (user) {
+      emailSent = await sendVerificationEmail(user);
+      await audit(req, 'auth.register', { actorId: user.id, targetType: 'user', targetId: user.id, meta: { role: accountType, emailSent } });
+    } else {
+      const owner = await one(sql`SELECT id, name FROM users WHERE email = ${email}`);
+      const sent = await sendMail({ to: email, ...emails.registrationAttempt(owner?.name || '', `${config.appUrl}/login`, `${config.appUrl}/forgot-password`) });
+      emailSent = !!sent.delivered;
+      await audit(req, 'auth.register_existing', { targetType: 'user', targetId: owner?.id ?? null });
+    }
+    res.status(201).json({ pending: true, email, emailSent });
   }
 );
 
 // تأكيد البريد بالرمز المكون من 6 أرقام
 r.post(
   '/verify-email-code',
-  requireAuth,
   limits.mfa,
-  validate({ body: z.object({ code: z.string().trim().regex(/^\d{6}$/) }) }),
+  validate({ body: z.object({ code: z.string().trim().regex(/^\d{6}$/), email: optional(zEmail) }) }),
   async (req, res) => {
-    if (req.user.emailVerified) return res.json({ user: await userPayload(req.user.id) });
-    const row = await one(sql`SELECT * FROM email_codes WHERE user_id = ${req.user.id} AND expires_at > now() ORDER BY id DESC LIMIT 1`);
+    if (req.user?.emailVerified) return res.json({ user: await userPayload(req.user.id) });
+    // بعد التسجيل مباشرة ما فيه جلسة: الحساب يتعرف بالبريد، والرمز نفسه هو الإثبات (5 محاولات للرمز)
+    const pending = req.user
+      ? { id: req.user.id, email: req.user.email }
+      : req.v.body.email && (await one(sql`SELECT * FROM users WHERE email = ${req.v.body.email} AND status = 'active' AND email_verified_at IS NULL`));
+    const row = pending && (await one(sql`SELECT * FROM email_codes WHERE user_id = ${pending.id} AND expires_at > now() ORDER BY id DESC LIMIT 1`));
     // المحاولة تنحسب قبل الفحص (ذريًا): طلبات متزامنة ما تتجاوز الحد
-    const [slot] = row && row.email.toLowerCase() === req.user.email.toLowerCase()
+    const [slot] = row && row.email.toLowerCase() === pending.email.toLowerCase()
       ? await sql`UPDATE email_codes SET attempts = attempts + 1 WHERE id = ${row.id} AND attempts < 5 RETURNING attempts`
       : [];
     if (!slot) throw new HttpError(422, 'validation_failed', { fields: { code: 'code_expired' } });
-    const expected = hmac(`email:${req.user.id}:${req.user.email.toLowerCase()}:${req.v.body.code}`);
+    const expected = hmac(`email:${pending.id}:${pending.email.toLowerCase()}:${req.v.body.code}`);
     if (!safeEqual(row.code_hash, expected)) {
       await audit(req, 'auth.email_code_failed');
       throw new HttpError(422, 'validation_failed', { fields: { code: 'invalid_code' }, attemptsLeft: Math.max(0, 5 - slot.attempts) });
     }
     await sql.begin(async (tx) => {
-      await tx`UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = ${req.user.id}`;
-      await tx`DELETE FROM email_codes WHERE user_id = ${req.user.id}`;
-      await tx`DELETE FROM auth_tokens WHERE user_id = ${req.user.id} AND purpose = 'verify_email'`;
-      await audit(req, 'auth.email_verified', { targetType: 'user', targetId: req.user.id, meta: { method: 'code' } }, tx);
+      await tx`UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = ${pending.id}`;
+      await tx`DELETE FROM email_codes WHERE user_id = ${pending.id}`;
+      await tx`DELETE FROM auth_tokens WHERE user_id = ${pending.id} AND purpose = 'verify_email'`;
+      await audit(req, 'auth.email_verified', { actorId: pending.id, targetType: 'user', targetId: pending.id, meta: { method: 'code' } }, tx);
     });
-    res.json({ user: await userPayload(req.user.id) });
+    if (!req.user) {
+      // أول دخول للحساب الجديد (كلمة المرور انكتبت وقت التسجيل). الإدارة والتحقق بخطوتين يدخلون من صفحة الدخول
+      if (!['customer', 'company'].includes(pending.role) || pending.totp_enabled) return res.json({ user: null });
+      await createSession(req, res, pending, { remember: true });
+      await sql`UPDATE users SET last_login_at = now() WHERE id = ${pending.id}`;
+      await trackDevice(req, res, pending.id);
+      await audit(req, 'auth.login', { actorId: pending.id, targetType: 'user', targetId: pending.id, meta: { method: 'signup' } });
+    }
+    res.json({ user: await userPayload(pending.id) });
   }
 );
 
@@ -462,7 +478,14 @@ r.post('/verify-email', limits.passwordReset, validate({ body: z.object({ token:
   res.json({ ok: true });
 });
 
-r.post('/resend-verification', requireAuth, limits.emailResend, async (req, res) => {
+r.post('/resend-verification', limits.emailResend, validate({ body: z.object({ email: optional(zEmail) }) }), async (req, res) => {
+  if (!req.user) {
+    // قبل الدخول: نفس الرد دائمًا (ما نكشف إن البريد مسجّل أو مأكّد)
+    const pending = req.v.body.email && (await one(sql`SELECT * FROM users WHERE email = ${req.v.body.email} AND status = 'active' AND email_verified_at IS NULL`));
+    const last = pending && (await one(sql`SELECT created_at FROM email_codes WHERE user_id = ${pending.id} ORDER BY id DESC LIMIT 1`));
+    if (pending && !(last && Date.now() - last.created_at.getTime() < 60_000)) await sendVerificationEmail(pending);
+    return res.json({ ok: true, emailSent: true });
+  }
   if (req.user.emailVerified) throw badRequest('already_verified');
   const last = await one(sql`SELECT created_at FROM email_codes WHERE user_id = ${req.user.id} ORDER BY id DESC LIMIT 1`);
   const wait = last ? 60_000 - (Date.now() - last.created_at.getTime()) : 0;

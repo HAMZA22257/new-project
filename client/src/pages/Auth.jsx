@@ -379,7 +379,6 @@ function GoogleError() {
 // ——— إنشاء حساب ———
 export function Register() {
   const { tr } = useI18n();
-  const { setUser } = useAuth();
   const { registration, auth } = useSite();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -401,10 +400,7 @@ export function Register() {
   async function submit(e) {
     e.preventDefault();
     const res = await f.submit((v) => post('/auth/register', { ...v, email: v.email.trim(), phone: v.phone.trim() || null }));
-    if (res?.user) {
-      setUser(res.user);
-      navigate('/verify-email', { replace: true, state: { next: params.get('next') } });
-    }
+    if (res?.pending) navigate('/verify-email', { replace: true, state: { next: params.get('next'), email: res.email } });
   }
 
   const types = [
@@ -696,9 +692,11 @@ function VerifyByLink({ token }) {
   );
 }
 
-function VerifyByCode() {
+// pendingEmail: بعد التسجيل مباشرة (ما فيه دخول للحين) — الرمز يأكد البريد ويدخّل الحساب
+function VerifyByCode({ pendingEmail }) {
   const { tr, locale } = useI18n();
-  const { user, setUser, logout, refresh } = useAuth();
+  const { user: signedIn, setUser, logout, refresh } = useAuth();
+  const user = signedIn || { email: pendingEmail };
   const navigate = useNavigate();
   const location = useLocation();
   const [code, setCode] = useState('');
@@ -723,7 +721,8 @@ function VerifyByCode() {
     setBusy(true);
     setError(null);
     try {
-      const res = await post('/auth/verify-email-code', { code: code.trim() });
+      const res = await post('/auth/verify-email-code', { code: code.trim(), ...(signedIn ? {} : { email: pendingEmail }) });
+      if (!res.user) return navigate('/login', { replace: true });
       setUser(res.user);
       navigate(safeNext(next, homeFor(res.user)), { replace: true });
     } catch (err) {
@@ -736,10 +735,10 @@ function VerifyByCode() {
   async function resend() {
     setError(null);
     try {
-      const res = await post('/auth/resend-verification');
+      const res = await post('/auth/resend-verification', signedIn ? undefined : { email: pendingEmail });
       setNotice(devMail ? null : res.emailSent ? 'sent' : 'not_sent');
       setCooldown(60);
-      refresh();
+      if (signedIn) refresh();
     } catch (err) {
       if (err.data?.retryAfter) setCooldown(err.data.retryAfter);
       setError(err);
@@ -776,9 +775,13 @@ function VerifyByCode() {
         </>
       }
       footer={
-        <button type="button" className="text-sm text-slate-500 hover:text-slate-800" onClick={() => { navigate('/'); logout(); }}>
-          {tr('تسجيل الخروج', 'Sign out')}
-        </button>
+        signedIn ? (
+          <button type="button" className="text-sm text-slate-500 hover:text-slate-800" onClick={() => { navigate('/'); logout(); }}>
+            {tr('تسجيل الخروج', 'Sign out')}
+          </button>
+        ) : (
+          <Link to="/login" className="text-sm text-slate-500 hover:text-slate-800">{tr('تسجيل الدخول', 'Sign in')}</Link>
+        )
       }
     >
       <div className="mb-6 flex justify-center">
@@ -834,9 +837,15 @@ function VerifyByCode() {
             <button type="button" className="link inline-flex items-center gap-1.5 disabled:text-slate-400 disabled:no-underline" onClick={resend} disabled={cooldown > 0}>
               <RefreshCw className="size-4" /> {cooldown > 0 ? tr(`إعادة الإرسال بعد ${cooldown} ث`, `Resend in ${cooldown}s`) : tr('إعادة إرسال الرمز', 'Resend code')}
             </button>
-            <button type="button" className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900" onClick={() => { setEditing(true); change.setValues({ email: '' }); }}>
-              <Pencil className="size-4" /> {tr('الإيميل غلط؟ عدّله', 'Wrong email? Change it')}
-            </button>
+            {signedIn ? (
+              <button type="button" className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900" onClick={() => { setEditing(true); change.setValues({ email: '' }); }}>
+                <Pencil className="size-4" /> {tr('الإيميل غلط؟ عدّله', 'Wrong email? Change it')}
+              </button>
+            ) : (
+              <Link to="/register" className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                <Pencil className="size-4" /> {tr('الإيميل غلط؟ سجّل من جديد', 'Wrong email? Sign up again')}
+              </Link>
+            )}
           </div>
         </form>
       )}
@@ -847,12 +856,14 @@ function VerifyByCode() {
 export function VerifyEmail() {
   const { tr } = useI18n();
   const { user, loading } = useAuth();
+  const location = useLocation();
   const [params] = useSearchParams();
   const token = params.get('token') || '';
   usePageTitle(tr('أكّد الإيميل', 'Verify email'));
 
   if (token) return <VerifyByLink token={token} />;
   if (loading) return null;
+  if (!user && location.state?.email) return <VerifyByCode pendingEmail={location.state.email} />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.emailVerified) return <Navigate to={homeFor(user)} replace />;
   return <VerifyByCode />;

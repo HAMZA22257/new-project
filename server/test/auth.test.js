@@ -19,31 +19,37 @@ test('security headers are present and no server fingerprint', async () => {
   assert.ok(res.headers.get('x-request-id'));
 });
 
-test('register → session cookie is HttpOnly + SameSite, email unverified until code/link', async () => {
+test('register does not sign in; the code confirms the email and signs in with a HttpOnly + SameSite cookie', async () => {
   const c = ctx.client();
   const email = uniqueEmail();
   const res = await c.request('POST', '/api/auth/register', {
     body: { name: 'سارة أحمد', email, password: 'Strong#Pass2026', accountType: 'customer', acceptTerms: true },
   });
   assert.equal(res.status, 201);
-  assert.equal(res.body.user.emailVerified, false);
-  const setCookie = res.headers.getSetCookie().find((x) => x.startsWith('sallah_sid='));
-  assert.match(setCookie, /HttpOnly/i);
-  assert.match(setCookie, /SameSite=Lax/i);
+  assert.deepEqual(Object.keys(res.body).sort(), ['email', 'emailSent', 'pending']);
+  assert.ok(!res.headers.getSetCookie().some((x) => x.startsWith('sallah_sid=')), 'no session before the email is confirmed');
+  assert.equal((await c.get('/api/auth/me')).body.user, null);
 
-  // الحساب غير المؤكد لا يستطيع تنفيذ إجراءات محمية
-  const fav = await c.put('/api/me/favorites/1');
+  // كلمة المرور الصحيحة تدخّل الحساب غير المؤكد، بس ما يقدر يسوي إجراءات محمية
+  const other = ctx.client();
+  assert.equal((await other.post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 200);
+  const fav = await other.put('/api/me/favorites/1');
   assert.equal(fav.status, 403);
   assert.equal(fav.body.error.code, 'email_not_verified');
 
-  // تأكيد بالرمز المرسل في البريد
   const mail = [...(await outbox())].reverse().find((m) => m.to === email);
-  const code = mail.text.match(/\b(\d{6})\b/)[1];
-  const wrong = await c.post('/api/auth/verify-email-code', { code: code === '000000' ? '111111' : '000000' });
+  const code = mail.subject.slice(0, 6);
+  const wrong = await c.post('/api/auth/verify-email-code', { email, code: code === '000000' ? '111111' : '000000' });
   assert.equal(wrong.status, 422);
-  const ok = await c.post('/api/auth/verify-email-code', { code });
+  assert.equal((await c.post('/api/auth/verify-email-code', { email: uniqueEmail(), code })).body.error.fields.code, 'code_expired', 'unknown email looks like an expired code');
+  const ok = await c.post('/api/auth/verify-email-code', { email, code });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.emailVerified, true);
+  const setCookie = ok.headers.getSetCookie().find((x) => x.startsWith('sallah_sid='));
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Lax/i);
+  assert.equal((await c.get('/api/auth/me')).body.user.email, email);
+  assert.equal((await ctx.client().post('/api/auth/verify-email-code', { email, code })).status, 422, 'a used code does not sign in again');
 });
 
 test('registration validation: weak password, duplicate email, terms required', async () => {
@@ -57,8 +63,19 @@ test('registration validation: weak password, duplicate email, terms required', 
   const badRole = await c.post('/api/auth/register', { name: 'علي', email, password: 'Strong#Pass2026', accountType: 'admin', acceptTerms: true });
   assert.equal(badRole.status, 422, 'role cannot be chosen by the client');
   await registerVerified(ctx, { email });
-  const dup = await ctx.client().post('/api/auth/register', { name: 'علي', email, password: 'Strong#Pass2026', accountType: 'customer', acceptTerms: true });
-  assert.equal(dup.status, 409);
+  // بريد مسجّل: نفس الرد بالضبط (ما نكشف إنه مسجّل)، وصاحبه يوصله تنبيه بدل رمز
+  const fresh = await ctx.client().post('/api/auth/register', { name: 'علي', email: uniqueEmail(), password: 'Strong#Pass2026', accountType: 'customer', acceptTerms: true });
+  const dup = await ctx.client().post('/api/auth/register', { name: 'علي', email, password: 'Other#Pass2026', accountType: 'customer', acceptTerms: true });
+  assert.equal(dup.status, fresh.status);
+  assert.deepEqual(Object.keys(dup.body).sort(), Object.keys(fresh.body).sort());
+  assert.equal(dup.body.emailSent, fresh.body.emailSent);
+  assert.match([...(await outbox())].reverse().find((m) => m.to === email).subject, /حاول يسجّل/);
+  const [{ n }] = await ctx.sql`SELECT COUNT(*)::int AS n FROM users WHERE email = ${email}`;
+  assert.equal(n, 1);
+  // إعادة الإرسال قبل الدخول: نفس الرد لأي بريد
+  const a = await ctx.client().post('/api/auth/resend-verification', { email });
+  const b = await ctx.client().post('/api/auth/resend-verification', { email: uniqueEmail() });
+  assert.deepEqual([a.status, a.body], [b.status, b.body]);
 });
 
 test('passwords are stored as Argon2id hashes only', async () => {
