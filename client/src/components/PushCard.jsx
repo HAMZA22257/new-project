@@ -115,6 +115,10 @@ function PushPrefs() {
           </li>
         ))}
       </ul>
+      <label className="mt-2 flex cursor-pointer items-center gap-3 rounded-2xl bg-[var(--mist)] px-3.5 py-2.5 text-sm">
+        <input type="checkbox" className="size-4.5 accent-[var(--color-brand-600)]" checked={!!prefs.quiet} onChange={(e) => change('quiet', e.target.checked)} />
+        <span className="flex-1">{tr('وقت الراحة: لا تزعجني من 11 بالليل لـ 7 الصبح (إلا الطوارئ)', 'Quiet hours: nothing from 11 pm to 7 am (except emergencies)')}</span>
+      </label>
       <p className="mt-2 text-xs text-slate-500">{tr('تنبيهات الأمان والدفع والتوثيق توصلك دايمًا. وكل شي يبقى ظاهر في صفحة الإشعارات داخل الموقع.', 'Security, payment and verification alerts always arrive. Everything still shows on the notifications page.')}</p>
     </div>
   );

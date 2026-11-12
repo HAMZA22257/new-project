@@ -208,6 +208,9 @@ export async function notify(userId, type, data = {}, link = null, { email = fal
 
 // ——— اختيار وش يوصل على الجوال ———
 export const PUSH_GROUPS = ['requests', 'messages', 'market', 'reminders'];
+/** وقت الراحة: ما يوصل الجوال شي عادي من 11 بالليل لـ 7 الصبح (بتوقيت الرياض) — اختياري، مطفي افتراضيًا */
+export const PUSH_PREF_KEYS = [...PUSH_GROUPS, 'quiet'];
+export const isQuietHour = (d = new Date()) => { const h = (d.getUTCHours() + 3) % 24; return h >= 23 || h < 7; };
 const REMINDER_TYPES = new Set(['asset_due', 'request_draft', 'upkeep_reminder', 'service_alert', 'review_reminder', 'market_alert', 'market_price_drop', 'broadcast', 'referral_reward', 'trial_started']);
 
 /** مجموعة نوع الإشعار — null = يوصل دايمًا (الأمان، الدفع، التوثيق، أعطال الموقع) */
@@ -224,17 +227,19 @@ async function pushTarget(userId, type) {
   const [u] = await sql`SELECT push_prefs, locale FROM users WHERE id = ${userId}`;
   const group = pushGroup(type);
   if (group && u?.push_prefs?.[group] === false) return null;
+  // الطوارئ والأمان والدفع (group = null) توصل حتى في وقت الراحة
+  if (group && u?.push_prefs?.quiet === true && !type.startsWith('urgent_') && isQuietHour()) return null;
   return { locale: u?.locale || 'ar' };
 }
 
 export async function getPushPrefs(userId) {
   const [u] = await sql`SELECT push_prefs FROM users WHERE id = ${userId}`;
-  return Object.fromEntries(PUSH_GROUPS.map((g) => [g, u?.push_prefs?.[g] !== false]));
+  return { ...Object.fromEntries(PUSH_GROUPS.map((g) => [g, u?.push_prefs?.[g] !== false])), quiet: u?.push_prefs?.quiet === true };
 }
 
 export async function setPushPrefs(userId, input) {
   const current = await getPushPrefs(userId);
-  const next = Object.fromEntries(PUSH_GROUPS.map((g) => [g, typeof input[g] === 'boolean' ? input[g] : current[g]]));
+  const next = Object.fromEntries(PUSH_PREF_KEYS.map((g) => [g, typeof input[g] === 'boolean' ? input[g] : current[g]]));
   await sql`UPDATE users SET push_prefs = ${sql.json(next)} WHERE id = ${userId}`;
   return next;
 }

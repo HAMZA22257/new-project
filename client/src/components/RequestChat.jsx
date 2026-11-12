@@ -9,7 +9,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { get, post, upload } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
-import { formatDate, timeAgo, intl } from '../lib/format.js';
+import { formatDate, timeAgo, intl, hijriDate } from '../lib/format.js';
 import { UserAvatar } from './ProfileCard.jsx';
 import { VoiceNote, VOICE_MAX_SECONDS, canRecordVoice, formatSeconds, useVoiceRecorder } from './VoiceNote.jsx';
 import { videoProblem } from '../lib/video.js';
@@ -295,14 +295,7 @@ export const TIME_SLOTS = (tr) => [
 ];
 
 /** موعد الزيارة كنص قصير: "الأحد 21 أكتوبر — العصر" */
-/** التاريخ الهجري (أم القرى) مثل "14 رجب" — السعوديين يستخدمونه كثير */
-export function hijriDate(date) {
-  try {
-    return intl('DateTimeFormat', 'ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00+03:00`));
-  } catch {
-    return '';
-  }
-}
+export { hijriDate };
 
 export function appointmentText(a, tr, locale) {
   if (!a?.date) return '';

@@ -118,9 +118,14 @@ test('phone notifications: each person picks what reaches the phone; security al
   assert.equal(pushGroup('new_device_login'), null);
   assert.equal(pushGroup('payment_failed'), null);
   const c = await registerVerified(ctx);
-  assert.deepEqual((await c.get('/api/me/push')).body.prefs, { requests: true, messages: true, market: true, reminders: true });
+  assert.deepEqual((await c.get('/api/me/push')).body.prefs, { requests: true, messages: true, market: true, reminders: true, quiet: false });
   const res = await c.put('/api/me/push/prefs', { reminders: false, market: false });
-  assert.deepEqual(res.body.prefs, { requests: true, messages: true, market: false, reminders: false });
+  assert.deepEqual(res.body.prefs, { requests: true, messages: true, market: false, reminders: false, quiet: false });
+  assert.equal((await c.put('/api/me/push/prefs', { quiet: true })).body.prefs.quiet, true);
+  const { isQuietHour } = await import('../src/services/notifications.js');
+  assert.equal(isQuietHour(new Date('2026-01-01T21:00:00Z')), true); // 12 بالليل في الرياض
+  assert.equal(isQuietHour(new Date('2026-01-01T04:30:00Z')), false); // 7:30 الصبح
+  assert.equal(isQuietHour(new Date('2026-01-01T03:59:00Z')), true); // 6:59 الصبح
   assert.equal((await c.put('/api/me/push/prefs', { reminders: 'nope' })).status, 422);
 });
 

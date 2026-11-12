@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useToast } from '../lib/toast.jsx';
 import { get, post } from '../lib/api.js';
-import { formatPrice, intl } from '../lib/format.js';
+import { formatPrice, intl, hijriDate } from '../lib/format.js';
 
 const SLOT = { morning: ['الصبح', 'Morning', '9–12'], afternoon: ['العصر', 'Afternoon', '1–5'], evening: ['المسا', 'Evening', '5–9'] };
 
@@ -107,6 +107,7 @@ export default function InstantBook({ company, offering, price, onClose, onSent,
                       className={cx('shrink-0 rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 transition disabled:opacity-40', date === d.date ? 'bg-brand-600 text-white ring-brand-600' : 'bg-[var(--surface)] ring-[var(--line)] hover:ring-brand-300')}
                     >
                       {dayLabel(d.date, i, tr, locale)}
+                      {locale === 'ar' && <span className="block text-[11px] font-normal opacity-75">{hijriDate(d.date)}</span>}
                     </button>
                   );
                 })}

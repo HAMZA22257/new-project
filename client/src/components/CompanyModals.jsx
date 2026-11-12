@@ -96,7 +96,7 @@ export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSav
 
 /** اختيار عنوان محفوظ يعبّي المدينة والحي والعنوان */
 export function pickAddress(f, a) {
-  f.setValues((s) => ({ ...s, addressId: a.id, cityId: String(a.cityId), areaId: a.areaId ? String(a.areaId) : '', district: a.district || '', address: a.address || '' }));
+  f.setValues((s) => ({ ...s, addressId: a.id, cityId: String(a.cityId), areaId: a.areaId ? String(a.areaId) : '', district: a.district || '', address: [a.address, a.shortAddress && `العنوان الوطني: ${a.shortAddress}`].filter(Boolean).join(' — ').slice(0, 300) }));
 }
 
 /** هل يستطيع المستخدم الحالي إرسال طلبات خدمة؟ */

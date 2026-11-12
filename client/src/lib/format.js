@@ -157,3 +157,12 @@ export function formatOpensAt(iso, locale = 'ar') {
 
 /** نص مترجم تلقائيًا (وصف الشركة، الإعلان): الإنجليزي/الأردو لو موجود، وإلا النص الأصلي */
 export const localText = (obj, field, locale) => (obj ? (locale === 'en' ? obj[`${field}En`] : locale === 'ur' ? obj[`${field}Ur`] : null) || obj[field] : '');
+
+/** التاريخ الهجري (أم القرى) مثل "14 رجب" — السعوديين يستخدمونه كثير */
+export function hijriDate(date) {
+  try {
+    return intl('DateTimeFormat', 'ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long' }).format(new Date(`${date}T12:00:00+03:00`));
+  } catch {
+    return '';
+  }
+}

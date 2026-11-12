@@ -14,7 +14,7 @@ import { exportUserData } from '../services/dataExport.js';
 import { imageUpload } from '../middleware/upload.js';
 import { saveImage } from '../services/media.js';
 import { storage } from '../integrations/storage.js';
-import { getPushPrefs, setPushPrefs, PUSH_GROUPS, notify, notifyAdmins } from '../services/notifications.js';
+import { getPushPrefs, setPushPrefs, PUSH_PREF_KEYS, notify, notifyAdmins } from '../services/notifications.js';
 import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
 import { saveSubscription, removeSubscription, pushCount, isAllowedEndpoint, sendPush } from '../services/push.js';
@@ -148,7 +148,7 @@ r.get('/push', async (req, res) => {
 r.put(
   '/push/prefs',
   limits.write,
-  validate({ body: z.object(Object.fromEntries(PUSH_GROUPS.map((g) => [g, z.boolean().optional()]))) }),
+  validate({ body: z.object(Object.fromEntries(PUSH_PREF_KEYS.map((g) => [g, z.boolean().optional()]))) }),
   async (req, res) => {
     res.json({ prefs: await setPushPrefs(req.user.id, req.v.body) });
   }
@@ -176,8 +176,10 @@ const addressSchema = z.object({
   areaId: optional(zId),
   district: optional(zText(1, 80)),
   address: optional(zText(1, 300)),
+  // العنوان الوطني المختصر: نقبل الحروف الصغيرة والمسافات ونخزنه موحّد (RRRD2929)
+  shortAddress: optional(z.string().transform((v) => v.replace(/[\s-]/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z]{4}[0-9]{4}$/))),
 });
-const addressView = (a) => ({ id: a.id, label: a.label, kind: a.kind, cityId: a.city_id, areaId: a.area_id, district: a.district, address: a.address });
+const addressView = (a) => ({ id: a.id, label: a.label, kind: a.kind, cityId: a.city_id, areaId: a.area_id, district: a.district, address: a.address, shortAddress: a.short_address });
 async function addressesOf(userId) {
   return (await sql`SELECT * FROM user_addresses WHERE user_id = ${userId} ORDER BY created_at`).map(addressView);
 }
@@ -195,8 +197,8 @@ r.post('/addresses', limits.write, validate({ body: addressSchema }), async (req
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM user_addresses WHERE user_id = ${req.user.id}`;
   if (n >= 10) throw new HttpError(409, 'addresses_limit');
   await sql`
-    INSERT INTO user_addresses (user_id, label, kind, city_id, area_id, district, address)
-    VALUES (${req.user.id}, ${b.label}, ${b.kind}, ${b.cityId}, ${b.areaId ?? null}, ${b.district ?? null}, ${b.address ?? null})`;
+    INSERT INTO user_addresses (user_id, label, kind, city_id, area_id, district, address, short_address)
+    VALUES (${req.user.id}, ${b.label}, ${b.kind}, ${b.cityId}, ${b.areaId ?? null}, ${b.district ?? null}, ${b.address ?? null}, ${b.shortAddress ?? null})`;
   res.status(201).json({ addresses: await addressesOf(req.user.id) });
 });
 r.put('/addresses/:id', limits.write, validate({ params: z.object({ id: zId }), body: addressSchema }), async (req, res) => {
@@ -204,7 +206,7 @@ r.put('/addresses/:id', limits.write, validate({ params: z.object({ id: zId }), 
   await checkAddress(b);
   const rows = await sql`
     UPDATE user_addresses SET label = ${b.label}, kind = ${b.kind}, city_id = ${b.cityId}, area_id = ${b.areaId ?? null},
-      district = ${b.district ?? null}, address = ${b.address ?? null}, updated_at = now()
+      district = ${b.district ?? null}, address = ${b.address ?? null}, short_address = ${b.shortAddress ?? null}, updated_at = now()
     WHERE id = ${req.v.params.id} AND user_id = ${req.user.id} RETURNING id`;
   if (!rows.count) throw notFound();
   res.json({ addresses: await addressesOf(req.user.id) });

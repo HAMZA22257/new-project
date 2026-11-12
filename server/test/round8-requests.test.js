@@ -203,6 +203,10 @@ test('saved addresses: up to 10 per customer, private to the owner', async () =>
   res = await customer.put(`/api/me/addresses/${id}`, { label: 'بيت أهلي', kind: 'home', cityId: riyadh().id });
   assert.equal(res.body.addresses[0].label, 'بيت أهلي');
   assert.equal(res.body.addresses[0].areaId, null);
+  // العنوان الوطني المختصر: يتوحّد (حروف كبيرة بدون مسافات) والصيغة الغلط ترجع 422
+  res = await customer.put(`/api/me/addresses/${id}`, { label: 'بيت أهلي', cityId: riyadh().id, shortAddress: 'rrrd 2929' });
+  assert.equal(res.body.addresses[0].shortAddress, 'RRRD2929');
+  assert.equal((await customer.put(`/api/me/addresses/${id}`, { label: 'x', cityId: riyadh().id, shortAddress: 'RR12' })).status, 422);
   assert.equal((await company.owner.post('/api/me/addresses', { label: 'المكتب', cityId: riyadh().id })).status, 403, 'customers only');
 });
 

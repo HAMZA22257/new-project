@@ -1249,6 +1249,7 @@
 "user_addresses.id",
 "user_addresses.kind",
 "user_addresses.label",
+"user_addresses.short_address",
 "user_addresses.updated_at",
 "user_addresses.user_id",
 "user_devices.device",

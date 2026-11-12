@@ -23,7 +23,7 @@ export function useAddressLine() {
   return (a) => {
     const city = cityById(a.cityId);
     const area = city?.areas?.find((x) => x.id === a.areaId);
-    return [L(city), area ? L(area) : a.district, a.address].filter(Boolean).join(' — ');
+    return [L(city), area ? L(area) : a.district, a.address, a.shortAddress].filter(Boolean).join(' — ');
   };
 }
 
@@ -37,6 +37,7 @@ function AddressForm({ initial, onClose, onSaved }) {
     areaId: initial?.areaId ? String(initial.areaId) : '',
     district: initial?.district || '',
     address: initial?.address || '',
+    shortAddress: initial?.shortAddress || '',
   });
   const city = cities.find((c) => c.id === Number(f.values.cityId));
   const kinds = [
@@ -54,6 +55,7 @@ function AddressForm({ initial, onClose, onSaved }) {
         areaId: v.areaId ? Number(v.areaId) : null,
         district: v.areaId ? null : v.district.trim() || null,
         address: v.address.trim() || null,
+        shortAddress: v.shortAddress.trim() || null,
       };
       return initial?.id ? put(`/me/addresses/${initial.id}`, body) : post('/me/addresses', body);
     });
@@ -90,6 +92,7 @@ function AddressForm({ initial, onClose, onSaved }) {
           )}
         </div>
         <TextField label={tr('العنوان التفصيلي', 'Detailed address')} hint={tr('ما يطلع لأي شركة إلا بعد ما تقبل طلبك.', 'Shown to a company only after it accepts your request.')} maxLength={300} value={f.values.address} onChange={f.set('address')} error={f.errors.address} />
+        <TextField label={tr('العنوان الوطني المختصر (اختياري)', 'Short national address (optional)')} hint={tr('4 حروف و4 أرقام مثل RRRD2929 — تلقاه في تطبيق سبل أو توكلنا. يسهّل على الفني يوصلك.', '4 letters and 4 digits like RRRD2929, from the SPL or Tawakkalna app.')} dir="ltr" maxLength={10} autoComplete="off" value={f.values.shortAddress} onChange={f.set('shortAddress')} error={f.errors.shortAddress} />
       </form>
     </Modal>
   );
