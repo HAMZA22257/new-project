@@ -515,7 +515,7 @@ export default function CompanyPage({ mini = false }) {
                   ) : (
                     <span className="rounded-full bg-[var(--surface)] px-3 py-1 text-sm text-slate-500 ring-1 ring-[var(--line)]">{tr('ما فيه تقييمات للحين', 'No reviews yet')}</span>
                   )}
-                  <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold', data.openNow ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
+                  <span className={cx('inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold', data.openNow ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600')}>
                     {data.openNow ? <span className="live-dot bg-emerald-500! after:bg-emerald-500!" aria-hidden="true" /> : <Clock className="size-4" />}
                     {data.openNow ? tr('فاتحين الحين', 'Open now') : tr('مسكّرين الحين', 'Closed now')}
                   </span>

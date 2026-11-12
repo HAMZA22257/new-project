@@ -63,7 +63,7 @@ export function Field({ label, error, hint, required, children, htmlFor, classNa
       {label && (
         <label htmlFor={htmlFor} className="label">
           {label}
-          {required && <span className="text-red-500"> *</span>}
+          {required && <span className="text-red-600"> *</span>}
         </label>
       )}
       {children}
