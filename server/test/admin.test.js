@@ -44,6 +44,11 @@ test('CMS: theme, hero content and homepage sections are stored in the DB and se
   assert.equal((await admin.put('/api/admin/site/home', { sections, quickServices: ['ac', 'plumbing'] })).status, 200);
   const xss = await admin.put('/api/admin/site/announcement', { enabled: true, textAr: 'إعلان', textEn: 'News', tone: 'brand', link: 'javascript:alert(1)' });
   assert.equal(xss.status, 422, 'only internal paths or https links');
+  // بيانات المنشأة النظامية في الفوتر: سجل 10 أرقام، رقم ضريبي 15 رقم يبدأ وينتهي بـ 3
+  assert.equal((await admin.put('/api/admin/site/contact', { ...site.contact, vatNumber: '123' })).status, 422);
+  assert.equal((await admin.put('/api/admin/site/contact', { ...site.contact, crNumber: '10100' })).status, 422);
+  assert.equal((await admin.put('/api/admin/site/contact', { ...site.contact, legalName: 'شركة فزعة', crNumber: '1010123456', vatNumber: '300000000000003' })).status, 200);
+  assert.equal((await ctx.client().get('/api/settings')).body.contact.crNumber, '1010123456');
 
   const pub = (await ctx.client().get('/api/settings')).body;
   assert.equal(pub.theme.brand, '#225e5a');

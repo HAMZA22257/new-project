@@ -341,6 +341,10 @@ function ContactEditor({ data }) {
         <TextField type="tel" label={tr('الهاتف', 'Phone')} value={f.values.phone} onChange={f.set('phone')} error={f.errors.phone} />
         <TextField type="tel" label={tr('واتساب', 'WhatsApp')} value={f.values.whatsapp} onChange={f.set('whatsapp')} error={f.errors.whatsapp} />
         <div />
+        <TextField label={tr('اسم المنشأة كما في السجل التجاري', 'Legal entity name (as in CR)')} value={f.values.legalName} onChange={f.set('legalName')} error={f.errors.legalName} />
+        <TextField label={tr('رقم السجل التجاري (10 أرقام)', 'CR number (10 digits)')} dir="ltr" inputMode="numeric" value={f.values.crNumber} onChange={f.set('crNumber')} error={f.errors.crNumber} />
+        <TextField label={tr('الرقم الضريبي (15 رقم)', 'VAT number (15 digits)')} dir="ltr" inputMode="numeric" value={f.values.vatNumber} onChange={f.set('vatNumber')} error={f.errors.vatNumber} />
+        <TextField type="url" label={tr('رابط شهادة توثيق المتجر (المركز السعودي للأعمال)', 'E-commerce certificate link (Saudi Business Center)')} placeholder="https://" value={f.values.ecomUrl} onChange={f.set('ecomUrl')} error={f.errors.ecomUrl} />
         <TextField label={tr('العنوان (عربي)', 'Address (Arabic)')} value={f.values.addressAr} onChange={f.set('addressAr')} error={f.errors.addressAr} />
         <TextField label={tr('العنوان (إنجليزي)', 'Address (English)')} dir="ltr" value={f.values.addressEn} onChange={f.set('addressEn')} error={f.errors.addressEn} />
         {['x', 'instagram', 'snapchat', 'tiktok', 'linkedin'].map((k) => (

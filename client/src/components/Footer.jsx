@@ -149,6 +149,16 @@ export default function Footer() {
           </div>
         </div>
 
+        {(contact?.legalName || contact?.crNumber || contact?.vatNumber) && (
+          // نظام التجارة الإلكترونية: اسم المنشأة وسجلها ورقمها الضريبي وعنوانها ظاهرة للمستهلك
+          <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-white/10 pt-6 text-sm text-white/60">
+            {contact.legalName && <span>{contact.legalName}</span>}
+            {contact.crNumber && <span>{tr('سجل تجاري:', 'CR:')} <span dir="ltr" className="tabular-nums">{contact.crNumber}</span></span>}
+            {contact.vatNumber && <span>{tr('الرقم الضريبي:', 'VAT no.:')} <span dir="ltr" className="tabular-nums">{contact.vatNumber}</span></span>}
+            {(isAr ? contact.addressAr : contact.addressEn) && <span>{isAr ? contact.addressAr : contact.addressEn}</span>}
+            {contact.ecomUrl && <a href={contact.ecomUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">{tr('موثّق في المركز السعودي للأعمال', 'Verified by Saudi Business Center')}</a>}
+          </p>
+        )}
         <div className="flex flex-col gap-4 border-t border-white/10 py-6 text-sm text-white/55 lg:flex-row lg:items-center lg:justify-between">
           <p>© {year} {brandName}. {tr('جميع الحقوق محفوظة.', 'All rights reserved.')} {tr('الترتيب بدرجة فزعة، ومشتركين Pro ياخذون دفعة صغيرة بس.', 'Rankings follow the Fazaa score; Pro adds only a small boost.')}</p>
           <TextSize />

@@ -94,7 +94,7 @@ const DEFAULTS = {
     sections: HOME_SECTIONS.map((key) => ({ key, enabled: true })),
     quickServices: ['ac', 'plumbing', 'electricity', 'cleaning', 'towing', 'car-maintenance'],
   },
-  contact: { email: '', phone: '', whatsapp: '', addressAr: '', addressEn: '', x: '', instagram: '', snapchat: '', tiktok: '', linkedin: '' },
+  contact: { email: '', phone: '', whatsapp: '', addressAr: '', addressEn: '', legalName: '', crNumber: '', vatNumber: '', ecomUrl: '', x: '', instagram: '', snapchat: '', tiktok: '', linkedin: '' },
   announcement: { enabled: false, textAr: '', textEn: '', tone: 'brand', link: '' },
   features: {
     serviceRequests: true,
@@ -284,6 +284,11 @@ export const SITE_SCHEMAS = {
     whatsapp: z.string().trim().max(20).refine((v) => v === '' || /^\+?\d{9,15}$/.test(v.replace(/\s/g, '')), { message: 'invalid_phone' }),
     addressAr: zText(0, 200),
     addressEn: zText(0, 200),
+    // بيانات المنشأة النظامية (نظام التجارة الإلكترونية + هيئة الزكاة): تظهر في الفوتر
+    legalName: zText(0, 150).default(''),
+    crNumber: z.string().trim().refine((v) => v === '' || /^[0-9]{10}$/.test(v), { message: 'invalid' }).default(''),
+    vatNumber: z.string().trim().refine((v) => v === '' || /^3[0-9]{13}3$/.test(v), { message: 'invalid' }).default(''),
+    ecomUrl: httpsUrl.default(''),
     x: httpsUrl,
     instagram: httpsUrl,
     snapchat: httpsUrl,
