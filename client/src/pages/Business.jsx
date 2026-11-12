@@ -164,6 +164,7 @@ function Plans() {
               {pro.billingPeriod === 'yearly'
                 ? tr(`يعادل ${formatPrice(Math.round(pro.price / 12), locale)} شهريًا — دفعة واحدة في السنة`, `About ${formatPrice(Math.round(pro.price / 12), locale)} a month — one payment a year`)
                 : tr('تدفع شهر بشهر، بدون خصم تلقائي', 'Pay month by month — nothing is charged automatically')}
+              {' '}{tr('· السعر نهائي شامل ضريبة القيمة المضافة', '· Final price, VAT included')}
             </p>
             <div className="mt-auto pt-8"><StartButton size="lg" className="w-full" label={tr('ابدأ بباقة Pro', 'Start with Pro')} /></div>
           </article>
