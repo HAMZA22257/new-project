@@ -134,3 +134,31 @@ test('admin assistants: only their sections; the owner manages them', async () =
   assert.equal((await admin.patch(`/api/admin/assistants/${id}`, { active: false })).status, 200);
   assert.equal((await ctx.sql`SELECT status FROM users WHERE id = ${id}`)[0].status, 'suspended');
 });
+
+test('granting or revoking a plan by hand needs the finance scope, not just companies', async () => {
+  const comp = await createAdmin(ctx);
+  await ctx.sql`UPDATE users SET admin_scopes = '{companies}' WHERE email = ${comp.email}`;
+  const url = `/api/admin/companies/${ac.companyId}/plan`;
+  const grant = { action: 'grant', planCode: 'pro_monthly', amount: 120, note: 'اختبار' };
+  assert.equal((await comp.post(url, grant)).status, 403, 'companies-only assistant cannot grant');
+  assert.equal((await comp.post(url, { action: 'revoke' })).status, 403, 'nor revoke');
+  assert.equal((await ctx.sql`SELECT count(*)::int AS n FROM payments WHERE company_id = ${ac.companyId} AND provider = 'manual'`)[0].n, 0, 'no payment row was written');
+  const fin = await createAdmin(ctx);
+  await ctx.sql`UPDATE users SET admin_scopes = '{companies,finance}' WHERE email = ${fin.email}`;
+  assert.equal((await fin.post(url, grant)).status, 200, 'finance can');
+});
+
+test('market scope guard ignores path case, and /stats hides integrations from assistants', async () => {
+  const fin = await createAdmin(ctx);
+  await ctx.sql`UPDATE users SET admin_scopes = '{finance}' WHERE email = ${fin.email}`;
+  // إعلانات السوق = صلاحية المراجعة، فمساعد المالية وحده يُرفض حتى لو غيّر حالة الحروف
+  assert.equal((await fin.get('/api/admin/market/listings')).status, 403, 'control');
+  assert.equal((await fin.get('/api/admin/market/Listings')).status, 403, 'case variant');
+  assert.equal((await fin.get('/api/admin/market/LISTINGS')).status, 403, 'upper case variant');
+  assert.equal((await fin.get('/api/admin/market/pay-issues')).status, 200, 'finance still works');
+  const s = await fin.get('/api/admin/stats');
+  assert.equal(s.status, 200);
+  assert.equal(s.body.integrations, undefined, 'assistants do not get integrations (WhatsApp QR)');
+  assert.ok(s.body.totals, 'dashboard numbers stay');
+  assert.ok((await admin.get('/api/admin/stats')).body.integrations, 'owner keeps integrations');
+});

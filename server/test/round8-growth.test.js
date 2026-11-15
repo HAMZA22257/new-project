@@ -106,6 +106,25 @@ test('coupons: admin creates them; 100% activates Pro right away, partial discou
   assert.equal(list.find((c) => c.code === 'FREE-MONTH').usedCount, 1);
 });
 
+test('coupons: parallel checkouts with a single-use code activate once, and pending transfers count against max uses', async () => {
+  assert.equal((await admin.post('/api/admin/coupons', { code: 'RACE-FREE', percentOff: 100, planCodes: ['pro_monthly'], maxUses: 1 })).status, 201);
+  const a = await verifiedCompany(ctx, admin, { name: 'مؤسسة السباق للتكييف' });
+  const results = await Promise.all([1, 2, 3, 4, 5].map(() => a.owner.post('/api/company/billing/checkout', { planCode: 'pro_monthly', couponCode: 'RACE-FREE' })));
+  assert.equal(results.filter((r) => r.status === 200).length, 1, JSON.stringify(results.map((r) => [r.status, r.body?.error?.fields])));
+  const paid = (await ctx.sql`SELECT count(*)::int AS n FROM payments WHERE company_id = ${a.companyId} AND status = 'paid' AND coupon_id IS NOT NULL`)[0].n;
+  assert.equal(paid, 1, 'one activation, not one per request');
+
+  // كود بحد استخدام واحد: تحويل معلّق من شركة يحجز الاستخدام، فشركة ثانية ما تاخذه
+  assert.equal((await admin.post('/api/admin/coupons', { code: 'ONE-HALF', percentOff: 50, maxUses: 1 })).status, 201);
+  await admin.put('/api/admin/billing/bank', { enabled: true, bankName: 'بنك الاختبار', beneficiary: 'فزعة', iban: 'SA0380000000608010167519' });
+  const b = await verifiedCompany(ctx, admin, { name: 'مؤسسة الحجز الأولى للتكييف' });
+  const c = await verifiedCompany(ctx, admin, { name: 'مؤسسة الحجز الثانية للتكييف' });
+  const first = await b.owner.post('/api/company/billing/bank-transfer', { planCode: 'pro_monthly', payerName: 'الأولى', couponCode: 'ONE-HALF' });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const second = await c.owner.post('/api/company/billing/bank-transfer', { planCode: 'pro_monthly', payerName: 'الثانية', couponCode: 'ONE-HALF' });
+  assert.equal(second.body.error?.fields?.couponCode, 'coupon_used_up', JSON.stringify(second.body));
+});
+
 test('QR code and website widget: printable SVG, a frame-able card, and both visits counted', async () => {
   const co = await verifiedCompany(ctx, admin, { name: 'مؤسسة الويدجت للتكييف' });
   const qr = await co.owner.request('GET', '/api/company/qr.svg');

@@ -227,3 +227,45 @@ test('a company owner who set a technician’s password through the invite link 
   assert.equal((await owner.get('/api/auth/me')).body.user ?? null, null, 'the owner’s session is gone');
   assert.equal((await ctx.client().post('/api/auth/login', { email, password: 'Strong#Pass2026' })).status, 401, 'and their password');
 });
+
+test('an unused invite link stops working once the real email owner signs in with Google', async () => {
+  const { hashPassword } = await import('../src/lib/password.js');
+  const { sha256 } = await import('../src/lib/crypto.js');
+  const email = uniqueEmail('invited-link');
+  const [u] = await ctx.sql`
+    INSERT INTO users (name, email, password_hash, role, email_verified_at)
+    VALUES ('فني مدعو', ${email}, ${await hashPassword('Strong#Pass2026')}, 'staff', now())
+    RETURNING id`;
+  const raw = 'invite-link-only-test-0123456789abcdefg';
+  await ctx.sql`INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) VALUES (${u.id}, 'reset_password', ${sha256(raw)}, now() + interval '7 days')`;
+  const flow = await start();
+  assert.equal((await finish(flow, claims(flow.nonce, { email }))).me?.email, email);
+  const reset = await ctx.client().post('/api/auth/reset-password', { token: raw, password: 'Another#Strong2026' });
+  assert.ok(reset.status >= 400, `the old invite link must not work, got ${reset.status}`);
+  assert.equal((await ctx.client().post('/api/auth/login', { email, password: 'Another#Strong2026' })).status, 401);
+});
+
+test('an unused invite link, and a two-step code the invite holder set up, die when the real email owner signs in with Google', async () => {
+  const { hashPassword } = await import('../src/lib/password.js');
+  const { sha256, encrypt } = await import('../src/lib/crypto.js');
+  const { generateTotpSecret } = await import('../src/lib/totp.js');
+  const email = uniqueEmail('invited-token');
+  const [u] = await ctx.sql`
+    INSERT INTO users (name, email, password_hash, role, email_verified_at, totp_enabled, totp_secret_enc)
+    VALUES ('فني مدعو', ${email}, ${await hashPassword('Strong#Pass2026')}, 'staff', now(), true, ${encrypt(generateTotpSecret())})
+    RETURNING id`;
+  // رابط دعوة لسه ما استُعمل (يوصل صاحب الشركة)
+  const raw = 'invite-token-for-test-0123456789abcdef';
+  await ctx.sql`INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) VALUES (${u.id}, 'reset_password', ${sha256(raw)}, now() + interval '7 days')`;
+
+  const flow = await start();
+  const r = await finish(flow, claims(flow.nonce, { email }));
+  assert.equal(r.me?.email, email, 'Google sign-in logs the real owner straight in (no code from the invite holder’s TOTP)');
+  const row = (await ctx.sql`SELECT totp_enabled, totp_secret_enc, google_sub FROM users WHERE id = ${u.id}`)[0];
+  assert.equal(row.totp_enabled, false);
+  assert.equal(row.totp_secret_enc, null);
+  assert.ok(row.google_sub, 'google is now linked');
+  const reset = await ctx.client().post('/api/auth/reset-password', { token: raw, password: 'Another#Strong2026' });
+  assert.ok(reset.status >= 400, `the old invite link must not work, got ${reset.status}`);
+  assert.equal((await ctx.client().post('/api/auth/login', { email, password: 'Another#Strong2026' })).status, 401);
+});

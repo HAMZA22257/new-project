@@ -123,7 +123,7 @@ export function couponView(c) {
 }
 
 /** يفحص الكود ويرجع { coupon, discount, final } بالهللة — يرمي خطأ مفهوم لو ما ينفع */
-export async function applyCoupon(code, plan, companyId, q = sql) {
+export async function applyCoupon(code, plan, companyId, q = sql, { reserve = false } = {}) {
   const c = await one(q`SELECT * FROM coupons WHERE code = ${String(code).trim().toUpperCase()}`);
   const fail = (reason) => new HttpError(422, 'validation_failed', { fields: { couponCode: reason } });
   if (!c || !c.is_active) throw fail('coupon_invalid');
@@ -131,6 +131,14 @@ export async function applyCoupon(code, plan, companyId, q = sql) {
   if (c.max_uses != null && c.used_count >= c.max_uses) throw fail('coupon_used_up');
   if (c.plan_codes?.length && !c.plan_codes.includes(plan.code)) throw fail('coupon_not_for_plan');
   if (await one(q`SELECT 1 FROM coupon_redemptions WHERE coupon_id = ${c.id} AND company_id = ${companyId}`)) throw fail('coupon_already_used');
+  if (reserve) {
+    // الاستخدام يتسجّل وقت التفعيل، فالدفعات المعلّقة اللي تحمل الكود تُحسب كأنها محجوزة (يُستدعى تحت قفل على الكود)
+    if (await one(q`SELECT 1 FROM payments WHERE coupon_id = ${c.id} AND company_id = ${companyId} AND status = 'pending' AND created_at > now() - interval '7 days'`)) throw fail('coupon_already_used');
+    if (c.max_uses != null) {
+      const { n } = await one(q`SELECT count(DISTINCT company_id)::int AS n FROM payments WHERE coupon_id = ${c.id} AND status = 'pending' AND created_at > now() - interval '7 days'`);
+      if (c.used_count + n >= c.max_uses) throw fail('coupon_used_up');
+    }
+  }
   const price = plan.price_halalas;
   const discount = Math.min(price, c.percent_off ? Math.round((price * c.percent_off) / 100) : c.amount_off);
   return { coupon: c, discount, final: price - discount };

@@ -731,17 +731,25 @@ r.get('/google/callback', limits.login, async (req, res) => {
     if (user.status !== 'active') return googleFail(res, user.status === 'suspended' ? 'suspended' : 'failed');
     if (user.role === 'admin') return googleFail(res, 'admin');
     if (user.google_sub && user.google_sub !== identity.sub) return googleFail(res, 'failed');
+    // حساب ما تأكد بريده: ممكن واحد سجّله ببريد غيره قبل صاحبه. جوجل أثبت المالك، فكلمة المرور والجلسات القديمة تنشال
+    // وحساب الفني: رابط دعوته يوصل صاحب الشركة، فأول دخول بجوجل هو أول إثبات حقيقي للبريد
+    // يتم هذا قبل فرع التحقق بخطوتين: وإلا بقي الباسورد والـTOTP اللي ضبطهم غير المالك الحقيقي
+    const evict = !user.email_verified_at || (user.role === 'staff' && !user.google_sub);
+    if (evict) {
+      await sql`
+        UPDATE users SET password_hash = ${await hashPassword(randomToken(32))}, password_changed_at = now(),
+          totp_enabled = false, totp_secret_enc = NULL, totp_last_step = NULL, recovery_codes = NULL
+        WHERE id = ${user.id}`;
+      // روابط الدعوة والتفعيل المعلّقة (مثل رابط الدعوة اللي وصل صاحب الشركة) ما تنفع بعد الآن
+      await sql`DELETE FROM auth_tokens WHERE user_id = ${user.id} AND purpose IN ('reset_password', 'verify_email')`;
+      await sql`DELETE FROM mfa_challenges WHERE user_id = ${user.id}`;
+      await destroyAllSessions(user.id);
+    }
     // جوجل يثبت الخطوة الأولى بس: أصحاب التحقق بخطوتين لازم يكتبون الرمز بعده
-    if (user.totp_enabled) {
+    if (user.totp_enabled && !evict) {
       const emailSent = await startMfaChallenge(res, user, true);
       const query = new URLSearchParams({ mfa: '1', ...(emailSent ? { sent: '1' } : {}), ...(saved.next ? { next: saved.next } : {}) });
       return res.redirect(302, `/login?${query}`);
-    }
-    // حساب ما تأكد بريده: ممكن واحد سجّله ببريد غيره قبل صاحبه. جوجل أثبت المالك، فكلمة المرور والجلسات القديمة تنشال
-    // وحساب الفني: رابط دعوته يوصل صاحب الشركة، فأول دخول بجوجل هو أول إثبات حقيقي للبريد
-    if (!user.email_verified_at || (user.role === 'staff' && !user.google_sub)) {
-      await sql`UPDATE users SET password_hash = ${await hashPassword(randomToken(32))}, password_changed_at = now() WHERE id = ${user.id}`;
-      await destroyAllSessions(user.id);
     }
     // ربط حساب جوجل بالحساب الموجود بنفس البريد (جوجل أكّد ملكية البريد) — ويُعتبر البريد مؤكدًا
     await sql`

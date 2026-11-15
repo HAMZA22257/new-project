@@ -7,6 +7,7 @@ import { Alert, Avatar, Badge, Button, ErrorAlert, Modal, PageLoader, Pagination
 import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog, describeAreas } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
+import { useAuth } from '../../lib/auth.jsx';
 import { get, patch, post, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { displayPhone, formatDate, formatDateTime, formatPrice, priceLabel } from '../../lib/format.js';
@@ -285,6 +286,9 @@ function WhatsappConfirm({ company: c, onDone }) {
 
 export function AdminCompany() {
   const { id } = useParams();
+  const { user } = useAuth();
+  // منح الاشتراك وإلغاؤه يسجّلان فلوسًا، فالخادم يطلب صلاحية المالية (أو المالك)
+  const canFinance = !user?.adminScopes || user.adminScopes.includes('finance');
   const { tr, L, locale, isRtl } = useI18n();
   const { cityById } = useCatalog();
   const qc = useQueryClient();
@@ -445,10 +449,10 @@ export function AdminCompany() {
       <section className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="flex items-center gap-2 font-bold"><CreditCard className="size-5" /> {tr('الاشتراك', 'Subscription')}</h3>
-          <div className="flex gap-2">
+          {canFinance && <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={() => setGrantOpen(true)}>{tr('امنح اشتراك يدوي', 'Grant manually')}</Button>
             {c.plan === 'pro' && <Button size="sm" variant="danger-soft" loading={busy} onClick={() => run(() => post(`/admin/companies/${c.id}/plan`, { action: 'revoke' }), tr('انلغى الاشتراك', 'Subscription revoked'))}>{tr('إلغاء فوري', 'Revoke now')}</Button>}
-          </div>
+          </div>}
         </div>
         <p className="mt-2 text-[15px] text-slate-600">
           {c.plan === 'pro'

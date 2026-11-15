@@ -128,11 +128,20 @@ export async function companyPayments(companyId, limit = 50) {
 
 // ——— بدء الدفع ———
 /** كود خصم يغطي السعر كله: الاشتراك يتفعّل على طول بدون دفع */
+/** يحجز كود الخصم تحت قفل: يعيد الفحص (مع حساب الدفعات المعلّقة) ثم يسجّل الدفعة، فلا تمر طلبات متوازية بنفس الكود */
+function withCouponLock(coupon, plan, companyId, insert) {
+  return sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(73215500, ${coupon.id})`;
+    await applyCoupon(coupon.code, plan, companyId, tx, { reserve: true });
+    return insert(tx);
+  });
+}
+
 async function activateFree({ company, userId, plan, coupon, discount }) {
-  const [p] = await sql`
+  const p = await withCouponLock(coupon, plan, company.id, (q) => one(q`
     INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, note, coupon_id, discount_halalas)
     VALUES (${`PAY-${randomRef(10)}`}, ${company.id}, ${userId}, ${plan.id}, 0, ${plan.currency}, 'pending', 'manual', ${`coupon ${coupon.code}`}, ${coupon.id}, ${discount})
-    RETURNING id, ref`;
+    RETURNING id, ref`));
   const result = await activatePayment(p.id);
   return { ref: p.ref, activated: true, until: result.until };
 }
@@ -158,10 +167,11 @@ export async function createCheckout({ company, userId, planCode, couponCode = n
 
   const status = gateway.moyasarStatus();
   const ref = `PAY-${randomRef(10)}`;
-  const [payment] = await sql`
+  const insertPayment = (q) => one(q`
     INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, test_mode, coupon_id, discount_halalas)
     VALUES (${ref}, ${company.id}, ${userId}, ${plan.id}, ${price}, ${plan.currency}, 'pending', 'moyasar', ${status.testMode}, ${deal?.coupon.id ?? null}, ${deal?.discount ?? 0})
-    RETURNING id`;
+    RETURNING id`);
+  const payment = deal ? await withCouponLock(deal.coupon, plan, company.id, insertPayment) : await insertPayment(sql);
 
   try {
     const invoice = await gateway.createInvoice({
@@ -325,11 +335,12 @@ export async function submitBankTransfer({ company, userId, planCode, payerName,
   const price = deal ? deal.final : plan.price_halalas;
 
   const ref = `PAY-${randomRef(10)}`;
+  const insertTransfer = (q) => q`
+    INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, payer_name, payer_reference, coupon_id, discount_halalas)
+    VALUES (${ref}, ${company.id}, ${userId}, ${plan.id}, ${price}, ${plan.currency}, 'pending', 'bank_transfer',
+            ${payerName}, ${payerReference || null}, ${deal?.coupon.id ?? null}, ${deal?.discount ?? 0})`;
   try {
-    await sql`
-      INSERT INTO payments (ref, company_id, user_id, plan_id, amount_halalas, currency, status, provider, payer_name, payer_reference, coupon_id, discount_halalas)
-      VALUES (${ref}, ${company.id}, ${userId}, ${plan.id}, ${price}, ${plan.currency}, 'pending', 'bank_transfer',
-              ${payerName}, ${payerReference || null}, ${deal?.coupon.id ?? null}, ${deal?.discount ?? 0})`;
+    await (deal ? withCouponLock(deal.coupon, plan, company.id, insertTransfer) : insertTransfer(sql));
   } catch (err) {
     if (err.code === '23505') throw new HttpError(409, 'transfer_pending');
     throw err;

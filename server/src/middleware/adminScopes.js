@@ -57,7 +57,8 @@ export function requireAdminScope(req, _res, next) {
 export function requireMarketScope(req, _res, next) {
   const scopes = req.user?.adminScopes;
   if (!scopes) return next();
-  const seg = req.path.split('/')[1] || '';
+  // Express يطابق المسارات بدون حساسية للحروف، فنقارن بحروف صغيرة وإلا مرّ /Listings على أنه «مالية»
+  const seg = (req.path.split('/')[1] || '').toLowerCase();
   const need = ['listings', 'reports', 'wanted'].includes(seg) ? 'moderation' : 'finance';
   if (scopes.includes(need)) return next();
   next(new HttpError(403, 'admin_scope'));

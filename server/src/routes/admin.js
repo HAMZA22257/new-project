@@ -52,7 +52,7 @@ import { plusSettings, savePlusSettings } from '../services/plus.js';
 import { adminReply, thread } from '../services/support.js';
 import { couponView as customerCouponView, customerCouponSchema, createCustomerCoupon } from '../services/customerCoupons.js';
 import { pageView as campaignPageView } from '../services/campaignPages.js';
-import { ADMIN_SCOPES, requireAdminScope, requireOwner } from '../middleware/adminScopes.js';
+import { ADMIN_SCOPES, adminCan, isOwner, requireAdminScope, requireOwner } from '../middleware/adminScopes.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -105,7 +105,7 @@ async function integrationsStatus() {
   };
 }
 
-r.get('/stats', async (_req, res) => {
+r.get('/stats', async (req, res) => {
   const [t] = await sql`
     SELECT
       (SELECT COUNT(*) FROM users WHERE status <> 'deleted')::int AS users,
@@ -129,7 +129,8 @@ r.get('/stats', async (_req, res) => {
     totals: { ...t, revenueMonth: t.revenueMonthHalalas / 100 },
     growth: { users: await growth('users'), companies: await growth('companies'), requests: await growth('service_requests') },
     series: { users: await series('users'), companies: await series('companies'), requests: await series('service_requests') },
-    integrations: await integrationsStatus(),
+    // لوحة الأرقام مفتوحة لكل مساعد، لكن حالة التكاملات (ومنها QR ربط الواتساب) للمالك فقط كما في /integrations
+    ...(isOwner(req.user) ? { integrations: await integrationsStatus() } : {}),
   });
 });
 
@@ -688,6 +689,8 @@ r.post(
 // منح أو إلغاء اشتراك Pro يدويًا (مثل الدفع بالتحويل البنكي)
 r.post(
   '/companies/:id/plan',
+  // المسار تحت «الشركات» لكنه يسجّل دفعة ويفعّل اشتراكًا، فيحتاج صلاحية المالية
+  (req, _res, next) => (adminCan(req.user, 'finance') ? next() : next(new HttpError(403, 'admin_scope'))),
   requireRecentMfa,
   validate({
     params: z.object({ id: zId }),
