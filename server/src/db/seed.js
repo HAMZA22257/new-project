@@ -20,7 +20,7 @@ const CATALOG = [
         types: [['كشف تسربات', 'Leak detection'], ['صيانة سباكة', 'Plumbing repair'], ['تركيب أدوات صحية', 'Fixture installation'], ['تسليك مجاري', 'Drain cleaning'], ['سخانات', 'Water heaters']] },
       { slug: 'ac', name_ar: 'تكييف', name_en: 'Air conditioning', icon: 'snowflake', keywords: 'مكيف مكيفات تكييف سبليت شباك مركزي مخفي فريون تبريد يبرد ac',
         types: [['صيانة', 'Maintenance'], ['تنظيف', 'Cleaning'], ['تركيب', 'Installation'], ['فك وتركيب', 'Removal & reinstall'], ['تعبئة فريون', 'Freon refill'], ['إصلاح عطل', 'Fault repair']] },
-      { slug: 'pest-control', name_ar: 'مكافحة حشرات', name_en: 'Pest control', icon: 'bug', keywords: 'حشرات صراصير نمل ابيض فيران فئران رش مبيد',
+      { slug: 'pest-control', name_ar: 'مكافحة حشرات', name_en: 'Pest control', icon: 'bug', keywords: 'حشرات صراصير صرصور حشره بق نمل ابيض فيران فئران رش مبيد cockroach cockroaches roaches pests termites bed bugs',
         types: [['رش مبيدات', 'Spraying'], ['مكافحة النمل الأبيض', 'Termites'], ['مكافحة القوارض', 'Rodents']] },
       { slug: 'moving', name_ar: 'نقل أثاث', name_en: 'Furniture moving', icon: 'truck', keywords: 'نقل عفش اثاث تغليف دينا',
         types: [['نقل داخل المدينة', 'Within city'], ['نقل بين المدن', 'Between cities'], ['فك وتركيب أثاث', 'Disassembly & assembly'], ['تغليف', 'Packing']] },
@@ -142,7 +142,7 @@ const CATALOG = [
   {
     slug: 'maintenance', name_ar: 'الصيانة', name_en: 'Maintenance', icon: 'wrench',
     services: [
-      { slug: 'appliances', name_ar: 'صيانة أجهزة منزلية', name_en: 'Appliance repair', icon: 'washing-machine', keywords: 'غساله ثلاجه فرن بوتجاز نشافه اجهزه منزليه',
+      { slug: 'appliances', name_ar: 'صيانة أجهزة منزلية', name_en: 'Appliance repair', icon: 'washing-machine', keywords: 'غساله ثلاجه فريزر فرن بوتجاز نشافه غساله صحون اجهزه منزليه fridge refrigerator freezer washer washing machine dryer oven dishwasher',
         types: [['غسالات', 'Washing machines'], ['ثلاجات', 'Refrigerators'], ['أفران', 'Ovens'], ['أجهزة صغيرة', 'Small appliances']] },
       { slug: 'building-maintenance', name_ar: 'صيانة مباني', name_en: 'Building maintenance', icon: 'building-2', keywords: 'صيانه عامه عماره مبنى مباني',
         types: [['صيانة عامة', 'General maintenance'], ['عقود صيانة', 'Maintenance contracts']] },

@@ -20,7 +20,7 @@ export const aiStatus = () => {
 /** المهام في الخلفية (ترجمة، ملخص التقييمات): البديل المجاني حدّه بالدقيقة صغير — دفعة صغيرة ووقفة بين الطلبات عشان ما ياخذون من المساعد */
 export const backgroundPace = (limit) => (provider() === 'free' ? { limit: Math.min(limit, 3), gapMs: Number(process.env.FREE_AI_GAP_MS ?? 8000) } : { limit, gapMs: 0 });
 export const pause = (ms) => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : null);
-const RETRY_MAX_S = 5;
+const RETRY_MAX_S = 8;
 
 // ——— البديل المجاني ———
 // ما يضمن شكل JSON مثل Claude: نطلب JSON ونحط الشكل في التعليمات، ونقرا أول كائن في الرد
@@ -47,7 +47,8 @@ async function freeJson({ system, messages, schema, maxTokens }) {
   const withImage = messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image'));
   const body = {
     model: withImage && visionModel ? visionModel : model,
-    max_tokens: maxTokens,
+    // Groq المجاني يرفض أي طلب max_tokens فيه فوق حد الدقيقة (1000) حتى لو الرد قصير — كان يكسر الصور وأغلب أسئلة الذكاء الاصطناعي
+    max_tokens: Math.min(maxTokens, Number(process.env.FREE_AI_MAX_TOKENS) || 700),
     messages: [{ role: 'system', content: system + jsonRule(schema) }, ...messages.map((m) => ({ role: m.role, content: toOpenAi(m.content) }))],
     response_format: { type: 'json_object' },
   };
@@ -63,15 +64,17 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     // بعض الموديلات ما تقبل وضع JSON — نعيد بدونه ونقرا الكائن من النص
     if (res.status === 400) res = await send({ ...body, response_format: undefined });
     // حد الدقيقة: لو قال "استنى ثواني قليلة" نستنى ونعيد مرة وحدة، وإلا يرد المساعد بالقواعد
-    const wait = res.status === 429 ? Number(res.headers.get('retry-after')) : NaN;
-    if (wait > 0 && wait <= RETRY_MAX_S) {
-      await res.text().catch(() => {});
+    // الصورة تستاهل انتظار أطول (العميل شايف «أحلل الصورة…»)، والنص لين 8 ثواني
+    let wait = res.status === 429 ? Number(res.headers.get('retry-after')) : NaN;
+    const errText = res.status === 429 ? await res.text().catch(() => '') : '';
+    if (!(wait > 0)) wait = Number(/try again in ([\d.]+)s/.exec(errText)?.[1]);
+    if (wait > 0 && wait <= (withImage ? 25 : RETRY_MAX_S)) {
       await pause(wait * 1000);
       res = await send(body);
     }
     if (!res.ok) {
       if (res.status === 401) log.error('assistant: invalid free AI key (STT_API_KEY / FREE_AI_API_KEY)');
-      else log.warn('assistant: free AI error', { status: res.status, err: (await res.text().catch(() => '')).slice(0, 300) });
+      else log.warn('assistant: free AI error', { status: res.status, err: ((await res.text().catch(() => '')) || errText).slice(0, 300) });
       return null;
     }
     const choice = (await res.json())?.choices?.[0];
