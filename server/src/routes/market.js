@@ -278,7 +278,7 @@ r.get('/orders', requireAuth, validate({ query: listSchema }), async (req, res) 
   const search = term
     ? sql`AND (lower(o.ref) LIKE ${term}
         OR EXISTS (SELECT 1 FROM market_order_items it WHERE it.order_id = o.id AND lower(it.title) LIKE ${term})
-        OR EXISTS (SELECT 1 FROM users bu WHERE bu.id = o.buyer_id AND lower(bu.name) LIKE ${term})
+        ${role === 'seller' ? sql`` : sql`OR EXISTS (SELECT 1 FROM users bu WHERE bu.id = o.buyer_id AND lower(bu.name) LIKE ${term})`}
         OR EXISTS (SELECT 1 FROM companies sc WHERE sc.id = o.company_id AND lower(sc.name) LIKE ${term}))`
     : sql``;
   const order = { updated: sql`o.updated_at DESC`, newest: sql`o.created_at DESC`, total_desc: sql`o.total_halalas DESC`, total_asc: sql`o.total_halalas ASC` }[sort];

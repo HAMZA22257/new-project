@@ -49,6 +49,17 @@ services:
         sync: false
       - key: MOYASAR_WEBHOOK_SECRET
         generateValue: true
+      # نسخ احتياطي يومي خارج السيرفر (حاوية R2/S3 خاصة) — اختياري، شوف .env.example
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      # مفتاح تشفير النسخ (24 حرف أو أكثر): احفظ نسخة منه في مكان ثاني، وبدونه ما تنقرا النسخ السحابية
+      - key: BACKUP_ENCRYPTION_KEY
+        sync: false
+      # حماية النماذج من البرامج الآلية (Cloudflare Turnstile المجاني) — اختياري
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET

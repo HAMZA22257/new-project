@@ -10,6 +10,7 @@ import { HttpError, notFound, badRequest, conflict } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zPhone, zMobile, zEmail, zUrl, optional, zId, zRef, zPage } from '../lib/validation.js';
 import { companyAiWrite } from '../services/companyAi.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
+import { checkBeforeAfter } from '../services/chatGuard.js';
 import { audienceIds, monthlyLimit, notifyFollowers, sendCampaign, sentThisMonth } from '../services/campaigns.js';
 import { randomDigits, randomSlug, hmac, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
 import { hashPassword } from '../lib/password.js';
@@ -822,6 +823,7 @@ r.post('/gallery/pair', limits.upload, imageUpload({ field: 'photos', maxFiles: 
   const c0 = await getOwnCompany(req);
   assertEditable(c0);
   const saved = [];
+  let pair = null;
   try {
     for (const f of files) saved.push(await saveImage(f.buffer, 'portfolio', { maxSize: 1600, thumb: true }));
     await sql.begin(async (tx) => {
@@ -833,14 +835,16 @@ r.post('/gallery/pair', limits.upload, imageUpload({ field: 'photos', maxFiles: 
       const [before] = await tx`
         INSERT INTO portfolio_images (company_id, storage_key, width, height, caption, kind, sort_order)
         VALUES (${c.id}, ${saved[0].key}, ${saved[0].width}, ${saved[0].height}, ${meta.caption}, 'before', ${n}) RETURNING id`;
-      await tx`
+      pair = { companyId: c.id, ownerId: c.owner_id, beforeId: before.id };
+      [pair.afterId] = (await tx`
         INSERT INTO portfolio_images (company_id, storage_key, width, height, caption, kind, sort_order, pair_of)
-        VALUES (${c.id}, ${saved[1].key}, ${saved[1].width}, ${saved[1].height}, ${meta.caption}, 'after', ${n + 1}, ${before.id})`;
+        VALUES (${c.id}, ${saved[1].key}, ${saved[1].width}, ${saved[1].height}, ${meta.caption}, 'after', ${n + 1}, ${before.id}) RETURNING id`).map((x) => x.id);
     });
   } catch (err) {
     for (const img of saved) await storage.delete(img.key);
     throw err;
   }
+  if (pair) checkBeforeAfter({ ...pair, before: files[0].buffer, after: files[1].buffer }).catch(() => {});
   res.status(201).json({ added: 2, gallery: await listGallery(c0.id) });
 });
 
@@ -889,6 +893,10 @@ r.post('/phone/send-code', limits.otp, async (req, res) => {
   // كل رسالة لها تكلفة: حد للموقع كله يوميًا غير حد كل شركة، عشان حسابات كثيرة ما تستهلك الرصيد
   const [{ sentToday }] = await sql`SELECT count(*)::int AS "sentToday" FROM audit_logs WHERE created_at > now() - interval '1 day' AND action = 'company.phone_code_sent'`;
   if (sentToday >= config.phoneCodesDailyLimit) throw new HttpError(429, 'otp_daily_limit');
+  // نفس الرقم ما يوصله أكثر من 3 رموز باليوم من كل الشركات: شركة تكتب رقم غيرها وتضغط "أرسل" ما تقدر تزعجه برسائل
+  const phoneKey = hmac(`otp-phone:${c.phone}`).slice(0, 16);
+  const [{ toNumber }] = await sql`SELECT count(*)::int AS "toNumber" FROM audit_logs WHERE created_at > now() - interval '1 day' AND action = 'company.phone_code_sent' AND meta->>'phoneKey' = ${phoneKey}`;
+  if (toNumber >= config.phoneCodesPerNumber) throw new HttpError(429, 'otp_number_limit');
 
   const code = randomDigits(6);
   await sql`DELETE FROM phone_otps WHERE company_id = ${c.id} AND channel = 'outbound'`;
@@ -900,7 +908,7 @@ r.post('/phone/send-code', limits.otp, async (req, res) => {
     await sql`DELETE FROM phone_otps WHERE company_id = ${c.id} AND channel = 'outbound'`;
     throw new HttpError(502, sent.channel === 'whatsapp' ? 'whatsapp_send_failed' : 'sms_send_failed');
   }
-  await audit(req, 'company.phone_code_sent', { targetType: 'company', targetId: c.id, meta: { delivery: sent.channel } });
+  await audit(req, 'company.phone_code_sent', { targetType: 'company', targetId: c.id, meta: { delivery: sent.channel, phoneKey } });
   // delivery: whatsapp / sms = خرج فعلًا، console = طُبع في نافذة الخادم فقط (لا نقول للمستخدم إنه وصل جواله)
   res.json({ sent: true, delivery: sent.channel, ...(config.isTest ? { devCode: code } : {}) });
 });
@@ -1556,6 +1564,37 @@ r.delete('/quote-templates/:id', validate({ params: z.object({ id: zId }) }), as
   res.json({ templates: await listTemplates(c.id) });
 });
 
+// ——— مخزون قطع الغيار ———
+const partView = (p) => ({ id: p.id, name: p.name, qty: p.qty, price: Number(p.price), lowAt: p.low_at, low: p.qty <= p.low_at });
+const listParts = async (companyId) => (await sql`SELECT * FROM company_parts WHERE company_id = ${companyId} ORDER BY name`).map(partView);
+const partBody = z.object({ name: zText(2, 120), qty: z.coerce.number().int().min(-100000).max(1_000_000), price: z.coerce.number().min(0).max(1_000_000), lowAt: z.coerce.number().int().min(0).max(100000).default(2) });
+r.get('/parts', async (req, res) => {
+  const c = await getOwnCompany(req);
+  res.json({ parts: await listParts(c.id) });
+});
+r.post('/parts', limits.write, validate({ body: partBody }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const b = req.v.body;
+  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM company_parts WHERE company_id = ${c.id}`;
+  if (n >= 500) throw new HttpError(409, 'too_many_parts');
+  await sql`
+    INSERT INTO company_parts (company_id, name, qty, price, low_at) VALUES (${c.id}, ${b.name}, ${b.qty}, ${b.price}, ${b.lowAt})
+    ON CONFLICT (company_id, name) DO UPDATE SET qty = EXCLUDED.qty, price = EXCLUDED.price, low_at = EXCLUDED.low_at, updated_at = now()`;
+  res.status(201).json({ parts: await listParts(c.id) });
+});
+r.patch('/parts/:id', limits.write, validate({ params: z.object({ id: zId }), body: partBody }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  const b = req.v.body;
+  const rows = await sql`UPDATE company_parts SET name = ${b.name}, qty = ${b.qty}, price = ${b.price}, low_at = ${b.lowAt}, updated_at = now() WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING id`;
+  if (!rows.count) throw notFound();
+  res.json({ parts: await listParts(c.id) });
+});
+r.delete('/parts/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const c = await getOwnCompany(req);
+  await sql`DELETE FROM company_parts WHERE id = ${req.v.params.id} AND company_id = ${c.id}`;
+  res.json({ parts: await listParts(c.id) });
+});
+
 // ——— فيديو تعريفي قصير في صفحة الشركة (لين 25 ميجا) ———
 r.post('/intro-video', limits.upload, chatUpload({ maxSizeMb: 25 }), async (req, res) => {
   const c = await getOwnCompany(req);
@@ -1733,6 +1772,7 @@ r.get('/reviews', validate({ query: z.object({ page: zPage }) }), async (req, re
 });
 
 r.post('/reviews/:id/reply', limits.write, validate({ params: z.object({ id: zId }), body: z.object({ reply: zText(2, 1000) }) }), async (req, res) => {
+  if (detectContactInfo(req.v.body.reply).found) throw new HttpError(422, 'contact_info_blocked', { fields: { reply: 'contact_info' } });
   const c = await getOwnCompany(req);
   const [review] = await sql`
     UPDATE reviews SET reply = ${maskAbuse(req.v.body.reply).text}, replied_at = now(), updated_at = now()
@@ -1745,12 +1785,20 @@ r.post('/reviews/:id/reply', limits.write, validate({ params: z.object({ id: zId
 
 
 // ——— مساعد الكتابة بالذكاء الاصطناعي (وصف الشركة، رد على العميل، بنود عرض السعر) ———
-r.post('/ai/write', limits.write, validate({ body: z.object({ kind: z.enum(['description', 'reply', 'quote']), ref: optional(zRef), hint: zOptText(500) }) }), async (req, res) => {
+// طلب واحد شغّال لكل شركة: الحد اليومي ينحسب من سجل الاستخدام بعد ما يخلص الطلب، فطلبات متوازية كانت تعدّي الحد كلها
+const aiBusy = new Set();
+r.post('/ai/write', limits.write, validate({ body: z.object({ kind: z.enum(['description', 'reply', 'quote', 'summary']), ref: optional(zRef), hint: zOptText(500) }) }), async (req, res) => {
   const c = await getOwnCompany(req);
   assertEditable(c);
-  const out = await companyAiWrite(c, req.v.body);
-  await audit(req, 'company.ai_write', { targetType: 'company', targetId: c.id, meta: { kind: req.v.body.kind } });
-  res.json(out);
+  if (aiBusy.has(c.id)) throw new HttpError(429, 'ai_busy');
+  aiBusy.add(c.id);
+  try {
+    const out = await companyAiWrite(c, req.v.body);
+    await audit(req, 'company.ai_write', { targetType: 'company', targetId: c.id, meta: { kind: req.v.body.kind } });
+    res.json(out);
+  } finally {
+    aiBusy.delete(c.id);
+  }
 });
 
 

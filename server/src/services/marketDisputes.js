@@ -68,6 +68,9 @@ export async function openDispute({ user, ref, body, ip }) {
       const refundable = order.total_halalas - order.refunded_halalas;
       if (requested > refundable) throw new HttpError(422, 'validation_failed', { fields: { requestedRefund: `invalid_refund_amount:${toSar(refundable)}` } });
     }
+    // فتح وسحب النزاع بالتكرار يجمّد الطلب ويؤخر دفع البائع (كل سحب يبدأ 3 أيام جديدة): بعد سحبين من نفس الطرف يقرر الدعم
+    const [{ n: withdrawn }] = await tx`SELECT COUNT(*)::int AS n FROM market_disputes WHERE order_id = ${order.id} AND opened_side = ${side} AND resolution = 'withdrawn'`;
+    if (withdrawn >= 2) throw new HttpError(409, 'dispute_limit');
     const dref = `MD-${randomRef(8)}`;
     let dispute;
     try {

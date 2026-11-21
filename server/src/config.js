@@ -167,6 +167,10 @@ export const config = {
   },
 
   phoneCodesDailyLimit: Math.max(1, int(env.PHONE_CODES_DAILY_LIMIT, 300)),
+  // نسخة تجريبية (staging): محركات البحث ما تفهرسها (robots.txt يمنع الكل + ترويسة X-Robots-Tag)
+  noindex: bool(env.SITE_NOINDEX, false),
+  // أقصى رموز باليوم لنفس الرقم من كل الشركات (يحمي صاحب الرقم من الإزعاج). مرتفع في الاختبارات لأن كل شركة اختبار تستخدم نفس الرقم
+  phoneCodesPerNumber: Math.max(1, int(env.PHONE_CODES_PER_NUMBER, isTest ? 1000 : 3)),
 
   wathq: {
     apiKey: env.WATHQ_API_KEY || '',
@@ -179,6 +183,32 @@ export const config = {
     secretKey: env.MOYASAR_SECRET_KEY || '',
     webhookSecret: env.MOYASAR_WEBHOOK_SECRET || '',
     apiBase: (isTest && env.MOYASAR_API_BASE) || 'https://api.moyasar.com/v1',
+  },
+
+  // حماية النماذج من البرامج الآلية (Cloudflare Turnstile المجاني). بدون المفتاحين تبقى مطفية.
+  turnstile: {
+    siteKey: env.TURNSTILE_SITE_KEY || '',
+    secretKey: env.TURNSTILE_SECRET_KEY || '',
+    apiBase: ((isTest && env.TURNSTILE_API_BASE) || 'https://challenges.cloudflare.com').replace(/\/+$/, ''),
+  },
+
+  // رفض كلمات المرور اللي تسرّبت في اختراقات سابقة (Have I Been Pwned: نرسل 5 خانات من البصمة بس). متوقف في الاختبارات.
+  pwned: {
+    enabled: bool(env.PWNED_CHECK, !isTest),
+    apiBase: ((isTest && env.PWNED_API_BASE) || 'https://api.pwnedpasswords.com').replace(/\/+$/, ''),
+  },
+
+  // رفع النسخ الاحتياطية يوميًا لمخزن سحابي خاص (Cloudflare R2 أو S3). يحتاج BACKUP_S3_BUCKET؛ الباقي ياخذه من S3_* لو ما انحدد.
+  backupOffsite: {
+    bucket: env.BACKUP_S3_BUCKET || '',
+    prefix: (env.BACKUP_S3_PREFIX || 'fazaa-backups').replace(/^\/+|\/+$/g, ''),
+    region: env.BACKUP_S3_REGION || env.S3_REGION || 'auto',
+    endpoint: env.BACKUP_S3_ENDPOINT || env.S3_ENDPOINT || '',
+    accessKeyId: env.BACKUP_S3_ACCESS_KEY_ID || env.S3_ACCESS_KEY_ID || '',
+    secretAccessKey: env.BACKUP_S3_SECRET_ACCESS_KEY || env.S3_SECRET_ACCESS_KEY || '',
+    forcePathStyle: bool(env.BACKUP_S3_FORCE_PATH_STYLE ?? env.S3_FORCE_PATH_STYLE, false),
+    // مفتاح تشفير النسخ قبل الرفع (لازم، 24 حرف على الأقل). احفظه في مكان ثاني: لو ضاع ما تنقرا النسخ السحابية
+    encryptionKey: env.BACKUP_ENCRYPTION_KEY || '',
   },
 
   // تسجيل الدخول بحساب جوجل (OpenID Connect). المفاتيح من Google Cloud Console فقط في متغيرات البيئة.
@@ -247,6 +277,7 @@ export function assertProductionConfig() {
   } else if (config.storage.driver !== 'local') {
     problems.push('STORAGE_DRIVER must be "local" or "s3"');
   }
+  if (config.backupOffsite.bucket && config.backupOffsite.encryptionKey.length < 24) problems.push('BACKUP_ENCRYPTION_KEY (at least 24 characters) is required when BACKUP_S3_BUCKET is set');
   if (config.moyasar.secretKey && !config.moyasar.webhookSecret) problems.push('MOYASAR_WEBHOOK_SECRET is required when MOYASAR_SECRET_KEY is set');
   if (config.originSecret && config.originSecret.length < 24) problems.push('ORIGIN_SECRET must be at least 24 characters');
   if (!config.trustProxy) {

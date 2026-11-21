@@ -9,7 +9,7 @@ export function notificationPair(type, d = {}) {
     new_device_login: [`دخول جديد لحسابك من ${d.device} — لو مو أنت، غيّر كلمة المرور على طول`, `New sign-in to your account from ${d.device} — if it wasn't you, change your password now`],
     request_new: [`وصلك طلب خدمة جديد رقم ${d.ref}`, `New service request ${d.ref}`],
     urgent_request_new: [`🚨 طلب عاجل رقم ${d.ref} — رد بسرعة`, `🚨 Urgent request ${d.ref} — reply fast`],
-    request_message: [d.from === 'customer' ? `رسالة جديدة من العميل على الطلب ${d.ref}` : `رسالة جديدة من ${d.company} على طلبك ${d.ref}`, `New message on request ${d.ref}`],
+    request_message: [d.from === 'fazaa' ? `رسالة من فريق فزعة على الطلب ${d.ref}` : d.from === 'customer' ? `رسالة جديدة من العميل على الطلب ${d.ref}` : `رسالة جديدة من ${d.company} على طلبك ${d.ref}`, `New message on request ${d.ref}`],
     request_appointment: [`${d.company} حددت موعد الزيارة لطلبك ${d.ref}: ${d.date}`, `${d.company} set the visit for ${d.ref}: ${d.date}`],
     appointment_reminder: [
       `تذكير: موعد ${d.service || 'الزيارة'} ${d.when === 'tomorrow' ? 'بكرة' : 'اليوم'}${d.slot ? ` (${d.slot})` : ''} — ${d.side === 'company' ? 'الطلب' : d.company || 'الطلب'} ${d.ref}`,
@@ -124,6 +124,9 @@ export function notificationPair(type, d = {}) {
     whatsapp_link_lost: ['رقم الواتساب المربوط انفصل ووقف التوثيق التلقائي — اربطه من جديد', 'The linked WhatsApp number disconnected; auto-verification stopped. Link it again'],
     document_rejected: [`وثيقة السجل التجاري تحتاج إعادة رفع${d.note ? `: ${d.note}` : ''}`, `Please re-upload your CR document${d.note ? `: ${d.note}` : ''}`],
     report_new: [`بلاغ جديد على ${d.company}`, `New report on ${d.company}`],
+    gallery_pair_rejected: [d.reason === 'contact' ? 'صورة «قبل وبعد» فيها رقم أو وسيلة تواصل — رجّعناها صور عادية. ارفعها بدون أرقام' : 'صورتين «قبل وبعد» ما يبينون نفس المكان — رجّعناهم صور عادية في معرضك', d.reason === 'contact' ? 'A before/after photo showed contact details — it is now a normal photo' : 'Your before/after photos did not show the same place — they are now normal photos'],
+    winback: ['وحشتنا 👋 صار لك فترة ما طلبت — أي شي في البيت يحتاج صيانة؟ شركات موثّقة جاهزة تخدمك في فزعة', 'We miss you 👋 Anything at home need fixing? Verified companies are ready on Fazaa'],
+    chat_flag_high: ['مخالفة خطيرة في محادثة (أرقام أو تواصل برا فزعة) — شوف مراقبة المحادثات', 'Serious chat violation (contact details / off-platform) — see Chat watch'],
     contact_new: [`رسالة جديدة في تواصل معنا: ${d.subject}`, `New contact message: ${d.subject}`],
     plan_activated: [`تفعّل اشتراك Pro لين ${d.until}`, `Pro is active until ${d.until}`],
     plan_expiring: [`اشتراك Pro ينتهي في ${d.until} — جدّده عشان ما توقف المزايا`, `Pro ends on ${d.until} — renew to keep the benefits`],

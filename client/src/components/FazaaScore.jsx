@@ -47,7 +47,15 @@ const TIPS = {
 export function ScoreTips({ parts, className }) {
   const { tr } = useI18n();
   if (!parts) return null;
+  const conduct = Number(parts.conduct) < 0;
   const weakest = PARTS.map(([key, max]) => [key, (Number(parts[key]) || 0) / max]).filter(([, r]) => r < 0.9).sort((a, b) => a[1] - b[1]).slice(0, 2);
+  if (conduct) {
+    return (
+      <p className={cx('rounded-2xl bg-rose-50 px-3.5 py-2.5 text-sm font-semibold text-rose-800', className)}>
+        ⚠️ {tr(`درجتك نازلة ${-parts.conduct} نقطة بسبب محاولات إرسال أرقام أو التعامل برا فزعة في المحادثات. خلّ الاتفاق والدفع داخل المنصة وترجع الدرجة خلال 90 يوم.`, `Your score is down ${-parts.conduct} points for trying to share contact details or deal outside Fazaa in chats. Keep deals and payment on the platform and it recovers within 90 days.`)}
+      </p>
+    );
+  }
   if (!weakest.length) return <p className={cx('text-sm font-semibold text-emerald-700', className)}>{tr('درجتك ممتازة في كل شي — كمّل كذا 👌', 'Excellent across the board — keep it up 👌')}</p>;
   return (
     <ul className={cx('space-y-2', className)}>

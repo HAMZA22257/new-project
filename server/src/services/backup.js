@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { log } from '../lib/logger.js';
 import { getSetting, setSetting } from './settings.js';
 import { recordError } from './errorLog.js';
+import { offsiteConfigured, offsiteKeyReady, uploadBackupOffsite, listOffsiteBackups, downloadBackupOffsite } from '../integrations/backupOffsite.js';
 
 /*
   النسخ الاحتياطي (منطقي: كل جدول ملف CSV مضغوط + manifest) — بدون أي برنامج خارجي:
@@ -111,7 +112,10 @@ export async function createBackup({ keep = Number(process.env.BACKUP_KEEP || 14
     pruneBackups(dir, keep);
     const result = { name, createdAt: manifest.createdAt, tables: manifest.tables.length, rows: manifest.tables.reduce((s, t) => s + t.rows, 0), sizeBytes: dirSize(target) };
     // نسخة ثانية في المجلد الاحتياطي (لو انضبط) — فشلها ما يلغي النسخة الأساسية
-    if (path.resolve(dir) === backupDir()) result.mirrored = await mirrorBackup(name, keep);
+    if (path.resolve(dir) === backupDir()) {
+      result.mirrored = await mirrorBackup(name, keep);
+      result.offsite = await offsiteBackup(name, target, keep);
+    }
     return result;
   } catch (err) {
     fs.rmSync(target, { recursive: true, force: true });
@@ -208,7 +212,39 @@ export async function restoreBackup(name) {
 export async function runDailyBackup() {
   if (process.env.BACKUP_DISABLED === '1') return { skipped: true };
   const b = await createBackup();
-  return { name: b.name, rows: b.rows, mirrored: !!b.mirrored };
+  return { name: b.name, rows: b.rows, mirrored: !!b.mirrored, offsite: !!b.offsite };
+}
+
+// ——— رفع النسخ لمخزن سحابي خاص (R2 / S3) ———
+const OFFSITE_KEY = 'backup_offsite';
+
+export async function offsiteSettings() {
+  return { lastAt: null, lastName: null, lastError: null, ...((await getSetting(OFFSITE_KEY)) || {}), configured: offsiteConfigured(), keyReady: offsiteKeyReady() };
+}
+
+/** للاسترجاع من المخزن (npm run restore -- --from-cloud): ينزّل أحدث نسخة (أو الاسم المطلوب) ويفك تشفيرها داخل destRoot. يرجع مسار مجلد النسخة */
+export async function fetchCloudBackup(destRoot, name = null) {
+  const isName = (n) => NAME_RE.test(n);
+  if (name && !isName(name)) throw new Error('invalid backup name');
+  const chosen = name || (await listOffsiteBackups(isName))[0];
+  if (!chosen) throw Object.assign(new Error('backup_not_found'), { code: 'backup_not_found' });
+  return downloadBackupOffsite(chosen, destRoot);
+}
+
+/** true = ارتفعت، false = فشلت (نسجّل السبب ونبلّغ الإدارة)، null = غير مفعّل. فشلها ما يلغي النسخة المحلية */
+async function offsiteBackup(name, folder, keep) {
+  if (!offsiteConfigured()) return null;
+  try {
+    await uploadBackupOffsite(folder, name, { keep, isBackupName: (n) => NAME_RE.test(n) });
+    await setSetting(OFFSITE_KEY, { lastAt: new Date().toISOString(), lastName: name, lastError: null });
+    return true;
+  } catch (err) {
+    const reason = String(err?.code || err?.name || err?.message || 'error').slice(0, 120);
+    const prev = (await getSetting(OFFSITE_KEY)) || {};
+    await setSetting(OFFSITE_KEY, { ...prev, lastError: reason });
+    recordError({ source: 'job', message: `offsite backup failed: ${reason}`, path: 'job:backup-offsite' });
+    return false;
+  }
 }
 
 // ——— مجلد ثاني للنسخ (هارد خارجي أو مجلد مزامنة مثل OneDrive) ———

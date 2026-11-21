@@ -330,6 +330,7 @@ export async function sitemapXml() {
 }
 
 export function robotsTxt() {
+  if (config.noindex) return 'User-agent: *\nDisallow: /\n';
   return [
     'User-agent: *',
     'Allow: /',

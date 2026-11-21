@@ -82,6 +82,22 @@ export async function companyAiWrite(company, { kind, ref, hint }) {
     company.warranty_days > 0 && `Company warranty on work: ${company.warranty_days} days`,
   ].filter(Boolean);
 
+  if (kind === 'summary') {
+    const messages = await sql`
+      SELECT sender_side, body FROM request_messages WHERE request_id = ${r.id} AND body <> '' AND hidden_at IS NULL ORDER BY id DESC LIMIT 60`;
+    if (messages.length < 4) throw new HttpError(422, 'validation_failed', { fields: { ref: 'too_short' } });
+    const chat = messages.reverse().map((m) => `${m.sender_side === 'company' ? 'Company' : m.sender_side === 'fazaa' ? 'Fazaa' : 'Customer'}: ${m.body.slice(0, 400)}`).join('\n');
+    const out = await askClaudeJson({
+      system: SYSTEM,
+      content: `Summarize this conversation for the company in Arabic as 3–6 short lines starting with "• ": what the customer needs, agreed price or open questions, agreed date/time, and what the company must do next. Only facts from the chat.\n${job.join('\n')}\n<chat>\n${chat}\n</chat>`,
+      schema: TEXT,
+      maxTokens: 900,
+    });
+    const text = clean(out?.text, 1500);
+    if (!text) throw new HttpError(502, 'ai_failed');
+    return { text };
+  }
+
   if (kind === 'reply') {
     const messages = await sql`
       SELECT sender_side, body FROM request_messages WHERE request_id = ${r.id} AND body <> '' ORDER BY id DESC LIMIT 8`;

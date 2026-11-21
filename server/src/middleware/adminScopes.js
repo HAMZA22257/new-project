@@ -11,6 +11,7 @@ const SCOPE_OF = {
   requests: 'support',
   reviews: 'moderation',
   reports: 'moderation',
+  'chat-flags': 'moderation',
   identity: 'moderation',
   gallery: 'moderation',
   offerings: 'moderation',
@@ -35,7 +36,7 @@ const SCOPE_OF = {
   assistant: 'content',
 };
 // لوحات المتابعة: لأي مساعد
-const OPEN = new Set(['', 'stats', 'insights', 'funnel', 'coverage', 'performance', 'notification-types']);
+const OPEN = new Set(['', 'stats', 'insights', 'funnel', 'coverage', 'performance', 'notification-types', 'search', 'pulse']);
 
 export const isOwner = (user) => user?.role === 'admin' && !user.adminScopes;
 

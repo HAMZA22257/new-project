@@ -74,7 +74,7 @@ export const CR_REASON_TEXT = {
 export async function saveCrResult(tx, company, { verified, cr }) {
   await tx`
     UPDATE companies SET
-      cr_legal_name = COALESCE(${cr.legalName ?? null}, cr_legal_name), cr_status = ${cr.status ?? null},
+      cr_legal_name = CASE WHEN ${verified} THEN COALESCE(${cr.legalName ?? null}, cr_legal_name) ELSE cr_legal_name END, cr_status = ${cr.status ?? null},
       cr_expiry = ${cr.expiryDate ?? null}, cr_activities = ${tx.json(cr.activities || [])}, cr_checked_at = now(),
       cr_verified_at = CASE WHEN ${verified} THEN COALESCE(cr_verified_at, now()) WHEN cr_verify_method = 'wathq' THEN NULL ELSE cr_verified_at END,
       cr_verify_method = CASE WHEN ${verified} THEN 'wathq' WHEN cr_verify_method = 'wathq' THEN NULL ELSE cr_verify_method END,

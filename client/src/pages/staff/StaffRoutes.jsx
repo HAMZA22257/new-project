@@ -23,21 +23,45 @@ import { useState } from 'react';
 const SLOT_ORDER = { morning: 0, afternoon: 1, evening: 2, any: 3 };
 const todayRiyadh = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 
+/** ترتيب المحطات داخل نفس فترة الموعد: الأقرب فالأقرب (موقع العميل في المحادثة، أو مركز الحي، أو المدينة) */
+export function orderStops(stops) {
+  const dist = (a, b) => (a.pt && b.pt ? Math.hypot(a.pt.lat - b.pt.lat, (a.pt.lng - b.pt.lng) * Math.cos((a.pt.lat * Math.PI) / 180)) : 0);
+  const out = [];
+  const groups = new Map();
+  for (const st of stops) {
+    const k = SLOT_ORDER[st.j.appointmentTime] ?? 3;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(st);
+  }
+  for (const k of [...groups.keys()].sort((a, b) => a - b)) {
+    const left = [...groups.get(k)];
+    while (left.length) {
+      const from = out[out.length - 1];
+      let best = 0;
+      if (from?.pt) for (let i = 1; i < left.length; i++) if (dist(from, left[i]) < dist(from, left[best])) best = i;
+      out.push(left.splice(best, 1)[0]);
+    }
+  }
+  return out;
+}
+
 /** مسار اليوم: مواعيد اليوم بالترتيب، وزر يفتح المسار كامل في خرائط قوقل */
 function DayRoute({ jobs }) {
   const { tr, L } = useI18n();
   const { cityById } = useCatalog();
   const today = todayRiyadh();
-  const stops = jobs
+  const raw = jobs
     .filter((j) => ['accepted', 'in_progress'].includes(j.status) && String(j.appointmentDate || '').slice(0, 10) === today)
     .sort((a, b) => (SLOT_ORDER[a.appointmentTime] ?? 3) - (SLOT_ORDER[b.appointmentTime] ?? 3))
     .map((j) => {
       const city = cityById(j.cityId);
       const area = city?.areas?.find((a) => a.id === j.areaId);
       const place = j.loc ? `${j.loc.lat},${j.loc.lng}` : [j.address, area ? area.nameAr : j.district, city?.nameAr].filter(Boolean).join('، ');
-      return { j, place, label: [area ? L(area) : j.district, L(city)].filter(Boolean).join(' — ') };
+      const pt = j.loc || (area?.lat != null ? { lat: area.lat, lng: area.lng } : city?.lat != null ? { lat: city.lat, lng: city.lng } : null);
+      return { j, place, pt, label: [area ? L(area) : j.district, L(city)].filter(Boolean).join(' — ') };
     })
     .filter((x) => x.place);
+  const stops = orderStops(raw);
   if (!stops.length) return null;
   const last = stops[stops.length - 1];
   const url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(last.place)}${stops.length > 1 ? `&waypoints=${encodeURIComponent(stops.slice(0, -1).map((s) => s.place).join('|'))}` : ''}`;

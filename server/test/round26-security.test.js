@@ -53,3 +53,23 @@ test('a video is sent in the asked part only, and a company opens only jobs in i
   assert.equal((await far.owner.get('/api/jobs/' + id)).status, 404, 'a company in another city cannot open the job by its number');
   assert.equal((await customer.get('/api/jobs/' + id)).status, 200);
 });
+
+test('plain HTTP is redirected to HTTPS with the same path', async () => {
+  const { forceHttps } = await import('../src/middleware/security.js');
+  let redirected = null, passed = false;
+  const res = { redirect: (code, url) => { redirected = [code, url]; } };
+  // النطاق يجي من الإعدادات (محليًا ما فيه نطاق) — نثبّته عشان الاختبار ما يعتمد على ملف .env
+  const { config } = await import('../src/config.js');
+  const saved = config.siteRootDomain;
+  config.siteRootDomain = 'fazaaapp.com';
+  try {
+    forceHttps({ secure: false, get: () => 'fazaaapp.com', originalUrl: '/login?x=1' }, res, () => { passed = true; });
+    assert.deepEqual(redirected, [308, 'https://fazaaapp.com/login?x=1']);
+    forceHttps({ secure: false, get: () => 'evil.example', originalUrl: '/login' }, res, () => {});
+    assert.deepEqual(redirected, [308, `${config.appUrl}/login`], 'a foreign host goes to the official address');
+  } finally {
+    config.siteRootDomain = saved;
+  }
+  forceHttps({ secure: true }, res, () => { passed = true; });
+  assert.equal(passed, true);
+});

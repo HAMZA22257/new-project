@@ -51,6 +51,10 @@ async function scrubUser(tx, user) {
   }
   await tx`DELETE FROM company_customer_notes WHERE customer_id = ${user.id}`;
   await tx`DELETE FROM company_members WHERE user_id = ${user.id}`;
+  // رابط مشاركة السجل (/history/<token>) يموت مع الحساب، وتذاكر الدعم تفقد بياناتها الشخصية (الاسم والإيميل والجوال ونصوص المستخدم)
+  await tx`DELETE FROM history_shares WHERE user_id = ${user.id}`;
+  await tx`UPDATE support_replies SET body = '[محذوف بطلب صاحب الحساب]' WHERE sender_id = ${user.id} AND NOT from_admin`;
+  await tx`UPDATE contact_messages SET name = 'مستخدم محذوف', email = 'deleted@deleted.invalid', phone = NULL, message = '[محذوف بطلب صاحب الحساب]' WHERE user_id = ${user.id}`;
   // الطلبات تبقى عند الشركة بدون جوال ولا عنوان، والفني المحذوف ينشال من الطلبات المسندة له
   await tx`UPDATE service_requests SET contact_phone = NULL, address = NULL WHERE customer_id = ${user.id}`;
   await tx`UPDATE service_requests SET assigned_to = NULL WHERE assigned_to = ${user.id}`;

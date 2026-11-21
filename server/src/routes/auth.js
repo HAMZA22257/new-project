@@ -5,6 +5,8 @@ import { config } from '../config.js';
 import { HttpError, badRequest } from '../lib/errors.js';
 import { validate, z, zText, zEmail, zPassword, zMobile, optional, zBool } from '../lib/validation.js';
 import { hashPassword, verifyPassword, verifyDummy, needsRehash, passwordProblem } from '../lib/password.js';
+import { isLeakedPassword } from '../integrations/pwned.js';
+import { requireHuman } from '../integrations/turnstile.js';
 import { randomToken, sha256, hmac, encrypt, decrypt, randomRef, safeEqual, randomDigits } from '../lib/crypto.js';
 import { checkEmailDeliverable } from '../lib/emailDomain.js';
 import { generateTotpSecret, verifyTotp, otpauthUrl } from '../lib/totp.js';
@@ -109,8 +111,9 @@ async function sendLoginCode(challengeId, user) {
   return !!result.delivered && !result.dev;
 }
 
-function checkPasswordStrength(password, ctx, field = 'password') {
-  const problem = passwordProblem(password, ctx);
+async function checkPasswordStrength(password, ctx, field = 'password') {
+  let problem = passwordProblem(password, ctx);
+  if (!problem && (await isLeakedPassword(password))) problem = 'password_leaked';
   if (problem) throw new HttpError(422, 'validation_failed', { fields: { [field]: problem } });
 }
 
@@ -127,6 +130,7 @@ r.get('/me', async (req, res) => {
 r.post(
   '/register',
   limits.register,
+  requireHuman,
   // التسجيل بحساب جوجل فقط (طلب المالك): متى كان الدخول بجوجل مُعدًّا يُغلق إنشاء الحسابات بالبريد وكلمة المرور.
   // بدون إعداد جوجل (مثل جهاز جديد قبل SETUP-SALLAH) يبقى التسجيل بالبريد متاحًا حتى لا يتوقف التسجيل تمامًا.
   (_req, _res, next) => next(googleStatus().configured ? new HttpError(403, 'google_only') : undefined),
@@ -151,7 +155,7 @@ r.post(
     }
     // لا نسمح بحسابات لا يمكن تأكيدها: التسجيل يتطلب أن يكون إرسال البريد مفعّلًا فعليًا
     if (!emailConfigured()) throw new HttpError(503, 'email_unavailable');
-    checkPasswordStrength(password, { email, name });
+    await checkPasswordStrength(password, { email, name });
 
     await assertDeliverable(email);
 
@@ -241,6 +245,7 @@ r.post('/change-email', requireAuth, limits.emailResend, validate({ body: z.obje
 r.post(
   '/login',
   limits.login,
+  requireHuman,
   validate({
     body: z.object({
       email: z.string().trim().toLowerCase().min(3).max(254),
@@ -494,7 +499,7 @@ r.post('/resend-verification', limits.emailResend, validate({ body: z.object({ e
   res.json({ ok: true, emailSent });
 });
 
-r.post('/forgot-password', limits.passwordReset, validate({ body: z.object({ email: zEmail }) }), async (req, res) => {
+r.post('/forgot-password', limits.passwordReset, requireHuman, validate({ body: z.object({ email: zEmail }) }), async (req, res) => {
   const user = await one(sql`SELECT id, name, email FROM users WHERE email = ${req.v.body.email} AND status = 'active'`);
   if (user) {
     const token = await issueAuthToken(user.id, 'reset_password', 30 * MINUTE);
@@ -518,7 +523,7 @@ r.post(
       SELECT t.id, u.id AS user_id, u.name, u.email FROM auth_tokens t JOIN users u ON u.id = t.user_id
       WHERE t.token_hash = ${sha256(req.v.body.token)} AND t.purpose = 'reset_password' AND t.used_at IS NULL AND t.expires_at > now()`);
     if (!pending) throw badRequest('invalid_token');
-    checkPasswordStrength(req.v.body.password, pending);
+    await checkPasswordStrength(req.v.body.password, pending);
     const hash = await hashPassword(req.v.body.password);
     const done = await sql.begin(async (tx) => {
       const row = await findValidToken(req.v.body.token, 'reset_password', tx);
@@ -549,7 +554,7 @@ r.post(
     if (!(await verifyPassword(req.v.body.currentPassword, user.password_hash))) {
       throw new HttpError(422, 'validation_failed', { fields: { currentPassword: 'wrong_password' } });
     }
-    checkPasswordStrength(req.v.body.newPassword, user, 'newPassword');
+    await checkPasswordStrength(req.v.body.newPassword, user, 'newPassword');
     const hash = await hashPassword(req.v.body.newPassword);
     await sql.begin(async (tx) => {
       await tx`UPDATE users SET password_hash = ${hash}, password_changed_at = now(), updated_at = now() WHERE id = ${user.id}`;

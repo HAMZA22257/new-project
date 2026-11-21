@@ -76,8 +76,16 @@ const meaningfulIp = (ip) => !!ip && !LOCAL_IP.test(String(ip));
  * إشارات الاشتباه في تقييم جديد. ip = عنوان العميل الحين.
  * يرجع { suspicious, signals } — signals للإدارة (ليش انوقف).
  */
-export async function reviewSignals({ companyId, customerId, request, ip }, q = sql) {
+export async function reviewSignals({ companyId, customerId, request, ip, comment = null }, q = sql) {
   const signals = {};
+  // 0) نص منسوخ من تقييم ثاني (نفس الكلام حرفيًا بعد التطبيع)
+  const norm = normalizeForModeration(comment || '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  if (norm.length >= 25) {
+    const copy = await one(q`
+      SELECT 1 FROM reviews WHERE customer_id <> ${customerId} AND comment IS NOT NULL AND char_length(comment) BETWEEN ${norm.length - 10} AND ${norm.length + 40}
+        AND regexp_replace(translate(lower(comment), 'أإآٱىة', 'اااايه'), '[^[:alnum:]]+', ' ', 'g') LIKE ${'%' + norm + '%'} LIMIT 1`);
+    if (copy) signals.copiedText = true;
+  }
   const owner = await one(q`SELECT owner_id FROM companies WHERE id = ${companyId}`);
   // 1) نفس شبكة/جهاز صاحب الشركة (آخر 30 يوم)
   if (meaningfulIp(ip) && owner) {

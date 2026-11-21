@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertOctagon, ArchiveRestore, CheckCheck, CheckSquare, DatabaseBackup, Download, HardDriveDownload, Monitor, Server, ShieldCheck, Timer, TrendingUp } from 'lucide-react';
+import { AlertOctagon, ArchiveRestore, CheckCheck, CheckSquare, CloudUpload, DatabaseBackup, Download, HardDriveDownload, Monitor, Server, ShieldCheck, Timer, TrendingUp } from 'lucide-react';
 import { Alert, Badge, Button, EmptyState, ErrorAlert, Modal, PageLoader, Segmented, TextField, cx } from '../../components/ui.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -209,7 +209,7 @@ export function IdentityQueue() {
       <ul className="mt-4 space-y-3">
         {data.pending.map((x) => (
           <li key={x.userId} className="flex flex-wrap items-center gap-3 rounded-2xl bg-[var(--mist)] p-3 ring-1 ring-[var(--line)]">
-            {x.hasPhoto && <a href={`/api/admin/identity/${x.userId}/photo`} target="_blank" rel="noopener noreferrer" className="link text-sm">{tr('افتح الصورة', 'Open photo')}</a>}
+            {x.hasPhoto && <button type="button" className="link text-sm" onClick={() => downloadFile(`/admin/identity/${x.userId}/photo`).catch((err) => toast.error(errorMessage(err)))}>{tr('افتح الصورة', 'Open photo')}</button>}
             <div className="min-w-0 flex-1">
               <p className="font-semibold">{x.name} <span className="text-sm font-normal text-slate-500">· {x.company || x.email}</span></p>
               {x.reason && <p className="text-xs text-amber-700">{tr(...(ID_REASONS[x.reason] || [x.reason, x.reason]))}</p>}
@@ -402,6 +402,35 @@ const MIRROR_ERRORS = {
   not_writable: ['ما قدرنا نكتب في هذا المجلد — تأكد إن الهارد موصول وإن المجلد مسموح', 'Could not write to that folder — check the drive is connected and the folder is allowed'],
 };
 
+/** حالة رفع النسخ لمخزن سحابي خاص (R2 / S3) — الإعداد من متغيرات الاستضافة، وهنا نشوف بس إنه شغال */
+function BackupOffsite({ offsite }) {
+  const { tr, locale } = useI18n();
+  const failed = offsite?.configured && (offsite.lastError || !offsite.keyReady);
+  return (
+    <section className="panel flex items-start gap-4 p-5 sm:p-6">
+      <span className="service-icon tone-1 size-12!"><CloudUpload className="size-6" /></span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-lg font-bold">{tr('نسخة في مخزن سحابي', 'A copy in cloud storage')}</h2>
+        {!offsite?.configured ? (
+          <p className="text-[15px] text-slate-600">
+            {tr('مو مفعّلة. لتفعيلها حط BACKUP_S3_BUCKET (ومفاتيح مخزن R2 أو S3) في إعدادات الاستضافة، وبعدها كل نسخة يومية ترتفع للمخزن تلقائيًا وتبقى لو قرص السيرفر ضاع.', 'Not turned on. Set BACKUP_S3_BUCKET (plus your R2 or S3 keys) in the hosting settings and every daily backup is uploaded automatically, so it survives a lost server disk.')}
+          </p>
+        ) : (
+          <p className={cx('text-[15px]', failed ? 'text-red-700' : 'text-slate-600')}>
+            {failed
+              ? !offsite.keyReady
+                ? tr('النسخ ما ترتفع لأن مفتاح التشفير ناقص: حط BACKUP_ENCRYPTION_KEY (24 حرف أو أكثر) في إعدادات الاستضافة، واحفظ نسخة منه في مكان ثاني.', 'Backups are not uploaded because the encryption key is missing: set BACKUP_ENCRYPTION_KEY (24+ characters) in the hosting settings and keep a copy somewhere else.')
+                : tr(`آخر رفع فشل (${offsite.lastError}) — تأكد من مفاتيح المخزن واسم الحاوية.`, `The last upload failed (${offsite.lastError}) — check the storage keys and bucket name.`)
+              : offsite.lastAt
+                ? tr(`شغّالة — آخر نسخة ارتفعت ${timeAgo(offsite.lastAt, locale)}.`, `Working — last backup uploaded ${timeAgo(offsite.lastAt, locale)}.`)
+                : tr('مفعّلة — أول نسخة ترتفع مع النسخة الجاية.', 'Turned on — the next backup will be uploaded.')}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /** مجلد ثاني تنسخ له كل نسخة تلقائيًا (لو الجهاز نفسه خرب، النسخ موجودة برا) */
 function BackupMirror({ mirror }) {
   const { tr, locale } = useI18n();
@@ -513,6 +542,7 @@ export function AdminBackups() {
       </section>
       <BackupHealth check={data.check} />
       <BackupMirror mirror={data.mirror} />
+      <BackupOffsite offsite={data.offsite} />
       <PhotoRetention />
       {data.backups.length ? (
         <ul className="divide-y divide-[var(--line)] overflow-hidden rounded-[24px] bg-[var(--surface)] ring-1 ring-[var(--line)]">

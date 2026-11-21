@@ -279,11 +279,22 @@ export async function handleRequestGatewayNotification(invoiceIds) {
 export async function refundCharge(chargeId) {
   const charge = await one(sql`SELECT * FROM request_payments WHERE id = ${chargeId} AND kind = 'charge' AND status = 'paid'`);
   if (!charge?.provider_payment_id) return false;
-  await sql`
-    INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, status, parent_payment_id, test_mode)
-    VALUES (${`RP-${randomRef(10)}`}, ${charge.request_id}, ${charge.user_id}, 'refund', ${charge.amount_halalas}, 'pending', ${charge.id}, ${charge.test_mode})
-    ON CONFLICT DO NOTHING`;
-  const refund = await one(sql`SELECT * FROM request_payments WHERE parent_payment_id = ${charge.id} AND kind = 'refund'`);
+  // نقفل الطلب ونتأكد إن المبلغ لسه محجوز قبل ما نلمس البوابة، ونسجّل الاسترداد "قيد التنفيذ" في نفس اللحظة:
+  // التحويل للشركة (releaseRequestPayment) يشوف هذا السجل ويرفض، وبدون كذا الاثنين ينجحون ونرجّع المبلغ للعميل ونحوّله للشركة (ندفع مرتين)
+  const refund = await sql.begin(async (tx) => {
+    const done = await one(tx`SELECT * FROM request_payments WHERE parent_payment_id = ${charge.id} AND kind = 'refund' AND status = 'succeeded'`);
+    if (done) return done;
+    if (charge.applied) {
+      const [r] = await tx`SELECT pay_status FROM service_requests WHERE id = ${charge.request_id} FOR UPDATE`;
+      if (r?.pay_status !== 'held') return null;
+    }
+    await tx`
+      INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, status, parent_payment_id, test_mode)
+      VALUES (${`RP-${randomRef(10)}`}, ${charge.request_id}, ${charge.user_id}, 'refund', ${charge.amount_halalas}, 'pending', ${charge.id}, ${charge.test_mode})
+      ON CONFLICT DO NOTHING`;
+    return one(tx`SELECT * FROM request_payments WHERE parent_payment_id = ${charge.id} AND kind = 'refund'`);
+  });
+  if (!refund) return false;
   if (refund.status === 'succeeded') return true;
   try {
     await gateway.refundPayment(charge.provider_payment_id, Number(charge.amount_halalas));
@@ -314,6 +325,11 @@ export async function releaseRequestPayment(requestId, { force = false } = {}) {
       SELECT sr.*, c.owner_id AS company_owner, c.plan, c.plan_expires_at FROM service_requests sr JOIN companies c ON c.id = sr.company_id
       WHERE sr.id = ${requestId} FOR UPDATE OF sr`;
     if (!r || r.pay_status !== 'held' || (r.status !== 'completed' && !force)) return null;
+    // استرداد جاري أو تم لهذا المبلغ: ما نحوّله للشركة (refundCharge يسجّله تحت نفس القفل قبل ما يكلم البوابة)
+    // (استرداد دفعة مكررة غير المطبّقة ما يمنع التحويل)
+    if (await one(tx`
+      SELECT 1 FROM request_payments rf JOIN request_payments ch ON ch.id = rf.parent_payment_id
+      WHERE rf.request_id = ${r.id} AND rf.kind = 'refund' AND rf.status IN ('pending', 'succeeded') AND ch.applied`)) return null;
     // العميل أكد أو الإدارة قررت: المشكلة تنقفل
     await tx`UPDATE payment_issues SET status = 'released', resolved_at = now() WHERE request_id = ${r.id} AND status IN ('open', 'company_fixed', 'escalated')`;
     const charge = await one(tx`SELECT * FROM request_payments WHERE request_id = ${r.id} AND kind = 'charge' AND applied ORDER BY id DESC LIMIT 1`);

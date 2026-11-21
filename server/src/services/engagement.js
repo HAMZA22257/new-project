@@ -209,9 +209,24 @@ export async function runDraftReminders({ limit = 100 } = {}) {
   return { draftReminders: sent };
 }
 
+export async function runWinback({ limit = 100 } = {}) {
+  const rows = await sql`
+    SELECT u.id FROM users u
+    WHERE u.role = 'customer' AND u.status = 'active'
+      AND (u.winback_sent_at IS NULL OR u.winback_sent_at < now() - interval '180 days')
+      AND EXISTS (SELECT 1 FROM service_requests sr WHERE sr.customer_id = u.id AND sr.status = 'completed')
+      AND NOT EXISTS (SELECT 1 FROM service_requests sr WHERE sr.customer_id = u.id AND sr.created_at > now() - interval '90 days')
+    LIMIT ${limit}`;
+  for (const u of rows) {
+    await sql`UPDATE users SET winback_sent_at = now() WHERE id = ${u.id}`;
+    await notify(u.id, 'winback', {}, '/services', { email: true }).catch(() => {});
+  }
+  return { winback: rows.length };
+}
+
 export async function runEngagementJobs() {
   const [reviews, alerts, services, welcome, drafts] = [await runReviewReminders(), await runMarketAlerts(), await runServiceAlerts(), await runWelcomeWeek(), await runDraftReminders()];
-  return { ...reviews, ...alerts, ...services, ...welcome, ...drafts };
+  return { ...reviews, ...alerts, ...services, ...welcome, ...drafts, ...(await runWinback()) };
 }
 
 export { DAY };

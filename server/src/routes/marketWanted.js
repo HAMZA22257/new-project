@@ -9,7 +9,7 @@ import { limits } from '../middleware/security.js';
 import { maskAbuse } from '../services/moderation.js';
 import { maskName } from '../services/companies.js';
 import { notify } from '../services/notifications.js';
-import { listingCard, listingSelect, publicListingWhere } from '../services/market.js';
+import { listingCard, listingSelect, publicListingWhere, assertNoContactInfo, assertCanBuy } from '../services/market.js';
 
 /*
   "مطلوب" في فزعة ماركت: المشتري يكتب وش يبي (مثل: "أبي حديد تسليح 12 ملم، 3 طن، بحدود 9000")
@@ -99,6 +99,9 @@ const createSchema = z.object({
 });
 r.post('/', requireAuth, requireVerifiedEmail, limits.write, validate({ body: createSchema }), async (req, res) => {
   const b = req.v.body;
+  // نفس قواعد باقي السوق: المشتري الموقوف ما ينشر، وما فيه أرقام ولا روابط تواصل (تفتح باب تجاوز العمولة وسبام عام)
+  await assertCanBuy(req.user);
+  assertNoContactInfo({ title: b.title, details: b.details, quantity: b.quantity });
   if (!(await one(sql`SELECT 1 FROM market_categories WHERE id = ${b.categoryId}`))) throw new HttpError(422, 'validation_failed', { fields: { categoryId: 'invalid' } });
   if (!(await one(sql`SELECT 1 FROM cities WHERE id = ${b.cityId} AND is_active`))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM market_wanted WHERE user_id = ${req.user.id} AND status = 'open' AND expires_at > now()`;
@@ -132,6 +135,7 @@ r.post(
     const w = await one(sql`SELECT * FROM market_wanted WHERE id = ${req.v.params.id} AND status = 'open' AND expires_at > now()`);
     if (!w) throw notFound();
     if (w.user_id === req.user.id) throw forbidden();
+    assertNoContactInfo({ note: req.v.body.note });
     const listing = await one(sql`
       SELECT l.id, l.title FROM market_listings l JOIN companies co ON co.id = l.company_id
       WHERE l.id = ${req.v.body.listingId} AND l.company_id = ${company.id} AND ${publicListingWhere(sql)}`);

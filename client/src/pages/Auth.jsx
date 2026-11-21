@@ -15,6 +15,7 @@ import { useSite } from '../lib/site.jsx';
 import { post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { useTurnstile } from '../components/Turnstile.jsx';
 
 /*
   صفحات الدخول والتسجيل: جهة للنموذج (نظيفة وهادئة)، وجهة داكنة بهوية فزعة — خريطة الطرق نفسها اللي في الرئيسية،
@@ -110,6 +111,7 @@ export function Login() {
   usePageTitle(tr('تسجيل الدخول', 'Sign in'));
 
   const f = useForm({ email: '', password: '', remember: true });
+  const human = useTurnstile();
   // بعد الدخول بجوجل: الخادم يرجّع أصحاب التحقق بخطوتين هنا لكتابة الرمز
   const [step, setStep] = useState(params.get('mfa') === '1' ? 'mfa' : 'password');
   const [code, setCode] = useState('');
@@ -139,7 +141,8 @@ export function Login() {
 
   async function submitPassword(e) {
     e.preventDefault();
-    const res = await f.submit((v) => login(v.email.trim(), v.password, v.remember));
+    const res = await f.submit((v) => login(v.email.trim(), v.password, v.remember, human.token()));
+    human.reset();
     if (!res) return;
     if (res.mfaRequired) {
       setMail({ sent: res.emailSent, allowed: res.emailAllowed, hint: res.emailHint || '', unavailable: false });
@@ -277,6 +280,7 @@ export function Login() {
           <Checkbox label={tr('تذكرني على هذا الجهاز', 'Remember me')} checked={f.values.remember} onChange={f.set('remember')} />
           <Link to="/forgot-password" className="link text-sm">{tr('نسيت كلمة المرور؟', 'Forgot password?')}</Link>
         </div>
+        {human.widget}
         <Button type="submit" size="lg" className="w-full" loading={f.submitting}>{tr('تسجيل الدخول', 'Sign in')}</Button>
       </form>
     </AuthShell>
@@ -394,12 +398,14 @@ export function Register() {
     password: '',
     acceptTerms: false,
   });
+  const human = useTurnstile();
   // الفني المستقل حسابه مثل الشركة (يقدّم خدمات) بس بدون سجل تجاري
   const isCompany = f.values.accountType === 'company' || f.values.accountType === 'technician';
 
   async function submit(e) {
     e.preventDefault();
-    const res = await f.submit((v) => post('/auth/register', { ...v, email: v.email.trim(), phone: v.phone.trim() || null }));
+    const res = await f.submit((v) => post('/auth/register', { ...v, email: v.email.trim(), phone: v.phone.trim() || null, turnstileToken: human.token() }));
+    human.reset();
     if (res?.pending) navigate('/verify-email', { replace: true, state: { next: params.get('next'), email: res.email } });
   }
 
@@ -531,6 +537,7 @@ export function Register() {
           />
           {f.errors.acceptTerms && <p className="mt-1 text-sm text-rose-600">{tr('لازم توافق عشان تكمّل', 'You must accept to continue')}</p>}
         </div>
+        {human.widget}
         <Button type="submit" size="lg" className="w-full" loading={f.submitting} disabled={selectedClosed}>
           {f.values.accountType === 'technician' ? tr('سوّ الحساب وكمّل ملفك كفني', 'Create account & set up your profile') : isCompany ? tr('سوّ الحساب وكمّل تسجيل الشركة', 'Create account & add your company') : tr('إنشاء الحساب', 'Create account')}
         </Button>
@@ -545,11 +552,13 @@ export function ForgotPassword() {
   const { tr } = useI18n();
   usePageTitle(tr('نسيت كلمة المرور', 'Forgot password'));
   const f = useForm({ email: '' });
+  const human = useTurnstile();
   const [done, setDone] = useState(false);
 
   async function submit(e) {
     e.preventDefault();
-    const ok = await f.submit((v) => post('/auth/forgot-password', { email: v.email.trim() }));
+    const ok = await f.submit((v) => post('/auth/forgot-password', { email: v.email.trim(), turnstileToken: human.token() }));
+    human.reset();
     if (ok) setDone(true);
   }
 
@@ -567,6 +576,7 @@ export function ForgotPassword() {
         <form onSubmit={submit} className="space-y-5" noValidate>
           <ErrorAlert error={f.error} />
           <TextField label={tr('الإيميل', 'Email')} icon={Mail} type="email" required autoComplete="email" value={f.values.email} onChange={f.set('email')} error={f.errors.email} placeholder="name@gmail.com" autoFocus />
+          {human.widget}
           <Button type="submit" size="lg" className="w-full" loading={f.submitting}>{tr('أرسل الرابط', 'Send link')}</Button>
         </form>
       )}

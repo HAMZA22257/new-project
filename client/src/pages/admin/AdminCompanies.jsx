@@ -8,7 +8,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useCatalog, describeAreas } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { useAuth } from '../../lib/auth.jsx';
-import { get, patch, post, toQuery } from '../../lib/api.js';
+import { downloadFile, get, patch, post, toQuery } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { displayPhone, formatDate, formatDateTime, formatPrice, priceLabel } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
@@ -222,9 +222,9 @@ function DocumentReview({ company, doc, onDone }) {
     <li className="rounded-xl border border-slate-200 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <FileText className="size-5 text-slate-500" aria-hidden="true" />
-        <a href={`/api/admin/companies/${company.id}/documents/${doc.id}`} target="_blank" rel="noopener noreferrer" className="link">
-          {doc.mime === 'application/pdf' ? tr('تنزيل PDF', 'Download PDF') : tr('عرض الصورة', 'View image')}
-        </a>
+        <button type="button" className="link" onClick={() => downloadFile(`/admin/companies/${company.id}/documents/${doc.id}`).catch((err) => toast.error(errorMessage(err, locale)))}>
+          {doc.mime === 'application/pdf' ? tr('تنزيل PDF', 'Download PDF') : tr('تنزيل الصورة', 'Download image')}
+        </button>
         <Badge tone={statusTone}>{doc.status}</Badge>
         {doc.scanStatus === 'clean' ? (
           <Badge tone="green">{tr('فُحص: سليم', 'Scanned: clean')}</Badge>

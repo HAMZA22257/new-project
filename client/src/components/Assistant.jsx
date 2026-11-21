@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, Wallet, X } from 'lucide-react';
+import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, Volume2, Wallet, X } from 'lucide-react';
 import { Avatar, cx } from './ui.jsx';
 import { ScoreBadge } from './FazaaScore.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -37,6 +37,15 @@ const save = (state) => {
 export const CATEGORY_ICONS = { clipboard: ClipboardList, wallet: Wallet, gift: Gift, search: Search, shield: ShieldCheck, user: UserRound, briefcase: Briefcase };
 
 /** نص الجواب: كل سطر فقرة، و**كذا** يصير عريض */
+/** يقرا الرد بصوت المتصفح (عربي/إنجليزي/أردو) — الضغطة الثانية توقفه */
+function speak(text, locale) {
+  const synth = window.speechSynthesis;
+  if (synth.speaking) return synth.cancel();
+  const u = new SpeechSynthesisUtterance(String(text || '').replace(/[*_#>]/g, ''));
+  u.lang = locale === 'en' ? 'en-US' : locale === 'ur' ? 'ur-PK' : 'ar-SA';
+  synth.speak(u);
+}
+
 function RichText({ text }) {
   return String(text || '')
     .split('\n')
@@ -377,6 +386,11 @@ export default function Assistant({ open, onClose, initialMessage }) {
             <div key={m.id} className={cx('space-y-2', wide ? 'max-w-[80%]' : 'max-w-[94%]')}>
               <p className={cx('w-fit rounded-2xl rounded-es-md px-3.5 py-2.5 text-[15px] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
                 <RichText text={m.text} />
+                {!m.error && typeof window !== 'undefined' && 'speechSynthesis' in window && (
+                  <button type="button" onClick={() => speak(m.text, locale)} className="ms-1.5 inline-flex align-middle text-slate-500 hover:text-brand-700" aria-label={tr('اسمع الرد', 'Listen to the reply')}>
+                    <Volume2 className="size-4" />
+                  </button>
+                )}
               </p>
               {m.reply?.companies?.length > 0 && (
                 <div className={cx('gap-2', wide ? 'grid sm:grid-cols-2' : 'space-y-2')}>

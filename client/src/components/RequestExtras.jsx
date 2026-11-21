@@ -213,6 +213,7 @@ export const CANCEL_REASONS = (tr) => [
   { value: 'time', label: tr('الموعد ما يناسبني', 'The timing doesn’t suit me') },
   { value: 'price', label: tr('السعر عالي', 'Too expensive') },
   { value: 'slow', label: tr('تأخروا بالرد', 'They were slow to reply') },
+  { value: 'deal_outside', label: tr('اتفقنا برا فزعة', 'We agreed outside Fazaa') },
   { value: 'other', label: tr('سبب ثاني', 'Something else') },
 ];
 
@@ -304,6 +305,32 @@ export function quoteTotals(items, vat) {
 }
 
 /** عرض سعر بالبنود: وصف + كمية + سعر الوحدة، والضريبة (بدون / شامل / تنضاف 15%) */
+/** «من المخزون»: يضيف قطعة كبند في عرض السعر (والكمية تنقص من المخزون لما يكتمل الطلب) */
+function PartsPicker({ onPick }) {
+  const { tr, locale } = useI18n();
+  const { data, error } = useQuery({ queryKey: ['company-parts'], queryFn: () => get('/company/parts'), retry: false, staleTime: 60_000 });
+  const parts = data?.parts || [];
+  if (error || !parts.length) return null;
+  return (
+    <label className="block text-sm">
+      <span className="sr-only">{tr('أضف قطعة من المخزون', 'Add a part from stock')}</span>
+      <select
+        value=""
+        onChange={(e) => {
+          const p = parts.find((x) => String(x.id) === e.target.value);
+          if (p) onPick(p);
+        }}
+        className="input h-10 w-full py-1"
+      >
+        <option value="">{tr('+ أضف قطعة من المخزون', '+ Add a part from stock')}</option>
+        {parts.map((p) => (
+          <option key={p.id} value={p.id}>{`${p.name} — ${formatNumber(p.price, locale)} ${tr('ريال', 'SAR')} (${tr('متوفر', 'in stock')}: ${p.qty})`}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function QuoteItemsEditor({ value, onChange }) {
   const { tr, locale } = useI18n();
   const items = value.items;
@@ -312,6 +339,7 @@ export function QuoteItemsEditor({ value, onChange }) {
   return (
     <div className="space-y-3">
       <QuoteTemplates value={value} onApply={(tpl) => onChange({ ...value, ...tpl })} />
+      <PartsPicker onPick={(p) => onChange({ ...value, items: [...items.filter((it) => it.label.trim() || it.price !== ''), { label: p.name, qty: 1, price: p.price }] })} />
       <div className="space-y-2">
         {items.map((it, i) => (
           <div key={i} className="grid grid-cols-[minmax(0,1fr)_70px_100px_auto] items-end gap-2">

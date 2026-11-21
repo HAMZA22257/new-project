@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import helmet from 'helmet';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { config } from '../config.js';
+import { turnstileStatus } from '../integrations/turnstile.js';
 import { sql } from '../db/index.js';
 import { COOKIE } from '../services/sessions.js';
 import { randomToken, safeEqual } from '../lib/crypto.js';
@@ -9,19 +10,24 @@ import { HttpError } from '../lib/errors.js';
 import { log } from '../lib/logger.js';
 import { recordSlow, SLOW_MS } from '../services/performance.js';
 
+const TURNSTILE_HOST = 'https://challenges.cloudflare.com';
+const turnstileOn = turnstileStatus().configured;
+
 // ——— ترويسات الأمان (CSP و HSTS وغيرها) ———
 export const securityHeaders = helmet({
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
+      // Cloudflare Turnstile (حماية النماذج): ينفتح للنطاق ده فقط لما تتفعّل الحماية
+      scriptSrc: ["'self'", ...(turnstileOn ? [TURNSTILE_HOST] : [])],
+      frameSrc: turnstileOn ? ["'self'", TURNSTILE_HOST] : ["'self'"],
       styleSrc: ["'self'"],
       // tile.openstreetmap.org: صور خريطة الشركات في صفحة البحث فقط (لا تُرسل أي بيانات مستخدم)
       imgSrc: ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
       // data: أجزاء الخطوط الصغيرة (اللي يختارها المدير من المظهر) تنبني مضمّنة داخل ملف التنسيق
       fontSrc: ["'self'", 'data:'],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", ...(turnstileOn ? [TURNSTILE_HOST] : [])],
       // blob: تشغيل البصمات في المحادثة (تنجاب بالصلاحية وبعدين تشتغل من الذاكرة)
       mediaSrc: ["'self'", 'blob:'],
       objectSrc: ["'none'"],
@@ -91,6 +97,16 @@ export function csrfProtection(req, res, next) {
   next();
 }
 
+/** أي طلب HTTP عادي يتحول لـ HTTPS (308 يحفظ نوع الطلب). يشتغل بس خلف وسيط موثوق، غير كذا req.secure دايم false فيصير تحويل بلا نهاية */
+export function forceHttps(req, res, next) {
+  if (req.secure) return next();
+  // اسم المضيف يجي من الطلب: نحوّل له بس لو هو نطاقنا، وإلا للرابط الرسمي (يمنع التحويل لموقع خارجي)
+  const host = (req.get('host') || '').toLowerCase();
+  const root = config.siteRootDomain;
+  const ours = /^[a-z0-9.-]+(:\d+)?$/.test(host) && (config.allowedOrigins.includes(`https://${host}`) || (root && (host === root || host.endsWith(`.${root}`))));
+  res.redirect(308, `${ours ? `https://${host}` : config.appUrl}${req.originalUrl}`);
+}
+
 export function noStore(_req, res, next) {
   res.setHeader('Cache-Control', 'no-store');
   next();
@@ -127,7 +143,7 @@ class PostgresStore {
 // في الاختبارات تُرفع الحدود (عدا اختبار تحديد المعدل نفسه الذي يضبط RATE_LIMIT_FACTOR=1)
 const factor = Number(process.env.RATE_LIMIT_FACTOR || (config.isTest ? 1000 : 1));
 
-function limiter(name, { windowMs, limit, byUser = false, shared = false, code = 'too_many_requests' }) {
+function limiter(name, { windowMs, limit, byUser = false, shared = false, onlyFailed = false, code = 'too_many_requests' }) {
   return rateLimit({
     windowMs,
     limit: Math.max(1, Math.round(limit * factor)),
@@ -135,6 +151,7 @@ function limiter(name, { windowMs, limit, byUser = false, shared = false, code =
     legacyHeaders: false,
     store: shared ? new PostgresStore(name) : undefined,
     passOnStoreError: false,
+    skipSuccessfulRequests: onlyFailed,
     // req.ip يكون فاضي لو الزائر قفل الاتصال قبل ما نوصل للطلب — بدونه المكتبة تطيح بخطأ 500
     keyGenerator: (req) => (byUser && req.user ? `u:${req.user.id}` : ipKeyGenerator(req.ip || req.socket?.remoteAddress || '0.0.0.0')),
     handler: (_req, res, _next, options) => {
@@ -150,8 +167,9 @@ export const limits = {
   search: limiter('search', { windowMs: MIN, limit: 120 }),
   // الصفحات العامة خارج /api (صفحة الموقع، صور المعاينة، خريطة الموقع): كل وحدة تكلّف استعلام أو رسم صورة
   pages: limiter('pages', { windowMs: MIN, limit: 300 }),
-  // الصفحات العامة خارج /api (صفحة الموقع، صور المعاينة، خريطة الموقع): كل وحدة تكلّف استعلام أو رسم صورة
-  pages: limiter('pages', { windowMs: MIN, limit: 300 }),
+  // الصور العامة /uploads: حد عام، وحد أضيق للصور غير الموجودة (كل وحدة تكلّف طلب تخزين/S3)
+  uploads: limiter('uploads', { windowMs: MIN, limit: 600 }),
+  uploadsMiss: limiter('uploads-miss', { windowMs: MIN, limit: 60, onlyFailed: true }),
   events: limiter('events', { windowMs: 5 * MIN, limit: 200 }),
   admin: limiter('admin', { windowMs: 15 * MIN, limit: 1500, byUser: true }),
   // حساسة (مشتركة عبر PostgreSQL)
@@ -164,6 +182,7 @@ export const limits = {
   write: limiter('write', { windowMs: 60 * MIN, limit: 60, byUser: true, shared: true }),
   redeem: limiter('redeem', { windowMs: 60 * MIN, limit: 15, byUser: true, shared: true }),
   upload: limiter('upload', { windowMs: 60 * MIN, limit: 60, byUser: true, shared: true }),
+  backup: limiter('backup', { windowMs: 60 * MIN, limit: 6, byUser: true, shared: true }),
   report: limiter('report', { windowMs: 24 * 60 * MIN, limit: 10, byUser: true, shared: true }),
   contact: limiter('contact', { windowMs: 60 * MIN, limit: 5, shared: true }),
   // تقارير أخطاء المتصفح (عداد مستقل عشان ما تاكل حصة نموذج التواصل)

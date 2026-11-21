@@ -1,6 +1,11 @@
 import { sql } from '../db/index.js';
 
 /** تقييم كل فني من الطلبات اللي اشتغلها (التقييمات المنشورة بس) — Map(userId → { rating, ratingCount, completedJobs }) */
+/** شارات إنجاز الفني: 50 و100 طلب مكتمل، و5 نجوم في آخر 30 يوم (5 تقييمات على الأقل) */
+export function techBadges(r) {
+  return [r.completed >= 100 ? 'jobs100' : r.completed >= 50 ? 'jobs50' : null, r.month_count >= 5 && r.month_avg >= 4.9 ? 'stars_month' : null].filter(Boolean);
+}
+
 export async function technicianStats(userIds) {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (!ids.length) return new Map();
@@ -8,14 +13,16 @@ export async function technicianStats(userIds) {
     SELECT sr.assigned_to AS id,
            ROUND(AVG(COALESCE(rv.tech_rating, rv.rating))::numeric, 1)::float8 AS rating,
            COUNT(rv.id)::int AS rating_count,
-           COUNT(*) FILTER (WHERE sr.status = 'completed')::int AS completed
+           COUNT(*) FILTER (WHERE sr.status = 'completed')::int AS completed,
+           COUNT(rv.id) FILTER (WHERE rv.created_at > now() - interval '30 days')::int AS month_count,
+           AVG(COALESCE(rv.tech_rating, rv.rating)) FILTER (WHERE rv.created_at > now() - interval '30 days')::float8 AS month_avg
     FROM service_requests sr
     LEFT JOIN reviews rv ON rv.request_id = sr.id AND rv.status = 'published'
     WHERE sr.assigned_to IN ${sql(ids)}
     GROUP BY sr.assigned_to`;
   const verified = new Set((await sql`SELECT user_id FROM identity_checks WHERE user_id IN ${sql(ids)} AND status = 'verified'`).map((x) => x.user_id));
   const stats = new Map(ids.map((id) => [id, { rating: null, ratingCount: 0, completedJobs: 0, identityVerified: verified.has(id) }]));
-  for (const r of rows) stats.set(r.id, { rating: r.rating_count ? r.rating : null, ratingCount: r.rating_count, completedJobs: r.completed, identityVerified: verified.has(r.id) });
+  for (const r of rows) stats.set(r.id, { rating: r.rating_count ? r.rating : null, ratingCount: r.rating_count, completedJobs: r.completed, identityVerified: verified.has(r.id), badges: techBadges(r) });
   return stats;
 }
 

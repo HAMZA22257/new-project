@@ -1,5 +1,6 @@
 import { runSiteCheck } from './services/siteCheck.js';
 import { runJobFreeAlerts } from './services/jobAlerts.js';
+import { runChatNudges } from './services/chatGuard.js';
 import { sql } from './db/index.js';
 import { log } from './lib/logger.js';
 import { cleanupExpired } from './services/sessions.js';
@@ -35,6 +36,7 @@ import { runAssetJobs } from './services/homeAssets.js';
 const JOBS = [
   { name: 'site-check', key: 73215191, everyMs: 30 * 24 * 60 * 60_000, run: () => runSiteCheck() },
   { name: 'job-free-alerts', key: 73215190, everyMs: 5 * 60_000, run: () => runJobFreeAlerts() },
+  { name: 'chat-nudges', key: 73215192, everyMs: 5 * 60_000, run: () => runChatNudges() },
   { name: 'cleanup', key: 73215101, everyMs: 60 * 60_000, run: async () => ({ ...((await cleanupExpired()) || {}), errorLogs: await pruneErrorLogs(), oldChatPhotos: await pruneOldChatPhotos(), assistantMisses: (await sql`DELETE FROM assistant_misses WHERE last_at < now() - interval '90 days'`).count, submissions: (await sql`DELETE FROM recent_submissions WHERE created_at < now() - interval '1 hour'`).count, performance: await prunePerformance(), logosFitted: await fitOldLogos(), techLocations: (await sql`UPDATE service_requests SET tech_lat = NULL, tech_lng = NULL, tech_loc_at = NULL WHERE tech_loc_at < now() - interval '1 day'`).count }) },
   // تقرير أسبوعي لصاحب الموقع على الإيميل (يتأكد كل ساعة، ويرسل كل 7 أيام)
   { name: 'admin-weekly', key: 73215112, everyMs: 60 * 60_000, run: () => runAdminWeeklyReport() },

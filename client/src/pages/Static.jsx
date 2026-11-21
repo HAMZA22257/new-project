@@ -14,6 +14,7 @@ import { useCatalog } from '../lib/catalog.js';
 import { post } from '../lib/api.js';
 import { arCount } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { useTurnstile } from '../components/Turnstile.jsx';
 
 /** خطوات متتالية: رقم الخطوة ثم أيقونتها وعنوانها */
 function Steps({ items }) {
@@ -173,11 +174,13 @@ export function Contact() {
   const site = useSite();
   usePageTitle(tr('كلّمنا', 'Contact us'));
   const f = useForm({ name: user?.name || '', email: user?.email || '', phone: '', subject: '', message: '', website: '' });
+  const human = useTurnstile();
   const [sent, setSent] = useState(false);
 
   async function submit(e) {
     e.preventDefault();
-    const ok = await f.submit((body) => post('/contact', body));
+    const ok = await f.submit((body) => post('/contact', { ...body, turnstileToken: human.token() }));
+    human.reset();
     if (ok) setSent(true);
   }
 
@@ -204,6 +207,7 @@ export function Contact() {
                   Website <input tabIndex={-1} autoComplete="off" value={f.values.website} onChange={f.set('website')} />
                 </label>
               </div>
+              {human.widget && <div className="sm:col-span-2">{human.widget}</div>}
               <div className="sm:col-span-2">
                 <Button type="submit" loading={f.submitting}>{tr('أرسل الرسالة', 'Send message')}</Button>
               </div>

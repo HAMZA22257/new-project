@@ -7,6 +7,7 @@ import { SavedReplyChips } from './SavedReplies.jsx';
 import { RequestChat, AppointmentFields, AppointmentModal, appointmentText } from './RequestChat.jsx';
 import WorkPhotos from './WorkPhotos.jsx';
 import { AiWriteButton } from './AiWrite.jsx';
+import NpsCard from './NpsCard.jsx';
 import { AnswersList, AssignBox, CancelReasons, LiveLocationShare, ShareTracking, OnTheWayBanner, OnTheWayModal, OpensAtNotice, PackageBox, QuoteItemsEditor, QuoteItemsTable, RescheduleBanner, RescheduleModal, cancelReasonLabel, quoteTotals } from './RequestExtras.jsx';
 import { PushPrompt } from './PushCard.jsx';
 import { Alert, Avatar, Button, ConfirmModal, ErrorAlert, Modal, PageLoader, Segmented, StarInput, Stars, TextArea, TextField, useForm, cx } from './ui.jsx';
@@ -498,7 +499,8 @@ export default function RequestDetail({ side }) {
 
       <QuoteBox r={r} side={side} onUpdated={(res) => { qc.setQueryData(['request', ref], res); toast.success(tr('أرسلنا عرض السعر للعميل', 'Quote sent to the customer')); }} />
 
-      {side !== 'admin' && <RequestChat r={r} side={side} />}
+      {r.npsDone === false && <NpsCard r={r} />}
+      <RequestChat r={r} side={side} />
 
       {r.warranty && <WarrantyBox r={r} side={side} onUpdated={(res) => qc.setQueryData(['request', ref], res)} />}
       {r.canReview && <ReviewForm refCode={r.ref} techName={r.technician?.name} onDone={() => { qc.invalidateQueries({ queryKey: ['request', ref] }); toast.success(tr('شكرًا! نشرنا تقييمك 💚 وبتنضاف لك 10 نقاط خلال دقايق — تقدر تخصمها من دفعتك الجاية.', 'Thanks! Your review is live 💚 10 points will be added shortly — use them on your next payment.')); }} />}
@@ -532,6 +534,7 @@ export default function RequestDetail({ side }) {
                 <dd className="font-semibold text-slate-800">{[L(city), area ? L(area) : r.district].filter(Boolean).join(' — ')}</dd>
                 {r.address && <dd className="text-slate-600">{r.address}</dd>}
                 {r.contactHidden && <dd className="text-sm text-slate-500">{tr('العنوان التفصيلي يطلع بعد قبول الطلب', 'Full address shown after acceptance')}</dd>}
+                {r.phoneAfterPayment && <dd className="text-sm text-slate-500">{tr('جوال العميل يطلع بعد ما يدفع داخل فزعة أو يبدأ الشغل — تواصل معه من المحادثة', 'The customer’s phone shows after they pay in Fazaa or work starts — use the chat meanwhile')}</dd>}
               </dl>
             </div>
             {/* الوقت اللي اختاره العميل وهو يطلب — بعنوان واضح عشان ما يلخبط مع موعد الزيارة المحدد */}
@@ -603,7 +606,7 @@ export default function RequestDetail({ side }) {
                   <Avatar src={r.company.logo} name={r.company.name} size="size-12" className="rounded-2xl" />
                   <span className="font-semibold">{r.company.name}</span>
                 </Link>
-                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.identityVerified && <IdentityBadge />}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
+                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.identityVerified && <IdentityBadge />}{(r.technician.badges || []).map((b) => <span key={b} className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">{{ jobs100: tr('🏆 100 طلب', '🏆 100 jobs'), jobs50: tr('🥈 50 طلب', '🥈 50 jobs'), stars_month: tr('⭐ 5 نجوم هالشهر', '⭐ 5 stars this month') }[b]}</span>)}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.company.whatsapp && (
                     <Button href={whatsappHref(r.company.whatsapp, tr(`السلام عليكم، بخصوص طلبي ${r.ref} على فزعة`, `Hello, about my Fazaa request ${r.ref}`))} target="_blank" rel="noopener noreferrer" variant="whatsapp">

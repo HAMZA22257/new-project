@@ -1,0 +1,61 @@
+# فزعة — نسخة تجريبية (staging) على Render: نفس الموقع بقاعدة بيانات منفصلة وبيانات تجريبية،
+# تجرّب فيها أي تحديث قبل ما ينزل للموقع الحقيقي. محركات البحث ما تفهرسها (SITE_NOINDEX).
+# الإنشاء: Render ← New ← Blueprint ← نفس المستودع ← Blueprint file path = render.staging.yaml
+# الشرح الكامل: deploy/DEPLOY-AR.md (قسم "بيئة تجريبية")
+services:
+  - type: web
+    name: sallah-staging
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: frankfurt
+    healthCheckPath: /readyz
+    # تتحدث لحالها مع كل رفع على فرع staging (الموقع الحقيقي يبقى يدوي)
+    branch: staging
+    autoDeployTrigger: commit
+    disk:
+      name: sallah-staging-data
+      mountPath: /app/server/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SITE_NOINDEX
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sallah-staging-db
+          property: connectionString
+      - key: RUN_JOBS
+        value: "true"
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      # مفاتيح ميسّر التجريبية فقط (sk_test_...) — لا تحط المفتاح الحقيقي هنا أبدًا
+      - key: MOYASAR_SECRET_KEY
+        sync: false
+      - key: MOYASAR_WEBHOOK_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+databases:
+  - name: sallah-staging-db
+    databaseName: sallah_staging
+    user: sallah
+    region: frankfurt
+    postgresMajorVersion: "17"

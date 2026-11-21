@@ -20,7 +20,7 @@ const FALLBACK = {
   faq: { items: [] },
   registration: { customers: true, companies: true, emailReady: true },
   payments: { enabled: false, testMode: false },
-  auth: { google: false },
+  auth: { google: false, turnstileSiteKey: '' },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;

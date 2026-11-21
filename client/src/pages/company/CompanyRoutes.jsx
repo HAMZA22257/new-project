@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  LayoutDashboard, ShieldCheck, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
+  LayoutDashboard, Package, ShieldCheck, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
 } from 'lucide-react';
 import { BarChart, CompanyStatus, DashboardShell, ProgressRing, Sparkline } from '../../components/Dashboard.jsx';
 import { CountUp } from '../../components/Motion.jsx';
@@ -32,6 +32,7 @@ const loadEdit = () => import('./CompanyEdit.jsx');
 const loadCalendar = () => import('./CompanyCalendar.jsx');
 const loadPerformance = () => import('./CompanyPerformance.jsx');
 const loadTeam = () => import('./CompanyTeam.jsx');
+const loadParts = () => import('./CompanyParts.jsx');
 const loadCustomers = () => import('./CompanyCustomers.jsx');
 const loadGrow = () => import('./CompanyGrow.jsx');
 const loadBilling = () => import('./CompanyBilling.jsx');
@@ -47,6 +48,7 @@ const Verification = page(loadEdit, 'Verification');
 const CompanyCalendar = page(loadCalendar);
 const CompanyPerformance = page(loadPerformance);
 const CompanyTeam = page(loadTeam);
+const CompanyParts = page(loadParts);
 const CompanyCustomers = page(loadCustomers);
 const CompanyGrow = page(loadGrow);
 const CompanyBilling = page(loadBilling);
@@ -559,6 +561,7 @@ export default function CompanyRoutes() {
     { to: '/company/performance', label: individual ? tr('أدائي', 'Performance') : tr('أداء شركتك', 'Performance'), icon: Gauge },
     { to: '/company/customers', label: tr('العملاء', 'Customers'), icon: Contact },
     { to: '/company/team', label: tr('الفريق', 'Team'), icon: HardHat },
+    { to: '/company/parts', label: tr('مخزون القطع', 'Parts stock'), icon: Package },
     { to: '/company/grow', label: individual ? tr('انشر صفحتي', 'Grow') : tr('انشر شركتك', 'Grow'), icon: Send },
     { to: '/company/offerings', label: tr('الخدمات والأسعار', 'Services & prices'), icon: Tags },
     { to: '/company/gallery', label: tr('معرض الأعمال', 'Gallery'), icon: Image },
@@ -585,6 +588,7 @@ export default function CompanyRoutes() {
         <Route path="performance" element={<CompanyPerformance />} />
         <Route path="customers" element={<CompanyCustomers />} />
         <Route path="team" element={<CompanyTeam />} />
+        <Route path="parts" element={<CompanyParts />} />
         <Route path="grow" element={<CompanyGrow />} />
         <Route path="offerings" element={<Offerings />} />
         <Route path="jobs" element={<JobsBoard />} />

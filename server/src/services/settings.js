@@ -96,6 +96,8 @@ const DEFAULTS = {
   },
   contact: { email: '', phone: '', whatsapp: '', addressAr: '', addressEn: '', legalName: '', crNumber: '', vatNumber: '', ecomUrl: '', x: '', instagram: '', snapchat: '', tiktok: '', linkedin: '' },
   announcement: { enabled: false, textAr: '', textEn: '', tone: 'brand', link: '' },
+  // وضع الصيانة: الزوار يشوفون "نرجع بعد دقايق" (503)، والإدارة تكمل عادي، وإشعارات الدفع تظل تشتغل
+  maintenance: { enabled: false, messageAr: '', messageEn: '' },
   features: {
     serviceRequests: true,
     reviews: true,
@@ -301,6 +303,11 @@ export const SITE_SCHEMAS = {
     textEn: zText(0, 200),
     tone: z.enum(['brand', 'pop', 'sun', 'dark']),
     link: internalOrHttps,
+  }),
+  maintenance: z.object({
+    enabled: z.boolean(),
+    messageAr: zText(0, 300),
+    messageEn: zText(0, 300),
   }),
   features: z.object({
     serviceRequests: z.boolean(),

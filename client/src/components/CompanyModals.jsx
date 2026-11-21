@@ -51,9 +51,12 @@ export function CustomerGate({ onClose, reason }) {
 }
 
 /** حقول الطلب المشتركة (طلب من شركة واحدة أو عروض أسعار من عدة شركات): العنوان والميزانية والموعد والجوال والصور */
-export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSaveAddress }) {
+export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSaveAddress, companySlug }) {
   const { tr } = useI18n();
   const today = new Date().toISOString().slice(0, 10);
+  const date = f.values.preferredDate;
+  const { data: busy } = useQuery({ queryKey: ['company-busy', companySlug, date], queryFn: () => get(`/companies/${companySlug}/busy?date=${date}`), enabled: !!companySlug && !!date, staleTime: 60_000 });
+  const slotName = { morning: tr('الصبح', 'Morning'), afternoon: tr('العصر', 'Afternoon'), evening: tr('المسا', 'Evening') };
   return (
     <>
       <TextField
@@ -74,10 +77,15 @@ export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSav
         <option value="afternoon">{tr('العصر', 'Afternoon')}</option>
         <option value="evening">{tr('المسا', 'Evening')}</option>
       </SelectField>
+      {busy?.best && f.values.preferredTime !== busy.best && (
+        <button type="button" onClick={() => f.setValues((s) => ({ ...s, preferredTime: busy.best }))} className="-mt-1 text-start text-sm font-semibold text-brand-700 hover:underline sm:col-span-2">
+          💡 {tr(`أنسب وقت عندهم في هاليوم: ${slotName[busy.best]} (أقل زحمة) — اختره`, `Best time with them that day: ${slotName[busy.best]} (least busy) — pick it`)}
+        </button>
+      )}
       <PhoneField
         label={tr('رقم جوالك للتواصل', 'Your mobile number')}
         required
-        hint={tr('يطلع للشركة بس بعد ما تقبل الطلب.', 'Shown to the company only after acceptance.')}
+        hint={tr('يطلع للشركة بعد ما تدفع داخل فزعة أو يبدأ الشغل.', 'Shown to the company after you pay in Fazaa or work starts.')}
         value={f.values.contactPhone}
         onChange={f.set('contactPhone')}
         error={f.errors.contactPhone}
@@ -277,6 +285,7 @@ export function RequestModal({ open, onClose, company, offerings, initial, onSen
         await upload(`/requests/${res.ref}/messages`, vf).catch(() => toast.error(tr('الطلب انرسل، بس الفيديو ما ارتفع — ارفعه من محادثة الطلب', 'Request sent, but the video failed — add it from the request chat')));
       }
       toast.success(tr('أرسلنا طلبك! بيوصلك إشعار لما ترد الشركة.', 'Request sent! You will be notified when the company responds.'));
+      if (res.duplicateOf) toast.error(tr(`تنبيه: عندك طلب مفتوح بنفس الوصف لنفس الشركة (${res.duplicateOf}) — لو أرسلته بالغلط ألغِ واحد منهم من «طلباتي».`, `Note: you already have an open request with the same description for this company (${res.duplicateOf}) — cancel one from My requests if it was a mistake.`));
       onClose();
       // من المساعد: يكمل في المحادثة (بطاقة الطلب) بدل ما ينقله لصفحة الطلب
       if (onSent) onSent(res.ref);
@@ -354,7 +363,7 @@ export function RequestModal({ open, onClose, company, offerings, initial, onSen
           ) : (
             <TextField label={tr('الحي', 'District')} value={f.values.district} onChange={f.set('district')} error={f.errors.district} placeholder={tr('مثلًا: حي الشاطئ', 'e.g. Al Shati')} maxLength={80} />
           )}
-          <RequestContactFields f={f} photos={photos} setPhotos={setPhotos} saveAddress={saveAddress} setSaveAddress={book ? setSaveAddress : null} />
+          <RequestContactFields f={f} photos={photos} setPhotos={setPhotos} saveAddress={saveAddress} setSaveAddress={book ? setSaveAddress : null} companySlug={company.slug} />
           <div className="sm:col-span-2">
             <Checkbox checked={!!onSite} onChange={(e) => setOnSite(e.target.checked ? { name: '', phone: '' } : null)} label={tr('الطلب لشخص ثاني (أهلي مثلًا) في عنوان ثاني', 'This is for someone else (e.g. my parents) at another address')} />
             {onSite && (

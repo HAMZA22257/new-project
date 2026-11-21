@@ -43,7 +43,7 @@ export async function performanceReport() {
       FROM slow_routes WHERE day > current_date - 7 GROUP BY route ORDER BY SUM(hits) DESC LIMIT 20`,
     sql`
       SELECT page, name, mobile, COUNT(*)::int AS n, (percentile_cont(0.75) WITHIN GROUP (ORDER BY value))::int AS p75
-      FROM web_vitals WHERE day > current_date - 7 GROUP BY page, name, mobile ORDER BY page, mobile, name`,
+      FROM web_vitals WHERE day > current_date - 7 GROUP BY page, name, mobile ORDER BY COUNT(*) DESC, page, mobile, name LIMIT 300`,
   ]);
   return {
     slow: slow.map((r) => ({ route: r.route, hits: r.hits, avgMs: r.avg_ms, maxMs: r.max_ms })),

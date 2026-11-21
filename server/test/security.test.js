@@ -33,6 +33,12 @@ test('money and sensitive admin actions need a fresh two-step confirmation (step
     ['post', '/api/admin/market/orders/MO-XXXXXXXXXX/actions'],
     ['put', '/api/admin/market/settings'],
     ['del', '/api/admin/integrations/whatsapp-link'],
+    // وثائق وصور هوية وأرقام IBAN كاملة + بدء نسخة احتياطية
+    ['get', '/api/admin/companies/1/documents/1'],
+    ['get', '/api/admin/identity/1/photo'],
+    ['get', '/api/admin/market/payouts/1'],
+    ['get', '/api/admin/market/service-payouts/1'],
+    ['post', '/api/admin/backups'],
   ]) {
     const res = await admin[method](url, {});
     assert.equal(res.body?.error?.code, 'reauth_required', `${method} ${url}`);
@@ -103,4 +109,17 @@ test('signing in from a new device sends a security alert email (not on the firs
   assert.equal(await alerts(), 0, 'same device after a browser update: no alert');
   assert.equal((await login(ctx.client(), 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/604.1')).status, 200);
   assert.equal(await alerts(), 1, 'new device: alert');
+});
+
+test('تحويل HTTPS ما يروح لنطاق خارجي من اسم المضيف', async () => {
+  const { forceHttps } = await import('../src/middleware/security.js');
+  const { config } = await import('../src/config.js');
+  const go = (host) => {
+    let to;
+    forceHttps({ secure: false, get: () => host, originalUrl: '/x?y=1' }, { redirect: (_c, u) => (to = u) }, () => {});
+    return to;
+  };
+  for (const evil of ['evil.com', 'evil.com?a.localhost', 'evil.com/.localhost', '']) assert.equal(go(evil), `${config.appUrl}/x?y=1`, evil);
+  const own = `shop.${config.siteRootDomain}`;
+  assert.equal(go(own), `https://${own}/x?y=1`);
 });

@@ -26,7 +26,9 @@ export function initInstall() {
 }
 
 const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
-const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
+// آيفون: كل المتصفحات فيها «إضافة إلى الشاشة الرئيسية» من زر المشاركة — سفاري تحت، وكروم فوق جنب العنوان
+const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const iosBrowser = () => (!ios() ? null : /crios/i.test(navigator.userAgent) ? 'chrome' : /fxios|edgios/i.test(navigator.userAgent) ? 'other' : 'safari');
 
 let snapshot = null;
 function getSnapshot() {

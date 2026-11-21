@@ -10,6 +10,8 @@ export const SLOT_HOURS = { morning: [9, 12], afternoon: [13, 17], evening: [17,
 
 /** مواعيد الشركة (أو الفني) بين تاريخين */
 export async function appointments({ companyId = null, techId = null, from, to }) {
+  // بدون شركة ولا فني ما نرجع شي: الفلتر الفاضي كان يرجّع مواعيد كل الشركات (حساب شركة جديد بدون ملف شركة كان يشوفها من رابط التقويم)
+  if (!companyId && !techId) return [];
   const rows = await sql`
     SELECT sr.ref, sr.status, sr.appointment_date::text AS date, sr.appointment_time AS time, sr.district, sr.area_id, sr.city_id,
            s.name_ar, s.name_en, s.icon, u.name AS customer_name, t.name AS tech_name, sr.assigned_to
@@ -53,6 +55,7 @@ export async function feedIcs(token) {
     LEFT JOIN companies c ON c.owner_id = u.id LEFT JOIN company_members m ON m.user_id = u.id
     WHERE u.calendar_token = ${token} AND u.status = 'active'`);
   if (!u || !['company', 'staff'].includes(u.role)) return null;
+  if (u.role === 'company' && !u.company_id) return null; // مالك بدون ملف شركة (لسه ما سجّل أو انحذفت شركته)
   const today = new Date(Date.now() + 3 * 3600_000);
   const from = new Date(today.getTime() - 14 * 86_400_000).toISOString().slice(0, 10);
   const to = new Date(today.getTime() + 90 * 86_400_000).toISOString().slice(0, 10);

@@ -124,7 +124,8 @@ export function couponView(c) {
 
 /** يفحص الكود ويرجع { coupon, discount, final } بالهللة — يرمي خطأ مفهوم لو ما ينفع */
 export async function applyCoupon(code, plan, companyId, q = sql, { reserve = false } = {}) {
-  const c = await one(q`SELECT * FROM coupons WHERE code = ${String(code).trim().toUpperCase()}`);
+  // وقت الحجز نقفل صف الكود: تفعيل دفعة ثانية (يحدّث used_count) ما يكتمل في نص فحوصاتنا، وإلا يمر طلبين على كود بحد واحد (سباق نادر شفناه في الاختبار)
+  const c = await one(q`SELECT * FROM coupons WHERE code = ${String(code).trim().toUpperCase()} ${reserve ? q`FOR UPDATE` : q``}`);
   const fail = (reason) => new HttpError(422, 'validation_failed', { fields: { couponCode: reason } });
   if (!c || !c.is_active) throw fail('coupon_invalid');
   if (c.expires_at && c.expires_at.getTime() < Date.now()) throw fail('coupon_expired');

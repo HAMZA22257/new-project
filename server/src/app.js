@@ -8,8 +8,10 @@ import { sql, one } from './db/index.js';
 import { log } from './lib/logger.js';
 import { pageMeta, renderIndex, indexTemplate, sitemapXml, robotsTxt, llmsTxt } from './services/seo.js';
 import { defaultOgImage, companyOgImage } from './services/og.js';
-import { securityHeaders, permissionsPolicy, csrfProtection, noStore, limits, requestId, requestLog } from './middleware/security.js';
+import { securityHeaders, permissionsPolicy, csrfProtection, forceHttps, noStore, limits, requestId, requestLog } from './middleware/security.js';
 import { loadSession } from './services/sessions.js';
+import { allSiteSettings, siteSetting } from './services/settings.js';
+import { escapeHtml } from './lib/text.js';
 import { errorHandler, notFoundApi } from './middleware/errors.js';
 import { requireAdmin } from './middleware/auth.js';
 import { HttpError } from './lib/errors.js';
@@ -38,6 +40,35 @@ import { hmac, safeEqual } from './lib/crypto.js';
 import { riyadhNow } from './lib/time.js';
 
 // البنية: الواجهة ← API ← المصادقة والصلاحيات ← الخدمات (منطق العمل) ← قاعدة البيانات / التخزين / التكاملات
+// صفحات تظل مفتوحة وقت الصيانة (عشان المدير يدخل ويطفيها)
+const MAINTENANCE_OPEN = ['/login', '/admin', '/forgot-password', '/reset-password', '/verify-email'];
+
+/** صفحة الصيانة: ثابتة وبدون سكربتات (تنسيق صفحة "ما فيه اتصال")، وتعيد المحاولة لحالها كل دقيقتين */
+function maintenanceHtml(m) {
+  const ar = escapeHtml(m.messageAr || 'نسوي تحديث سريع للموقع. جرّب بعد دقايق.');
+  const en = escapeHtml(m.messageEn || 'We are doing a quick update. Please try again in a few minutes.');
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<meta http-equiv="refresh" content="120" />
+<title>نرجع بعد دقايق — فزعة</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="stylesheet" href="/offline.css" />
+</head>
+<body>
+<main class="card">
+  <h1>نرجع بعد دقايق</h1>
+  <p>${ar}</p>
+  <p class="hint" lang="en" dir="ltr">${en}</p>
+  <a class="btn" href="/">حاول مرة ثانية</a>
+</main>
+</body>
+</html>`;
+}
+
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
@@ -67,9 +98,18 @@ export function createApp() {
       res.status(503).json({ ok: false, db: 'down' });
     }
   });
+  // بعد فحص الحياة عشان فحص الاستضافة الداخلي (HTTP) ما يتحوّل
+  if (config.isProd && config.trustProxy) app.use(forceHttps);
+  // النسخة التجريبية ما تطلع في جوجل (حتى لو أحد شارك رابطها)
+  if (config.noindex) {
+    app.use((_req, res, next) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      next();
+    });
+  }
 
   // الصور العامة (شعارات ومعرض الأعمال) — WebP معاد ترميزها بأسماء عشوائية
-  app.use('/uploads', fileRoutes);
+  app.use('/uploads', limits.uploads, limits.uploadsMiss, fileRoutes);
 
   // ——— محركات البحث ومعاينات الروابط ———
   // ربط تطبيق أندرويد بالموقع (Digital Asset Links) — فاضي لين يتعبّى اسم الحزمة والبصمة
@@ -89,6 +129,18 @@ export function createApp() {
     try {
       const c = await one(sql`SELECT slug FROM companies WHERE slug = ${sub} AND status = 'verified'`);
       res.redirect(302, c ? `${config.appUrl}/s/${c.slug}` : config.appUrl || '/');
+    } catch (err) {
+      next(err);
+    }
+  });
+  // security.txt (RFC 9116): وين يبلّغ الباحث الأمني عن ثغرة. الإيميل من إعدادات التواصل في لوحة الإدارة، وبدونه صفحة «كلّمنا»
+  app.get('/.well-known/security.txt', limits.pages, async (_req, res, next) => {
+    try {
+      const email = String((await allSiteSettings()).contact?.email || '').replace(/\s+/g, '');
+      const contact = /^[^@:/]+@[^@:/]+$/.test(email) ? `mailto:${email}` : `${config.appUrl}/contact`;
+      const expires = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+      const lines = [`Contact: ${contact}`, `Expires: ${expires}`, 'Preferred-Languages: ar, en', `Canonical: ${config.appUrl}/.well-known/security.txt`];
+      res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(lines.join('\n') + '\n');
     } catch (err) {
       next(err);
     }
@@ -142,7 +194,8 @@ export function createApp() {
       if (!company) return res.status(404).type('html').send('<!doctype html><meta charset="utf-8"><title>فزعة</title>');
       // نعدّ مرات ظهور الويدجت (زائر فريد يوميًا بدون تخزين IP)
       const day = riyadhNow().date;
-      const visitor = hmac(`${day}|widget|${req.ip}|${req.get('user-agent') || ''}`).slice(0, 32);
+      // بدون User-Agent في المفتاح: سكربت يغيّره كل مرة كان يضيف سجل جديد في كل طلب ويضخّم ترتيب "الأشهر"
+      const visitor = hmac(`${day}|widget|${req.ip}`).slice(0, 32);
       await sql`INSERT INTO company_events (company_id, day, type, visitor) VALUES (${company.id}, ${day}, 'widget', ${visitor}) ON CONFLICT DO NOTHING`;
       res.type('html').send(companyWidgetHtml(company, { theme: req.query.theme === 'dark' ? 'dark' : 'light' }));
     } catch (err) {
@@ -167,6 +220,18 @@ export function createApp() {
     if (!req.user || req.user.emailVerified || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     if (req.path.startsWith('/auth/') || ['/me', '/contact', '/assistant', '/vitals', '/client-errors'].includes(req.path)) return next();
     next(new HttpError(403, 'email_not_verified'));
+  });
+  // وضع الصيانة: الزوار ياخذون 503، والإدارة تكمل شغلها. الدخول والإعدادات مفتوحة عشان المدير يقدر يدخل ويطفيه
+  // (إشعارات بوابة الدفع على /api/payments برا هذا المسار فما تتأثر)
+  api.use(async (req, res, next) => {
+    try {
+      if (req.user?.role === 'admin' || req.path.startsWith('/auth/') || req.path === '/settings' || req.path === '/client-errors') return next();
+      if (!(await siteSetting('maintenance')).enabled) return next();
+      res.setHeader('Retry-After', '600');
+      next(new HttpError(503, 'maintenance'));
+    } catch (err) {
+      next(err);
+    }
   });
 
   // وصف كل نقاط الـ API (ومنها الإدارة): للإدارة بس — ما نعطي أي أحد خريطة جاهزة للموقع
@@ -248,6 +313,14 @@ export function createApp() {
       res.setHeader('Cache-Control', 'no-cache');
       // عنوان ووصف ومعاينة كل صفحة تُكتب في الصفحة من الخادم (محركات البحث وواتساب لا تشغّل JavaScript)
       try {
+        // وضع الصيانة: صفحة "نرجع بعد دقايق" (503 + Retry-After عشان محركات البحث ما تشيل الصفحات)، إلا صفحات دخول الإدارة
+        if (!MAINTENANCE_OPEN.some((p) => req.path === p || req.path.startsWith(`${p}/`))) {
+          const m = await siteSetting('maintenance');
+          if (m.enabled) {
+            res.setHeader('Retry-After', '600');
+            return res.status(503).type('html').send(maintenanceHtml(m));
+          }
+        }
         const meta = await pageMeta(req.path);
         // أول فتح أخف: الإعدادات وقائمة الخدمات داخل الصفحة (بدل طلبين وإعادة رسم بعد ما توصل)
         const boot = await Promise.all([publicSettings(), getCatalog()]).then(([settings, catalog]) => ({ settings, catalog })).catch(() => null);

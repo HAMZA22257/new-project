@@ -463,7 +463,7 @@ r.get('/service-payouts', validate({ query: z.object({ status: optional(z.enum([
     })),
   });
 });
-r.get('/service-payouts/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+r.get('/service-payouts/:id', requireRecentMfa, validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const p = await one(sql`
     SELECT p.*, sr.ref AS request_ref, co.name AS company_name, co.cr_number, co.cr_legal_name, a.beneficiary_name AS acct_name, a.bank_name, a.iban_enc, a.status AS account_status
     FROM request_payouts p JOIN service_requests sr ON sr.id = p.request_id JOIN companies co ON co.id = p.company_id
@@ -510,7 +510,7 @@ r.post(
 );
 
 /** تفاصيل المستحق مع رقم IBAN الكامل للتحويل (يُسجل كل عرض في سجل العمليات) */
-r.get('/payouts/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+r.get('/payouts/:id', requireRecentMfa, validate({ params: z.object({ id: zId }) }), async (req, res) => {
   const p = await one(sql`
     SELECT p.*, o.ref AS order_ref, co.name AS company_name, co.cr_number, co.cr_legal_name, a.beneficiary_name AS acct_name, a.bank_name, a.iban_enc, a.status AS account_status
     FROM market_payouts p JOIN market_orders o ON o.id = p.order_id JOIN companies co ON co.id = p.company_id

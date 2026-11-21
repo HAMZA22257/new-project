@@ -2,33 +2,59 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "fazaa-mobile",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-mobile.mjs"
+      ],
+      "port": 5173
+    },
+    {
       "name": "fazaa-dev",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["scripts/dev.mjs"],
+      "runtimeArgs": [
+        "scripts/dev.mjs"
+      ],
       "port": 5173
     },
     {
       "name": "sallah-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 5173
     },
     {
       "name": "sallah-db",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "db:local", "--prefix", "server"],
+      "runtimeArgs": [
+        "run",
+        "db:local",
+        "--prefix",
+        "server"
+      ],
       "port": 54329
     },
     {
       "name": "sallah-api",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["--watch", "server/src/index.js"],
+      "runtimeArgs": [
+        "--watch",
+        "server/src/index.js"
+      ],
       "port": 4000
     },
     {
       "name": "sallah-web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "client"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "client"
+      ],
       "port": 5173
     }
   ]

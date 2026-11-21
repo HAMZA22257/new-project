@@ -63,6 +63,9 @@ export async function destroySession(req, res) {
 export async function destroyAllSessions(userId, { exceptId = null } = {}, q = sql) {
   if (exceptId) await q`DELETE FROM sessions WHERE user_id = ${userId} AND id <> ${exceptId}`;
   else await q`DELETE FROM sessions WHERE user_id = ${userId}`;
+  // جهاز مسروق أو مشترك: ما يظل يستقبل إشعارات الحساب بعد "اطلع من كل الأجهزة" أو تغيير كلمة المرور.
+  // الجهاز الحالي يرجع يشترك لحاله أول ما يفتح الموقع (refreshPush في الواجهة)
+  await q`DELETE FROM push_subscriptions WHERE user_id = ${userId}`;
 }
 
 /** يقرأ الجلسة من الكوكي ويضع بيانات المستخدم في req.user */

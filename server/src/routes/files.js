@@ -69,6 +69,8 @@ r.get('/:folder/:file', async (req, res) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   if (obj.size != null) res.setHeader('Content-Length', String(obj.size));
   obj.stream.on('error', () => res.destroy());
+  // الزائر قفل قبل ما يخلص: نقفل قراءة الملف (وإلا يظل الملف أو اتصال S3 مفتوح)
+  res.on('close', () => obj.stream.destroy());
   obj.stream.pipe(res);
 });
 

@@ -4,6 +4,7 @@
 //   3) الواجهة على 5173
 // تُشغَّل البرامج بـ node مباشرة (بدون npm) لتجنب مشاكل npm.cmd في بعض أجهزة ويندوز.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
@@ -114,12 +115,16 @@ if (!DEV_MODE) {
     if (b.status !== 0) console.log('Build failed — opening the slower developer version instead.');
   }
 }
+// تجربة من الجوال (START-MOBILE.bat): الموقع يفتح على شبكة البيت/الهوتسبوت، والخادم يقبل طلبات عنوان الجهاز
+const LAN = process.env.FAZAA_LAN === '1';
+const lanIps = LAN ? Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => n.address) : [];
+const lanOrigins = lanIps.map((ip) => `http://${ip}:5173`);
 const useBuilt = !DEV_MODE && fs.existsSync(path.join(CLIENT, 'dist', 'index.html'));
-const viteArgs = useBuilt ? [VITE, 'preview', '--logLevel', 'warn'] : [VITE, '--logLevel', 'warn'];
+const viteArgs = [...(useBuilt ? [VITE, 'preview', '--logLevel', 'warn'] : [VITE, '--logLevel', 'warn']), ...(LAN ? ['--host'] : [])];
 // الخادم دائمًا على 4000 (الواجهة تمرر طلبات /api إليه) — لا نرث PORT من البيئة
 // بدون node --watch: كان يراقب حتى ملفات المكتبات (node_modules)، وويندوز (مكافح الفيروسات/الفهرسة) يلمسها وقت التشغيل،
 // فيعيد تشغيل الخادم 4-5 مرات ويطلع سيل أخطاء ECONNREFUSED. الحين نراقب server/src بس ونعيد التشغيل لما يتغير المحتوى فعلًا
-const startApi = () => start('API', ['src/index.js'], SERVER, { PORT: API_PORT });
+const startApi = () => start('API', ['src/index.js'], SERVER, { PORT: API_PORT, ...(LAN ? { EXTRA_ORIGINS: [process.env.EXTRA_ORIGINS, ...lanOrigins].filter(Boolean).join(',') } : {}) });
 let api = startApi();
 
 function restartApi(why) {
@@ -179,7 +184,7 @@ for (let i = 0; i < 180 && !stopping; i++) {
     // المتصفح ينفتح من هنا (كان من PowerShell في START-SALLAH.bat وبعض الأجهزة ترفضه: «Access is denied»)
     if (!process.env.SALLAH_NO_BROWSER && process.platform === 'win32') spawn('explorer.exe', [WEB_URL], { stdio: 'ignore', detached: true }).unref();
     const line = '='.repeat(56);
-    console.log(`\n${line}\n  Fazaa is READY:    ${WEB_URL}\n  Fazaa Market:      ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${line}\n`);
+    console.log(`\n${line}\n  Fazaa is READY:    ${WEB_URL}\n  Fazaa Market:      ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${lanOrigins.length ? `  On your phone (same Wi-Fi / hotspot):\n${lanOrigins.map((o) => `      ${o}`).join('\n')}\n` : ''}${line}\n`);
     break;
   }
   await new Promise((r) => setTimeout(r, 1000));

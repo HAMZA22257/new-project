@@ -41,6 +41,9 @@ export function scoreParts(c) {
   // اكتمال الملف: صور أعمال، وصف واضح، شعار
   const profile = (Number(c.photos) >= 3 ? 2 : Number(c.photos) > 0 ? 1 : 0) + (String(c.description || '').length >= 80 ? 2 : 0) + (c.logo ? 1 : 0);
 
+  // سلوك المحادثة: كل مخالفة متوسطة/خطيرة (أرقام، تواصل أو دفع برا فزعة) = -3، بحد أقصى -15
+  const conduct = -Math.min(15, 3 * (Number(c.violations) || 0));
+
   const parts = {
     rating: Math.round(rating),
     reliability: Math.round(reliability),
@@ -48,6 +51,7 @@ export function scoreParts(c) {
     verification: clamp(verification, 15),
     experience: Math.round(experience),
     profile: clamp(profile, 5),
+    ...(conduct ? { conduct } : {}),
   };
   return { parts, score: clamp(Object.values(parts).reduce((a, b) => a + b, 0), 100) };
 }
@@ -66,7 +70,8 @@ export async function refreshFazaaScores() {
            (SELECT COUNT(*) FROM warranty_claims w JOIN service_requests sr ON sr.id = w.request_id
              WHERE sr.company_id = c.id AND w.status = 'ignored' AND w.updated_at > now() - interval '180 days')::int AS warranty_ignored,
            (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.forwarded_at > now() - interval '180 days' AND sr.accepted_at IS NULL)::int AS ignored,
-           (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.missed_at > now() - interval '180 days')::int AS missed
+           (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.missed_at > now() - interval '180 days')::int AS missed,
+           (SELECT COUNT(*) FROM chat_flags f WHERE f.user_id = c.owner_id AND f.kind IN ('contact_attempt', 'off_platform') AND f.severity IN ('medium', 'high') AND f.created_at > now() - interval '90 days')::int AS violations
     FROM companies c WHERE c.status = 'verified'`;
   let alerted = 0;
   for (const c of rows) {

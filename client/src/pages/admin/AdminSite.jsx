@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, Sparkles } from 'lucide-react';
+import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, Sparkles, Wrench } from 'lucide-react';
 import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { formatNumber } from '../../lib/format.js';
 import { LogoImage } from '../../components/Logo.jsx';
@@ -458,6 +458,25 @@ function AnnouncementEditor({ data }) {
   );
 }
 
+/** وضع الصيانة: الزوار يشوفون "نرجع بعد دقايق"، والإدارة تكمل شغلها */
+function MaintenanceEditor({ data }) {
+  const { tr } = useI18n();
+  const f = useSectionForm('maintenance', data);
+  return (
+    <Section icon={Wrench} title={tr('وضع الصيانة', 'Maintenance mode')}>
+      <form onSubmit={(e) => f.save(e)} className="grid gap-4 sm:grid-cols-2">
+        <Alert tone="warning" className="sm:col-span-2">
+          {tr('لما تشغّله: كل الزوار والعملاء والشركات يشوفون صفحة «نرجع بعد دقايق» ولا يقدرون يسوون أي شي، وأنت (الإدارة) تكمل عادي. لا تنسَ تطفيه بعد ما تخلص.', 'When on, every visitor, customer and company sees a “back in a few minutes” page and cannot do anything, while admins keep working. Remember to turn it off when you are done.')}
+        </Alert>
+        <Checkbox className="sm:col-span-2" label={tr('شغّل وضع الصيانة الحين', 'Turn maintenance mode on now')} checked={f.values.enabled} onChange={f.set('enabled')} />
+        <TextField label={tr('رسالة للزوار (عربي، اختياري)', 'Message for visitors (Arabic, optional)')} maxLength={300} value={f.values.messageAr} onChange={f.set('messageAr')} error={f.errors.messageAr} placeholder={tr('نسوي تحديث سريع للموقع. جرّب بعد دقايق.', 'A quick update — try again in a few minutes.')} />
+        <TextField label={tr('رسالة للزوار (إنجليزي، اختياري)', 'Message for visitors (English, optional)')} dir="ltr" maxLength={300} value={f.values.messageEn} onChange={f.set('messageEn')} error={f.errors.messageEn} />
+        <div className="sm:col-span-2"><SaveBar f={f} /></div>
+      </form>
+    </Section>
+  );
+}
+
 const FEATURE_NAMES = {
   serviceRequests: ['طلبات الخدمة من المنصة', 'Service requests through the platform'],
   reviews: ['التقييمات', 'Reviews'],
@@ -554,7 +573,20 @@ function FaqEditor({ data }) {
 
 /** مساعد فزعة: هل الذكاء الاصطناعي مفعّل، ووش سأل الناس وما فهمه (أضفها ككلمات للخدمة أو كسؤال شائع) */
 function AssistantInsights() {
-  const { tr, locale } = useI18n();
+  const { tr, locale, L } = useI18n();
+  const { services } = useCatalog();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [pick, setPick] = useState({});
+  const link = async (phrase) => {
+    try {
+      await post('/admin/assistant/misses/link', { phrase, serviceId: Number(pick[phrase]) });
+      toast.success(tr('انضافت ككلمة للخدمة — المساعد والبحث يفهمونها الحين', 'Added as a keyword — the assistant and search understand it now'));
+      qc.invalidateQueries({ queryKey: ['admin-assistant'] });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
+  };
   const { data } = useQuery({ queryKey: ['admin-assistant'], queryFn: () => get('/admin/assistant') });
   if (!data) return null;
   return (
@@ -579,9 +611,14 @@ function AssistantInsights() {
       {data.misses.length ? (
         <ul className="divide-y divide-[var(--line)] rounded-2xl ring-1 ring-[var(--line)]">
           {data.misses.map((m) => (
-            <li key={m.phrase} className="flex items-center gap-3 px-4 py-2.5">
+            <li key={m.phrase} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
               <span className="min-w-0 flex-1 truncate">{m.phrase}</span>
               <span className="text-sm tabular-nums text-slate-500">{tr(`${m.hits} مرة`, `${m.hits}×`)}</span>
+              <select value={pick[m.phrase] || ''} onChange={(e) => setPick((p) => ({ ...p, [m.phrase]: e.target.value }))} className="input h-9 w-40 py-1 text-sm" aria-label={tr('الخدمة اللي يقصدها', 'The service it means')}>
+                <option value="">{tr('يقصد خدمة…', 'Means service…')}</option>
+                {services.map((s) => <option key={s.id} value={s.id}>{L(s)}</option>)}
+              </select>
+              <Button size="sm" variant="secondary" disabled={!pick[m.phrase]} onClick={() => link(m.phrase)}>{tr('أضف', 'Add')}</Button>
             </li>
           ))}
         </ul>
@@ -607,6 +644,7 @@ export default function AdminSite() {
       <ContentEditor data={data.content} />
       <FeaturesEditor data={data.features} />
       <AnnouncementEditor data={data.announcement} />
+      <MaintenanceEditor data={data.maintenance} />
       <CampaignPages />
       <ContactEditor data={data.contact} />
       <FaqEditor data={data.faq} />

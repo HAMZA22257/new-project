@@ -475,7 +475,7 @@ export function AdminRequests() {
               <tbody className="divide-y divide-slate-100">
                 {data.requests.map((r) => (
                   <tr key={r.ref}>
-                    <td className="px-4 py-2.5 font-mono text-sm"><bdi>{r.ref}</bdi></td>
+                    <td className="px-4 py-2.5 font-mono text-sm"><Link to={`/admin/requests/${r.ref}`} className="link"><bdi>{r.ref}</bdi></Link></td>
                     <td className="px-4 py-2.5">{r.service} <span className="text-sm text-slate-500">· {L(cityById(r.cityId))}</span></td>
                     <td className="px-4 py-2.5">{r.customerName} ← {r.companyName}</td>
                     <td className="px-4 py-2.5"><RequestStatus status={r.status} /></td>

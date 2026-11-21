@@ -61,10 +61,10 @@ export async function api(path, { method = 'GET', body, form, signal, onStream }
     throw new ApiError(0, 'network_error');
   }
 
-  if (res.status === 403 && method !== 'GET') {
+  if (res.status === 403) {
     const peek = await res.clone().json().catch(() => null);
     // انتهت صلاحية رمز CSRF: نجدده ونعيد المحاولة مرة واحدة
-    if (peek?.error?.code === 'csrf_failed') {
+    if (peek?.error?.code === 'csrf_failed' && method !== 'GET') {
       await refreshCsrf();
       res = await send();
     }
@@ -101,10 +101,11 @@ export async function downloadFile(path) {
   const disposition = res.headers.get('content-disposition') || '';
   const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
-  const url = URL.createObjectURL(await res.blob());
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = utf8 ? decodeURIComponent(utf8) : plain || 'download';
+  a.download = utf8 ? decodeURIComponent(utf8) : plain || `download.${blob.type.split('/')[1] || 'bin'}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

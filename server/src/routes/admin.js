@@ -17,7 +17,7 @@ import { growthSettings, saveGrowthSettings, couponView } from '../services/grow
 import { listErrors } from '../services/errorLog.js';
 import { weeklyInsights, exportWorkbook, EXPORT_KINDS } from '../services/adminReports.js';
 import { sendWorkbook } from '../lib/xlsx.js';
-import { createBackup, listBackups, restoreBackup, verifyBackup, mirrorSettings, saveMirrorDir } from '../services/backup.js';
+import { createBackup, listBackups, restoreBackup, verifyBackup, mirrorSettings, saveMirrorDir, offsiteSettings } from '../services/backup.js';
 import { retentionSettings, saveRetention, RETENTION_CHOICES } from '../services/retention.js';
 import { requireAdmin, requireRecentMfa } from '../middleware/auth.js';
 import { limits } from '../middleware/security.js';
@@ -53,6 +53,7 @@ import { adminReply, thread } from '../services/support.js';
 import { couponView as customerCouponView, customerCouponSchema, createCustomerCoupon } from '../services/customerCoupons.js';
 import { pageView as campaignPageView } from '../services/campaignPages.js';
 import { ADMIN_SCOPES, adminCan, isOwner, requireAdminScope, requireOwner } from '../middleware/adminScopes.js';
+import { listChatFlags, offPlatformSuspects } from '../services/chatGuard.js';
 
 const r = Router();
 r.use(requireAdmin);
@@ -644,7 +645,7 @@ r.delete('/companies/:id', requireRecentMfa, validate({ params: z.object({ id: z
 });
 
 // مراجعة وثائق السجل التجاري (عرض الملف الخاص + قبول/رفض)
-r.get('/companies/:id/documents/:docId', validate({ params: z.object({ id: zId, docId: zId }) }), async (req, res) => {
+r.get('/companies/:id/documents/:docId', requireRecentMfa, validate({ params: z.object({ id: zId, docId: zId }) }), async (req, res) => {
   const doc = await one(sql`SELECT * FROM commercial_documents WHERE id = ${req.v.params.docId} AND company_id = ${req.v.params.id}`);
   if (!doc) throw notFound();
   await audit(req, 'admin.document_viewed', { targetType: 'company', targetId: req.v.params.id, meta: { documentId: doc.id } });
@@ -891,7 +892,7 @@ r.get('/identity', async (_req, res) => {
     WHERE ic.status = 'pending' ORDER BY ic.created_at LIMIT 100`;
   res.json({ pending: rows.map((x) => ({ userId: x.user_id, name: x.name, email: x.email, role: x.role, company: x.company, reason: x.reason, idLast4: x.id_last4, expiresOn: x.expires_on, createdAt: x.created_at, hasPhoto: !!x.storage_key })) });
 });
-r.get('/identity/:userId/photo', validate({ params: z.object({ userId: zId }) }), async (req, res) => {
+r.get('/identity/:userId/photo', requireRecentMfa, validate({ params: z.object({ userId: zId }) }), async (req, res) => {
   const x = await one(sql`SELECT storage_key FROM identity_checks WHERE user_id = ${req.v.params.userId} AND status = 'pending'`);
   if (!x?.storage_key) throw notFound();
   await audit(req, 'admin.identity_photo_viewed', { targetType: 'user', targetId: req.v.params.userId });
@@ -952,6 +953,7 @@ r.get('/backups', async (_req, res) => {
     lastResult: job?.last_result ?? null,
     check: check ? { at: check.last_run_at, ok: !String(check.last_result || '').startsWith('error'), result: check.last_result } : null,
     mirror: await mirrorSettings(),
+    offsite: await offsiteSettings(),
   });
 });
 // فحص نسخة يدويًا (نفس الفحص الأسبوعي التلقائي)
@@ -985,8 +987,17 @@ r.put('/backups/mirror', requireRecentMfa, validate({ body: z.object({ dir: z.st
     throw err;
   }
 });
-r.post('/backups', async (req, res) => {
-  const b = await createBackup();
+// نسخة وحدة بنفس الوقت (كل نسخة تقرأ القاعدة كاملة)
+let backupRunning = false;
+r.post('/backups', requireRecentMfa, limits.backup, async (req, res) => {
+  if (backupRunning) throw new HttpError(409, 'backup_running');
+  backupRunning = true;
+  let b;
+  try {
+    b = await createBackup();
+  } finally {
+    backupRunning = false;
+  }
   await audit(req, 'admin.backup_created', { meta: { name: b.name, rows: b.rows } });
   res.status(201).json({ backup: b, backups: listBackups() });
 });
@@ -1149,6 +1160,76 @@ r.get('/fraud', async (_req, res) => {
   res.json({ phones, devices, coupons });
 });
 
+// ——— نبض المنصة (آخر 90 يوم) ———
+r.get('/pulse', async (_req, res) => {
+  const [nps] = await sql`
+    SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE score >= 9)::int AS promoters, COUNT(*) FILTER (WHERE score <= 6)::int AS detractors
+    FROM nps_responses WHERE created_at > now() - interval '90 days'`;
+  // العمولة الضايعة المتوقعة: طلبات فيها عرض سعر و5 رسايل أو أكثر وانلغت بدون دفع داخل فزعة
+  const [lost] = await sql`
+    SELECT COUNT(*)::int AS requests, COALESCE(SUM(sr.quote_amount), 0)::float8 AS amount FROM service_requests sr
+    WHERE sr.status = 'cancelled' AND sr.pay_status = 'none' AND sr.quote_amount IS NOT NULL AND sr.updated_at > now() - interval '90 days'
+      AND (SELECT COUNT(*) FROM request_messages m WHERE m.request_id = sr.id AND NOT m.is_bot) >= 5`;
+  const hours = await sql`
+    SELECT EXTRACT(isodow FROM created_at AT TIME ZONE 'Asia/Riyadh')::int AS d, EXTRACT(hour FROM created_at AT TIME ZONE 'Asia/Riyadh')::int AS h, COUNT(*)::int AS n
+    FROM service_requests WHERE created_at > now() - interval '90 days' GROUP BY 1, 2`;
+  const percent = (await serviceCommission().catch(() => null))?.regularPercent ?? 10;
+  const ab = await sql`
+    SELECT experiment, variant, SUM(views)::int AS views, SUM(converts)::int AS converts FROM ab_daily
+    WHERE day > CURRENT_DATE - 90 GROUP BY 1, 2 ORDER BY 1, 2`;
+  res.json({
+    nps: { count: nps.n, score: nps.n ? Math.round(((nps.promoters - nps.detractors) / nps.n) * 100) : null },
+    lost: { requests: lost.requests, amount: Math.round(lost.amount), commission: Math.round((lost.amount * percent) / 100) },
+    hours,
+    ab,
+  });
+});
+
+r.post('/assistant/misses/link', validate({ body: z.object({ phrase: zText(2, 200), serviceId: zId }) }), async (req, res) => {
+  const s = await one(sql`SELECT id, name_ar, name_en, keywords FROM services WHERE id = ${req.v.body.serviceId}`);
+  if (!s) throw notFound();
+  const keywords = [s.keywords, req.v.body.phrase].filter(Boolean).join(' ').slice(0, 2000);
+  await sql`UPDATE services SET keywords = ${keywords}, search_text = ${serviceSearchText({ name_ar: s.name_ar, name_en: s.name_en, keywords })}, updated_at = now() WHERE id = ${s.id}`;
+  await sql`DELETE FROM assistant_misses WHERE phrase = ${req.v.body.phrase}`;
+  await changed(req, res, 'admin.assistant_miss_linked', { targetType: 'service', targetId: s.id });
+});
+
+// ——— بحث موحد: مستخدم (اسم/إيميل/جوال)، شركة (اسم/رابط/سجل)، طلب (رقمه) — كل نوع حسب صلاحية المساعد ———
+r.get('/search', validate({ query: z.object({ q: z.string().trim().min(2).max(80) }) }), async (req, res) => {
+  const q = req.v.query.q;
+  const pat = like(q);
+  const digits = q.replace(/\D/g, '');
+  const can = (scope) => adminCan(req.user, scope);
+  const [users, companies, requests] = await Promise.all([
+    can('support')
+      ? sql`SELECT id, name, email, role FROM users WHERE name ILIKE ${pat} OR email ILIKE ${pat} ${digits.length >= 6 ? sql`OR phone LIKE ${'%' + digits.slice(-9) + '%'}` : sql``} ORDER BY id DESC LIMIT 8`
+      : [],
+    can('companies')
+      ? sql`SELECT id, name, slug, status FROM companies WHERE name ILIKE ${pat} OR slug ILIKE ${pat} ${digits.length >= 6 ? sql`OR cr_number LIKE ${digits + '%'}` : sql``} ORDER BY id DESC LIMIT 8`
+      : [],
+    can('support') ? sql`SELECT ref, status FROM service_requests WHERE ref ILIKE ${pat} ORDER BY id DESC LIMIT 8` : [],
+  ]);
+  res.json({ users, companies, requests });
+});
+
+// ——— مراقبة المحادثات: محاولات تبادل الأرقام/التواصل خارج فزعة، والإساءة والاحتيال (قواعد + ذكاء اصطناعي) ———
+r.get('/chat-flags', validate({ query: z.object({ all: z.enum(['0', '1']).default('0') }) }), async (req, res) => {
+  const [{ open, muted }] = await sql`
+    SELECT (SELECT COUNT(*) FROM chat_flags WHERE reviewed_at IS NULL)::int AS open,
+           (SELECT COUNT(*) FROM users WHERE chat_muted_until > now())::int AS muted`;
+  res.json({ flags: await listChatFlags({ open: req.v.query.all !== '1' }), suspects: await offPlatformSuspects(), open, muted });
+});
+r.post('/chat-flags/:id/reviewed', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const rows = await sql`UPDATE chat_flags SET reviewed_at = now() WHERE id = ${req.v.params.id} AND reviewed_at IS NULL RETURNING id`;
+  if (!rows.count) throw notFound();
+  res.json({ ok: true });
+});
+r.post('/chat-flags/users/:id/unmute', validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  await sql`UPDATE users SET chat_muted_until = NULL WHERE id = ${req.v.params.id}`;
+  await audit(req, 'admin.chat_unmuted', { targetType: 'user', targetId: req.v.params.id });
+  res.json({ ok: true });
+});
+
 // ——— تقرير الإيرادات الشهري (آخر 12 شهر): الاشتراكات، العمولات، بلس، وخصومات أكواد فزعة ———
 r.get('/revenue', async (_req, res) => {
   const rows = await sql`
@@ -1250,7 +1331,8 @@ r.get('/site', async (_req, res) => {
 });
 
 // أقسام حساسة: رقم واتساب/إيميل التواصل (ممكن يستخدمه محتال لو سرق الجلسة)، وتشغيل/إيقاف المزايا (مثل الدفع)
-const SENSITIVE_SITE = new Set(['contact', 'features', 'seo']);
+// ووضع الصيانة (يقفل الموقع على الكل)
+const SENSITIVE_SITE = new Set(['contact', 'features', 'seo', 'maintenance']);
 const stepUpForSensitive = (req, res, next) => (SENSITIVE_SITE.has(req.params.section) ? requireRecentMfa(req, res, next) : next());
 r.put('/site/:section', stepUpForSensitive, validate({ params: z.object({ section: z.enum(Object.keys(SITE_SCHEMAS)) }) }), async (req, res) => {
   const { section } = req.v.params;

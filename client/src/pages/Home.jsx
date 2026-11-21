@@ -24,6 +24,7 @@ import { useOffscreenPause } from '../lib/useOffscreenPause.js';
 import { OffersStrip } from '../components/Offers.jsx';
 import { recentCompanies } from '../lib/share.js';
 import { DealsStrip } from './Deals.jsx';
+import { abConvert, useVariant } from '../lib/ab.js';
 
 // نفس الترتيب الافتراضي في الخادم (HOME_SECTIONS) — الأقسام التي لم يحفظها المالك بعد تظهر في مكانها
 const DEFAULT_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
@@ -179,6 +180,7 @@ function mixed(categories, limit) {
 
 function Categories() {
   const { tr, L, locale } = useI18n();
+  const jobCta = useVariant('post_job_cta');
   const { categories, services: all } = useCatalog();
   const [active, setActive] = useState('all');
   const btns = useRef({});
@@ -212,7 +214,9 @@ function Categories() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="soft" to="/account/jobs?new=1">{tr('انشر شغلك وخذ عروض من الكل', 'Post your job and get offers')}</Button>
+          <Button variant="soft" to="/account/jobs?new=1" onClick={() => abConvert('post_job_cta')}>
+            {jobCta === 'b' ? tr('اكتب طلبك وخذ أسعار من كل الشركات', 'Describe your job and get prices from every company') : tr('انشر شغلك وخذ عروض من الكل', 'Post your job and get offers')}
+          </Button>
         </div>
       </div>
 

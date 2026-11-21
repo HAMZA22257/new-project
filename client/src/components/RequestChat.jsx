@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CalendarClock, Camera, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
+import { Bot, CalendarClock, Camera, EyeOff, Flag, Lock, ShieldCheck, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { AiWriteButton } from './AiWrite.jsx';
 import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
@@ -15,11 +15,33 @@ import { VoiceNote, VOICE_MAX_SECONDS, canRecordVoice, formatSeconds, useVoiceRe
 import { videoProblem } from '../lib/video.js';
 
 /** المحادثة داخل الطلب: العميل والشركة يتراسلون هنا بدل ما يطلعون برا المنصة */
+/** نغمة قصيرة هادية (0.15 ثانية) — المتصفح يمنعها لو المستخدم ما تفاعل مع الصفحة، فنتجاهل الخطأ */
+function ding() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.16);
+    osc.onended = () => ctx.close();
+  } catch {
+    /* بدون صوت */
+  }
+}
+
 export function RequestChat({ r, side }) {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const [text, setText] = useState('');
+  const [summary, setSummary] = useState('');
+  const [translated, setTranslated] = useState({});
   const [sending, setSending] = useState(false);
   // صورة مرفقة (العميل يصوّر المشكلة، والشركة تصوّر الشغل بعد ما تخلص)
   const [photo, setPhoto] = useState(null);
@@ -70,6 +92,13 @@ export function RequestChat({ r, side }) {
   };
   const { data } = useQuery({ queryKey: key, queryFn: () => get(`/requests/${r.ref}/messages`), refetchInterval: live ? 60_000 : 15_000 });
   const messages = data?.messages || [];
+  const lastSeen = useRef(null);
+  useEffect(() => {
+    const last = messages.at(-1);
+    if (!last) return;
+    if (lastSeen.current != null && last.id !== lastSeen.current && !last.mine) ding();
+    lastSeen.current = last.id;
+  }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
     // فتح المحادثة يخلي الرسايل مقروءة: نحدّث عدّاد الطلب
@@ -91,6 +120,17 @@ export function RequestChat({ r, side }) {
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 }
     );
     return undefined;
+  }
+
+  async function reportOutside() {
+    if (!window.confirm(tr('نبلّغ فريق فزعة إن الطرف الثاني طلب التواصل أو الدفع برا المنصة؟', 'Report that the other side asked to talk or pay outside Fazaa?'))) return;
+    try {
+      await post(`/requests/${r.ref}/report-outside`, {});
+      toast.success(tr('وصل بلاغك، شكرًا لك 🙏', 'Report received — thank you 🙏'));
+      qc.invalidateQueries({ queryKey: key });
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    }
   }
 
   async function send(e) {
@@ -127,7 +167,8 @@ export function RequestChat({ r, side }) {
     }
   }
 
-  const other = side === 'company' ? tr('العميل', 'The customer') : r.company?.name;
+  const admin = side === 'admin';
+  const other = admin ? tr('العميل والشركة', 'the customer and the company') : side === 'company' ? tr('العميل', 'The customer') : r.company?.name;
   return (
     <section className="panel overflow-hidden" aria-label={tr('المحادثة', 'Conversation')}>
       <header className="flex items-center gap-3 border-b border-[var(--line)] px-5 py-4 sm:px-6">
@@ -139,12 +180,46 @@ export function RequestChat({ r, side }) {
         )}
         <div className="min-w-0 flex-1">
           <h3 className="font-bold">{tr('المحادثة', 'Conversation')}</h3>
-          <p className="truncate text-sm text-slate-500">{tr(`رسايلك مع ${other} داخل فزعة`, `Your messages with ${other} on Fazaa`)}</p>
+          <p className="truncate text-sm text-slate-500">
+            {admin ? tr('تكتب هنا باسم «فريق فزعة» — الرسالة توصل للطرفين', 'You write as “Fazaa team” — both sides see it') : tr(`رسايلك مع ${other} داخل فزعة`, `Your messages with ${other} on Fazaa`)}
+          </p>
         </div>
       </header>
+      {/* #8 تذكير ثابت: الحماية تشتغل بس داخل فزعة، وزر بلاغ لو الطرف الثاني طلب يتعامل برا */}
+      {!admin && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--line)] bg-brand-50/60 px-5 py-2 text-[13px] text-brand-900 sm:px-6">
+          <Lock className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">{tr('الضمان واسترجاع المبلغ يشتغلون بس لما الاتفاق والدفع داخل فزعة.', 'The guarantee and refunds only work when you agree and pay inside Fazaa.')}</span>
+          <button type="button" onClick={reportOutside} className="inline-flex items-center gap-1 font-semibold text-rose-700 hover:underline">
+            <Flag className="size-3.5" /> {tr('طلب يتعامل برا؟ بلّغ', 'Asked to deal outside? Report')}
+          </button>
+        </div>
+      )}
+      {summary && (
+        <div className="border-b border-[var(--line)] bg-[var(--surface)] px-5 py-3 text-sm sm:px-6">
+          <div className="mb-1 flex items-center justify-between font-bold">
+            <span className="flex items-center gap-1.5"><Bot className="size-4 text-brand-700" /> {tr('ملخص المحادثة', 'Conversation summary')}</span>
+            <button type="button" onClick={() => setSummary('')} className="rounded-full p-1 hover:bg-[var(--mist)]" aria-label={tr('سكّر الملخص', 'Close summary')}><X className="size-4" /></button>
+          </div>
+          <p className="whitespace-pre-line text-slate-700">{summary}</p>
+        </div>
+      )}
       <ol ref={listRef} className="max-h-96 min-h-28 space-y-2.5 overflow-y-auto bg-[var(--mist)] px-4 py-4 sm:px-6">
         {messages.length === 0 && <li className="py-6 text-center text-sm text-slate-500">{tr('ما فيه رسايل للحين. اكتب أول رسالة تحت.', 'No messages yet. Write the first one below.')}</li>}
-        {messages.map((m) => (
+        {messages.map((m) =>
+          m.fazaa && !m.mine ? (
+            // رسالة «فريق فزعة» (موظف) أو «مساعد فزعة» (آلي): في النص، بلون مختلف
+            <li key={m.id} className="flex justify-center">
+              <div className="max-w-[90%] rounded-2xl bg-amber-50 px-3.5 py-2.5 text-[14px] leading-relaxed text-amber-900 ring-1 ring-amber-200">
+                <span className="mb-0.5 flex items-center gap-1 text-[11px] font-bold">
+                  {m.fazaa === 'bot' ? <Bot className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
+                  {m.fazaa === 'bot' ? tr('مساعد فزعة', 'Fazaa assistant') : tr('فريق فزعة', 'Fazaa team')}
+                </span>
+                <p className="whitespace-pre-line">{m.body}</p>
+                <span className="mt-0.5 block text-[11px] text-amber-700">{timeAgo(m.createdAt, locale)}</span>
+              </div>
+            </li>
+          ) : (
           <li key={m.id} className={cx('flex', m.mine ? 'justify-end' : 'justify-start')}>
             <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2.5 text-[15px] leading-relaxed shadow-sm', m.mine ? 'rounded-ee-md bg-brand-600 text-white' : 'rounded-es-md bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]')}>
               {m.auto && (
@@ -171,16 +246,43 @@ export function RequestChat({ r, side }) {
               )}
               {m.voice && <VoiceNote voice={m.voice} mine={m.mine} />}
               {m.video && <video src={m.video} controls playsInline preload="metadata" className="-mx-1 mb-1 max-h-72 w-[calc(100%+0.5rem)] rounded-2xl bg-black" />}
+              {m.hidden && (
+                <p className={cx('flex items-center gap-1.5 italic', m.mine ? 'text-white/85' : 'text-slate-500')}>
+                  <EyeOff className="size-4 shrink-0" /> {tr('انخفت هذي الرسالة لأنها تخالف سياسة التواصل داخل فزعة', 'This message was hidden for breaking the Fazaa contact policy')}
+                </p>
+              )}
+              {m.flagged && <span className="mb-0.5 block text-[11px] font-bold text-rose-200">{tr('مخفية عن الطرفين (مخالفة)', 'Hidden from both sides (violation)')}</span>}
               {m.body && <p className="whitespace-pre-line">{m.body}</p>}
+              {translated[m.id] && translated[m.id] !== '…' && <p className={cx('mt-1 border-t pt-1 whitespace-pre-line text-[14px]', m.mine ? 'border-white/25 text-white/90' : 'border-[var(--line)] text-slate-600')}>{translated[m.id]}</p>}
+              {!m.mine && m.body && !translated[m.id] && (
+                <button
+                  type="button"
+                  className="mt-0.5 text-[11px] font-semibold text-brand-700 hover:underline"
+                  onClick={async () => {
+                    setTranslated((t) => ({ ...t, [m.id]: '…' }));
+                    try {
+                      const res = await post(`/requests/${r.ref}/messages/${m.id}/translate`, { lang: locale === 'ur' ? 'ur' : locale === 'en' ? 'en' : /[a-z]/i.test(m.body) && !/[\u0600-\u06ff]/.test(m.body) ? 'ar' : 'en' });
+                      setTranslated((t) => ({ ...t, [m.id]: res.text }));
+                    } catch (err) {
+                      setTranslated((t) => ({ ...t, [m.id]: undefined }));
+                      toast.error(errorMessage(err, locale));
+                    }
+                  }}
+                >
+                  {translated[m.id] === '…' ? tr('يترجم…', 'Translating…') : tr('ترجم', 'Translate')}
+                </button>
+              )}
               <span className={cx('mt-0.5 block text-[11px]', m.mine ? 'text-white/70' : 'text-slate-500')}>{timeAgo(m.createdAt, locale)}</span>
             </div>
           </li>
-        ))}
+          )
+        )}
       </ol>
       {data?.canSend ? (
         <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
           {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب…`, `${other} is typing…`)}</p>}
           {side === 'company' && !r.staff && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
+          {side === 'company' && !r.staff && messages.length >= 6 && <AiWriteButton kind="summary" requestRef={r.ref} label={tr('لخّص المحادثة', 'Summarize the chat')} onResult={(res) => setSummary(res.text)} />}
           {side === 'company' && !r.staff && <AiWriteButton kind="reply" requestRef={r.ref} hint={text.trim() || undefined} label={text.trim() ? tr('رتّب ردي', 'Polish my reply') : tr('اقترح رد', 'Suggest a reply')} onResult={(res) => setText(res.text.slice(0, 1000))} />}
           {location && (
             <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
@@ -242,13 +344,17 @@ export function RequestChat({ r, side }) {
                 setPhoto(file);
               }}
             />
+            {!admin && (
             <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة أو فيديو', 'Attach a photo or video')}>
               <Camera className="size-5" />
             </button>
+            )}
+            {!admin && (
             <button type="button" onClick={shareLocation} disabled={locating} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300 disabled:opacity-60" aria-label={tr('أرسل موقعي', 'Send my location')}>
               {locating ? <Loader2 className="size-5 animate-spin" /> : <MapPin className="size-5" />}
             </button>
-            {canRecordVoice() && !photo && !voice.clip && (
+            )}
+            {!admin && canRecordVoice() && !photo && !voice.clip && (
               <button
                 type="button"
                 onClick={voice.recording ? voice.stop : voice.start}

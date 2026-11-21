@@ -6,22 +6,44 @@
 // بعد الاستعادة يجب على المستخدمين تسجيل الدخول من جديد (الجلسات لا تُنسخ احتياطيًا عمدًا).
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { config } from '../src/config.js';
 import { closeDb } from '../src/db/index.js';
 import { runMigrations } from '../src/db/migrate.js';
-import { restoreFolder } from '../src/services/backup.js';
+import { restoreFolder, fetchCloudBackup } from '../src/services/backup.js';
 
-const source = process.argv.slice(2).find((a) => !a.startsWith('--'));
-if (!source || !process.argv.includes('--yes')) {
-  console.error('Usage: npm run restore -- <backup-file-or-folder> --yes\nThis REPLACES all current data.');
+const args = process.argv.slice(2);
+const fromCloud = args.includes('--from-cloud');
+const source = args.find((a) => !a.startsWith('--'));
+if ((!source && !fromCloud) || !args.includes('--yes')) {
+  console.error(
+    'Usage: npm run restore -- <backup-file-or-folder> --yes\n' +
+      '       npm run restore -- --from-cloud [backup-name] --yes   (latest backup from the cloud bucket; needs BACKUP_S3_* and BACKUP_ENCRYPTION_KEY)\n' +
+      'This REPLACES all current data.'
+  );
   process.exit(1);
 }
-const full = path.resolve(source);
-if (!fs.existsSync(full)) {
-  console.error(`Not found: ${full}`);
-  process.exit(1);
+let full;
+let tmpRoot = null;
+if (fromCloud) {
+  try {
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fazaa-cloud-restore-'));
+    console.log('Downloading from the cloud bucket…');
+    full = await fetchCloudBackup(tmpRoot, source || null);
+    console.log(`Downloaded and decrypted ${path.basename(full)}`);
+  } catch (err) {
+    console.error(`Could not get the cloud backup: ${err.code || err.message}${err.code === 'backup_wrong_key' ? ' (wrong BACKUP_ENCRYPTION_KEY?)' : ''}`);
+    if (tmpRoot) fs.rmSync(tmpRoot, { recursive: true, force: true });
+    process.exit(1);
+  }
+} else {
+  full = path.resolve(source);
+  if (!fs.existsSync(full)) {
+    console.error(`Not found: ${full}`);
+    process.exit(1);
+  }
 }
 
 try {
@@ -40,5 +62,6 @@ try {
   console.error('Restore failed:', err.message);
   process.exitCode = 1;
 } finally {
+  if (tmpRoot) fs.rmSync(tmpRoot, { recursive: true, force: true });
   await closeDb();
 }

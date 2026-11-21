@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import sharp from 'sharp';
 import { badRequest, HttpError } from '../lib/errors.js';
 import { storage, thumbKey } from '../integrations/storage.js';
@@ -58,7 +59,18 @@ export async function processLogo(buffer) {
     throw badRequest('invalid_image');
   }
   if (!ALLOWED_IMAGE_FORMATS.has(meta.format)) throw badRequest('invalid_image');
-  const base = () => sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false }).rotate();
+  // الشعار يطلع 344px: نصغّره لـ2000px أولًا، فما ننشئ نسخة PNG بحجم الأصل (لحد 40 ميجابكسل) قبل القص
+  let work;
+  try {
+    work = await sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false })
+      .rotate()
+      .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
+      .png()
+      .toBuffer();
+  } catch {
+    throw badRequest('invalid_image');
+  }
+  const base = () => sharp(work);
   let trimmed;
   try {
     trimmed = await base().trim({ threshold: 18 }).png().toBuffer();
@@ -101,12 +113,42 @@ function isPdf(buf) {
   return buf.subarray(0, 5).toString('latin1') === '%PDF-';
 }
 
+const unhashNames = (s) => s.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+const MAX_OBJSTM_TOTAL = 60 * 1024 * 1024;
+
+/** الـPDF الحديث يخزّن الكائنات مضغوطة داخل /ObjStm، فنفكّها ونفحصها بنفس القائمة (وإلا يختبئ /JavaScript داخلها) */
+function inspectObjectStreams(raw, buf) {
+  const re = />>\s*stream\r?\n/g;
+  let seen = 0;
+  let budget = MAX_OBJSTM_TOTAL;
+  for (let m; (m = re.exec(raw)); ) {
+    if (++seen > 100_000) throw badRequest('unsafe_document');
+    // قاموس هذا الستريم فقط (بعد آخر endobj) وبأسماء مفكوكة الترميز
+    const before = unhashNames(raw.slice(Math.max(0, m.index - 600), m.index));
+    if (!/\/ObjStm\b/.test(before.slice(before.lastIndexOf('endobj') + 1))) continue;
+    const start = m.index + m[0].length;
+    const end = raw.indexOf('endstream', start);
+    if (end < 0) throw badRequest('invalid_document');
+    let inner;
+    try {
+      inner = zlib.inflateSync(buf.subarray(start, end), { maxOutputLength: Math.min(budget, 20 * 1024 * 1024) });
+    } catch {
+      // مضغوط بطريقة ما نقدر نفحصها (أو تضخيم مقصود): نرفضه بدل ما نمرره بدون فحص
+      throw badRequest('unsafe_document');
+    }
+    budget -= inner.length;
+    if (DANGEROUS_PDF.test(unhashNames(inner.toString('latin1')))) throw badRequest('unsafe_document');
+  }
+}
+
 function inspectPdf(buf) {
   if (buf.length > MAX_PDF_BYTES) throw new HttpError(413, 'file_too_large');
+  const raw = buf.toString('latin1');
   // فك ترميز أسماء PDF المشفرة (#xx) حتى لا يُخفى /JavaScript بكتابته /J#61vaScript
-  const text = buf.toString('latin1').replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  const text = unhashNames(raw);
   if (!/%%EOF\s*$/.test(text.slice(-1024))) throw badRequest('invalid_document');
   if (DANGEROUS_PDF.test(text)) throw badRequest('unsafe_document');
+  if (text.includes('ObjStm')) inspectObjectStreams(raw, buf);
 }
 
 async function scanOrReject(buffer) {
@@ -236,6 +278,7 @@ export async function sendPrivateFile(res, key, { mime, downloadName }) {
   }
   if (file.size != null) res.setHeader('Content-Length', String(file.size));
   file.stream.on('error', () => res.destroy());
+  res.on('close', () => file.stream.destroy());
   file.stream.pipe(res);
 }
 

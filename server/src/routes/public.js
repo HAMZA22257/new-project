@@ -20,6 +20,7 @@ import { notifyAdmins } from '../services/notifications.js';
 import { emailConfigured } from '../integrations/email.js';
 import { moyasarStatus } from '../integrations/moyasar.js';
 import { googleStatus } from '../integrations/google.js';
+import { turnstileStatus, requireHuman } from '../integrations/turnstile.js';
 import { publicUrl, thumbUrl } from '../integrations/storage.js';
 import { limits } from '../middleware/security.js';
 import { audit } from '../lib/audit.js';
@@ -59,7 +60,8 @@ export async function publicSettings() {
     },
     // طرق دفع الاشتراكات المتاحة الآن (بدون أي تفاصيل حساب — تظهر لصاحب الشركة فقط في صفحة الاشتراك)
     payments: { enabled: gateway.configured && site.features.subscriptions, testMode: !!gateway.testMode, bank: bankReady(await bankSettings()) && site.features.subscriptions },
-    auth: { google: googleStatus().configured },
+    // turnstileSiteKey: المفتاح العام فقط (يظهر في المتصفح عادي)؛ فاضي = الحماية مطفية
+    auth: { google: googleStatus().configured, turnstileSiteKey: turnstileStatus().siteKey },
   };
 }
 r.get('/settings', async (_req, res) => {
@@ -133,6 +135,17 @@ r.get('/track/:token', limits.search, validate({ params: z.object({ token: z.str
 });
 
 // "فين الناس بتقف": خطوة من المتصفح (مرة بالجلسة) — رقم بس
+// تجربة نسختين (A/B): التجارب المسموحة بس (عشان ما ينملي الجدول بأسماء عشوائية)
+export const EXPERIMENTS = ['post_job_cta'];
+r.post('/ab', limits.events, validate({ body: z.object({ experiment: z.enum(EXPERIMENTS), variant: z.enum(['a', 'b']), event: z.enum(['view', 'convert']) }) }), async (req, res) => {
+  const { experiment, variant, event } = req.v.body;
+  const views = event === 'view' ? 1 : 0;
+  await sql`
+    INSERT INTO ab_daily (experiment, variant, views, converts) VALUES (${experiment}, ${variant}, ${views}, ${1 - views})
+    ON CONFLICT (experiment, variant, day) DO UPDATE SET views = ab_daily.views + ${views}, converts = ab_daily.converts + ${1 - views}`;
+  res.status(204).end();
+});
+
 r.post('/funnel', limits.events, validate({ body: z.object({ step: z.enum(['visit', 'search', 'company_view', 'request_form']) }) }), async (req, res) => {
   await countStep(req.v.body.step);
   res.status(204).end();
@@ -367,6 +380,18 @@ r.get('/status', async (_req, res) => {
   res.json({ checkedAt: new Date(), services: { site: true, database: db, payments: moyasarStatus().configured, email: emailStatus().configured, assistant: aiStatus().configured } });
 });
 
+r.get('/companies/:slug/busy', validate({ params: slugParams, query: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }) }), async (req, res) => {
+  const { company: c } = await loadPublicCompany(req, req.v.params.slug);
+  const rows = await sql`
+    SELECT COALESCE(appointment_time, preferred_time) AS slot, COUNT(*)::int AS n FROM service_requests
+    WHERE company_id = ${c.id} AND status IN ('new', 'accepted', 'in_progress') AND COALESCE(appointment_date, preferred_date) = ${req.v.query.date}::date
+    GROUP BY 1`;
+  const busy = { morning: 0, afternoon: 0, evening: 0 };
+  for (const r of rows) if (r.slot in busy) busy[r.slot] = r.n;
+  const best = Object.entries(busy).sort((a, b) => a[1] - b[1])[0][0];
+  res.set('Cache-Control', 'private, max-age=60').json({ busy, best });
+});
+
 r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => {
   const { company: c, isOwner, isAdmin } = await loadPublicCompany(req, req.v.params.slug);
 
@@ -587,7 +612,8 @@ r.post(
     if (!company) throw notFound();
     if (req.user?.id !== company.owner_id) {
       const day = riyadhNow().date;
-      const visitor = hmac(`${day}|${req.user ? `u${req.user.id}` : req.ip}|${req.get('user-agent') || ''}`).slice(0, 32);
+      // بدون User-Agent في المفتاح: سكربت يغيّره كل مرة كان يضيف سجل جديد في كل طلب ويضخّم ترتيب "الأشهر"
+      const visitor = hmac(`${day}|${req.user ? `u${req.user.id}` : req.ip}`).slice(0, 32);
       await sql`
         INSERT INTO company_events (company_id, day, type, visitor) VALUES (${company.id}, ${day}, ${req.v.body.type}, ${visitor})
         ON CONFLICT DO NOTHING`;
@@ -611,6 +637,7 @@ r.post(
 r.post(
   '/contact',
   limits.contact,
+  requireHuman,
   validate({
     body: z.object({
       name: zText(2, 80),
