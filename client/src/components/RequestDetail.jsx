@@ -388,7 +388,7 @@ export default function RequestDetail({ side }) {
 
   return (
     <div className="space-y-5">
-      <Link to={backTo} className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 transition hover:text-brand-700">
+      <Link to={backTo} className="inline-flex items-center gap-1.5 py-1.5 text-sm font-semibold text-slate-600 transition hover:text-brand-700">
         <Back className="size-4" /> {tr('كل الطلبات', 'All requests')}
       </Link>
 

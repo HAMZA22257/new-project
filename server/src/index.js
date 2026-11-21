@@ -30,9 +30,10 @@ if (config.runJobs) startJobs();
 // رقم واتساب المالك المربوط (إن وُجد): يستقبل رسائل توثيق الشركات ويوثّقها تلقائيًا
 const { initWhatsappLink, stopWhatsappLink, onWhatsappMessage, onWhatsappLinkLost } = await import('./integrations/whatsappLink.js');
 {
-  const { handleIncomingWhatsapp } = await import('./services/phoneCode.js');
+  // رموز توثيق الشركات أول، والباقي لمساعد فزعة (لو شغّله المالك من لوحة الإدارة)
+  const { handleWhatsappMessage } = await import('./services/whatsappBot.js');
   const { notifyAdmins } = await import('./services/notifications.js');
-  onWhatsappMessage(handleIncomingWhatsapp);
+  onWhatsappMessage(handleWhatsappMessage);
   onWhatsappLinkLost((reason) => notifyAdmins('whatsapp_link_lost', { reason }, '/admin/system').catch(() => {}));
   initWhatsappLink();
 }

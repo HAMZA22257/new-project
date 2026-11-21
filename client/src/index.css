@@ -276,6 +276,8 @@ html[lang="ar"] .font-mono.uppercase {
   }
   .link {
     @apply font-medium text-brand-700 underline-offset-4 hover:underline;
+    /* مساحة لمس كافية (24 بكسل على الأقل) للروابط اللي تطلع كعنصر لحالها — داخل النص ما تغيّر شي */
+    padding-block: 0.25rem;
   }
   .safe-bottom {
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));

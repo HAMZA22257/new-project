@@ -284,7 +284,7 @@ test('assistant books for the customer: "book me an AC technician" opens the req
   assert.equal(sent.status, 201, JSON.stringify(sent.body));
   const again = await ask(customer, 'المكيف الثاني يطلع صوت عالي');
   assert.equal(again.cityPicker, undefined, 'no "which city?" question');
-  assert.match(again.text, /حطيت .* من طلباتك/);
+  assert.match(again.text, /حطيت .* من اللي أعرفه عنك/);
   assert.equal(again.order.cityId, city.id);
 
   // حساب الشركة ما ينفتح له حجز لحاله (الطلبات للعملاء)

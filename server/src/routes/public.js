@@ -167,7 +167,7 @@ r.post('/vitals', limits.vitals, validate({ body: vitalsBody }), async (req, res
 const assistantBody = z.object({
   message: z.string().trim().max(500),
   context: z.object({ service: z.string().max(60).nullish(), city: z.string().max(60).nullish(), problem: z.string().max(500).nullish(), book: z.boolean().nullish(), quotes: z.boolean().nullish() }).optional(),
-  history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(1000) })).max(10).optional(),
+  history: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(1000) })).max(20).optional(),
 });
 // الصورة والبصمة تجي كـ FormData: السياق وآخر المحادثة نص JSON
 const formJson = (schema) =>
@@ -427,6 +427,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
     WHERE p.company_id = ${c.id} AND p.is_active AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = p.company_id AND cs.service_id = p.service_id)
     ORDER BY p.price`;
   const showLinks = !!plan.features.websiteLink;
+  const contactsOk = isOwner || isAdmin || !!(await features()).publicContacts;
 
   const pricesBy = new Map();
   for (const p of prices) {
@@ -503,9 +504,9 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       joinedAt: c.verified_at || c.created_at,
       status: isOwner || isAdmin ? c.status : undefined,
       plan: plan.plan,
-      phone: c.phone,
-      whatsapp: c.whatsapp,
-      email: c.email,
+      // الجوال والواتساب والإيميل: لصاحب الشركة والإدارة دايمًا، وللعامة بس لو المالك فتحها من الإعدادات
+      ...(contactsOk ? { phone: c.phone, whatsapp: c.whatsapp, email: c.email } : { phone: null, whatsapp: null, email: null }),
+      // رابط الموقع والحسابات: ميزة مدفوعة في باقة Pro — تبقى حسب الباقة
       website: showLinks ? c.website : null,
       socials: showLinks ? c.socials || {} : {},
     },

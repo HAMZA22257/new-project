@@ -223,3 +223,63 @@ test('assistant exam fixes: intents before services, safety first, off-topic and
   assert.equal(matchCity('سباك ريااض', cities)?.slug, 'riyadh');
   assert.equal(matchCity('I live in Damam', cities)?.slug, 'dammam');
 });
+
+test('assistant understands dialects and keeps a per-customer memory the customer can read and erase', async () => {
+  const ask = async (message, who = ctx.client()) => (await who.post('/api/assistant', { message })).body.reply;
+  assert.equal((await ask('عايز سباك دلوقتي')).context.service, 'plumbing', 'Egyptian');
+  assert.equal((await ask('بدي كهربائي هلق')).context.service, 'electricity', 'Levantine');
+  assert.equal((await ask('ازاي ألغي الطلب')).topic, 'cancel');
+  const { unDialect } = await import('../src/services/assistant.js');
+  assert.equal(unDialect('عايز اعرف بكام التنظيف دلوقتي'), 'ابي اعرف بكم التنظيف الحين');
+
+  const customer = await registerVerified(ctx, { name: 'عميل الذاكرة' });
+  const id = (await customer.get('/api/auth/me')).body.user.id;
+  assert.match((await ask('وش تعرف عني', customer)).text, /ما عندي شي محفوظ/);
+  await ctx.sql`INSERT INTO assistant_memory (user_id, notes) VALUES (${id}, '- يحب الردود القصيرة') ON CONFLICT (user_id) DO UPDATE SET notes = EXCLUDED.notes`;
+  assert.match((await ask('وش تعرف عني', customer)).text, /الردود القصيرة/);
+  assert.equal((await ask('انسى كل شي تعرفه عني', customer)).topic, 'memory');
+  assert.equal((await ctx.sql`SELECT COUNT(*)::int AS n FROM assistant_memory WHERE user_id = ${id} AND notes <> ''`)[0].n, 0);
+});
+
+test('WhatsApp bot: off by default, answers when the owner turns it on, keeps the chat, limits a flood, and company codes still verify first', async () => {
+  const { handleWhatsappMessage, toWhatsappText, __chatsForTests } = await import('../src/services/whatsappBot.js');
+  const { setSetting, siteSetting } = await import('../src/services/settings.js');
+  const msg = (text, senderKey = '966500000001@s.whatsapp.net') => handleWhatsappMessage({ phone: '+966500000001', text, senderKey, self: false });
+  assert.equal((await msg('ابي سباك')).result, 'ignored', 'off by default (the linked number may be personal)');
+  await setSetting('site.features', { ...(await siteSetting('features')), whatsappBot: true });
+  const first = await msg('عايز سباك');
+  assert.equal(first.result, 'assistant');
+  assert.match(first.reply, /سباك/);
+  const second = await msg('في الرياض');
+  assert.match(second.reply, /الرياض/, 'the chat remembers the service from the previous message');
+  for (let i = 0; i < 20; i++) await msg('هلا', 'flood@s.whatsapp.net');
+  assert.equal((await msg('هلا', 'flood@s.whatsapp.net')).result, 'rate_limited');
+  assert.equal(toWhatsappText({ text: 'عند **مؤسسة**', links: [{ label: 'طلباتي', to: '/account/requests' }] }).split('\n')[0], 'عند *مؤسسة*');
+  __chatsForTests.clear();
+  await setSetting('site.features', { ...(await siteSetting('features')), whatsappBot: false });
+});
+
+test('company phone and WhatsApp stay off public pages unless the owner turns them on; the company itself still sees them', async () => {
+  const { setSetting, siteSetting } = await import('../src/services/settings.js');
+  await ctx.sql`UPDATE companies SET whatsapp = '+966551112233' WHERE id = ${co.companyId}`;
+  const page = async (who = ctx.client()) => (await who.get(`/api/companies/${co.slug}`)).body.company;
+  assert.equal((await page()).phone, null);
+  assert.equal((await page()).whatsapp, null);
+  const card = (await ctx.client().get('/api/search?service=ac')).body.results.find((c) => c.slug === co.slug);
+  assert.equal(card?.phone ?? null, null, 'search cards hide it too');
+  assert.ok((await page(co.owner)).whatsapp, 'the owner still sees their own number');
+  await setSetting('site.features', { ...(await siteSetting('features')), publicContacts: true });
+  assert.ok((await page()).whatsapp);
+  await setSetting('site.features', { ...(await siteSetting('features')), publicContacts: false });
+});
+
+test('the customer sees and erases the assistant memory from the account page', async () => {
+  const customer = await registerVerified(ctx, { name: 'عميل صفحة الذاكرة' });
+  const id = (await customer.get('/api/auth/me')).body.user.id;
+  assert.equal((await customer.get('/api/me/assistant-memory')).body.notes, '');
+  await ctx.sql`INSERT INTO assistant_memory (user_id, notes) VALUES (${id}, '- يحب المواعيد بعد العصر')`;
+  assert.match((await customer.get('/api/me/assistant-memory')).body.notes, /بعد العصر/);
+  assert.equal((await customer.del('/api/me/assistant-memory')).status, 200);
+  assert.equal((await customer.get('/api/me/assistant-memory')).body.notes, '');
+  assert.equal((await ctx.client().get('/api/me/assistant-memory')).status, 401, 'guests cannot read it');
+});

@@ -138,7 +138,7 @@ export function WarrantyBox({ r, side, onUpdated }) {
   if (!claim) {
     body = w.canClaim ? (
       <div className="flex flex-wrap items-center gap-3">
-        <p className="min-w-0 flex-1 text-slate-700">
+        <p className="min-w-0 flex-1 basis-56 text-slate-700">
           {side === 'customer'
             ? tr(`شغلك عليه ضمان ${w.days} يوم لين ${until}. المشكلة رجعت؟ الشركة ترجع تصلحها مجانًا.`, `Your job has a ${w.days}-day guarantee until ${until}. Problem back? The company fixes it free.`)
             : tr(`عليه ضمان ${w.days} يوم لين ${until}.`, `${w.days}-day guarantee until ${until}.`)}

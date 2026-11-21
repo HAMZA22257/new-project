@@ -61,7 +61,7 @@ test('free AI: answers what the rules miss, with a short prompt; reads photos; a
   f.append('lang', 'ar');
   const photo = await c.request('POST', '/api/assistant/photo', { form: f });
   assert.equal(photo.status, 200, JSON.stringify(photo.body));
-  assert.match(photo.body.reply.text, /يقطر/);
+  assert.match(photo.body.reply.text, /تحتاج تكييف/, 'free model: our own sentence, not its Arabic');
   assert.equal(photo.body.reply.context.service, 'ac');
   const sent = calls.find((x) => JSON.stringify(x.body.messages).includes('image_url'));
   assert.match(sent.body.messages[1].content[0].image_url.url, /^data:image\/jpeg;base64,/);
@@ -97,4 +97,11 @@ test('free AI: a short «wait a second» from the per-minute limit is retried on
   const res = await ctx.client().post('/api/assistant', { message: 'زقزقة عصفور فوق الشجرة' });
   assert.equal(res.body.reply.ai, true, JSON.stringify(res.body.reply));
   assert.equal(calls.length - before, 2, 'asked, waited, asked again');
+});
+
+test('the same general question from guests goes to the free AI once (cached), a signed-in chat is never cached', async () => {
+  const c = ctx.client();
+  const before = calls.length;
+  for (let i = 0; i < 3; i++) { const r = (await c.post('/api/assistant', { message: 'tell me something about giraffes please' })).body.reply; assert.equal(r.ai, true, JSON.stringify(r).slice(0, 300)); }
+  assert.equal(calls.length - before, 1, 'only the first one reached the AI');
 });

@@ -334,6 +334,7 @@ export function notificationText(n, tr) {
     document_rejected: [`وثيقة السجل التجاري تحتاج إعادة رفع${d.note ? `: ${d.note}` : ''}`, `Please re-upload your CR document${d.note ? `: ${d.note}` : ''}`],
     report_new: [`بلاغ جديد على ${d.company}`, `New report on ${d.company}`],
     gallery_pair_rejected: [d.reason === 'contact' ? 'صورة «قبل وبعد» فيها رقم أو وسيلة تواصل — رجّعناها صور عادية. ارفعها بدون أرقام' : 'صورتين «قبل وبعد» ما يبينون نفس المكان — رجّعناهم صور عادية في معرضك', d.reason === 'contact' ? 'A before/after photo showed contact details — it is now a normal photo' : 'Your before/after photos did not show the same place — they are now normal photos'],
+    contacts_hidden: ['تحديث مهم: جوالك وواتسابك صاروا ما يطلعون للعملاء — العملاء يطلبون منك ويكلمونك من محادثة الطلب داخل فزعة، والدفع محمي. رد على الطلبات بسرعة عشان ترتفع درجتك.', 'Important update: your phone and WhatsApp are no longer shown publicly — customers request and chat with you inside Fazaa, with protected payment. Reply fast to raise your score.'],
     winback: ['وحشتنا 👋 صار لك فترة ما طلبت — أي شي في البيت يحتاج صيانة؟ شركات موثّقة جاهزة تخدمك في فزعة', 'We miss you 👋 Anything at home need fixing? Verified companies are ready on Fazaa'],
     chat_flag_high: ['مخالفة خطيرة في محادثة (أرقام أو تواصل برا فزعة) — شوف مراقبة المحادثات', 'Serious chat violation (contact details / off-platform) — see Chat watch'],
     contact_new: [`رسالة جديدة في تواصل معنا: ${d.subject}`, `New contact message: ${d.subject}`],

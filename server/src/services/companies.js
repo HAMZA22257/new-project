@@ -1,4 +1,5 @@
 import { sql, one } from '../db/index.js';
+import { publicContactsOn } from './settings.js';
 import { wathqConfigured } from '../integrations/wathq.js';
 import { buildSearchText } from '../lib/text.js';
 import { HttpError } from '../lib/errors.js';
@@ -121,8 +122,8 @@ export function companyCard(row, extra = {}) {
     acceptsRequests: !!row.accepts_requests,
     foundedYear: row.founded_year,
     completedCount: row.completed_count || 0,
-    phone: row.phone,
-    whatsapp: row.whatsapp,
+    phone: publicContactsOn() ? row.phone : null,
+    whatsapp: publicContactsOn() ? row.whatsapp : null,
     status: row.status,
     fastReply: fastReply(row),
     // شارة Pro (مشترك في الباقة المدفوعة)

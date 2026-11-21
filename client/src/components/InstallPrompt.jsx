@@ -23,7 +23,13 @@ export default function InstallPrompt() {
 
   useEffect(() => {
     if (dismissed || isInstalled || !isPhone()) return undefined;
-    const t = setTimeout(() => setOpen(true), 1200);
+    // ما نطلع فوق نافذة ثانية مفتوحة (مثل «مبروك شركتك صارت ظاهرة»): نستنى لين تتسكر
+    let t;
+    const tryOpen = () => {
+      if (document.querySelector('[role="dialog"]')) t = setTimeout(tryOpen, 2000);
+      else setOpen(true);
+    };
+    t = setTimeout(tryOpen, 1200);
     return () => clearTimeout(t);
   }, [isInstalled]);
 

@@ -261,6 +261,11 @@ export default function CompanyCard({ company: c, comparable = false }) {
           <Button href={telHref(contact)} variant="soft" size="sm" onClick={() => trackEvent(c.slug, 'call')} className="relative z-10" aria-label={tr('اتصال', 'Call')}>
             <PhoneCall className="size-4" /> {tr('اتصال', 'Call')}
           </Button>
+        ) : c.acceptsRequests ? (
+          // الأرقام مخفية (التواصل داخل فزعة): الزر يفتح نموذج الطلب عند الشركة على طول
+          <Button to={`/companies/${c.slug}?resume=1`} variant="soft" size="sm" className="relative z-10">
+            <FileText className="size-4" /> {tr('اطلب', 'Request')}
+          </Button>
         ) : null}
       </div>
     </article>

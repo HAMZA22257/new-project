@@ -149,7 +149,22 @@ const statusCodeOf = (err) => err?.output?.statusCode ?? err?.statusCode;
 
 function messageText(B, message) {
   const m = B.normalizeMessageContent(message);
-  return m?.conversation || m?.extendedTextMessage?.text || '';
+  return m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || '';
+}
+
+/** بصمة أو صورة ← { kind, buffer } (أو null لو أكبر من الحد أو ما نزلت) */
+async function messageMedia(B, s, msg) {
+  const m = B.normalizeMessageContent(msg.message);
+  const kind = m?.audioMessage ? 'voice' : m?.imageMessage ? 'photo' : null;
+  if (!kind) return null;
+  const size = Number((m.audioMessage || m.imageMessage).fileLength || 0);
+  if (size > (kind === 'voice' ? 4 : 8) * 1024 * 1024) return null;
+  try {
+    const buffer = await B.downloadMediaMessage(msg, 'buffer', {}, { logger: undefined, reuploadRequest: s.updateMediaMessage });
+    return buffer?.length ? { kind, buffer } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** رقم المرسل الحقيقي (+966...) من بيانات واتساب نفسه — لا يمكن للمرسل تزويره */
@@ -186,10 +201,11 @@ async function handleUpsert(B, s, gen, { messages, type }) {
     const sentAt = Number(msg.messageTimestamp) * 1000;
     if (sentAt && Date.now() - sentAt > 3 * 24 * 60 * 60_000) continue;
     const text = messageText(B, msg.message);
-    if (!text) continue;
+    const media = text && !msg.message?.imageMessage ? null : await messageMedia(B, s, msg);
+    if (!text && !media) continue;
     try {
       const phone = self ? null : await senderPhone(B, s, key);
-      const { result, reply } = await incomingHandler({ phone, text, senderKey: key.remoteJid, self });
+      const { result, reply } = await incomingHandler({ phone, text, senderKey: key.remoteJid, self, media });
       if (result !== 'ignored') remember({ from: self ? 'self' : maskPhone(phone) || 'hidden', result });
       if (reply) {
         await s.readMessages([key]).catch(() => {});

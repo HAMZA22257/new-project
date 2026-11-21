@@ -208,7 +208,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
   }, [open, onClose]);
 
   // آخر المحادثة تروح مع كل رسالة/صورة/بصمة — عشان يفهمها في سياق الكلام
-  const recent = () => messages.slice(-8).filter((m) => m.text).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text).slice(0, 1000) }));
+  const recent = () => messages.slice(-16).filter((m) => m.text).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text).slice(0, 1000) }));
   const formFor = (fields) => {
     const form = new FormData();
     for (const [k, v] of Object.entries(fields)) if (v != null && v !== '') form.append(k, v instanceof Blob || typeof v === 'string' ? v : JSON.stringify(v));

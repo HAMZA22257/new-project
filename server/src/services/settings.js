@@ -21,6 +21,7 @@ export async function setSetting(key, value, userId = null, q = sql) {
     INSERT INTO platform_settings (key, value, updated_by, updated_at) VALUES (${key}, ${q.json(value)}, ${userId}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`;
   cache.set(key, { value, expires: Date.now() + CACHE_MS });
+  if (key === 'site.features') contactsPublic = !!value?.publicContacts;
 }
 
 // ——— الألوان الجاهزة: هادئة ورسمية (لون أساسي داكن + لون ثانوي خافت + خلفية محايدة) ———
@@ -106,6 +107,10 @@ const DEFAULTS = {
     subscriptions: true,
     customerRegistration: true,
     companyRegistration: true,
+    // مساعد فزعة يرد على رقم الواتساب المربوط (مقفول افتراضيًا: الرقم ممكن يكون شخصي)
+    whatsappBot: false,
+    // أرقام وواتساب وإيميل ومواقع الشركات للعامة: مقفولة افتراضيًا — التواصل والدفع داخل فزعة (عشان العمولة وحماية العميل)
+    publicContacts: false,
   },
   // الأسئلة الشائعة (تُعدّل من لوحة الإدارة). audience: customers أو companies
   faq: {
@@ -190,9 +195,14 @@ const DEFAULTS = {
   },
 };
 
+// نسخة متزامنة من «أرقام الشركات للعامة» (بطاقات الشركات تنبني بدون await) — تتحدث مع كل قراءة/حفظ للمزايا
+let contactsPublic = false;
+export const publicContactsOn = () => contactsPublic;
+
 export async function siteSetting(section) {
   const stored = (await getSetting(`site.${section}`)) || {};
   const value = { ...DEFAULTS[section], ...stored };
+  if (section === 'features') contactsPublic = !!value.publicContacts;
   if (section === 'theme') {
     // مجموعة ألوان جاهزة = ألوانها الحالية دائمًا (تحسين ألوان المجموعة يصل للموقع بدون إعادة الحفظ من لوحة الإدارة)
     if (THEME_PRESETS[value.preset]) Object.assign(value, THEME_PRESETS[value.preset]);
@@ -317,6 +327,8 @@ export const SITE_SCHEMAS = {
     subscriptions: z.boolean(),
     customerRegistration: z.boolean(),
     companyRegistration: z.boolean(),
+    whatsappBot: z.boolean().default(false),
+    publicContacts: z.boolean().default(false),
   }),
   seo: z.object({ titleAr: zText(2, 120), titleEn: zText(2, 120), descriptionAr: zText(0, 300), descriptionEn: zText(0, 300) }),
   faq: z.object({

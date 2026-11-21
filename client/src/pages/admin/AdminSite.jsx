@@ -485,6 +485,8 @@ const FEATURE_NAMES = {
   subscriptions: ['الاشتراكات المدفوعة', 'Paid subscriptions'],
   customerRegistration: ['تسجيل العملاء', 'Customer registration'],
   companyRegistration: ['تسجيل الشركات', 'Company registration'],
+  whatsappBot: ['مساعد فزعة يرد على واتساب (الرقم المربوط)', 'Fazaa assistant replies on WhatsApp (linked number)'],
+  publicContacts: ['جوال وواتساب وإيميل الشركات تظهر للعامة (مقفول = التواصل داخل فزعة بس)', 'Show company phone/WhatsApp publicly (off = contact only through Fazaa)'],
 };
 
 function FeaturesEditor({ data }) {

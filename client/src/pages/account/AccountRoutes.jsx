@@ -21,6 +21,7 @@ import { useAuth, homeFor } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { errorMessage } from '../../lib/messages.js';
 import { downloadFile, get, post, patch, put } from '../../lib/api.js';
+import AssistantMemory from '../../components/AssistantMemory.jsx';
 import { formatDate, formatPrice, timeAgo, intl } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { PushCard } from '../../components/PushCard.jsx';
@@ -497,6 +498,7 @@ function Profile() {
 
       {user.role === 'customer' && <AddressBook />}
       {user.role === 'customer' && <MonthlyReportToggle />}
+      {user.role === 'customer' && <AssistantMemory />}
       {['staff', 'company'].includes(user.role) && <IdentityCard />}
 
       <DownloadMyData />

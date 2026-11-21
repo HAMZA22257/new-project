@@ -58,7 +58,9 @@ async function freeJson({ system, messages, schema, maxTokens }) {
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(b),
       signal: AbortSignal.timeout(25_000),
-    });
+    }).catch((err) => (err?.name === 'TimeoutError' ? Promise.reject(err) : pause(800).then(() => send2(b))));
+  const send2 = (b) =>
+    fetch(`${baseUrl}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(25_000) });
   try {
     let res = await send(body);
     // بعض الموديلات ما تقبل وضع JSON — نعيد بدونه ونقرا الكائن من النص

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { customerMemory } from '../services/assistant.js';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
 import { validate, z, zText, zOptText, zMobile, optional, zId, zPage } from '../lib/validation.js';
@@ -275,6 +276,15 @@ r.put('/monthly-report', validate({ body: z.object({ enabled: z.boolean() }) }),
 });
 
 // ——— الدعم: محادثاتي مع إدارة فزعة ———
+// ذاكرة مساعد فزعة: العميل يشوفها ويمسحها
+r.get('/assistant-memory', async (req, res) => {
+  res.json({ notes: await customerMemory(req.user.id) });
+});
+r.delete('/assistant-memory', async (req, res) => {
+  await sql`DELETE FROM assistant_memory WHERE user_id = ${req.user.id}`;
+  res.json({ ok: true });
+});
+
 r.get('/support', async (req, res) => {
   const rows = await sql`SELECT * FROM contact_messages WHERE user_id = ${req.user.id} ORDER BY updated_at DESC LIMIT 50`;
   res.json({ tickets: rows.map(ticketView) });

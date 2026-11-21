@@ -65,7 +65,8 @@ export function RequestChat({ r, side }) {
   const [typing, setTyping] = useState(false);
   const lastTypingSent = useRef(0);
   useEffect(() => {
-    if (typeof EventSource === 'undefined') return undefined;
+    // الإدارة تتابع بالتحديث الدوري (البث اللحظي لطرفي الطلب بس)
+    if (typeof EventSource === 'undefined' || side === 'admin') return undefined;
     const es = new EventSource(`/api/requests/${r.ref}/live`);
     let t;
     es.onopen = () => setLive(true);
@@ -84,7 +85,7 @@ export function RequestChat({ r, side }) {
       clearTimeout(t);
       es.close();
     };
-  }, [r.ref, qc]);
+  }, [r.ref, qc, side]);
   const sendTyping = () => {
     if (Date.now() - lastTypingSent.current < 3000) return;
     lastTypingSent.current = Date.now();
@@ -381,7 +382,7 @@ export function RequestChat({ r, side }) {
                 className="input max-h-36 min-h-11 resize-none rounded-[22px]! py-2.5"
               />
             </label>
-            <Button type="submit" loading={sending} disabled={(!text.trim() && !photo && !location && !voice.clip) || voice.recording} className="size-11 rounded-full! p-0" aria-label={tr('أرسل', 'Send')}>
+            <Button type="submit" loading={sending} disabled={(!text.trim() && !photo && !location && !voice.clip) || voice.recording} className="size-11 rounded-full! p-0!" aria-label={tr('أرسل', 'Send')}>
               {!sending && <Send className="size-4.5 rtl:-scale-x-100" />}
             </Button>
           </div>

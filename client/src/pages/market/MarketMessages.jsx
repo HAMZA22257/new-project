@@ -208,7 +208,7 @@ function ThreadView({ id }) {
                 if (e.key === 'Enter' && !e.shiftKey) send(e);
               }}
             />
-            <Button type="submit" loading={sending} disabled={!body.trim() && !photo} className="size-11 rounded-full! p-0" aria-label={tr('أرسل', 'Send')}>{!sending && <Send className="size-4.5 rtl:-scale-x-100" />}</Button>
+            <Button type="submit" loading={sending} disabled={!body.trim() && !photo} className="size-11 rounded-full! p-0!" aria-label={tr('أرسل', 'Send')}>{!sending && <Send className="size-4.5 rtl:-scale-x-100" />}</Button>
           </div>
         </form>
       )}
