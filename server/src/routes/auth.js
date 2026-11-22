@@ -23,8 +23,8 @@ import { trackDevice, listDevices, forgetDevice, deviceLabel } from '../services
 import { notify } from '../services/notifications.js';
 
 const r = Router();
+const MAX_FAILED_WEEK = 10;
 
-const MAX_FAILED = 5;
 
 async function issueAuthToken(userId, purpose, ttlMs, q = sql) {
   await q`DELETE FROM auth_tokens WHERE user_id = ${userId} AND purpose = ${purpose}`;
@@ -245,6 +245,7 @@ r.post('/change-email', requireAuth, limits.emailResend, validate({ body: z.obje
 r.post(
   '/login',
   limits.login,
+  limits.loginAccount,
   requireHuman,
   validate({
     body: z.object({
@@ -269,12 +270,15 @@ r.post(
 
     const ok = await verifyPassword(password, user.password_hash);
     if (!ok) {
-      // قفل متصاعد: 15 دقيقة ثم 30 ثم 60... بحد أقصى 24 ساعة (العداد يُحدّث ذريًا لمنع التجاوز بالطلبات المتزامنة)
+      // قرار المالك: أكثر من 10 محاولات فاشلة خلال 7 أيام تقفل الحساب 7 أيام (يفكّه تغيير كلمة المرور أو الإدارة).
+      // العداد يبدأ من جديد لو مرّ أسبوع على أول محاولة، ويُحدّث ذريًا ضد الطلبات المتزامنة.
       const [{ failed_logins: failed }] = await sql`
-        UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ${user.id} RETURNING failed_logins`;
-      if (failed >= MAX_FAILED) {
-        const minutes = Math.min(15 * 2 ** (failed - MAX_FAILED), 24 * 60);
-        await sql`UPDATE users SET locked_until = ${addMs(minutes * MINUTE)} WHERE id = ${user.id}`;
+        UPDATE users SET
+          failed_logins = CASE WHEN failed_window_start IS NULL OR failed_window_start < now() - interval '7 days' THEN 1 ELSE failed_logins + 1 END,
+          failed_window_start = CASE WHEN failed_window_start IS NULL OR failed_window_start < now() - interval '7 days' THEN now() ELSE failed_window_start END
+        WHERE id = ${user.id} RETURNING failed_logins`;
+      if (failed > MAX_FAILED_WEEK) {
+        await sql`UPDATE users SET locked_until = ${addMs(7 * 24 * 60 * MINUTE)} WHERE id = ${user.id}`;
       }
       await audit(req, 'auth.login_failed', { actorId: user.id, targetType: 'user', targetId: user.id, meta: { failed } });
       throw new HttpError(401, 'invalid_credentials');

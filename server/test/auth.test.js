@@ -101,9 +101,40 @@ test('login: same error for unknown user and wrong password; progressive lockout
   const locked = await c.post('/api/auth/login', { email, password: 'Strong#Pass2026' });
   assert.equal(locked.status, 429);
   assert.equal(locked.body.error.code, 'account_locked');
+  // القفل على (العنوان + البريد) فقط: الحساب نفسه غير مقفول، فصاحبه من جهاز آخر يدخل عادي
   const [u] = await ctx.sql`SELECT failed_logins, locked_until FROM users WHERE email = ${email}`;
   assert.equal(u.failed_logins, 5);
-  assert.ok(u.locked_until > new Date());
+  assert.equal(u.locked_until, null);
+  // البريد غير الموجود يُقفل بنفس الطريقة، فالرد لا يكشف وجود الحساب
+  const ghost = uniqueEmail();
+  for (let i = 0; i < 5; i++) await c.post('/api/auth/login', { email: ghost, password: 'whatever123' });
+  const ghostLocked = await c.post('/api/auth/login', { email: ghost, password: 'whatever123' });
+  assert.equal(ghostLocked.body.error.code, 'account_locked');
+});
+
+test('login: more than 10 failures within 7 days locks the account itself; an older window starts over', async () => {
+  const email = uniqueEmail();
+  await registerVerified(ctx, { email });
+  // 10 فاشلة سابقًا (من عناوين مختلفة) — الحادية عشرة تقفل الحساب
+  await ctx.sql`UPDATE users SET failed_logins = 10, failed_window_start = now() - interval '2 days' WHERE email = ${email}`;
+  const c = ctx.client();
+  assert.equal((await c.post('/api/auth/login', { email, password: 'Wrong#Pass2026' })).status, 401);
+  const locked = await c.post('/api/auth/login', { email, password: 'Strong#Pass2026' });
+  assert.equal(locked.status, 429);
+  assert.equal(locked.body.error.code, 'account_locked');
+  const [u] = await ctx.sql`SELECT failed_logins, locked_until FROM users WHERE email = ${email}`;
+  assert.equal(u.failed_logins, 11);
+  assert.ok(u.locked_until > new Date(Date.now() + 6 * 24 * 3600e3));
+
+  // نافذة أقدم من أسبوع: العداد يبدأ من 1 ولا قفل
+  const email2 = uniqueEmail();
+  await registerVerified(ctx, { email: email2 });
+  await ctx.sql`UPDATE users SET failed_logins = 10, failed_window_start = now() - interval '8 days' WHERE email = ${email2}`;
+  assert.equal((await c.post('/api/auth/login', { email: email2, password: 'Wrong#Pass2026' })).status, 401);
+  const [u2] = await ctx.sql`SELECT failed_logins, locked_until FROM users WHERE email = ${email2}`;
+  assert.equal(u2.failed_logins, 1);
+  assert.equal(u2.locked_until, null);
+  assert.equal((await c.post('/api/auth/login', { email: email2, password: 'Strong#Pass2026' })).status, 200);
 });
 
 test('logout destroys the server-side session', async () => {

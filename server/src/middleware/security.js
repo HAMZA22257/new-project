@@ -143,17 +143,21 @@ class PostgresStore {
 // في الاختبارات تُرفع الحدود (عدا اختبار تحديد المعدل نفسه الذي يضبط RATE_LIMIT_FACTOR=1)
 const factor = Number(process.env.RATE_LIMIT_FACTOR || (config.isTest ? 1000 : 1));
 
-function limiter(name, { windowMs, limit, byUser = false, shared = false, onlyFailed = false, code = 'too_many_requests' }) {
+function limiter(name, { windowMs, limit, byUser = false, shared = false, onlyFailed = false, code = 'too_many_requests', key, exact = false }) {
   return rateLimit({
     windowMs,
-    limit: Math.max(1, Math.round(limit * factor)),
+    limit: exact ? limit : Math.max(1, Math.round(limit * factor)),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     store: shared ? new PostgresStore(name) : undefined,
     passOnStoreError: false,
     skipSuccessfulRequests: onlyFailed,
     // req.ip يكون فاضي لو الزائر قفل الاتصال قبل ما نوصل للطلب — بدونه المكتبة تطيح بخطأ 500
-    keyGenerator: (req) => (byUser && req.user ? `u:${req.user.id}` : ipKeyGenerator(req.ip || req.socket?.remoteAddress || '0.0.0.0')),
+    keyGenerator: (req) => {
+      const ip = ipKeyGenerator(req.ip || req.socket?.remoteAddress || '0.0.0.0');
+      if (key) return `${ip}|${key(req)}`;
+      return byUser && req.user ? `u:${req.user.id}` : ip;
+    },
     handler: (_req, res, _next, options) => {
       res.status(429).json({ error: { code, retryAfter: Math.ceil(options.windowMs / 1000) } });
     },
@@ -174,6 +178,12 @@ export const limits = {
   admin: limiter('admin', { windowMs: 15 * MIN, limit: 1500, byUser: true }),
   // حساسة (مشتركة عبر PostgreSQL)
   login: limiter('login', { windowMs: 15 * MIN, limit: 20, shared: true }),
+  // قفل لكل (عنوان + بريد): 5 محاولات فاشلة تقفل المهاجم فقط، وصاحب الحساب من جهازه يدخل عادي.
+  // يُحسب للبريد غير الموجود أيضًا فلا يكشف الرد وجود الحساب. exact: نفس الحد حتى في الاختبارات.
+  loginAccount: limiter('login-acct', {
+    windowMs: 15 * MIN, limit: 5, shared: true, onlyFailed: true, exact: true, code: 'account_locked',
+    key: (req) => String(req.body?.email ?? '').trim().toLowerCase().slice(0, 254),
+  }),
   mfa: limiter('mfa', { windowMs: 15 * MIN, limit: 15, shared: true }),
   register: limiter('register', { windowMs: 60 * MIN, limit: 10, shared: true }),
   passwordReset: limiter('reset', { windowMs: 60 * MIN, limit: 6, shared: true }),

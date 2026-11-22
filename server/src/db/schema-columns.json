@@ -1304,6 +1304,7 @@
 "users.email",
 "users.email_verified_at",
 "users.failed_logins",
+"users.failed_window_start",
 "users.google_sub",
 "users.id",
 "users.invited_by_company",
