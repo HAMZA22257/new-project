@@ -1656,10 +1656,6 @@ html:not(.intro-done) :is(.animate-rise, .intro-item, .rm-node, .rm-pin, .rm-rou
 .page-enter {
   animation: fade-in 0.28s ease-out backwards;
 }
-/* الانتقال بين الصفحات: ظهور خفيف بدون تحريك الصفحة كلها (الحركة الحقيقية تحصل لكل قسم وقت ما توصله) */
-.route-enter {
-  animation: fade-in 0.25s ease-out backwards;
-}
 .animate-pop {
   animation: pop-in 0.18s ease-out backwards;
   transform-origin: top;
@@ -2163,4 +2159,43 @@ html[lang="ur"] body {
 @keyframes app-push-ltr {
   from { opacity: 0; transform: translateX(28px); }
   to { opacity: 1; transform: none; }
+}
+
+/* ——— حركات إضافية (تحويل وشفافية بس، فما تعلّق السكرول) ——— */
+/* الانتقال بين الصفحات: ظهور مع صعود خفيف */
+@keyframes route-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.route-enter {
+  animation: route-rise 0.32s var(--ease-out, ease-out) backwards;
+}
+/* ضغطة محسوسة على البطاقات والروابط القابلة للضغط (مثل التطبيقات) */
+:is(a, button).card,
+:is(a, button).panel,
+.bottom-nav-link,
+.app-bar-btn {
+  transition: transform 0.18s var(--ease-out, ease-out), box-shadow 0.25s ease, background-color 0.2s ease, color 0.2s ease;
+}
+:is(a, button).card:active,
+:is(a, button).panel:active {
+  transform: scale(0.985);
+}
+.bottom-nav-link:active,
+.app-bar-btn:active {
+  transform: scale(0.92);
+}
+/* على الكمبيوتر: البطاقة القابلة للضغط ترتفع شوي عند المرور عليها */
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button).card:hover,
+  :is(a, button).panel:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px -18px rgb(16 36 28 / 0.35);
+  }
 }

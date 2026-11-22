@@ -91,3 +91,29 @@ html.no-splash #splash {
     transform: none;
   }
 }
+/* رسالة «حاول مرة ثانية» لو الموقع تأخر في الفتح (حارس الشاشة البيضاء في theme-init.js) */
+#boot-retry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 0 24px;
+  text-align: center;
+  font: 500 15px/1.6 system-ui, sans-serif;
+  color: #344054;
+  animation: splash-fade 0.4s ease both;
+}
+[data-theme="dark"] #boot-retry {
+  color: #d0d5dd;
+}
+#boot-retry button {
+  min-height: 44px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #12b76a;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
