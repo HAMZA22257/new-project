@@ -275,6 +275,8 @@ export default function Assistant({ open, onClose, initialMessage }) {
     const message = String(raw ?? text).trim().slice(0, 500);
     if (busy || (!message && !greet)) return;
     setText('');
+    if (inputRef.current) inputRef.current.style.height = '';
+    if (message) navigator.vibrate?.(8);
     const history = greet ? [] : recent();
     if (message) setMessages((list) => [...list, { id: Date.now(), role: 'user', text: message }]);
     setBusy(true);
@@ -374,17 +376,19 @@ export default function Assistant({ open, onClose, initialMessage }) {
         </button>
       </header>
 
-      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4" aria-live="polite">
+      <div ref={listRef} className="chat-list flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4" aria-live="polite">
         {messages.map((m) =>
           m.role === 'user' ? (
-            <div key={m.id} className="ms-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl rounded-ee-md bg-brand-600 px-3.5 py-2 text-[15px] text-white">
+            <div key={m.id} className="chat-in ms-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl rounded-ee-md bg-brand-600 px-3.5 py-2 text-[15px] text-white shadow-sm">
               {m.photo && <img src={m.photo} alt="" className="-mx-1 mb-1.5 max-h-48 rounded-xl object-cover" onError={(e) => e.currentTarget.remove()} />}
               {m.voice && <VoiceNote voice={m.voice} mine />}
               {m.pending ? <span className="text-sm text-white/80">{tr('أسمع البصمة…', 'Listening…')}</span> : m.voice ? m.text && <span className="block text-sm text-white/90">«{m.text}»</span> : m.text}
             </div>
           ) : (
-            <div key={m.id} className={cx('space-y-2', wide ? 'max-w-[80%]' : 'max-w-[94%]')}>
-              <p className={cx('w-fit rounded-2xl rounded-es-md px-3.5 py-2.5 text-[15px] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
+            <div key={m.id} className={cx('chat-in relative space-y-2 ps-9', wide ? 'max-w-[84%]' : 'max-w-[96%]')}>
+              {/* صورة المساعد جنب رده (مثل تطبيقات الشات) */}
+              <img src="/brand/icon-192.png" alt="" width="28" height="28" className="absolute start-0 top-0.5 size-7 rounded-full shadow-sm ring-1 ring-[var(--line)]" />
+              <p className={cx('w-fit rounded-2xl rounded-ss-md px-3.5 py-2.5 text-[15px] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
                 <RichText text={m.text} />
                 {!m.error && typeof window !== 'undefined' && 'speechSynthesis' in window && (
                   <button type="button" onClick={() => speak(m.text, locale)} className="ms-1.5 inline-flex align-middle text-slate-500 hover:text-brand-700" aria-label={tr('اسمع الرد', 'Listen to the reply')}>
@@ -526,7 +530,11 @@ export default function Assistant({ open, onClose, initialMessage }) {
               rows={1}
               maxLength={500}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                e.target.style.height = 'auto';
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 130)}px`;
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();

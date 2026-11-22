@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CalendarClock, Camera, EyeOff, Flag, Lock, ShieldCheck, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
+import { Bot, CalendarClock, Camera, Check, CheckCheck, EyeOff, Flag, Lock, ShieldCheck, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { AiWriteButton } from './AiWrite.jsx';
 import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
@@ -9,7 +9,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
 import { get, post, upload } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
-import { formatDate, timeAgo, intl, hijriDate } from '../lib/format.js';
+import { formatDate, intl, hijriDate } from '../lib/format.js';
 import { UserAvatar } from './ProfileCard.jsx';
 import { VoiceNote, VOICE_MAX_SECONDS, canRecordVoice, formatSeconds, useVoiceRecorder } from './VoiceNote.jsx';
 import { videoProblem } from '../lib/video.js';
@@ -35,12 +35,26 @@ function ding() {
   }
 }
 
+/** فاصل اليوم: «اليوم» / «أمس» / التاريخ — بس لما يتغير اليوم عن الرسالة اللي قبلها */
+function dayLabel(iso, prevIso, tr, locale) {
+  const d = new Date(iso);
+  if (prevIso && new Date(prevIso).toDateString() === d.toDateString()) return null;
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86_400_000);
+  if (d.toDateString() === today.toDateString()) return tr('اليوم', 'Today');
+  if (d.toDateString() === yesterday.toDateString()) return tr('أمس', 'Yesterday');
+  return formatDate(iso, locale);
+}
+const clock = (iso, locale) => intl('DateTimeFormat', locale === 'ar' ? 'ar-SA-u-nu-latn' : 'en-GB', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+
 export function RequestChat({ r, side }) {
   const { tr, locale } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const [text, setText] = useState('');
   const [summary, setSummary] = useState('');
+  const [zoom, setZoom] = useState(null);
+  const inputRef = useRef(null);
   const [translated, setTranslated] = useState({});
   const [sending, setSending] = useState(false);
   // صورة مرفقة (العميل يصوّر المشكلة، والشركة تصوّر الشغل بعد ما تخلص)
@@ -100,8 +114,16 @@ export function RequestChat({ r, side }) {
     if (lastSeen.current != null && last.id !== lastSeen.current && !last.mine) ding();
     lastSeen.current = last.id;
   }, [messages]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [newBelow, setNewBelow] = useState(false);
+  const nearBottom = () => { const el = listRef.current; return !el || el.scrollHeight - el.scrollTop - el.clientHeight < 120; };
+  const toBottom = (smooth) => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  const firstLoad = useRef(true);
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+    if (firstLoad.current || messages.at(-1)?.mine || nearBottom()) {
+      toBottom(!firstLoad.current);
+      setNewBelow(false);
+    } else setNewBelow(true);
+    if (messages.length) firstLoad.current = false;
     // فتح المحادثة يخلي الرسايل مقروءة: نحدّث عدّاد الطلب
     if (r.unreadMessages) qc.invalidateQueries({ queryKey: ['request', r.ref] });
   }, [messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -138,6 +160,7 @@ export function RequestChat({ r, side }) {
     e.preventDefault();
     const body = text.trim();
     if ((!body && !photo && !location && !voice.clip) || voice.recording) return;
+    navigator.vibrate?.(8);
     setSending(true);
     try {
       if (photo || voice.clip) {
@@ -157,6 +180,7 @@ export function RequestChat({ r, side }) {
         await post(`/requests/${r.ref}/messages`, { body, ...(location || {}) });
       }
       setText('');
+      if (inputRef.current) inputRef.current.style.height = '';
       setPhoto(null);
       setLocation(null);
       voice.clear();
@@ -205,33 +229,43 @@ export function RequestChat({ r, side }) {
           <p className="whitespace-pre-line text-slate-700">{summary}</p>
         </div>
       )}
-      <ol ref={listRef} className="max-h-96 min-h-28 space-y-2.5 overflow-y-auto bg-[var(--mist)] px-4 py-4 sm:px-6">
+      <div className="relative">
+      <ol ref={listRef} onScroll={() => newBelow && nearBottom() && setNewBelow(false)} className="chat-list max-h-[min(62dvh,38rem)] min-h-40 overflow-y-auto overscroll-contain bg-[var(--mist)] px-3 py-4 sm:px-6">
         {messages.length === 0 && <li className="py-6 text-center text-sm text-slate-500">{tr('ما فيه رسايل للحين. اكتب أول رسالة تحت.', 'No messages yet. Write the first one below.')}</li>}
-        {messages.map((m) =>
+        {messages.map((m, i) => {
+          const prev = messages[i - 1];
+          const day = dayLabel(m.createdAt, prev?.createdAt, tr, locale);
+          const grouped = !day && prev && prev.side === m.side && !prev.fazaa && !m.fazaa && new Date(m.createdAt) - new Date(prev.createdAt) < 3 * 60_000;
+          return [
+            day && (
+              <li key={`d${m.id}`} className="sticky top-0 z-10 flex justify-center py-2" aria-hidden="false">
+                <span className="rounded-full bg-[var(--surface)]/90 px-3 py-1 text-xs font-semibold text-slate-600 shadow-sm ring-1 ring-[var(--line)] backdrop-blur">{day}</span>
+              </li>
+            ),
           m.fazaa && !m.mine ? (
             // رسالة «فريق فزعة» (موظف) أو «مساعد فزعة» (آلي): في النص، بلون مختلف
-            <li key={m.id} className="flex justify-center">
+            <li key={m.id} className="chat-in mt-3 flex justify-center">
               <div className="max-w-[90%] rounded-2xl bg-amber-50 px-3.5 py-2.5 text-[14px] leading-relaxed text-amber-900 ring-1 ring-amber-200">
                 <span className="mb-0.5 flex items-center gap-1 text-[11px] font-bold">
                   {m.fazaa === 'bot' ? <Bot className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
                   {m.fazaa === 'bot' ? tr('مساعد فزعة', 'Fazaa assistant') : tr('فريق فزعة', 'Fazaa team')}
                 </span>
                 <p className="whitespace-pre-line">{m.body}</p>
-                <span className="mt-0.5 block text-[11px] text-amber-700">{timeAgo(m.createdAt, locale)}</span>
+                <span className="mt-0.5 block text-[11px] text-amber-700">{clock(m.createdAt, locale)}</span>
               </div>
             </li>
           ) : (
-          <li key={m.id} className={cx('flex', m.mine ? 'justify-end' : 'justify-start')}>
-            <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2.5 text-[15px] leading-relaxed shadow-sm', m.mine ? 'rounded-ee-md bg-brand-600 text-white' : 'rounded-es-md bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]')}>
+          <li key={m.id} className={cx('chat-in flex', grouped ? 'mt-1' : 'mt-3', m.mine ? 'justify-end' : 'justify-start')}>
+            <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2 text-[15px] leading-relaxed shadow-sm', m.mine ? 'bg-brand-600 text-white' : 'bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]', !grouped && (m.mine ? 'rounded-ee-md' : 'rounded-es-md'))}>
               {m.auto && (
                 <span className={cx('mb-0.5 flex items-center gap-1 text-[11px] font-bold', m.mine ? 'text-white/80' : 'text-brand-700')}>
                   <Bot className="size-3.5" /> {tr('رد تلقائي', 'Auto-reply')}
                 </span>
               )}
               {m.photo && (
-                <a href={m.photo} target="_blank" rel="noopener noreferrer" className="-mx-1 mb-1 block overflow-hidden rounded-2xl">
+                <button type="button" onClick={() => setZoom(m.photo)} className="-mx-1 mb-1 block w-[calc(100%+0.5rem)] overflow-hidden rounded-2xl" aria-label={tr('كبّر الصورة', 'Enlarge photo')}>
                   <img src={`${m.photo}?size=thumb`} alt={tr('صورة في المحادثة', 'Photo in the conversation')} loading="lazy" className="max-h-64 w-full object-cover" />
-                </a>
+                </button>
               )}
               {m.location && (
                 <a
@@ -273,12 +307,28 @@ export function RequestChat({ r, side }) {
                   {translated[m.id] === '…' ? tr('يترجم…', 'Translating…') : tr('ترجم', 'Translate')}
                 </button>
               )}
-              <span className={cx('mt-0.5 block text-[11px]', m.mine ? 'text-white/70' : 'text-slate-500')}>{timeAgo(m.createdAt, locale)}</span>
+              <span className={cx('mt-0.5 flex items-center justify-end gap-1 text-[11px] tabular-nums', m.mine ? 'text-white/75' : 'text-slate-500')}>
+                {clock(m.createdAt, locale)}
+                {m.mine && (m.read ? <CheckCheck className="size-3.5 text-sky-200" aria-label={tr('انقرت', 'Read')} /> : <Check className="size-3.5" aria-label={tr('وصلت', 'Delivered')} />)}
+              </span>
             </div>
           </li>
-          )
-        )}
+          ),
+          ];
+        })}
       </ol>
+      {newBelow && (
+        <button type="button" onClick={() => { toBottom(true); setNewBelow(false); }} className="absolute bottom-3 start-1/2 z-10 -translate-x-1/2 rtl:translate-x-1/2 rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white shadow-lg">
+          {tr('رسائل جديدة ↓', 'New messages ↓')}
+        </button>
+      )}
+      </div>
+      {zoom && (
+        <div role="dialog" aria-modal="true" aria-label={tr('الصورة', 'Photo')} className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-3" onClick={() => setZoom(null)}>
+          <img src={zoom} alt={tr('صورة في المحادثة', 'Photo in the conversation')} className="max-h-full max-w-full rounded-xl object-contain" />
+          <button type="button" className="absolute end-4 top-4 rounded-full bg-white/15 p-2 text-white" aria-label={tr('سكّر', 'Close')}><X className="size-6" /></button>
+        </div>
+      )}
       {data?.canSend ? (
         <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
           {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب…`, `${other} is typing…`)}</p>}
@@ -371,8 +421,11 @@ export function RequestChat({ r, side }) {
                 rows={1}
                 maxLength={1000}
                 value={text}
+                ref={inputRef}
                 onChange={(e) => {
                   setText(e.target.value);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
                   if (e.target.value) sendTyping();
                 }}
                 onKeyDown={(e) => {
