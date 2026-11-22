@@ -466,6 +466,12 @@ export default function Header() {
                 </div>
               )}
             </div>
+            {/* في التطبيق المثبّت الفوتر مخفي: الروابط القانونية هنا */}
+            <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+              <Link to="/terms" className="link">{tr('الشروط والأحكام', 'Terms of use')}</Link>
+              <Link to="/privacy" className="link">{tr('سياسة الخصوصية', 'Privacy policy')}</Link>
+              <Link to="/contact" className="link">{tr('تواصل معنا', 'Contact us')}</Link>
+            </p>
           </nav>
         </div>
       )}

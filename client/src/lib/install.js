@@ -9,6 +9,10 @@ const emit = () => listeners.forEach((l) => l());
 
 export function initInstall() {
   if (typeof window === 'undefined') return;
+  // مفتوح كتطبيق مثبّت: كلاس «app» على الصفحة (التنسيقات في index.css تخفي شكل الموقع)
+  const markApp = () => document.documentElement.classList.toggle('app', standalone());
+  markApp();
+  window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change', markApp);
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferred = e;
