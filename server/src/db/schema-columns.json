@@ -1027,6 +1027,7 @@
 "request_messages.lat",
 "request_messages.lng",
 "request_messages.read_at",
+"request_messages.reply_to_id",
 "request_messages.request_id",
 "request_messages.sender_id",
 "request_messages.sender_side",

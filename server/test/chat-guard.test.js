@@ -283,3 +283,16 @@ test('the customer sees and erases the assistant memory from the account page', 
   assert.equal((await customer.get('/api/me/assistant-memory')).body.notes, '');
   assert.equal((await ctx.client().get('/api/me/assistant-memory')).status, 401, 'guests cannot read it');
 });
+
+test('replying to a message keeps a short quote of it, and only messages of the same request can be quoted', async () => {
+  const customer = await registerVerified(ctx, { name: 'عميل الردود' });
+  const ref = await newRequest(customer);
+  const first = (await co.owner.post(`/api/requests/${ref}/messages`, { body: 'نقدر نجيك بكرة الساعة 5' })).body.message;
+  const reply = await customer.post(`/api/requests/${ref}/messages`, { body: 'تمام، يناسبني', replyTo: first.id });
+  assert.equal(reply.status, 201, JSON.stringify(reply.body));
+  assert.equal(reply.body.message.reply.body, 'نقدر نجيك بكرة الساعة 5');
+  const list = (await co.owner.get(`/api/requests/${ref}/messages`)).body.messages;
+  assert.equal(list.at(-1).reply.id, first.id);
+  const otherRef = await newRequest(await registerVerified(ctx, { name: 'عميل ثاني' }));
+  assert.equal((await co.owner.post(`/api/requests/${otherRef}/messages`, { body: 'هلا', replyTo: first.id })).status, 422, 'a message from another request cannot be quoted');
+});

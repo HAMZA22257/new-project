@@ -1061,7 +1061,11 @@ r.post(
 );
 
 // ——— الرسايل داخل الطلب (بين العميل والشركة، بدل التواصل برا المنصة) — نص أو صورة ———
-const messageView = (m, side, ref) => {
+/** مقتطف الرسالة اللي ينرد عليها (والمخفية ما يطلع نصها إلا للإدارة) */
+const replyView = (t, side) =>
+  t ? { id: t.id, side: t.sender_side, body: t.hidden_at && side !== 'admin' ? '' : String(t.body || '').slice(0, 140), photo: !!t.image_key, voice: !!t.voice_key, hidden: !!t.hidden_at && side !== 'admin' } : null;
+
+const messageView = (m, side, ref, byId = null) => {
   // انخفت لأنها مخالفة (أرقام/تواصل خارجي/احتيال) — الإدارة بس تشوف الأصل
   const hidden = m.hidden_at && side !== 'admin';
   return {
@@ -1080,6 +1084,7 @@ const messageView = (m, side, ref) => {
     video: !hidden && m.video_key ? `/api/requests/${ref}/messages/${m.id}/video` : null,
     createdAt: m.created_at,
     read: !!m.read_at,
+    reply: m.reply_to_id ? replyView(byId?.get(m.reply_to_id), side) || { id: m.reply_to_id, missing: true } : null,
   };
 };
 
@@ -1087,10 +1092,11 @@ r.get('/:ref/messages', requireAuth, validate({ params: z.object({ ref: zRef }) 
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   // آخر 300 رسالة (مو أول 300، وإلا الجديد ما يطلع في المحادثة الطويلة)
   const rows = (await sql`SELECT * FROM request_messages WHERE request_id = ${row.id} ORDER BY created_at DESC, id DESC LIMIT 300`).reverse();
+  const byId = new Map(rows.map((m) => [m.id, m]));
   if (side !== 'admin') {
     await sql`UPDATE request_messages SET read_at = now() WHERE request_id = ${row.id} AND sender_side <> ${side} AND read_at IS NULL`;
   }
-  res.json({ canSend: MESSAGE_OPEN.includes(row.status), staff: side === 'admin', messages: rows.map((m) => messageView(m, side, row.ref)) });
+  res.json({ canSend: MESSAGE_OPEN.includes(row.status), staff: side === 'admin', messages: rows.map((m) => messageView(m, side, row.ref, byId)) });
 });
 
 // صورة الرسالة: ملف خاص لطرفي الطلب فقط (size=thumb للنسخة الصغيرة داخل المحادثة)
@@ -1404,6 +1410,8 @@ r.post(
       lng: optional(z.coerce.number().min(34).max(57)),
       // طول البصمة بالثواني (للعرض بس)
       voiceSeconds: optional(z.coerce.number().int().min(1).max(120)),
+      // الرد على رسالة معيّنة من نفس الطلب
+      replyTo: optional(z.coerce.number().int().positive()),
     }),
     req.body || {}
   );
@@ -1426,15 +1434,19 @@ r.post(
   const [{ n }] = await sql`
     SELECT COUNT(*)::int AS n FROM request_messages WHERE request_id = ${row.id} AND sender_id = ${req.user.id} AND created_at > now() - interval '1 hour'`;
   if (n >= 30) throw new HttpError(429, 'too_many_messages');
+  // الرسالة المردود عليها لازم تكون من نفس الطلب
+  const replyTarget = input.replyTo ? await one(sql`SELECT * FROM request_messages WHERE id = ${input.replyTo} AND request_id = ${row.id}`) : null;
+  if (input.replyTo && !replyTarget) throw new HttpError(422, 'validation_failed', { fields: { replyTo: 'invalid' } });
   const image = photoFile ? await saveImage(photoFile.buffer, 'messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
   const voice = voiceFile ? await saveVoice(voiceFile.buffer) : null;
   const video = videoFile && !photoFile && !voiceFile ? await saveVideo(videoFile.buffer) : null;
   let m;
   try {
     [m] = await sql`
-      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng, voice_key, voice_mime, voice_seconds, video_key, video_mime)
+      INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng, voice_key, voice_mime, voice_seconds, video_key, video_mime, reply_to_id)
       VALUES (${row.id}, ${req.user.id}, ${side}, ${text}, ${image?.key ?? null}, ${location?.lat ?? null}, ${location?.lng ?? null},
-              ${voice?.key ?? null}, ${voice?.mime ?? null}, ${voice ? (input.voiceSeconds ?? null) : null}, ${video?.key ?? null}, ${video?.mime ?? null}) RETURNING *`;
+              ${voice?.key ?? null}, ${voice?.mime ?? null}, ${voice ? (input.voiceSeconds ?? null) : null}, ${video?.key ?? null}, ${video?.mime ?? null},
+              ${replyTarget?.id ?? null}) RETURNING *`;
   } catch (err) {
     if (image) {
       await storage.delete(image.key);
@@ -1450,7 +1462,7 @@ r.post(
     await notify(row.company_owner, 'request_message', { ref: row.ref, company: row.company_name, from: 'fazaa' }, `/company/requests/${row.ref}`, { email: true });
     await audit(req, 'request.staff_message', { targetType: 'request', targetId: row.id });
     publishRequest(row.id, { type: 'message', side, from: req.user.id });
-    return res.status(201).json({ message: messageView(m, viewer, row.ref) });
+    return res.status(201).json({ message: messageView(m, viewer, row.ref, new Map(replyTarget ? [[replyTarget.id, replyTarget]] : [])) });
   }
   // مراقبة بالذكاء الاصطناعي في الخلفية (الإرسال ما ينتظرها): المحاولات الملتوية، الإساءة، الاحتيال، والأرقام المنطوقة في البصمة
   reviewRequestMessage({ requestId: row.id, messageId: m.id, userId: req.user.id, side, text, voice: voiceFile ? { buffer: voiceFile.buffer, mime: voice?.mime } : null, photo: photoFile ? { buffer: photoFile.buffer } : null }).catch(() => {});
@@ -1467,7 +1479,7 @@ r.post(
   }
   if (side === 'company') await sql`UPDATE companies SET last_active_at = now() WHERE id = ${row.company_id}`;
   publishRequest(row.id, { type: 'message', side, from: req.user.id });
-  res.status(201).json({ message: messageView(m, side, row.ref) });
+  res.status(201).json({ message: messageView(m, side, row.ref, new Map(replyTarget ? [[replyTarget.id, replyTarget]] : [])) });
 });
 
 // #56 «كم تنصح غيرك بفزعة؟» من 0 إلى 10 — مرة وحدة لكل طلب مكتمل

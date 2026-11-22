@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CalendarClock, Camera, Check, CheckCheck, EyeOff, Flag, Lock, ShieldCheck, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
+import { Bot, CalendarClock, Camera, Check, CheckCheck, Reply, EyeOff, Flag, Lock, ShieldCheck, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
 import { SavedReplyChips } from './SavedReplies.jsx';
 import { AiWriteButton } from './AiWrite.jsx';
 import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
@@ -54,6 +54,8 @@ export function RequestChat({ r, side }) {
   const [text, setText] = useState('');
   const [summary, setSummary] = useState('');
   const [zoom, setZoom] = useState(null);
+  const [replyTo, setReplyTo] = useState(null);
+  const swipe = useRef(null);
   const inputRef = useRef(null);
   const [translated, setTranslated] = useState({});
   const [sending, setSending] = useState(false);
@@ -161,11 +163,23 @@ export function RequestChat({ r, side }) {
     const body = text.trim();
     if ((!body && !photo && !location && !voice.clip) || voice.recording) return;
     navigator.vibrate?.(8);
-    setSending(true);
+    const replying = replyTo;
+    const quick = !photo && !voice.clip && !location;
+    const tempId = `tmp-${Date.now()}`;
+    if (quick) {
+      qc.setQueryData(key, (old) => ({
+        ...(old || {}),
+        messages: [...(old?.messages || []), { id: tempId, mine: true, side, body, createdAt: new Date().toISOString(), pending: true, reply: replying ? { id: replying.id, side: replying.side, body: replying.body } : null }],
+      }));
+      setText('');
+      setReplyTo(null);
+      if (inputRef.current) inputRef.current.style.height = '';
+    } else setSending(true);
     try {
       if (photo || voice.clip) {
         const form = new FormData();
         form.append('body', body);
+        if (replying) form.append('replyTo', String(replying.id));
         if (photo) form.append(photo.type.startsWith('video/') ? 'video' : 'photo', photo);
         else {
           form.append('voice', voice.clip.file);
@@ -177,8 +191,9 @@ export function RequestChat({ r, side }) {
         }
         await upload(`/requests/${r.ref}/messages`, form);
       } else {
-        await post(`/requests/${r.ref}/messages`, { body, ...(location || {}) });
+        await post(`/requests/${r.ref}/messages`, { body, ...(location || {}), ...(replying ? { replyTo: replying.id } : {}) });
       }
+      setReplyTo(null);
       setText('');
       if (inputRef.current) inputRef.current.style.height = '';
       setPhoto(null);
@@ -186,6 +201,12 @@ export function RequestChat({ r, side }) {
       voice.clear();
       qc.invalidateQueries({ queryKey: key });
     } catch (err) {
+      if (quick) {
+        // ما وصلت: نشيلها من المحادثة ونرجع النص للخانة عشان ما يضيع
+        qc.setQueryData(key, (old) => ({ ...(old || {}), messages: (old?.messages || []).filter((m) => m.id !== tempId) }));
+        setText(body);
+        setReplyTo(replying);
+      }
       toast.error(errorMessage(err, locale));
     } finally {
       setSending(false);
@@ -255,8 +276,31 @@ export function RequestChat({ r, side }) {
               </div>
             </li>
           ) : (
-          <li key={m.id} className={cx('chat-in flex', grouped ? 'mt-1' : 'mt-3', m.mine ? 'justify-end' : 'justify-start')}>
+          <li
+            key={m.id}
+            id={`msg-${m.id}`}
+            className={cx('chat-in group flex items-center gap-1', grouped ? 'mt-1' : 'mt-3', m.mine ? 'justify-end' : 'justify-start')}
+            onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+            onTouchEnd={(e) => {
+              const st = swipe.current;
+              swipe.current = null;
+              if (!st || m.pending || m.hidden || !data?.canSend) return;
+              const dx = Math.abs(e.changedTouches[0].clientX - st.x);
+              const dy = Math.abs(e.changedTouches[0].clientY - st.y);
+              if (dx > 60 && dy < 40) { navigator.vibrate?.(6); setReplyTo(m); inputRef.current?.focus(); }
+            }}
+          >
             <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2 text-[15px] leading-relaxed shadow-sm', m.mine ? 'bg-brand-600 text-white' : 'bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]', !grouped && (m.mine ? 'rounded-ee-md' : 'rounded-es-md'))}>
+              {m.reply && (
+                <button
+                  type="button"
+                  onClick={() => document.getElementById(`msg-${m.reply.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                  className={cx('-mx-1 mb-1.5 block w-[calc(100%+0.5rem)] rounded-xl border-s-4 px-2.5 py-1.5 text-start text-[13px] leading-snug', m.mine ? 'border-white/70 bg-white/15 text-white/90' : 'border-brand-500 bg-brand-50 text-slate-700')}
+                >
+                  <span className="block text-[11px] font-bold opacity-80">{m.reply.side === side ? tr('رد على رسالتك', 'Replying to you') : m.reply.side === m.side ? tr('رد على رسالته', 'Replying to own message') : tr('رد على رسالة', 'Replying')}</span>
+                  <span className="line-clamp-2">{m.reply.missing ? tr('رسالة قديمة', 'Earlier message') : m.reply.hidden ? tr('رسالة مخفية', 'Hidden message') : m.reply.body || (m.reply.photo ? tr('📷 صورة', '📷 Photo') : m.reply.voice ? tr('🎤 بصمة', '🎤 Voice note') : '…')}</span>
+                </button>
+              )}
               {m.auto && (
                 <span className={cx('mb-0.5 flex items-center gap-1 text-[11px] font-bold', m.mine ? 'text-white/80' : 'text-brand-700')}>
                   <Bot className="size-3.5" /> {tr('رد تلقائي', 'Auto-reply')}
@@ -309,9 +353,14 @@ export function RequestChat({ r, side }) {
               )}
               <span className={cx('mt-0.5 flex items-center justify-end gap-1 text-[11px] tabular-nums', m.mine ? 'text-white/75' : 'text-slate-500')}>
                 {clock(m.createdAt, locale)}
-                {m.mine && (m.read ? <CheckCheck className="size-3.5 text-sky-200" aria-label={tr('انقرت', 'Read')} /> : <Check className="size-3.5" aria-label={tr('وصلت', 'Delivered')} />)}
+                {m.mine && (m.pending ? <Clock className="size-3.5" aria-label={tr('ترسل…', 'Sending…')} /> : m.read ? <CheckCheck className="size-3.5 text-sky-200" aria-label={tr('انقرت', 'Read')} /> : <Check className="size-3.5" aria-label={tr('وصلت', 'Delivered')} />)}
               </span>
             </div>
+            {!m.pending && !m.hidden && data?.canSend && (
+              <button type="button" onClick={() => { setReplyTo(m); inputRef.current?.focus(); }} className={cx('rounded-full p-1.5 text-slate-400 opacity-0 transition group-hover:opacity-100 focus:opacity-100', m.mine ? 'order-first' : '')} aria-label={tr('رد على هذي الرسالة', 'Reply to this message')}>
+                <Reply className="size-4 rtl:-scale-x-100" />
+              </button>
+            )}
           </li>
           ),
           ];
@@ -335,6 +384,16 @@ export function RequestChat({ r, side }) {
           {side === 'company' && !r.staff && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
           {side === 'company' && !r.staff && messages.length >= 6 && <AiWriteButton kind="summary" requestRef={r.ref} label={tr('لخّص المحادثة', 'Summarize the chat')} onResult={(res) => setSummary(res.text)} />}
           {side === 'company' && !r.staff && <AiWriteButton kind="reply" requestRef={r.ref} hint={text.trim() || undefined} label={text.trim() ? tr('رتّب ردي', 'Polish my reply') : tr('اقترح رد', 'Suggest a reply')} onResult={(res) => setText(res.text.slice(0, 1000))} />}
+          {replyTo && (
+            <div className="flex items-center gap-2 rounded-2xl border-s-4 border-brand-500 bg-[var(--mist)] px-3 py-2 text-sm">
+              <Reply className="size-4 shrink-0 text-brand-700 rtl:-scale-x-100" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold text-brand-800">{tr('ترد على', 'Replying to')}</span>
+                <span className="line-clamp-1 text-slate-700">{replyTo.body || (replyTo.photo ? tr('📷 صورة', '📷 Photo') : tr('رسالة', 'Message'))}</span>
+              </span>
+              <button type="button" onClick={() => setReplyTo(null)} className="rounded-full p-1 hover:bg-[var(--line)]" aria-label={tr('إلغاء الرد', 'Cancel reply')}><X className="size-4" /></button>
+            </div>
+          )}
           {location && (
             <div className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">
               <MapPin className="size-4.5" />

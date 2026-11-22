@@ -27,6 +27,13 @@ export function AuthProvider({ children }) {
 
   const setUser = useCallback((u) => qc.setQueryData(['me'], { user: u }), [qc]);
 
+  // رقم الإشعارات اللي ما انقرت على أيقونة التطبيق المثبّت (مثل التطبيقات العادية)
+  const unread = user?.unreadNotifications || 0;
+  useEffect(() => {
+    if (!('setAppBadge' in navigator)) return;
+    (unread ? navigator.setAppBadge(unread) : navigator.clearAppBadge()).catch(() => {});
+  }, [unread]);
+
   // إشعارات الجوال: الجهاز اللي فعّلها قبل يرتبط بالحساب اللي دخل الحين
   const userId = user?.id;
   useEffect(() => {

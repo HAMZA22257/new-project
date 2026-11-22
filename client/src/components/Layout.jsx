@@ -8,6 +8,7 @@ import WhatsAppFab from './WhatsAppFab.jsx';
 import AssistantLauncher from './AssistantLauncher.jsx';
 import BottomNav from './BottomNav.jsx';
 import InstallPrompt from './InstallPrompt.jsx';
+import PullToRefresh from './PullToRefresh.jsx';
 import { useEnterClass } from '../lib/motion.js';
 import { Button, PageLoader, cx } from './ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -206,6 +207,7 @@ export default function Layout() {
       <AssistantLauncher />
       <BottomNav />
       <InstallPrompt />
+      <PullToRefresh />
     </div>
   );
 }
