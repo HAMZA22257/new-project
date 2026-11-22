@@ -2095,19 +2095,12 @@ html[lang="ur"] body {
 }
 
 /* ═══════════════ مفتوح كتطبيق مثبّت (كلاس app من lib/install.js) ═══════════════
-   يشيل اللي يفضح إنه موقع: الفوتر الطويل، الوميض الأزرق عند اللمس، ارتداد الصفحة، وتحديد النص بالضغط الطويل. */
+   يشيل اللي يفضح إنه موقع (الفوتر وروابط الصفحات تبقى تحت بطلب المالك): الوميض الأزرق عند اللمس، ارتداد الصفحة، وتحديد النص بالضغط الطويل. */
 .app {
   -webkit-tap-highlight-color: transparent;
 }
 .app body {
   overscroll-behavior-y: none;
-}
-.app footer.deep {
-  display: none;
-}
-/* الفوتر كان هو اللي يحجز مكان الشريط السفلي */
-.app main {
-  padding-bottom: calc(var(--nav-space) + 1.5rem);
 }
 .app :where(header, nav, button, [role='button'], a, label, img, svg) {
   -webkit-user-select: none;
