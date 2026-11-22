@@ -138,7 +138,7 @@ export function FunnelCard() {
           <li key={s.step}>
             <div className="flex items-center justify-between text-sm">
               <span className="font-semibold">{tr(...FUNNEL_LABELS[s.step])}</span>
-              <span className="tabular-nums">{formatNumber(s.count, locale)}{s.fromPrev != null && <span className={s.fromPrev < 20 ? 'ms-2 text-rose-600' : 'ms-2 text-slate-500'}>({formatNumber(s.fromPrev, locale)}%)</span>}</span>
+              <span className="tabular-nums">{formatNumber(s.count, locale)}{s.fromPrev != null && <span className={s.fromPrev < 20 ? 'ms-2 text-rose-700' : 'ms-2 text-slate-500'}>({formatNumber(s.fromPrev, locale)}%)</span>}</span>
             </div>
             <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[var(--mist)]"><span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(1, (s.count / top) * 100)}%` }} /></div>
           </li>

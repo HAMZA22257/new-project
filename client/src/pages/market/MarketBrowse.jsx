@@ -150,7 +150,7 @@ export function MarketHome() {
                 <span className="block truncate font-bold text-ink-700">{L(c)}</span>
                 {c.children.length > 0 && <span className="block truncate text-xs text-slate-500">{c.children.map((ch) => L(ch)).join(tr('، ', ', '))}</span>}
               </span>
-              <span className="absolute end-2 top-1.5 font-mono text-[10px] font-semibold text-slate-400" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span className="absolute end-2 top-1.5 font-mono text-[10px] font-semibold text-slate-500" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
             </Link>
           ))}
         </div>

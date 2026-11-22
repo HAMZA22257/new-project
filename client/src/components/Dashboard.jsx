@@ -159,7 +159,7 @@ export function RequestSteps({ status, reviewed, events = [] }) {
               <span
                 className={cx(
                   'step-dot relative flex size-9 items-center justify-center rounded-full text-sm font-bold ring-4 ring-[var(--surface)]',
-                  done ? (stopped ? 'bg-slate-400 text-white' : 'bg-brand-600 text-white') : 'bg-slate-100 text-slate-400',
+                  done ? (stopped ? 'bg-slate-400 text-white' : 'bg-brand-600 text-white') : 'bg-slate-100 text-slate-600',
                   isCurrent && 'step-current'
                 )}
               >

@@ -708,6 +708,13 @@ export default function CompanyPage({ mini = false }) {
         <aside className="space-y-5 lg:sticky lg:top-[calc(var(--header-h)+4.5rem)] lg:self-start">
           <section className="panel p-5">
             <h2 className="mb-4 font-sans text-lg font-bold">{tr('تواصل مع الشركة', 'Contact the company')}</h2>
+            {!c.phone && !c.whatsapp && !c.email && (
+              // الأرقام مخفية (التواصل داخل فزعة): نشرح ليش ونفتح الطلب
+              <div className="space-y-3">
+                <p className="text-[15px] text-slate-600">{tr('اطلب الخدمة وكلّم الشركة من محادثة الطلب داخل فزعة — مبلغك محفوظ لين يخلص الشغل، والضمان يشتغل.', 'Request the service and chat with the company inside Fazaa — your payment is held until the job is done, and the guarantee applies.')}</p>
+                {canRequest && <Button className="w-full" onClick={() => setRequestOpen(true)}>{tr('اطلب الخدمة', 'Request the service')}</Button>}
+              </div>
+            )}
             {c.phone && (
               <a href={telHref(c.phone)} onClick={() => trackEvent(slug, 'call')} className="flex items-center gap-3 rounded-2xl bg-[var(--mist)] p-3.5 transition hover:ring-1 hover:ring-brand-300">
                 <span className="flex size-10 items-center justify-center rounded-xl bg-brand-600 text-white"><PhoneCall className="size-4.5" /></span>
