@@ -2121,9 +2121,6 @@ html[lang="ur"] body {
 .app img {
   -webkit-user-drag: none;
 }
-.app .site-header > div {
-  padding-top: max(0.5rem, env(safe-area-inset-top));
-}
 
 /* رسالة جديدة في المحادثة: تطلع بنعومة من تحت (مثل تطبيقات الشات) */
 @keyframes chat-in {
@@ -2133,4 +2130,37 @@ html[lang="ur"] body {
 .chat-list > .chat-in:last-child,
 .chat-list > .chat-in:nth-last-child(2) {
   animation: chat-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* الشريط العلوي في التطبيق المثبّت (components/AppBar.jsx) */
+.app-bar {
+  height: calc(56px + env(safe-area-inset-top));
+  padding-top: env(safe-area-inset-top);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.6) blur(14px);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+.app { --header-h: calc(56px + env(safe-area-inset-top)); }
+.app-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  color: var(--color-slate-700, #334155);
+  transition: background-color 0.15s;
+}
+.app-bar-btn:active { background: var(--mist); }
+/* الانتقال بين الصفحات في التطبيق: الصفحة الجديدة تدخل من الجنب (مثل التطبيقات) */
+@keyframes app-push {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: none; }
+}
+.app .route-enter { animation: app-push 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+[dir='ltr'] .app .route-enter, .app[dir='ltr'] .route-enter { animation-name: app-push-ltr; }
+@keyframes app-push-ltr {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
 }

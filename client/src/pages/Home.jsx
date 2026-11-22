@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../lib/auth.jsx';
+import { useInstall } from '../lib/install.js';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, Star, Scale, Search, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
+  BadgeCheck, Star, Scale, Search, Siren, ClipboardList, Megaphone, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
 import HomeProof from '../components/HomeProof.jsx';
@@ -547,9 +549,69 @@ function TrustAndProof() {
 
 const SECTIONS = { trust: TrustAndProof, categories: Categories, urgent: Urgent, featured: FeaturedWithOffers, how: How, cities: Cities, tips: Tips, companiesCta: CompaniesCta };
 
+/**
+ * الرئيسية في التطبيق المثبّت: شاشة تطبيق مو صفحة تسويق — تحية، بحث، أزرار سريعة، ثم الخدمات والعروض.
+ * (الأقسام التسويقية مثل «كيف تشتغل» و«سجّل شركتك» تبقى للموقع)
+ */
+function AppHome() {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const first = user?.name?.split(' ')[0];
+  const actions = [
+    { to: '/now', icon: Siren, label: tr('فزعة الآن', 'Fazaa Now'), tone: 'bg-rose-50 text-rose-700' },
+    { onClick: () => openAssistant(), icon: Sparkles, label: tr('اسأل المساعد', 'Ask assistant'), tone: 'bg-brand-50 text-brand-700' },
+    { to: user ? '/account/requests' : '/login', icon: ClipboardList, label: tr('طلباتي', 'My requests'), tone: 'bg-sky-50 text-sky-700' },
+    { to: '/account/jobs?new=1', icon: Megaphone, label: tr('انشر شغلك', 'Post a job'), tone: 'bg-amber-50 text-amber-800' },
+  ];
+  return (
+    <div className="app-home">
+      <section className="container-page pt-4">
+        <h1 className="text-2xl font-extrabold">{first ? tr(`هلا ${first} 👋`, `Hi ${first} 👋`) : tr('هلا والله 👋', 'Welcome 👋')}</h1>
+        <p className="mt-1 text-slate-600">{tr('كل خدمات بيتك وسيارتك في مكان واحد', 'Everything for your home and car, in one place')}</p>
+        <form
+          className="mt-4"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/search');
+          }}
+        >
+          <label className="flex items-center gap-2 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-brand-500">
+            <Search className="size-5 shrink-0 text-slate-500" aria-hidden="true" />
+            <span className="sr-only">{tr('ابحث عن خدمة', 'Search for a service')}</span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} type="search" enterKeyHint="search" placeholder={tr('مثلًا: صيانة مكيفات، سباك…', 'e.g. AC repair, plumber…')} className="min-w-0 flex-1 bg-transparent text-[16px] outline-none" />
+          </label>
+        </form>
+        <div className="mt-4 grid grid-cols-4 gap-2">
+          {actions.map(({ to, onClick, icon: I, label, tone }) => {
+            const inner = (
+              <>
+                <span className={cx('flex size-12 items-center justify-center rounded-2xl', tone)}><I className="size-6" /></span>
+                <span className="mt-1.5 text-center text-xs font-semibold leading-tight text-slate-700">{label}</span>
+              </>
+            );
+            return to ? (
+              <Link key={label} to={to} className="flex flex-col items-center rounded-2xl p-1 active:scale-95">{inner}</Link>
+            ) : (
+              <button key={label} type="button" onClick={onClick} className="flex flex-col items-center rounded-2xl p-1 active:scale-95">{inner}</button>
+            );
+          })}
+        </div>
+      </section>
+      <Categories />
+      <Urgent />
+      <FeaturedWithOffers />
+    </div>
+  );
+}
+
 export default function Home() {
   const { home } = useSite();
+  const { isInstalled } = useInstall();
   usePageTitle(null);
+  if (isInstalled) return <AppHome />;
   const order = home?.sections?.length ? home.sections.filter((s) => s.enabled).map((s) => s.key) : DEFAULT_SECTIONS;
   return (
     <>

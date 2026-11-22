@@ -2,6 +2,8 @@ import { Suspense, useEffect, useState, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { MailWarning, Megaphone, WifiOff } from 'lucide-react';
 import Header from './Header.jsx';
+import AppBar from './AppBar.jsx';
+import { useInstall } from '../lib/install.js';
 import Footer from './Footer.jsx';
 import { safeHref } from '../lib/safeHref.js';
 import WhatsAppFab from './WhatsAppFab.jsx';
@@ -173,6 +175,7 @@ function useAttachCompanyInvite() {
 
 export default function Layout() {
   const { tr } = useI18n();
+  const { isInstalled: isApp } = useInstall();
   useSaveLocale();
   useAttachReferral();
   useAttachCompanyInvite();
@@ -189,7 +192,8 @@ export default function Layout() {
       <OfflineBanner />
       <Announcement />
       <VerifyEmailBanner />
-      <Header />
+      {/* التطبيق المثبّت: شريط علوي مثل التطبيقات (رجوع + اسم الصفحة) بدل هيدر الموقع */}
+      {isApp ? <AppBar /> : <Header />}
       {/* أقل شي طول الشاشة: الفوتر يبدأ تحت، فما ينط لتحت لما يوصل محتوى الصفحة (اهتزاز الصفحة) */}
       <main id="main" className="min-h-[100dvh] flex-1">
         <div key={transitionKey} className={enterClass}>
