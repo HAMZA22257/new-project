@@ -245,6 +245,34 @@ r.post('/cr-lookup', limits.otp, validate({ body: crSchema.extend({ legalName: z
   res.json({ result: { ...match.cr, verified: match.verified } });
 });
 
+// «هذا السجل لي»: السجل مسجّل باسم شركة ثانية — صاحبه الحقيقي يرفع مستند السجل والإدارة تقرر.
+// (رقم السجل والاسم معلومات عامة، فأول من يسجّل ممكن ما يكون صاحبه — هذا طريق صاحبه يسترجعه)
+r.post(
+  '/cr-dispute',
+  limits.upload,
+  documentUpload({ field: 'file', maxSizeMb: 10 }),
+  async (req, res) => {
+    const b = parseOrThrow(crSchema.extend({ note: zOptText(500) }), req.body || {});
+    if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { file: 'required' } });
+    const holder = await crTakenBy(b.crNumber);
+    const own = await one(sql`SELECT id FROM companies WHERE owner_id = ${req.user.id}`);
+    if (!holder || holder.id === own?.id) throw new HttpError(409, 'cr_not_taken');
+    if (await one(sql`SELECT 1 FROM cr_disputes WHERE cr_number = ${b.crNumber} AND claimant_id = ${req.user.id} AND status = 'open'`)) {
+      throw new HttpError(409, 'cr_dispute_exists');
+    }
+    const saved = await saveCompanyDocument(req.file.buffer, { folder: 'documents' });
+    try {
+      await sql`INSERT INTO cr_disputes (cr_number, claimant_id, storage_key, mime, note) VALUES (${b.crNumber}, ${req.user.id}, ${saved.key}, ${saved.mime}, ${b.note ?? null})`;
+    } catch (err) {
+      await storage.delete(saved.key);
+      throw err;
+    }
+    await audit(req, 'company.cr_dispute_opened', { meta: { cr: b.crNumber } });
+    await notifyAdmins('cr_dispute_new', { cr: b.crNumber }, '/admin').catch(() => {});
+    res.status(201).json({ ok: true });
+  }
+);
+
 // ——— الخطوة 2: إنشاء ملف الشركة (مسودة — لا تظهر للعامة حتى تتحقق الإدارة) ———
 r.post(
   '/',

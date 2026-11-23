@@ -16,6 +16,7 @@ const SCOPE_OF = {
   gallery: 'moderation',
   offerings: 'moderation',
   companies: 'companies',
+  'cr-disputes': 'companies',
   billing: 'finance',
   coupons: 'finance',
   'customer-coupons': 'finance',

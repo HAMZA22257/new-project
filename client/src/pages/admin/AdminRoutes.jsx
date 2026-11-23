@@ -39,6 +39,7 @@ const FunnelCard = named(loadOps, 'FunnelCard');
 const CoverageCard = named(loadOps, 'CoverageCard');
 const AdminAssistants = page(() => import('./AdminAssistants.jsx'));
 const IdentityQueue = named(loadOps, 'IdentityQueue');
+const CrDisputeQueue = named(loadOps, 'CrDisputeQueue');
 const AdminCompanies = named(loadCompanies, 'AdminCompanies');
 const AdminCompany = named(loadCompanies, 'AdminCompany');
 const AdminCatalog = named(loadCatalog, 'AdminCatalog');
@@ -223,6 +224,7 @@ function AdminHome() {
       <FunnelCard />
       <CoverageCard />
       <IdentityQueue />
+      <CrDisputeQueue />
       <div className="card grid gap-6 p-5 md:grid-cols-3">
         <BarChart data={data.series.users} label={tr('تسجيلات يومية', 'Daily sign-ups')} />
         <BarChart data={data.series.companies} label={tr('شركات جديدة', 'New companies')} />

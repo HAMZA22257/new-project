@@ -883,6 +883,59 @@ r.put(
   }
 );
 
+// ——— «هذا السجل لي»: نزاعات ملكية السجل التجاري ———
+r.get('/cr-disputes', async (_req, res) => {
+  const rows = await sql`
+    SELECT d.id, d.cr_number, d.note, d.created_at, d.mime, u.name AS claimant_name, u.email AS claimant_email,
+           c.id AS holder_id, c.name AS holder_name, c.slug AS holder_slug, c.status AS holder_status, c.cr_legal_name AS holder_legal_name
+    FROM cr_disputes d JOIN users u ON u.id = d.claimant_id
+    LEFT JOIN companies c ON c.cr_number = d.cr_number
+    WHERE d.status = 'open' ORDER BY d.created_at LIMIT 50`;
+  res.json({
+    disputes: rows.map((d) => ({
+      id: d.id, crNumber: d.cr_number, note: d.note, createdAt: d.created_at, claimant: { name: d.claimant_name, email: d.claimant_email },
+      holder: d.holder_id ? { id: d.holder_id, name: d.holder_name, slug: d.holder_slug, status: d.holder_status, legalName: d.holder_legal_name } : null,
+    })),
+  });
+});
+r.get('/cr-disputes/:id/file', requireRecentMfa, validate({ params: z.object({ id: zId }) }), async (req, res) => {
+  const d = await one(sql`SELECT id, storage_key, mime FROM cr_disputes WHERE id = ${req.v.params.id}`);
+  if (!d?.storage_key) throw notFound();
+  await audit(req, 'admin.cr_dispute_file_viewed', { targetType: 'cr_dispute', targetId: d.id });
+  await sendPrivateFile(res, d.storage_key, { mime: d.mime, downloadName: `cr-dispute-${d.id}` });
+});
+r.post(
+  '/cr-disputes/:id',
+  requireRecentMfa,
+  validate({ params: z.object({ id: zId }), body: z.object({ action: z.enum(['transfer', 'dismiss']) }) }),
+  async (req, res) => {
+    const out = await sql.begin(async (tx) => {
+      const [d] = await tx`SELECT * FROM cr_disputes WHERE id = ${req.v.params.id} AND status = 'open' FOR UPDATE`;
+      if (!d) throw notFound();
+      let holder = null;
+      if (req.v.body.action === 'transfer') {
+        // السجل ينسحب من الشركة اللي سجّلته: صفحتها تنخفي (مرفوضة) لين تضيف سجلها الصحيح، والسجل يصير متاح لصاحبه
+        [holder] = await tx`
+          UPDATE companies SET cr_number = NULL, cr_legal_name = NULL, cr_verified_at = NULL,
+            status = CASE WHEN status = 'deleted' THEN status ELSE 'rejected' END, status_reason = 'cr_disputed', updated_at = now()
+          WHERE cr_number = ${d.cr_number} RETURNING id, owner_id`;
+      }
+      await tx`UPDATE cr_disputes SET status = ${req.v.body.action === 'transfer' ? 'transferred' : 'dismissed'}, decided_at = now(), decided_by = ${req.user.id} WHERE id = ${d.id}`;
+      await audit(req, `admin.cr_dispute_${req.v.body.action}`, { targetType: 'cr_dispute', targetId: d.id, meta: { cr: d.cr_number, holder: holder?.id ?? null } }, tx);
+      return { d, holder };
+    });
+    const { d, holder } = out;
+    await notify(d.claimant_id, req.v.body.action === 'transfer' ? 'cr_dispute_transferred' : 'cr_dispute_dismissed', { cr: d.cr_number }, '/company/onboarding', { email: true }).catch(() => {});
+    if (holder) await notify(holder.owner_id, 'cr_released', { cr: d.cr_number }, '/company', { email: true }).catch(() => {});
+    // المستند ينحذف بعد القرار (ما نحتفظ بمستندات الناس بدون داعي)
+    if (d.storage_key) {
+      await storage.delete(d.storage_key).catch(() => {});
+      await sql`UPDATE cr_disputes SET storage_key = NULL WHERE id = ${d.id}`;
+    }
+    res.json({ ok: true });
+  }
+);
+
 // ——— النمو الأسبوعي (رسوم لوحة الإدارة) ———
 // ——— توثيق الهوية: اللي ما قدر الفحص التلقائي يتأكد منه ———
 r.get('/identity', async (_req, res) => {

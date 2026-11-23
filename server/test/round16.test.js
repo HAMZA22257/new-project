@@ -240,16 +240,20 @@ test('weekly report by email to the owner, once a week', async () => {
   assert.equal((await runAdminWeeklyReport()).adminReport, 0);
 });
 
-test('identity check: automatic when the ID is clear; otherwise the admin decides; the photo is deleted after', async () => {
+test('identity check: a clear ID is marked ai_pass and verified with one admin click; otherwise the admin decides; the photo is deleted after', async () => {
   const tech = await registerVerified(ctx, { accountType: 'company', name: 'Test Tech' });
   const up = await tech.upload('/api/me/identity', 'photo', await makeImage(400, 260, 'jpeg'));
   assert.equal(up.status, 201, JSON.stringify(up.body));
-  let status;
-  for (let i = 0; i < 30 && status !== 'verified'; i++) {
+  // الفحص التلقائي يقترح بس (ai_pass) — التوثيق بضغطة من الإدارة
+  let passed;
+  for (let i = 0; i < 30 && !passed; i++) {
     await new Promise((r) => setTimeout(r, 100));
-    status = (await tech.get('/api/me/identity')).body.identity.status;
+    passed = (await admin.get('/api/admin/identity')).body.pending.find((x) => x.email === tech.email && x.reason === 'ai_pass');
   }
-  assert.equal(status, 'verified');
+  assert.ok(passed, 'a clear ID waits for the admin marked ai_pass');
+  assert.equal((await tech.get('/api/me/identity')).body.identity.status, 'pending');
+  assert.equal((await admin.post(`/api/admin/identity/${passed.userId}`, { action: 'verify' })).status, 200);
+  assert.equal((await tech.get('/api/me/identity')).body.identity.status, 'verified');
   const [row] = await ctx.sql`SELECT storage_key, id_last4 FROM identity_checks WHERE user_id = (SELECT id FROM users WHERE email = ${tech.email})`;
   assert.equal(row.storage_key, null, 'photo deleted after the decision');
   assert.equal(row.id_last4, '4321');

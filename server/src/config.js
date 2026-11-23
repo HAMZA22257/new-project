@@ -167,6 +167,8 @@ export const config = {
   },
 
   phoneCodesDailyLimit: Math.max(1, int(env.PHONE_CODES_DAILY_LIMIT, 300)),
+  // إيميلات يطلبها زائر بدون دخول (استرجاع كلمة المرور، إعادة رمز التأكيد) في اليوم للموقع كله: تحمي حصة الإرسال
+  anonEmailsDailyLimit: Math.max(1, int(env.ANON_EMAILS_DAILY_LIMIT, isTest ? 100000 : 500)),
   // نسخة تجريبية (staging): محركات البحث ما تفهرسها (robots.txt يمنع الكل + ترويسة X-Robots-Tag)
   noindex: bool(env.SITE_NOINDEX, false),
   // أقصى رموز باليوم لنفس الرقم من كل الشركات (يحمي صاحب الرقم من الإزعاج). مرتفع في الاختبارات لأن كل شركة اختبار تستخدم نفس الرقم
@@ -283,6 +285,10 @@ export function assertProductionConfig() {
   if (!config.trustProxy) {
     // تحذير فقط: خلف Render/Railway/Nginx بدون TRUST_PROXY يرى الخادم عنوان الوسيط لكل الزوار فتشترك حدود المحاولات بينهم
     console.warn('[sallah] TRUST_PROXY is 0 — behind a hosting proxy (Render, Railway, Nginx) set TRUST_PROXY=1 so rate limits use the real visitor IP.');
+  }
+  if (!config.turnstile.siteKey || !config.turnstile.secretKey) {
+    // تحذير: بدون مفاتيح Turnstile التسجيل والدخول واسترجاع كلمة المرور محمية بحدود العنوان بس (السكربتات تقدر تكثّر العناوين)
+    console.warn('[sallah] Turnstile is off — set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY so sign-up, login and password reset are protected from bots.');
   }
   if (problems.length) {
     console.error('\n[sallah] Production configuration is incomplete:\n - ' + problems.join('\n - ') + '\n');

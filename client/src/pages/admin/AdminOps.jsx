@@ -183,7 +183,7 @@ export function CoverageCard() {
 }
 
 /** هويات الفنيين اللي ما قدر الفحص التلقائي يتأكد منها */
-const ID_REASONS = { not_an_id: ['الصورة مو هوية', 'Not an ID'], expired: ['منتهية', 'Expired'], name_mismatch: ['الاسم ما يطابق الحساب', 'Name mismatch'], unclear: ['غير واضحة', 'Unclear'], ai_unavailable: ['الفحص التلقائي مو متاح', 'Auto-check unavailable'] };
+const ID_REASONS = { ai_pass: ['الفحص التلقائي يقول الهوية سليمة والاسم مطابق — تأكد بنظرة ووثّق', 'Auto-check passed (ID valid, name matches): glance and verify'], not_an_id: ['الصورة مو هوية', 'Not an ID'], expired: ['منتهية', 'Expired'], name_mismatch: ['الاسم ما يطابق الحساب', 'Name mismatch'], unclear: ['غير واضحة', 'Unclear'], ai_unavailable: ['الفحص التلقائي مو متاح', 'Auto-check unavailable'] };
 export function IdentityQueue() {
   const { tr } = useI18n();
   const qc = useQueryClient();
@@ -216,6 +216,48 @@ export function IdentityQueue() {
             </div>
             <Button size="sm" loading={busy} onClick={() => act(x.userId, 'verify')}>{tr('وثّق', 'Verify')}</Button>
             <Button size="sm" variant="secondary" loading={busy} onClick={() => act(x.userId, 'reject')}>{tr('ارفض', 'Reject')}</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** «هذا السجل لي»: صاحب سجل يقول إن شركة ثانية أخذته — الإدارة تشوف المستند وتقرر */
+export function CrDisputeQueue() {
+  const { tr } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['admin-cr-disputes'], queryFn: () => get('/admin/cr-disputes'), retry: false });
+  const [busy, setBusy] = useState(false);
+  if (!data?.disputes.length) return null;
+  const act = async (id, action) => {
+    setBusy(true);
+    try {
+      await post(`/admin/cr-disputes/${id}`, { action });
+      qc.invalidateQueries({ queryKey: ['admin-cr-disputes'] });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="panel p-5 sm:p-6">
+      <h2 className="text-lg font-bold">{tr('طلبات «هذا السجل لي»', 'CR ownership claims')}</h2>
+      <p className="mt-1 text-sm text-slate-500">{tr('افتح مستند السجل وطابقه مع وزارة التجارة. «انقل السجل» يشيله من الشركة الحالية (تنرفض) ويخلّي صاحب الطلب يسجّل فيه.', 'Open the CR document and check it with the Ministry. "Transfer" removes the CR from the current company (it gets rejected) so the claimant can register it.')}</p>
+      <ul className="mt-4 space-y-3">
+        {data.disputes.map((x) => (
+          <li key={x.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-[var(--mist)] p-3 ring-1 ring-[var(--line)]">
+            <button type="button" className="link text-sm" onClick={() => downloadFile(`/admin/cr-disputes/${x.id}/file`).catch((err) => toast.error(errorMessage(err)))}>{tr('افتح المستند', 'Open document')}</button>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold" dir="ltr">{x.crNumber}</p>
+              <p className="text-sm text-slate-600">{tr('يطلبه', 'Claimed by')}: {x.claimant.name} · {x.claimant.email}</p>
+              <p className="text-sm text-slate-600">{tr('مسجّل حاليًا باسم', 'Currently held by')}: {x.holder ? `${x.holder.name}${x.holder.legalName ? ` (${x.holder.legalName})` : ''}` : tr('لا أحد', 'nobody')}</p>
+              {x.note && <p className="mt-1 text-xs text-slate-500">{x.note}</p>}
+            </div>
+            <Button size="sm" loading={busy} onClick={() => act(x.id, 'transfer')}>{tr('انقل السجل', 'Transfer')}</Button>
+            <Button size="sm" variant="secondary" loading={busy} onClick={() => act(x.id, 'dismiss')}>{tr('ارفض الطلب', 'Dismiss')}</Button>
           </li>
         ))}
       </ul>

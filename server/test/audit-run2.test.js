@@ -1,6 +1,6 @@
 // فحص الأمان الشامل (2026-11-23، الجولة الثانية بمهارة Cloudflare): كل اختبار هنا يفشل بدون الإصلاح المقابل.
 import { test, before, after } from 'node:test';
-import { setup, assert, uniqueEmail, lastToken, registerVerified, createAdmin, outbox } from './helpers.js';
+import { setup, assert, uniqueEmail, lastToken, registerVerified, createAdmin, outbox, makePdf, uniqueCr } from './helpers.js';
 
 let ctx;
 before(async () => {
@@ -67,4 +67,35 @@ test('admin deletion uses the full erasure: the public history link dies and the
   assert.equal((await ctx.client().get(`/api/history/${token}`)).status, 404);
   const [u] = await ctx.sql`SELECT status, status_reason FROM users WHERE id = ${id}`;
   assert.deepEqual([u.status, u.status_reason], ['deleted', 'admin_deleted']);
+});
+
+test('CR ownership claim: the real owner uploads the CR, the admin transfers it, the squatter loses it', async () => {
+  const admin = await createAdmin(ctx);
+  const squatter = await registerVerified(ctx, { accountType: 'company', name: 'منتحل' });
+  const riyadh = (await squatter.get('/api/catalog')).body.cities.find((c) => c.slug === 'riyadh');
+  const cr = uniqueCr();
+  const taken = await squatter.post('/api/company', { crNumber: cr, name: 'شركة منتحلة', cityId: riyadh.id, phone: '0551234567' });
+  assert.equal(taken.status, 201, JSON.stringify(taken.body));
+
+  const owner = await registerVerified(ctx, { accountType: 'company', name: 'صاحب السجل' });
+  assert.equal((await owner.post('/api/company', { crNumber: cr, name: 'الشركة الأصلية', cityId: riyadh.id, phone: '0551234568' })).status, 409);
+  assert.equal((await owner.upload('/api/company/cr-dispute', 'file', makePdf(), { crNumber: uniqueCr() })).status, 409, 'a free CR needs no claim');
+  assert.equal((await owner.post('/api/company/cr-dispute', { crNumber: cr })).status, 422, 'a document is required');
+  const claim = await owner.upload('/api/company/cr-dispute', 'file', makePdf(), { crNumber: cr, note: 'هذا سجلي' });
+  assert.equal(claim.status, 201, JSON.stringify(claim.body));
+  assert.equal((await owner.upload('/api/company/cr-dispute', 'file', makePdf(), { crNumber: cr })).status, 409, 'one open claim at a time');
+
+  const list = await admin.get('/api/admin/cr-disputes');
+  const d = list.body.disputes.find((x) => x.crNumber === cr);
+  assert.ok(d && d.holder?.id === taken.body.company.id);
+  assert.equal((await admin.get(`/api/admin/cr-disputes/${d.id}/file`)).status, 200);
+  assert.equal((await admin.post(`/api/admin/cr-disputes/${d.id}`, { action: 'transfer' })).status, 200);
+
+  const [held] = await ctx.sql`SELECT cr_number, status FROM companies WHERE id = ${taken.body.company.id}`;
+  assert.equal(held.cr_number, null);
+  assert.equal(held.status, 'rejected');
+  const [row] = await ctx.sql`SELECT status, storage_key FROM cr_disputes WHERE id = ${d.id}`;
+  assert.deepEqual({ ...row }, { status: 'transferred', storage_key: null });
+  const mine = await owner.post('/api/company', { crNumber: cr, name: 'الشركة الأصلية', cityId: riyadh.id, phone: '0551234568' });
+  assert.equal(mine.status, 201, JSON.stringify(mine.body));
 });

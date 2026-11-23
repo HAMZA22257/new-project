@@ -76,8 +76,11 @@ export async function autoCheckIdentity(userId, imageBuffer) {
   // تاريخ الانتهاء نتحقق منه بأنفسنا (مو بس رأي النموذج): هوية منتهية أو بدون تاريخ مقروء ما تتوثق تلقائيًا
   const notExpired = !!expiry && expiry > today;
   if (r && r.isIdDocument && ['saudi_id', 'iqama'].includes(r.documentType) && r.nameMatches && !r.expired && notExpired && r.clearAndUnedited && last4) {
-    await decideIdentity(userId, { status: 'verified', method: 'ai', idLast4: last4, expiresOn: expiry });
-    return 'verified';
+    // الذكاء الاصطناعي يقترح بس: الصورة والاسم من صاحب الطلب، فممكن يخدع النموذج بنص مكتوب في الصورة.
+    // التوثيق (الشارة اللي يشوفها العملاء) يصير بضغطة من الإدارة، والطلب يطلع لها مميّز «الفحص التلقائي سليم»
+    await sql`UPDATE identity_checks SET reason = 'ai_pass', id_last4 = ${last4}, expires_on = ${expiry}::date WHERE user_id = ${userId} AND status = 'pending'`;
+    await notifyAdmins('identity_pending', {}, '/admin').catch(() => {});
+    return 'pending';
   }
   // ما تأكدنا: الإدارة تقرر (مع ملاحظة السبب)
   const note = !r ? 'ai_unavailable' : !r.isIdDocument ? 'not_an_id' : r.expired ? 'expired' : !r.nameMatches ? 'name_mismatch' : 'unclear';

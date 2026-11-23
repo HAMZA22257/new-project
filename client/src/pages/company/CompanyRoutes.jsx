@@ -18,7 +18,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
-import { get, post } from '../../lib/api.js';
+import { get, post, upload } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { arPlural, formatDate, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
@@ -55,6 +55,54 @@ const CompanyBilling = page(loadBilling);
 
 export function useMyCompany() {
   return useQuery({ queryKey: ['my-company'], queryFn: () => get('/company') });
+}
+
+/** «هذا السجل لي»: السجل مسجّل باسم شركة ثانية — صاحبه يرفع مستند السجل والإدارة تقرر */
+function CrDispute({ crNumber }) {
+  const { tr, locale } = useI18n();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [file, setFile] = useState(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  if (sent) {
+    return <Alert tone="success">{tr('وصلنا مستندك ✅ الإدارة بتراجعه، ولو ثبت إن السجل لك يوصلك إشعار وإيميل وتكمّل تسجيلك فيه.', 'We received your document ✅ The team will review it. If the CR is yours you will get a notification and email to continue.')}</Alert>;
+  }
+  async function send(e) {
+    e.preventDefault();
+    if (!file) return toast.error(tr('ارفع صورة أو PDF للسجل التجاري', 'Upload a photo or PDF of the CR'));
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('crNumber', crNumber.trim());
+      if (note.trim()) form.append('note', note.trim());
+      form.append('file', file);
+      await upload('/company/cr-dispute', form);
+      setSent(true);
+    } catch (err) {
+      toast.error(errorMessage(err, locale));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
+      <p className="text-[15px] text-amber-900">{tr('السجل هذا مسجّل باسم حساب ثاني. إذا هو سجل منشأتك فعلًا، أثبت ملكيتك وترجع لك.', 'This CR is registered to another account. If it really is your business, prove it and it comes back to you.')}</p>
+      {!open ? (
+        <Button size="sm" variant="secondary" className="mt-3" onClick={() => setOpen(true)}>{tr('هذا السجل لي', 'This CR is mine')}</Button>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <label className="block text-sm font-semibold text-slate-700">
+            {tr('صورة السجل التجاري أو ملف PDF منه', 'Photo or PDF of the CR')}
+            <input type="file" accept="application/pdf,image/*" className="mt-1 block w-full text-sm" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          </label>
+          <TextField label={tr('ملاحظة للإدارة (اختياري)', 'Note for the team (optional)')} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Button size="sm" loading={busy} onClick={send}>{tr('أرسل للمراجعة', 'Send for review')}</Button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ——— تسجيل الشركة لأول مرة ———
@@ -208,6 +256,7 @@ function Onboarding() {
             error={f.errors.legalName}
             hint={tr('مثال: مؤسسة البرودة المثالية للمقاولات', 'e.g. Al-Buroda Contracting Est.')}
           />
+          {(f.errors.crNumber === 'cr_taken' || f.error?.code === 'cr_taken') && <CrDispute crNumber={f.values.crNumber} />}
           <Button type="submit" size="lg" loading={f.submitting} className="w-full"><Search className="size-5" /> {tr('طابق مع وزارة التجارة', 'Match with the Ministry')}</Button>
         </form>
       ) : (

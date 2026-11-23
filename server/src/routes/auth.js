@@ -2,6 +2,7 @@ import { Router } from 'express';
 import QRCode from 'qrcode';
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
+import { log } from '../lib/logger.js';
 import { HttpError, badRequest } from '../lib/errors.js';
 import { validate, z, zText, zEmail, zPassword, zMobile, optional, zBool } from '../lib/validation.js';
 import { hashPassword, verifyPassword, verifyDummy, needsRehash, passwordProblem } from '../lib/password.js';
@@ -495,12 +496,25 @@ r.post('/verify-email', limits.passwordReset, validate({ body: z.object({ token:
   res.json({ ok: true });
 });
 
+/**
+ * سقف يومي للموقع كله على الإيميلات اللي يطلبها زائر بدون دخول (استرجاع + إعادة رمز التأكيد):
+ * سكربت يغيّر عناوينه ما يقدر يستهلك حصة الإرسال فتتوقف رموز التأكيد والدخول عن الكل. الرد يبقى نفسه.
+ */
+async function anonEmailsLeft() {
+  const [{ n }] = await sql`
+    SELECT (SELECT count(*) FROM auth_tokens WHERE purpose = 'reset_password' AND created_at > now() - interval '1 day')
+         + (SELECT count(*) FROM email_codes WHERE created_at > now() - interval '1 day') AS n`;
+  if (Number(n) < config.anonEmailsDailyLimit) return true;
+  log.warn('anonymous email daily limit reached', { limit: config.anonEmailsDailyLimit });
+  return false;
+}
+
 r.post('/resend-verification', limits.emailResend, validate({ body: z.object({ email: optional(zEmail) }) }), async (req, res) => {
   if (!req.user) {
     // قبل الدخول: نفس الرد دائمًا (ما نكشف إن البريد مسجّل أو مأكّد)
     const pending = req.v.body.email && (await one(sql`SELECT * FROM users WHERE email = ${req.v.body.email} AND status = 'active' AND email_verified_at IS NULL`));
     const last = pending && (await one(sql`SELECT created_at FROM email_codes WHERE user_id = ${pending.id} ORDER BY id DESC LIMIT 1`));
-    if (pending && !(last && Date.now() - last.created_at.getTime() < 60_000)) await sendVerificationEmail(pending);
+    if (pending && !(last && Date.now() - last.created_at.getTime() < 60_000) && (await anonEmailsLeft())) await sendVerificationEmail(pending);
     return res.json({ ok: true, emailSent: true });
   }
   if (req.user.emailVerified) throw badRequest('already_verified');
@@ -515,7 +529,7 @@ r.post('/forgot-password', limits.passwordReset, requireHuman, validate({ body: 
   const user = await one(sql`SELECT id, name, email FROM users WHERE email = ${req.v.body.email} AND status = 'active'`);
   // رسالة وحدة كل دقيقة لنفس الحساب (نفس الرد للكل): ما يقدر أحد يغرق إيميل غيره أو يستهلك حصة الإرسال
   const recent = user && (await one(sql`SELECT 1 FROM auth_tokens WHERE user_id = ${user.id} AND purpose = 'reset_password' AND created_at > now() - interval '1 minute'`));
-  if (user && !recent) {
+  if (user && !recent && (await anonEmailsLeft())) {
     const token = await issueAuthToken(user.id, 'reset_password', 30 * MINUTE);
     const link = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
     // بدون انتظار الإرسال: وقت الرد ما يكشف إن البريد مسجّل (sendMail ما يرمي خطأ)
