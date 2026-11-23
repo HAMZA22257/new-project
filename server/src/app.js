@@ -37,6 +37,7 @@ import { openApiDocument } from './openapi.js';
 import { companyWidgetHtml } from './services/embed.js';
 import { isIP } from 'node:net';
 import { hmac, safeEqual } from './lib/crypto.js';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { riyadhNow } from './lib/time.js';
 
 // البنية: الواجهة ← API ← المصادقة والصلاحيات ← الخدمات (منطق العمل) ← قاعدة البيانات / التخزين / التكاملات
@@ -122,12 +123,14 @@ export function createApp() {
   const SUB_RESERVED = new Set(['www', 'api', 'app', 'admin', 'mail', 'static', 'cdn', 'm']);
   app.use(async (req, res, next) => {
     const root = config.siteRootDomain;
-    const host = (req.hostname || '').toLowerCase();
+    // من Host نفسه مو X-Forwarded-Host: هذا يقدر يكتبه الزائر، والتحويل كان ينحفظ في كاش Cloudflare لملفات الموقع
+    const host = (req.get('host') || '').toLowerCase().replace(/:\d+$/, '');
     if (!root || host === root || !host.endsWith(`.${root}`)) return next();
     const sub = host.slice(0, -root.length - 1);
     if (SUB_RESERVED.has(sub) || !/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(sub)) return next();
     try {
       const c = await one(sql`SELECT slug FROM companies WHERE slug = ${sub} AND status = 'verified'`);
+      res.set('Cache-Control', 'no-store');
       res.redirect(302, c ? `${config.appUrl}/s/${c.slug}` : config.appUrl || '/');
     } catch (err) {
       next(err);
@@ -195,7 +198,7 @@ export function createApp() {
       // نعدّ مرات ظهور الويدجت (زائر فريد يوميًا بدون تخزين IP)
       const day = riyadhNow().date;
       // بدون User-Agent في المفتاح: سكربت يغيّره كل مرة كان يضيف سجل جديد في كل طلب ويضخّم ترتيب "الأشهر"
-      const visitor = hmac(`${day}|widget|${req.ip}`).slice(0, 32);
+      const visitor = hmac(`${day}|widget|${ipKeyGenerator(req.ip || '0.0.0.0')}`).slice(0, 32);
       await sql`INSERT INTO company_events (company_id, day, type, visitor) VALUES (${company.id}, ${day}, 'widget', ${visitor}) ON CONFLICT DO NOTHING`;
       res.type('html').send(companyWidgetHtml(company, { theme: req.query.theme === 'dark' ? 'dark' : 'light' }));
     } catch (err) {

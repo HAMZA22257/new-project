@@ -134,9 +134,9 @@ export async function applyCoupon(code, plan, companyId, q = sql, { reserve = fa
   if (await one(q`SELECT 1 FROM coupon_redemptions WHERE coupon_id = ${c.id} AND company_id = ${companyId}`)) throw fail('coupon_already_used');
   if (reserve) {
     // الاستخدام يتسجّل وقت التفعيل، فالدفعات المعلّقة اللي تحمل الكود تُحسب كأنها محجوزة (يُستدعى تحت قفل على الكود)
-    if (await one(q`SELECT 1 FROM payments WHERE coupon_id = ${c.id} AND company_id = ${companyId} AND status = 'pending' AND created_at > now() - interval '7 days'`)) throw fail('coupon_already_used');
+    if (await one(q`SELECT 1 FROM payments WHERE coupon_id = ${c.id} AND company_id = ${companyId} AND status = 'pending' AND (provider = 'bank_transfer' OR created_at > now() - interval '7 days')`)) throw fail('coupon_already_used');
     if (c.max_uses != null) {
-      const { n } = await one(q`SELECT count(DISTINCT company_id)::int AS n FROM payments WHERE coupon_id = ${c.id} AND status = 'pending' AND created_at > now() - interval '7 days'`);
+      const { n } = await one(q`SELECT count(DISTINCT company_id)::int AS n FROM payments WHERE coupon_id = ${c.id} AND status = 'pending' AND (provider = 'bank_transfer' OR created_at > now() - interval '7 days')`);
       if (c.used_count + n >= c.max_uses) throw fail('coupon_used_up');
     }
   }

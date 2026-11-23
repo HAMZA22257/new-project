@@ -116,7 +116,7 @@ test('تحويل HTTPS ما يروح لنطاق خارجي من اسم المض�
   const { config } = await import('../src/config.js');
   const go = (host) => {
     let to;
-    forceHttps({ secure: false, get: () => host, originalUrl: '/x?y=1' }, { redirect: (_c, u) => (to = u) }, () => {});
+    forceHttps({ secure: false, get: () => host, originalUrl: '/x?y=1' }, { set: () => {}, redirect: (_c, u) => (to = u) }, () => {});
     return to;
   };
   for (const evil of ['evil.com', 'evil.com?a.localhost', 'evil.com/.localhost', '']) assert.equal(go(evil), `${config.appUrl}/x?y=1`, evil);

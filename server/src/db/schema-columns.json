@@ -1154,6 +1154,7 @@
 "service_requests.cancel_reason",
 "service_requests.city_id",
 "service_requests.company_id",
+"service_requests.company_moved_at",
 "service_requests.completed_at",
 "service_requests.contact_phone",
 "service_requests.counter_amount",

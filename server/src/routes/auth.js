@@ -236,7 +236,15 @@ r.post('/change-email', requireAuth, limits.emailResend, validate({ body: z.obje
     throw new HttpError(409, 'email_taken', { fields: { email: 'email_taken' } });
   }
   await assertDeliverable(email);
-  await sql`UPDATE users SET email = ${email}, updated_at = now() WHERE id = ${req.user.id}`;
+  // روابط التأكيد واسترجاع كلمة المرور مربوطة بالحساب مو بالبريد: نلغيها مع تغيير البريد في نفس العملية،
+  // وإلا رابط وصل للبريد القديم يأكّد (أو يسترجع) البريد الجديد اللي صاحبه ما أثبته
+  const changed = await sql.begin(async (tx) => {
+    const [u] = await tx`UPDATE users SET email = ${email}, updated_at = now() WHERE id = ${req.user.id} AND email_verified_at IS NULL RETURNING id`;
+    if (!u) return false;
+    await tx`DELETE FROM auth_tokens WHERE user_id = ${req.user.id} AND purpose IN ('verify_email', 'reset_password')`;
+    return true;
+  });
+  if (!changed) throw new HttpError(403, 'email_change_locked');
   await audit(req, 'auth.email_changed_before_verify', { targetType: 'user', targetId: req.user.id });
   const emailSent = await sendVerificationEmail({ ...req.user, email });
   res.json({ user: await userPayload(req.user.id), emailSent });
@@ -505,7 +513,9 @@ r.post('/resend-verification', limits.emailResend, validate({ body: z.object({ e
 
 r.post('/forgot-password', limits.passwordReset, requireHuman, validate({ body: z.object({ email: zEmail }) }), async (req, res) => {
   const user = await one(sql`SELECT id, name, email FROM users WHERE email = ${req.v.body.email} AND status = 'active'`);
-  if (user) {
+  // رسالة وحدة كل دقيقة لنفس الحساب (نفس الرد للكل): ما يقدر أحد يغرق إيميل غيره أو يستهلك حصة الإرسال
+  const recent = user && (await one(sql`SELECT 1 FROM auth_tokens WHERE user_id = ${user.id} AND purpose = 'reset_password' AND created_at > now() - interval '1 minute'`));
+  if (user && !recent) {
     const token = await issueAuthToken(user.id, 'reset_password', 30 * MINUTE);
     const link = `${config.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
     // بدون انتظار الإرسال: وقت الرد ما يكشف إن البريد مسجّل (sendMail ما يرمي خطأ)
@@ -524,8 +534,8 @@ r.post(
   validate({ body: z.object({ token: z.string().min(20).max(100), password: zPassword }) }),
   async (req, res) => {
     const pending = await one(sql`
-      SELECT t.id, u.id AS user_id, u.name, u.email FROM auth_tokens t JOIN users u ON u.id = t.user_id
-      WHERE t.token_hash = ${sha256(req.v.body.token)} AND t.purpose = 'reset_password' AND t.used_at IS NULL AND t.expires_at > now()`);
+      SELECT t.id, u.id AS user_id, u.name, u.email, u.locale FROM auth_tokens t JOIN users u ON u.id = t.user_id
+      WHERE t.token_hash = ${sha256(req.v.body.token)} AND t.purpose = 'reset_password' AND t.used_at IS NULL AND t.expires_at > now() AND u.status = 'active'`);
     if (!pending) throw badRequest('invalid_token');
     await checkPasswordStrength(req.v.body.password, pending);
     const hash = await hashPassword(req.v.body.password);

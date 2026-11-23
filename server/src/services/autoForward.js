@@ -13,6 +13,8 @@ export const FORWARD_TO = 2;
 export async function runAutoForward({ limit = 50 } = {}) {
   const due = await sql`
     SELECT sr.*, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
+      -- العميل الموقوف أو المحذوف: طلبه ما ينسخ لشركات جديدة (نفس قاعدة الزيارات المجدولة)
+      JOIN users cu ON cu.id = sr.customer_id AND cu.status = 'active'
     WHERE sr.status = 'new' AND sr.auto_forward AND sr.forwarded_at IS NULL
       AND COALESCE(sr.opens_at, sr.created_at) < now() - make_interval(hours => ${FORWARD_AFTER_HOURS})
       AND sr.created_at > now() - interval '3 days'

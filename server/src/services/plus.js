@@ -80,7 +80,8 @@ export async function createPlusCheckout(user, period) {
 
 /** نتأكد من ميسّر مباشرة؛ الدفعة المؤكدة تمدد الاشتراك (من نهايته الحالية لو لسه شغّال) */
 export async function verifyPlusPayment(p) {
-  if (p.status !== 'pending' || !p.provider_id) return { status: p.status };
+  // «failed» مو نهائي: العميل ممكن يرجع لنفس صفحة الدفع ويدفع بعد بطاقة مرفوضة، فنفعّل لو ميسّر صار يقول مدفوع
+  if (!['pending', 'failed'].includes(p.status) || !p.provider_id) return { status: p.status };
   let inv;
   try {
     inv = await gateway.getInvoice(p.provider_id);
@@ -91,7 +92,7 @@ export async function verifyPlusPayment(p) {
   if (inv?.status === 'paid' && matches) {
     const attempt = Array.isArray(inv.payments) ? inv.payments.find((x) => x.status === 'paid' || x.status === 'captured') : null;
     const done = await sql.begin(async (tx) => {
-      const [u] = await tx`UPDATE plus_payments SET status = 'paid', provider_payment_id = ${attempt?.id ?? null}, paid_at = now(), updated_at = now() WHERE id = ${p.id} AND status = 'pending' RETURNING *`;
+      const [u] = await tx`UPDATE plus_payments SET status = 'paid', provider_payment_id = ${attempt?.id ?? null}, paid_at = now(), updated_at = now() WHERE id = ${p.id} AND status IN ('pending', 'failed') RETURNING *`;
       if (!u) return false;
       const days = p.period === 'yearly' ? 365 : 30;
       await tx`
@@ -120,6 +121,8 @@ export async function handlePlusGatewayNotification(invoiceIds) {
 }
 
 export async function syncPlusPayments(userId) {
-  const rows = await sql`SELECT * FROM plus_payments WHERE user_id = ${userId} AND status = 'pending' AND provider_id IS NOT NULL ORDER BY id DESC LIMIT 3`;
+  const rows = await sql`
+    SELECT * FROM plus_payments WHERE user_id = ${userId} AND provider_id IS NOT NULL
+      AND (status = 'pending' OR (status = 'failed' AND created_at > now() - interval '1 day')) ORDER BY id DESC LIMIT 3`;
   for (const p of rows) await verifyPlusPayment(p);
 }

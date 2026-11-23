@@ -1,4 +1,3 @@
-import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { log } from '../lib/logger.js';
 import { features } from './settings.js';
@@ -43,9 +42,11 @@ export function toWhatsappText(r) {
   return lines.filter(Boolean).join('\n\n').slice(0, 3500);
 }
 
-async function customerByPhone(phone) {
-  if (!phone) return null;
-  return one(sql`SELECT id, role FROM users WHERE phone = ${phone} AND status = 'active' ORDER BY id LIMIT 1`);
+// المرسل على واتساب يُعامل كزائر: رقم الجوال في الحساب ما يُثبت بكود، فأي أحد يقدر يكتب رقم غيره في حسابه
+// ويستلم محادثاته (ملاحظات المساعد وبلاغات «أبي موظف»)، والإداري كان يطلع له أرقام المالية بدون صلاحية.
+// shortcut: بدون ربط بالحساب — الربط يرجع لما يصير فيه إثبات للرقم (كود يرسله صاحب الحساب للبوت من حسابه)
+async function customerByPhone() {
+  return null;
 }
 
 /** ({ phone, text, senderKey, self, media }) → { result, reply } */

@@ -49,6 +49,12 @@ test('a suspended company cannot chat, confirm arrival or upload work photos on 
   const photo = await co.owner.upload(`/api/requests/${ref}/work-photos`, 'photos', await makeImage(), { kind: 'before' });
   assert.equal(photo.status, 403);
   assert.equal((await ctx.sql`SELECT status FROM service_requests WHERE ref = ${ref}`)[0].status, 'accepted', 'the visit was not started');
+  // فحص 2026-11-23: كل تعديل من جهة الشركة الموقوفة ممنوع من مكان واحد (كان الموعد والتعيين والتحويل والضمان ماشين)
+  const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const appt = await co.owner.post(`/api/requests/${ref}/appointment`, { date: day, time: 'morning' });
+  assert.equal(appt.status, 403);
+  assert.equal(appt.body.error.code, 'company_suspended');
+  assert.equal((await co.owner.get(`/api/requests/${ref}`)).status, 200, 'the suspended company can still read the request');
 
   // العميل يكمل كلامه والطلب ما يتأثر
   assert.equal((await customer.post(`/api/requests/${ref}/messages`, { body: 'هل ما زال الموعد قائمًا؟' })).status, 201);

@@ -104,6 +104,8 @@ export function forceHttps(req, res, next) {
   const host = (req.get('host') || '').toLowerCase();
   const root = config.siteRootDomain;
   const ours = /^[a-z0-9.-]+(:\d+)?$/.test(host) && (config.allowedOrigins.includes(`https://${host}`) || (root && (host === root || host.endsWith(`.${root}`))));
+  // بدون كاش: التحويل يعتمد على رؤوس الطلب، وحفظه في كاش وسيط يخلّي الصفحة تحوّل لنفسها بلا نهاية
+  res.set('Cache-Control', 'no-store');
   res.redirect(308, `${ours ? `https://${host}` : config.appUrl}${req.originalUrl}`);
 }
 

@@ -8,7 +8,8 @@ import { HttpError, notFound, badRequest, conflict, forbidden } from '../lib/err
 import { validate, parseOrThrow, z, zText, zOptText, zId, zPage, zMobile, zEmail, zPhone, zUrl, optional } from '../lib/validation.js';
 import { escapeLike } from '../lib/text.js';
 import { hashPassword } from '../lib/password.js';
-import { randomRef, randomDigits, randomSlug, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
+import { deleteAccount, deletionBlocker } from '../services/accounts.js';
+import { randomDigits, randomSlug, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
 import { listArticles, findArticle, articleFull } from '../services/articles.js';
 import { pendingWhatsappRequest, whatsappRequestHash, completeWhatsappRequest } from '../services/phoneCode.js';
 import { whatsappLinkStatus, startWhatsappLinking, unlinkWhatsapp, sendWhatsappLinkTest } from '../integrations/whatsappLink.js';
@@ -1501,8 +1502,12 @@ r.post(
         if (!reason) throw new HttpError(422, 'validation_failed', { fields: { reason: 'required' } });
         await tx`UPDATE users SET status = 'suspended', status_reason = ${reason}, updated_at = now() WHERE id = ${u.id}`;
         await destroyAllSessions(u.id, {}, tx);
+        // إيقاف صاحب الشركة يوقف شركته معه: وإلا تبقى ظاهرة وتستقبل طلبات وفلوس وتنصرف لها مستحقات
+        await tx`UPDATE companies SET status = 'suspended', status_reason = 'owner_suspended', updated_at = now() WHERE owner_id = ${u.id} AND status = 'verified'`;
       } else if (action === 'activate') {
         await tx`UPDATE users SET status = 'active', status_reason = NULL, updated_at = now() WHERE id = ${u.id}`;
+        // ترجع الشركة بس لو انوقفت بسبب إيقاف صاحبها (مو إيقاف مستقل من الإدارة)
+        await tx`UPDATE companies SET status = 'verified', status_reason = NULL, updated_at = now() WHERE owner_id = ${u.id} AND status = 'suspended' AND status_reason = 'owner_suspended'`;
       } else if (action === 'verify_email') {
         await tx`UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = ${u.id}`;
       } else if (action === 'logout_all') {
@@ -1537,20 +1542,13 @@ r.delete('/users/:id', requireRecentMfa, validate({ params: z.object({ id: zId }
   if (!u) throw notFound();
   if (u.id === req.user.id || u.role === 'admin') throw forbidden('cannot_modify_self');
   if (await one(sql`SELECT 1 FROM companies WHERE owner_id = ${u.id}`)) throw conflict('user_owns_company');
-  const placeholder = await hashPassword(randomRef(32));
-  await sql.begin(async (tx) => {
-    await tx`
-      UPDATE users SET name = 'مستخدم محذوف', email = ${`deleted-${u.id}-${Date.now()}@deleted.invalid`}, phone = NULL,
-        password_hash = ${placeholder}, status = 'deleted', totp_enabled = false, totp_secret_enc = NULL, recovery_codes = NULL, updated_at = now()
-      WHERE id = ${u.id}`;
-    await tx`DELETE FROM favorites WHERE user_id = ${u.id}`;
-    await tx`DELETE FROM market_favorites WHERE user_id = ${u.id}`;
-    await tx`DELETE FROM notifications WHERE user_id = ${u.id}`;
-    await tx`DELETE FROM email_codes WHERE user_id = ${u.id}`;
-    await tx`UPDATE service_requests SET contact_phone = NULL, address = NULL WHERE customer_id = ${u.id}`;
-    await tx`UPDATE market_orders SET delivery_address = NULL WHERE buyer_id = ${u.id}`;
-    await destroyAllSessions(u.id, {}, tx);
-    await audit(req, 'admin.user_deleted', { targetType: 'user', targetId: u.id }, tx);
+  // نفس حذف الحساب اللي يسويه المستخدم بنفسه (روابط المشاركة، الملفات، العناوين، الرموز، عروض الحي…) —
+  // كان الحذف من الإدارة نسخة ناقصة تترك رابط السجل العام شغّال والطلبات المفتوحة تنتقل لشركات ثانية
+  const blocker = await deletionBlocker(u);
+  if (blocker) throw conflict(blocker);
+  await deleteAccount(u, {
+    reason: 'admin_deleted',
+    audit: (tx, meta) => audit(req, 'admin.user_deleted', { targetType: 'user', targetId: u.id, meta }, tx),
   });
   res.json({ ok: true });
 });

@@ -44,6 +44,10 @@ r.patch(
     const current = await one(sql`SELECT name, phone, locale FROM users WHERE id = ${req.user.id}`);
     // رقم الجوال من البيانات الحساسة: ينضاف مرة وحدة لو فاضي، وتغييره بعدين عن طريق الدعم
     if ('phone' in req.body && current.phone && b.phone !== current.phone) throw new HttpError(403, 'phone_locked');
+    // تغيير الاسم بعد توثيق الهوية: الشارة كانت تبقى جنب اسم ما انفحص — نرجعها «تحتاج توثيق» عشان يعيد الرفع
+    if (b.name && b.name !== current.name) {
+      await sql`UPDATE identity_checks SET status = 'rejected', reason = 'name_changed', decided_at = now() WHERE user_id = ${req.user.id} AND status = 'verified'`;
+    }
     await sql`
       UPDATE users SET name = ${b.name ?? current.name}, phone = ${'phone' in req.body ? b.phone : current.phone},
         locale = ${b.locale ?? current.locale}, updated_at = now()

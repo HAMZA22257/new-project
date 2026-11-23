@@ -104,6 +104,8 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     if (!r || r.customer_id !== user.id) throw forbidden();
     if (r.pay_status !== 'none' || !OPEN_STATUSES.includes(r.status)) throw new HttpError(409, 'invalid_transition');
     if (quoteExpired(r)) throw new HttpError(409, 'quote_expired');
+    // ما نحجز فلوس العميل لشركة موقوفة (ما تقدر تشتغل على الطلب)
+    if ((await one(tx`SELECT status FROM companies WHERE id = ${r.company_id}`))?.status === 'suspended') throw new HttpError(409, 'company_suspended');
     const gross = payableHalalas(r);
     if (gross < 100) throw new HttpError(409, 'nothing_to_pay');
     // إكرامية للفني (اختيارية، لين 500 ريال وما تزيد على سعر الطلب)
@@ -322,7 +324,7 @@ export async function refundCharge(chargeId) {
 export async function releaseRequestPayment(requestId, { force = false } = {}) {
   return sql.begin(async (tx) => {
     const [r] = await tx`
-      SELECT sr.*, c.owner_id AS company_owner, c.plan, c.plan_expires_at FROM service_requests sr JOIN companies c ON c.id = sr.company_id
+      SELECT sr.*, c.owner_id AS company_owner, c.plan, c.plan_expires_at, c.status AS company_status FROM service_requests sr JOIN companies c ON c.id = sr.company_id
       WHERE sr.id = ${requestId} FOR UPDATE OF sr`;
     if (!r || r.pay_status !== 'held' || (r.status !== 'completed' && !force)) return null;
     // استرداد جاري أو تم لهذا المبلغ: ما نحوّله للشركة (refundCharge يسجّله تحت نفس القفل قبل ما يكلم البوابة)
@@ -344,13 +346,16 @@ export async function releaseRequestPayment(requestId, { force = false } = {}) {
     const tip = Number(charge.tip_halalas || 0);
     const amount = Math.max(0, price - fee - commission) + tip;
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${r.company_id}`);
-    const ready = acct?.status === 'verified';
+    // الشركة الموقوفة: المبلغ ينحجز لين تقرر الإدارة (ما يطلع تلقائيًا لشركة ممنوعة تشتغل)
+    const suspended = r.company_status === 'suspended';
+    const ready = acct?.status === 'verified' && !suspended;
+    const holdReason = suspended ? 'company_suspended' : ready ? null : 'no_payout_account';
     await tx`
       INSERT INTO request_payouts (request_id, company_id, amount_halalas, fee_halalas, commission_halalas, commission_percent, tip_halalas, status, hold_reason, beneficiary_name, iban_last4)
-      VALUES (${r.id}, ${r.company_id}, ${amount}, ${fee}, ${commission}, ${percent}, ${tip}, ${ready ? 'pending' : 'on_hold'}, ${ready ? null : 'no_payout_account'}, ${acct?.beneficiary_name ?? null}, ${acct?.iban_last4 ?? null})
+      VALUES (${r.id}, ${r.company_id}, ${amount}, ${fee}, ${commission}, ${percent}, ${tip}, ${ready ? 'pending' : 'on_hold'}, ${holdReason}, ${acct?.beneficiary_name ?? null}, ${acct?.iban_last4 ?? null})
       ON CONFLICT (request_id) DO NOTHING`;
     await tx`UPDATE service_requests SET pay_status = 'released', pay_released_at = now(), updated_at = now() WHERE id = ${r.id}`;
-    await notify(r.company_owner, ready ? 'request_payout_ready' : 'request_payout_needs_account', { ref: r.ref, amount: amount / 100 }, ready ? `/company/requests/${r.ref}` : '/market/seller/payouts', { email: true }, tx);
+    if (!suspended) await notify(r.company_owner, ready ? 'request_payout_ready' : 'request_payout_needs_account', { ref: r.ref, amount: amount / 100 }, ready ? `/company/requests/${r.ref}` : '/market/seller/payouts', { email: true }, tx);
     return { amount, ready };
   });
 }

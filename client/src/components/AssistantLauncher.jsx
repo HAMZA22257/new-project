@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
+import { useAuth } from '../lib/auth.jsx';
 
 // نافذة المحادثة تتحمّل بس لما يفتحها الزائر (ما تثقّل أول تحميل للموقع)
 const Assistant = lazy(() => import('./Assistant.jsx'));
@@ -11,6 +12,7 @@ const HIDDEN_ON = [/^\/admin/, /^\/company\/requests\/./, /^\/team\/jobs\/./, /^
 
 export default function AssistantLauncher() {
   const { tr } = useI18n();
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -58,7 +60,7 @@ export default function AssistantLauncher() {
       )}
       {loaded && (
         <Suspense fallback={null}>
-          <Assistant open={open} onClose={close} initialMessage={initial} key={initial || 'chat'} />
+          <Assistant open={open} onClose={close} initialMessage={initial} key={`${initial || 'chat'}:${user?.id ?? 0}`} />
         </Suspense>
       )}
     </>

@@ -46,7 +46,10 @@ export async function createShare(userId, { title, serviceIds }) {
 /** الرابط العام: بدون رقم الطلب ولا المبالغ */
 export async function publicHistory(token) {
   if (!/^[a-f0-9]{32}$/.test(token)) throw notFound();
-  const s = await one(sql`UPDATE history_shares SET views = views + 1 WHERE token = ${token} AND revoked_at IS NULL RETURNING *`);
+  // صاحب السجل لازم يكون حسابه شغّال: الموقوف أو المحذوف رابطه يموت حتى لو ما انلغى
+  const s = await one(sql`
+    UPDATE history_shares hs SET views = views + 1 FROM users u
+    WHERE hs.token = ${token} AND hs.revoked_at IS NULL AND u.id = hs.user_id AND u.status = 'active' RETURNING hs.*`);
   if (!s) throw notFound();
   const items = (await historyItems(s.user_id, s.service_ids)).map(({ ref: _ref, amount: _amount, ...rest }) => rest);
   return { title: s.title, createdAt: s.created_at, items };

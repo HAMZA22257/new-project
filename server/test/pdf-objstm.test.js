@@ -41,3 +41,19 @@ test('an object stream we cannot decompress is rejected instead of passed unchec
   await assert.rejects(saveCompanyDocument(pdfWithObjStm('not a zlib stream at all', { compress: false })), unsafe);
   await assert.rejects(saveCompanyDocument(pdfWithObjStm('5 0 << /Type /Page >>', { dict: '/Type /ObjStm /N 1 /First 4 /Filter /LZWDecode', compress: false })), unsafe);
 });
+
+test('an object stream hidden by a long dictionary or an "(endobj)" string is still inspected and rejected', async () => {
+  const evil = '5 0 << /S /JavaScript /JS (app.alert(1)) >>';
+  const padded = pdfWithObjStm(evil, { dict: `/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Pad (${'A'.repeat(700)})` });
+  await assert.rejects(saveCompanyDocument(padded), unsafe);
+  const endobjString = pdfWithObjStm(evil, { dict: '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Foo (endobj)' });
+  await assert.rejects(saveCompanyDocument(endobjString), unsafe);
+  // ولا يختبي في ستريم عادي مضغوط (مو ObjStm)
+  const plainStream = pdfWithObjStm(evil, { dict: '/Filter /FlateDecode' });
+  await assert.rejects(saveCompanyDocument(plainStream), unsafe);
+});
+
+test('a PDF with a stream that is not zlib (for example a JPEG image) is still accepted', async () => {
+  const saved = await saveCompanyDocument(pdfWithObjStm('\xff\xd8\xff\xe0 not zlib image bytes', { dict: '/Type /XObject /Subtype /Image /Filter /DCTDecode', compress: false }));
+  assert.equal(saved.mime, 'application/pdf');
+});

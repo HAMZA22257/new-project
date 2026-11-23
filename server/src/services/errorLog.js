@@ -11,6 +11,8 @@ const normalizePath = (p) =>
     .split('?')[0]
     .replace(/\/(SL|MK|QG|PAY)-[A-Z0-9]+/g, '/:ref')
     .replace(/\/\d+(?=\/|$)/g, '/:id')
+    // روابط فيها رموز سرية (تتبع الطلب، مشاركة السجل، التقويم، الدعوات): الرمز ما ينحفظ في سجل الأخطاء
+    .replace(/\/[A-Za-z0-9_-]{20,}(?=\.\w+$|\/|$)/g, '/:token')
     .slice(0, 200);
 
 export async function recordError({ source = 'server', message, stack = null, path = null, method = null, status = null, requestId = null, userId = null }) {

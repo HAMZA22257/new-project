@@ -143,7 +143,7 @@ r.get('/:id', requireAuth, validate({ params: z.object({ id: zId }) }), async (r
   // بدون عرض منها: تشوف بس الشغل اللي في خدماتها ومدنها (نفس شرط سوق الطلبات) — ما تتصفح شغل كل المدن برقمه
   if (!mine && !(await one(sql`
     SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = ${j.service_id}
-      AND (${c.city_id === j.city_id} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = ${j.city_id}))`))) throw notFound();
+      AND (${c.city_id === j.city_id} OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = ${j.city_id} AND (sa.area_id IS NULL OR ${j.area_id}::int IS NULL OR sa.area_id = ${j.area_id})))`))) throw notFound();
   res.json({ job: jobView(j), myBid: mine ? bidView(mine) : null });
 });
 
@@ -168,7 +168,7 @@ r.post(
     const j = await one(sql`
       SELECT j.* FROM open_jobs j WHERE j.id = ${req.v.params.id} AND j.status = 'open' AND j.expires_at > now()
         AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)
-        AND (${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id))`);
+        AND (${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))`);
     if (!j) throw notFound();
     if (j.customer_id === req.user.id) throw forbidden();
     if (!isPro(c)) {

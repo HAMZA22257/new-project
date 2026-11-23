@@ -52,6 +52,19 @@ const r = Router();
 const awaitingFilter = () => sql`AND sr.status IN ('new', 'accepted') AND sr.quoted_at IS NOT NULL AND sr.pay_status = 'none'
   AND (sr.quote_signed_at IS NULL OR sr.quote_signed_amount IS DISTINCT FROM sr.quote_amount)`;
 r.use(requireRole('company'));
+// الشركة الموقوفة تشوف لوحتها بس: أي تعديل (ردود، كوبونات، عروض، باقات، اشتراك، رموز جوال…) ممنوع من مكان واحد —
+// كان الفحص في نص المسارات بس (assertEditable) والباقي ماشي
+r.use(async (req, _res, next) => {
+  // إلغاء تجديد الاشتراك مسموح دايمًا (ما ندفّع شركة موقوفة تجديد ما تبيه)
+  if (req.method === 'GET' || req.method === 'HEAD' || req.path === '/billing/cancel') return next();
+  try {
+    const c = await one(sql`SELECT status FROM companies WHERE owner_id = ${req.user.id}`);
+    if (c?.status === 'suspended') throw new HttpError(403, 'company_suspended');
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 export const PAYMENT_METHODS = ['cash', 'mada', 'card', 'apple_pay', 'stc_pay', 'bank_transfer', 'tabby', 'tamara'];
 const RESERVED_SLUGS = new Set(['admin', 'api', 'company', 'companies', 'search', 'login', 'register', 'account', 'uploads', 'new', 'edit', 'sallah', 'salah', 'fazaa', 'faq', 'market', 'services']);
@@ -935,7 +948,9 @@ r.post('/phone/verify', limits.otp, validate({ body: z.object({ code: z.string()
   await sql.begin(async (tx) => {
     const used = await tx`UPDATE phone_otps SET consumed_at = now() WHERE id = ${otp.id} AND consumed_at IS NULL RETURNING id`;
     if (!used.count) throw badRequest('otp_expired');
-    await tx`UPDATE companies SET phone_verified_at = now(), updated_at = now() WHERE id = ${c.id}`;
+    // الرقم لازم يكون نفسه اللي وصله الرمز: تغيير الرقم بنفس اللحظة كان يوثّق رقم ما وصله أي رمز
+    const [ok] = await tx`UPDATE companies SET phone_verified_at = now(), updated_at = now() WHERE id = ${c.id} AND phone = ${otp.phone} RETURNING id`;
+    if (!ok) throw badRequest('otp_expired');
     await logVerification(tx, c.id, { action: 'contact_verified', method: 'system', note: 'sms_otp', actorId: req.user.id });
     await audit(req, 'company.phone_verified', { targetType: 'company', targetId: c.id }, tx);
     if (c.kind === 'individual') await autoPublish(tx, c.id);

@@ -69,7 +69,8 @@ export async function createGiftCheckout(user, { amount, recipientName, recipien
 
 /** نتأكد من ميسّر مباشرة: الدفعة المؤكدة تفعّل البطاقة وتوصل الكود */
 export async function verifyGift(g) {
-  if (g.status !== 'pending' || !g.provider_id) return { status: g.status };
+  // «failed» مو نهائي: العميل ممكن يرجع لنفس صفحة الدفع ويدفع بعد بطاقة مرفوضة
+  if (!['pending', 'failed'].includes(g.status) || !g.provider_id) return { status: g.status };
   let inv;
   try {
     inv = await gateway.getInvoice(g.provider_id);
@@ -80,7 +81,7 @@ export async function verifyGift(g) {
   if (inv?.status === 'paid' && matches) {
     const attempt = Array.isArray(inv.payments) ? inv.payments.find((x) => x.status === 'paid' || x.status === 'captured') : null;
     const [paid] = await sql`
-      UPDATE gift_cards SET status = 'paid', paid_at = now(), provider_payment_id = ${attempt?.id ?? null} WHERE id = ${g.id} AND status = 'pending'
+      UPDATE gift_cards SET status = 'paid', paid_at = now(), provider_payment_id = ${attempt?.id ?? null} WHERE id = ${g.id} AND status IN ('pending', 'failed')
       RETURNING *, (SELECT name FROM users WHERE id = gift_cards.buyer_id) AS buyer_name`;
     if (paid) {
       await notify(paid.buyer_id, 'gift_paid', { name: paid.recipient_name, amount: Number(paid.amount_halalas) / 100, code: paid.code }, '/account/wallet', {}).catch(() => {});
@@ -109,7 +110,9 @@ export async function handleGiftGatewayNotification(invoiceIds) {
 }
 
 export async function syncGifts(userId) {
-  const rows = await sql`SELECT * FROM gift_cards WHERE buyer_id = ${userId} AND status = 'pending' AND provider_id IS NOT NULL ORDER BY id DESC LIMIT 3`;
+  const rows = await sql`
+    SELECT * FROM gift_cards WHERE buyer_id = ${userId} AND provider_id IS NOT NULL
+      AND (status = 'pending' OR (status = 'failed' AND created_at > now() - interval '1 day')) ORDER BY id DESC LIMIT 3`;
   for (const g of rows) await verifyGift(g);
 }
 
@@ -121,6 +124,8 @@ export async function redeemGift(userId, rawCode) {
     if (!g || !['paid', 'redeemed'].includes(g.status)) throw new HttpError(404, 'gift_not_found');
     if (g.status === 'redeemed') throw new HttpError(409, 'gift_used');
     if (new Date(g.expires_at) < new Date()) throw new HttpError(409, 'gift_expired');
+    // بطاقة انشرت بمفتاح ميسّر التجريبي (بطاقة اختبار، بدون فلوس حقيقية) ما تصير رصيد بعد ما يشتغل الدفع الحقيقي
+    if (g.test_mode && !gateway.moyasarStatus().testMode) throw new HttpError(404, 'gift_not_found');
     await tx`UPDATE gift_cards SET status = 'redeemed', redeemed_by = ${userId}, redeemed_at = now() WHERE id = ${g.id}`;
     await tx`INSERT INTO wallet_ledger (user_id, amount_halalas, reason, gift_card_id) VALUES (${userId}, ${g.amount_halalas}, 'gift', ${g.id})`;
     if (g.buyer_id !== userId) await notify(g.buyer_id, 'gift_redeemed', { name: g.recipient_name }, '/account/wallet', {}, tx).catch(() => {});

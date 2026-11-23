@@ -29,7 +29,8 @@ export async function joinedCount(dealId, q = sql) {
 
 /** العرض اكتمل: طلب لكل مشترك ما انفتح له طلب للحين (بالسعر المخفّض) */
 export async function openRequestsFor(d, tx, { justReached = false } = {}) {
-  const members = await tx`SELECT * FROM group_deal_members WHERE deal_id = ${d.id} AND request_id IS NULL`;
+  // الحساب الموقوف أو المحذوف ما ينفتح له طلب (ولا تنتقل بياناته للشركة)
+  const members = await tx`SELECT m.* FROM group_deal_members m JOIN users u ON u.id = m.user_id AND u.status = 'active' WHERE m.deal_id = ${d.id} AND m.request_id IS NULL`;
   const price = Math.round(Number(d.base_price) * (100 - d.discount_percent)) / 100;
   const label = `عرض الحي: ${d.title} — خصم ${d.discount_percent}%`.slice(0, 200);
   const [company] = await tx`SELECT id, name, owner_id FROM companies WHERE id = ${d.company_id}`;

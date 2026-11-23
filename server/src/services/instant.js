@@ -103,7 +103,8 @@ export function appointmentStart(date, time) {
 }
 
 export function isLateCancel(request, now = Date.now()) {
-  if (!request.instant || !request.appointment_date) return false;
+  // الشركة غيّرت الموعد اللي حجزه العميل: الإلغاء بعدها مجاني دايمًا (ما نخسّره العربون على موعد ما اختاره)
+  if (!request.instant || !request.appointment_date || request.company_moved_at) return false;
   const d = request.appointment_date instanceof Date ? request.appointment_date.toISOString().slice(0, 10) : String(request.appointment_date).slice(0, 10);
   return appointmentStart(d, request.appointment_time).getTime() - now < FREE_CANCEL_HOURS * HOUR;
 }

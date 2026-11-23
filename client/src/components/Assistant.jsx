@@ -19,9 +19,11 @@ const AssistantBooking = lazy(() => import('./AssistantBooking.jsx'));
 const QuoteRequest = lazy(() => import('./QuoteRequest.jsx'));
 
 const STORE = 'fazaa-assistant';
-const load = () => {
+// المحادثة مربوطة بالحساب: بعد الخروج أو دخول حساب ثاني في نفس التبويب ما تطلع محادثة (وطلبات) الحساب اللي قبله
+const load = (uid) => {
   try {
-    return JSON.parse(sessionStorage.getItem(STORE)) || null;
+    const s = JSON.parse(sessionStorage.getItem(STORE));
+    return s && (s.uid ?? 0) === (uid ?? 0) ? s : null;
   } catch {
     return null;
   }
@@ -150,7 +152,8 @@ function Feedback({ topic }) {
 export default function Assistant({ open, onClose, initialMessage }) {
   const { tr, isRtl, locale, L } = useI18n();
   const { cities, serviceBySlug, cityBySlug } = useCatalog();
-  const saved = load();
+  const { user } = useAuth();
+  const saved = load(user?.id);
   const [messages, setMessages] = useState(saved?.messages || []);
   const [context, setContext] = useState(saved?.context || {});
   const [text, setText] = useState('');
@@ -161,7 +164,6 @@ export default function Assistant({ open, onClose, initialMessage }) {
   // «اطلب عروض أسعار من كذا شركة»: نموذج العروض يفتح في المحادثة { service, city }
   const [quoting, setQuoting] = useState(null);
   const navigate = useNavigate();
-  const { user } = useAuth();
   // "كبّر الخط" / "الوضع الليلي" / "حوّل للإنجليزي": المساعد يسويها على طول
   const applyAct = useApplyAct();
   const listRef = useRef(null);
@@ -180,7 +182,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
   const recorder = useVoiceRecorder({ onError: () => botSays(tr('ما قدرت أفتح المايك 🎤 اسمح للموقع يستخدم المايك من إعدادات المتصفح وجرّب مرة ثانية.', 'I couldn’t open the mic 🎤 Allow microphone access in your browser settings and try again.')) });
   const voiceNotes = abilities.voice && canRecordVoice();
 
-  useEffect(() => save({ messages: messages.slice(-30), context }), [messages, context]);
+  useEffect(() => save({ uid: user?.id ?? 0, messages: messages.slice(-30), context }), [messages, context, user?.id]);
   useEffect(() => {
     if (!open) {
       recorder.cancel();

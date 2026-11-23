@@ -7,6 +7,7 @@ import { sql, one } from '../db/index.js';
 import { HttpError, notFound } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zEmail, zPhone, optional, zPage, zBool, zOptText } from '../lib/validation.js';
 import { hmac } from '../lib/crypto.js';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
 import { getCatalog, findService, findCity, findArea } from '../services/catalog.js';
 import { priceGuide, cityOverview, bestList, areasWithPrices } from '../services/discovery.js';
@@ -421,7 +422,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
   const plan = await effectivePlan(c);
   const shownGallery = plan.limits.photos == null ? gallery : gallery.slice(0, plan.limits.photos);
   const shownOfferings = plan.limits.services == null ? offerings : offerings.slice(0, plan.limits.services);
-  const ownerIdentity = c.kind === 'individual' ? await one(sql`SELECT 1 FROM identity_checks WHERE user_id = ${c.owner_id} AND status = 'verified'`) : null;
+  const ownerIdentity = c.kind === 'individual' ? await one(sql`SELECT 1 FROM identity_checks WHERE user_id = ${c.owner_id} AND status = 'verified' AND (expires_on IS NULL OR expires_on >= current_date)`) : null;
   const maintenancePlans = await sql`
     SELECT p.id, p.service_id, p.title, p.visits, p.price, p.notes FROM maintenance_plans p
     WHERE p.company_id = ${c.id} AND p.is_active AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = p.company_id AND cs.service_id = p.service_id)
@@ -614,7 +615,8 @@ r.post(
     if (req.user?.id !== company.owner_id) {
       const day = riyadhNow().date;
       // بدون User-Agent في المفتاح: سكربت يغيّره كل مرة كان يضيف سجل جديد في كل طلب ويضخّم ترتيب "الأشهر"
-      const visitor = hmac(`${day}|${req.user ? `u${req.user.id}` : req.ip}`).slice(0, 32);
+      // IPv6: نفس وحدة حد الطلبات (شبكة /56) — عنوان جديد من نفس الشبكة كل طلب كان يصير «زائر جديد»
+      const visitor = hmac(`${day}|${req.user ? `u${req.user.id}` : ipKeyGenerator(req.ip || '0.0.0.0')}`).slice(0, 32);
       await sql`
         INSERT INTO company_events (company_id, day, type, visitor) VALUES (${company.id}, ${day}, ${req.v.body.type}, ${visitor})
         ON CONFLICT DO NOTHING`;

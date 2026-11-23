@@ -320,6 +320,10 @@ export async function performAction({ user, ref, action, body = {}, ip }) {
     if (!allowedActions(order, side).includes(action)) throw new HttpError(409, 'invalid_transition', { status: order.status });
     const actor = { actorRole: side, actorId: user.id, ip };
     const seller = await sellerOwner(tx, order.company_id);
+    // البائع الموقوف ما يقدّم الطلب نحو الإكمال والدفع (يقدر بس يلغي — والإلغاء بعد الدفع يرجّع للمشتري)
+    if (side === 'seller' && ['start_processing', 'mark_ready', 'mark_delivered'].includes(action)) {
+      assertCanSell(await one(tx`SELECT * FROM companies WHERE id = ${order.company_id}`));
+    }
 
     switch (action) {
       case 'confirm': {
@@ -499,7 +503,10 @@ export async function completeOrder(tx, order, { actorRole, actorId = null, acti
 
   if (s.sellerAmount > 0) {
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${order.company_id}`);
-    const hold = !acct ? 'payout_account_missing' : acct.status !== 'verified' ? 'payout_account_unverified' : null;
+    // البائع الموقوف: مستحقاته تنحجز لين تقرر الإدارة (ما تطلع تلقائيًا)
+    const seller = await one(tx`SELECT status, market_suspended_at FROM companies WHERE id = ${order.company_id}`);
+    const sellerHold = seller?.status === 'suspended' || seller?.market_suspended_at ? 'company_suspended' : null;
+    const hold = sellerHold || (!acct ? 'payout_account_missing' : acct.status !== 'verified' ? 'payout_account_unverified' : null);
     await tx`
       INSERT INTO market_payouts (order_id, company_id, amount_halalas, status, hold_reason, beneficiary_name, iban_last4)
       VALUES (${order.id}, ${order.company_id}, ${s.sellerAmount}, ${hold ? 'on_hold' : 'pending'}, ${hold},
@@ -523,6 +530,9 @@ export async function createOrderCheckout({ user, ref, ip }) {
     if (side !== 'buyer') throw forbidden();
     if (!['order_created', 'payment_pending'].includes(order.status)) throw new HttpError(409, 'invalid_transition', { status: order.status });
     if (order.payment_due_at && order.payment_due_at <= new Date()) throw new HttpError(409, 'payment_window_expired');
+    // البائع انوقف بعد ما انفتح الطلب: ما ناخذ فلوس المشتري له (نفس شرط فتح الطلب)
+    const seller = await one(tx`SELECT status, market_suspended_at FROM companies WHERE id = ${order.company_id}`);
+    if (seller?.status !== 'verified' || seller.market_suspended_at) throw new HttpError(409, 'company_suspended');
     if (order.total_halalas > toHalalas(settings.maxOnlinePaymentAmount)) {
       throw new HttpError(409, 'amount_exceeds_online_limit', { max: settings.maxOnlinePaymentAmount, bankTransfer: settings.bankTransferEnabled });
     }

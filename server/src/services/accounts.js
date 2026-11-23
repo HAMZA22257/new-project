@@ -39,11 +39,11 @@ export async function deletionBlocker(user) {
 }
 
 /** بيانات المستخدم الشخصية (مشتركة بين كل الأنواع) */
-async function scrubUser(tx, user) {
+async function scrubUser(tx, user, reason = 'self_deleted') {
   const placeholder = await hashPassword(randomToken(32));
   await tx`
     UPDATE users SET name = 'مستخدم محذوف', email = ${`deleted-${user.id}-${hmac(user.email).slice(0, 8)}@deleted.invalid`}, phone = NULL,
-      password_hash = ${placeholder}, status = 'deleted', status_reason = 'self_deleted', google_sub = NULL,
+      password_hash = ${placeholder}, status = 'deleted', status_reason = ${reason}, google_sub = NULL,
       totp_enabled = false, totp_secret_enc = NULL, recovery_codes = NULL, locked_until = NULL, avatar = NULL, updated_at = now()
     WHERE id = ${user.id}`;
   for (const t of ['favorites', 'market_favorites', 'notifications', 'user_addresses', 'push_subscriptions', 'user_devices', 'service_alerts', 'market_saved_searches', 'auth_tokens', 'email_codes', 'mfa_challenges']) {
@@ -57,7 +57,9 @@ async function scrubUser(tx, user) {
   await tx`DELETE FROM assistant_memory WHERE user_id = ${user.id}`;
   await tx`UPDATE contact_messages SET name = 'مستخدم محذوف', email = 'deleted@deleted.invalid', phone = NULL, message = '[محذوف بطلب صاحب الحساب]' WHERE user_id = ${user.id}`;
   // الطلبات تبقى عند الشركة بدون جوال ولا عنوان، والفني المحذوف ينشال من الطلبات المسندة له
-  await tx`UPDATE service_requests SET contact_phone = NULL, address = NULL WHERE customer_id = ${user.id}`;
+  await tx`UPDATE service_requests SET contact_phone = NULL, address = NULL, on_site_name = NULL, on_site_phone = NULL WHERE customer_id = ${user.id}`;
+  // اشتراكه في عروض الحي اللي ما انفتح لها طلب: جواله وعنوانه ما يتحولون لطلب جديد بعد الحذف
+  await tx`DELETE FROM group_deal_members WHERE user_id = ${user.id} AND request_id IS NULL`;
   await tx`UPDATE service_requests SET assigned_to = NULL WHERE assigned_to = ${user.id}`;
   await tx`UPDATE market_orders SET delivery_address = NULL WHERE buyer_id = ${user.id}`;
 }
@@ -86,7 +88,7 @@ async function takeUserFiles(tx, userId) {
  * يحذف الحساب نهائيًا. يُستدعى بعد التحقق من الهوية (كلمة المرور أو رمز التأكيد).
  * يرجع { companyDeleted, staffDeleted, files }.
  */
-export async function deleteAccount(user, { audit } = {}) {
+export async function deleteAccount(user, { audit, reason = 'self_deleted' } = {}) {
   const keys = [];
   const result = await sql.begin(async (tx) => {
     keys.push(...(await takeUserFiles(tx, user.id)));
@@ -135,7 +137,7 @@ export async function deleteAccount(user, { audit } = {}) {
       await tx`DELETE FROM company_members WHERE company_id = ${company.id}`;
     }
 
-    await scrubUser(tx, user);
+    await scrubUser(tx, user, reason);
     await destroyAllSessions(user.id, {}, tx);
     if (audit) await audit(tx, { companyDeleted, staffDeleted, files: keys.length });
     return { companyDeleted, staffDeleted };

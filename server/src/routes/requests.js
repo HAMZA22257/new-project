@@ -97,6 +97,9 @@ async function loadRequestFor(req, ref, q = sql, { lock = false } = {}) {
     }
   }
   if (!side) throw notFound();
+  // الشركة الموقوفة تقرأ بس: أي تعديل من جهتها (سعر، تحويل، رد ضمان، موعد، تعيين فني…) ممنوع من مكان واحد
+  // بدل ما ننسى الفحص في مسار جديد — كان ناقص في أكثر من عشر مسارات
+  if (req.method !== 'GET' && req.method !== 'HEAD') assertCompanyActive(row, side);
   return { row, side, staff };
 }
 
@@ -860,7 +863,7 @@ r.post(
           appointment_date = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentDate ?? null}::date ELSE appointment_date END,
           appointment_time = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentTime ?? 'any'} ELSE appointment_time END,
           cancel_reason = CASE WHEN ${next} = 'cancelled' AND ${side === 'customer'} THEN ${req.v.body.reason ?? 'other'} ELSE cancel_reason END,
-          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !customerPlus && !row.missed_at},
+          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !customerPlus && !row.missed_at && row.company_status !== 'suspended'},
           reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${next}, ${req.v.body.note})`;
@@ -917,7 +920,9 @@ r.post(
       if (!['accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
       await tx`
         UPDATE service_requests SET appointment_date = ${date}, appointment_time = ${time}, appt_day_reminded_at = NULL, appt_soon_reminded_at = NULL,
-          reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL, updated_at = now()
+          reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL,
+          -- الشركة غيّرت موعد حجز فوري: إلغاء العميل بعدها ما يخسّره العربون (ما اختار هالموعد)
+          company_moved_at = CASE WHEN instant AND appointment_date IS NOT NULL THEN now() ELSE company_moved_at END, updated_at = now()
         WHERE id = ${row.id}`;
       await notify(row.customer_id, 'request_appointment', { ref: row.ref, company: row.company_name, date, time }, `/account/requests/${row.ref}`, { email: true }, tx);
       await audit(req, 'request.appointment', { targetType: 'request', targetId: row.id, meta: { date, time } }, tx);

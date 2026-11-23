@@ -56,7 +56,8 @@ export async function createSession(req, res, user, { remember = false, mfa = fa
 
 export async function destroySession(req, res) {
   const token = req.cookies?.[COOKIE.session];
-  if (token) await sql`DELETE FROM sessions WHERE id = ${sha256(token)}`;
+  // الرمز القديم (خلال دقيقتين بعد التدوير) يقفل نفس الجلسة: وإلا الخروج يترك الجلسة الجديدة شغّالة
+  if (token) await sql`DELETE FROM sessions WHERE id = ${sha256(token)} OR prev_id = ${sha256(token)}`;
   res.clearCookie(COOKIE.session, baseCookie());
 }
 

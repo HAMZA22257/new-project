@@ -100,7 +100,7 @@ export async function companyAiWrite(company, { kind, ref, hint }) {
 
   if (kind === 'reply') {
     const messages = await sql`
-      SELECT sender_side, body FROM request_messages WHERE request_id = ${r.id} AND body <> '' ORDER BY id DESC LIMIT 8`;
+      SELECT sender_side, body FROM request_messages WHERE request_id = ${r.id} AND body <> '' AND hidden_at IS NULL ORDER BY id DESC LIMIT 8`;
     const chat = messages.reverse().map((m) => `${m.sender_side === 'company' ? 'Company' : 'Customer'}: ${m.body}`).join('\n');
     const out = await askClaudeJson({
       system: SYSTEM,

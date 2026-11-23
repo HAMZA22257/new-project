@@ -20,7 +20,7 @@ export async function technicianStats(userIds) {
     LEFT JOIN reviews rv ON rv.request_id = sr.id AND rv.status = 'published'
     WHERE sr.assigned_to IN ${sql(ids)}
     GROUP BY sr.assigned_to`;
-  const verified = new Set((await sql`SELECT user_id FROM identity_checks WHERE user_id IN ${sql(ids)} AND status = 'verified'`).map((x) => x.user_id));
+  const verified = new Set((await sql`SELECT user_id FROM identity_checks WHERE user_id IN ${sql(ids)} AND status = 'verified' AND (expires_on IS NULL OR expires_on >= current_date)`).map((x) => x.user_id));
   const stats = new Map(ids.map((id) => [id, { rating: null, ratingCount: 0, completedJobs: 0, identityVerified: verified.has(id) }]));
   for (const r of rows) stats.set(r.id, { rating: r.rating_count ? r.rating : null, ratingCount: r.rating_count, completedJobs: r.completed, identityVerified: verified.has(r.id), badges: techBadges(r) });
   return stats;

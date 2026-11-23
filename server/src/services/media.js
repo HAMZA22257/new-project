@@ -123,20 +123,24 @@ function inspectObjectStreams(raw, buf) {
   let budget = MAX_OBJSTM_TOTAL;
   for (let m; (m = re.exec(raw)); ) {
     if (++seen > 100_000) throw badRequest('unsafe_document');
-    // قاموس هذا الستريم فقط (بعد آخر endobj) وبأسماء مفكوكة الترميز
-    const before = unhashNames(raw.slice(Math.max(0, m.index - 600), m.index));
-    if (!/\/ObjStm\b/.test(before.slice(before.lastIndexOf('endobj') + 1))) continue;
     const start = m.index + m[0].length;
     const end = raw.indexOf('endstream', start);
     if (end < 0) throw badRequest('invalid_document');
+    // قاموس الستريم من بداية كائنه («N G obj»)، مو نافذة ثابتة: قاموس طويل أو فيه نص «endobj» كان يخفي أنه ObjStm
+    const dictStart = raw.lastIndexOf(' obj', m.index);
+    const isObjStm = /\/ObjStm\b/.test(unhashNames(raw.slice(dictStart < 0 ? 0 : dictStart, m.index)));
     let inner;
     try {
       inner = zlib.inflateSync(buf.subarray(start, end), { maxOutputLength: Math.min(budget, 20 * 1024 * 1024) });
-    } catch {
-      // مضغوط بطريقة ما نقدر نفحصها (أو تضخيم مقصود): نرفضه بدل ما نمرره بدون فحص
-      throw badRequest('unsafe_document');
+    } catch (err) {
+      // تضخيم مقصود (تجاوز الحد) أو ObjStm مضغوط بطريقة ما نقدر نفحصها: نرفض بدل ما نمرر بدون فحص.
+      // غير كذا ستريم مو zlib (صور JPEG وغيرها) وما فيه أسماء أوامر: نتخطاه
+      if (isObjStm || err?.code === 'ERR_BUFFER_TOO_LARGE' || /maxOutputLength|buffer/i.test(String(err?.message))) throw badRequest('unsafe_document');
+      continue;
     }
     budget -= inner.length;
+    if (budget <= 0) throw badRequest('unsafe_document');
+    // كل ستريم مضغوط ينفحص (مو بس اللي نعرف إنه ObjStm) — الأوامر الخطرة ما تقدر تختبي في أي ستريم
     if (DANGEROUS_PDF.test(unhashNames(inner.toString('latin1')))) throw badRequest('unsafe_document');
   }
 }
@@ -148,7 +152,8 @@ function inspectPdf(buf) {
   const text = unhashNames(raw);
   if (!/%%EOF\s*$/.test(text.slice(-1024))) throw badRequest('invalid_document');
   if (DANGEROUS_PDF.test(text)) throw badRequest('unsafe_document');
-  if (text.includes('ObjStm')) inspectObjectStreams(raw, buf);
+  // كل الستريمات المضغوطة تنفحص (مو بس لو فيه كلمة ObjStm): الأوامر الخطرة ممكن تنضغط في أي ستريم
+  inspectObjectStreams(raw, buf);
 }
 
 async function scanOrReject(buffer) {

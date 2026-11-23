@@ -784,6 +784,10 @@ test('listing documents are private files for signed-in users only; PDFs with sc
   const ok = await seller.owner.upload(`/api/market/seller/listings/${id}/documents`, 'file', makePdf(), { title: 'شهادة المطابقة' });
   assert.equal(ok.status, 201, JSON.stringify(ok.body));
   const docId = ok.body.listing.documents[0].id;
+  // فحص 2026-11-23: شهادة جديدة على إعلان منشور ترجّعه للمراجعة (مثل الصور الجديدة) — يظهر بعد موافقة الإدارة
+  assert.equal(ok.body.listing.status, 'pending_review');
+  assert.equal((await buyer.get(`/api/market/listings/${id}/documents/${docId}`)).status, 404, 'hidden until re-approved');
+  assert.equal((await admin.post(`/api/admin/market/listings/${id}/moderate`, { action: 'approve' })).status, 200);
   assert.equal((await ctx.client().get(`/api/market/listings/${id}/documents/${docId}`)).status, 401);
   const dl = await buyer.get(`/api/market/listings/${id}/documents/${docId}`);
   assert.equal(dl.status, 200);

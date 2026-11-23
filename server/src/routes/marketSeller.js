@@ -141,7 +141,8 @@ async function checkListing(b, { req, companyId, listingId = null }) {
   assertNoContactInfo({
     title: b.title, material: b.material, description: b.description, grade: b.grade, specs: b.specs, deliveryNotes: b.deliveryNotes, pickupAddress: b.pickupAddress,
   });
-  const found = await checkProhibited([b.title, b.material, b.description, b.grade, ...b.specs.map((s) => `${s.label} ${s.value}`)]);
+  // ملاحظات التوصيل تطلع للعامة مثل الوصف: تنفحص بنفس قائمة المواد الممنوعة
+  const found = await checkProhibited([b.title, b.material, b.description, b.grade, b.deliveryNotes || '', ...b.specs.map((s) => `${s.label} ${s.value}`)]);
   if (found.blocked.length) {
     await raiseFlag({ userId: req.user.id, companyId, kind: 'prohibited_term', severity: 'medium', listingId, data: { terms: found.blocked.map((t) => t.term) } });
     throw new HttpError(422, 'prohibited_item', { terms: found.blocked });
@@ -264,7 +265,7 @@ r.get('/listings/:id', validate({ params: z.object({ id: zId }) }), async (req, 
   res.json({ listing: await fullListing(listing.id) });
 });
 
-const CONTENT_FIELDS = ['title', 'material', 'description', 'grade', 'category_id', 'condition'];
+const CONTENT_FIELDS = ['title', 'material', 'description', 'grade', 'category_id', 'condition', 'delivery_notes'];
 
 r.patch('/listings/:id', limits.marketWrite, validate({ params: z.object({ id: zId }), body: listingSchema }), async (req, res) => {
   const b = req.v.body;
@@ -274,7 +275,7 @@ r.patch('/listings/:id', limits.marketWrite, validate({ params: z.object({ id: z
   const review = await checkListing(b, { req, companyId: company.id, listingId: current.id });
   const settings = await marketSettings();
 
-  const next = { title: b.title, material: b.material, description: b.description, grade: b.grade, category_id: b.categoryId, condition: b.condition };
+  const next = { title: b.title, material: b.material, description: b.description, grade: b.grade, category_id: b.categoryId, condition: b.condition, delivery_notes: b.deliveryNotes ?? null };
   const contentChanged =
     CONTENT_FIELDS.some((k) => (next[k] ?? null) !== (current[k] ?? null)) || JSON.stringify(b.specs) !== JSON.stringify(current.specs || []);
 
@@ -496,6 +497,10 @@ r.post(
     if (!req.file) throw badRequest('file_required');
     const { listing } = await ownListing(req, req.v.params.id);
     if (listing.status === 'removed') throw new HttpError(403, 'listing_removed');
+    // عنوان الشهادة يطلع للعامة: نفس فحص المواد الممنوعة، والإعلان المنشور يرجع للمراجعة مثل الصور الجديدة
+    const banned = await checkProhibited([meta.title]);
+    if (banned.blocked.length) throw new HttpError(422, 'prohibited_item', { terms: banned.blocked });
+    const settings = await marketSettings();
     const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM market_listing_documents WHERE listing_id = ${listing.id}`;
     if (n >= 5) throw conflict('documents_limit');
     const saved = await saveCompanyDocument(req.file.buffer, { folder: 'market-docs' });
@@ -506,6 +511,9 @@ r.post(
     } catch (err) {
       await storage.delete(saved.key);
       throw err;
+    }
+    if (settings.requireListingReview && ['published', 'paused', 'sold_out'].includes(listing.status)) {
+      await sql`UPDATE market_listings SET status = 'pending_review', status_reason = 'edited', submitted_at = now(), updated_at = now() WHERE id = ${listing.id}`;
     }
     await audit(req, 'market.listing_document_uploaded', { targetType: 'market_listing', targetId: listing.id });
     res.status(201).json({ listing: await fullListing(listing.id) });
