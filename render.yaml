@@ -77,3 +77,5 @@ databases:
     user: sallah
     region: frankfurt
     postgresMajorVersion: "17"
+    # القاعدة مقفولة على الإنترنت: يوصلها خادم الموقع بس من شبكة Render الداخلية
+    ipAllowList: []
