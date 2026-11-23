@@ -501,3 +501,23 @@ test('technician/company in the chat: «on my way» and «I arrived» bring toda
   assert.deepEqual(there.jobs.map((j) => [j.ref, j.action]), [[ref, 'arrive']]);
   assert.match(there.text, /رمز الوصول/);
 });
+
+test('customers see only their own side: no company topics (plans, commission, payouts) in the assistant or help search', async () => {
+  const companyOnly = new Set(knowledge({}).filter((t) => t.aud === 'company' || t.aud === 'staff').map((t) => t.id));
+  const q = `/api/assistant/search?q=${encodeURIComponent('كم العمولة على الشركات وباقة برو')}`;
+
+  // الزائر يلقى مواضيع الشركات (ممكن يكون صاحب شركة جاي يسجّل)
+  const guest = await ctx.client().get(q);
+  assert.ok(guest.body.results.some((r) => companyOnly.has(r.id)), JSON.stringify(guest.body.results.map((r) => r.id)));
+
+  // العميل المسجّل ما تطلع له أبدًا، ولا قسم «للشركات» في قائمة المساعد
+  const customer = await registerVerified(ctx);
+  const mine = await customer.get(q);
+  assert.equal(mine.status, 200);
+  assert.ok(!mine.body.results.some((r) => companyOnly.has(r.id)), JSON.stringify(mine.body.results.map((r) => r.id)));
+  const hi = await ask(customer, 'هلا');
+  assert.ok(hi.menu?.length >= 3, 'customer still gets a menu');
+  assert.ok(!hi.menu.some((m) => m.id === 'business'), JSON.stringify(hi.menu.map((m) => m.id)));
+  const plans = await ask(customer, 'كم سعر باقة برو للشركات');
+  assert.ok(!companyOnly.has(plans.topic), `customer got company topic ${plans.topic}`);
+});

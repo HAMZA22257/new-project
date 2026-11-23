@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useInstall } from '../lib/install.js';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, Star, Scale, Search, Siren, ClipboardList, Megaphone, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History,
+  BadgeCheck, Star, Scale, Search, Siren, ClipboardList, Megaphone, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History, Heart, Bell,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
 import HomeProof from '../components/HomeProof.jsx';
@@ -462,8 +462,10 @@ function CompaniesCta() {
   const { tr, L, locale } = useI18n();
   const t = useContent();
   const { registration } = useSite();
-  const { data } = useQuery({ queryKey: ['plans'], queryFn: () => get('/plans'), staleTime: 5 * 60_000 });
-  if (registration && !registration.companies) return null;
+  const { user } = useAuth();
+  // «سجّل شركتك» والباقات للزوار بس: العميل ما يشوف شي يخص الشركات، والشركة مسجّلة أصلًا
+  const { data } = useQuery({ queryKey: ['plans'], queryFn: () => get('/plans'), staleTime: 5 * 60_000, enabled: !user });
+  if (user || (registration && !registration.companies)) return null;
   const plans = (data?.plans || []).filter((p) => p.isActive !== false && p.tier === 'pro');
   const monthly = plans.find((p) => p.billingPeriod === 'monthly');
   const yearly = plans.find((p) => p.billingPeriod === 'yearly');
@@ -521,6 +523,44 @@ function RecentlyViewed() {
             <span className="min-w-0">
               <span className="block truncate text-sm font-bold">{c.name}</span>
               {c.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><Star className="size-3.5 fill-accent-400 text-accent-400" /> {formatNumber(c.rating, locale)}</span>}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * «طلباتي» للعميل المسجّل أعلى الرئيسية: طلباته المفتوحة وشركاته المحفوظة وإشعاراته بنظرة وحدة.
+ * نفس مفاتيح الكاش في صفحة «حسابي»، فما فيه طلب زيادة لما يفتحها.
+ */
+function MyStrip() {
+  const { tr, locale } = useI18n();
+  const { user } = useAuth();
+  const customer = user?.role === 'customer' && user.emailVerified;
+  const { data: open } = useQuery({ queryKey: ['requests', 'mine', 'open', 1], queryFn: () => get('/requests/mine?status=open'), enabled: !!customer });
+  const { data: favs } = useQuery({ queryKey: ['favorites'], queryFn: () => get('/me/favorites'), enabled: !!customer });
+  if (!customer) return null;
+  const first = user.name?.split(' ')[0];
+  const tiles = [
+    [ClipboardList, tr('طلباتك المفتوحة', 'Open requests'), open?.total, '/account/requests', 'bg-sky-50 text-sky-700'],
+    [Heart, tr('شركاتك المحفوظة', 'Saved companies'), favs?.results?.length, '/account/favorites', 'bg-rose-50 text-rose-700'],
+    [Bell, tr('إشعارات جديدة', 'New notifications'), user.unreadNotifications, '/account/notifications', 'bg-amber-50 text-amber-800'],
+  ];
+  return (
+    <section className="container-page pt-8" aria-labelledby="my-strip-title">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h2 id="my-strip-title" className="text-xl font-extrabold">{first ? tr(`طلباتك يا ${first}`, `Your requests, ${first}`) : tr('طلباتك', 'Your requests')}</h2>
+        <Link to="/account" className="link text-[15px] font-semibold">{tr('حسابي', 'My account')} <span aria-hidden="true">{tr('←', '→')}</span></Link>
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
+        {tiles.map(([I, label, value, to, tone], i) => (
+          <Link key={to} to={to} className="panel lift flex flex-col items-start gap-2 p-3 animate-rise hover:border-brand-300 sm:flex-row sm:items-center sm:gap-3 sm:p-4" style={{ '--delay': `${i * 70}ms` }}>
+            <span className={cx('flex size-10 shrink-0 items-center justify-center rounded-2xl sm:size-11', tone)}><I className="size-5" aria-hidden="true" /></span>
+            <span className="min-w-0">
+              <span className="block text-xl font-extrabold tabular-nums text-ink-700 sm:text-2xl">{value == null ? '—' : <CountUp value={value} locale={locale} />}</span>
+              <span className="block text-xs leading-tight text-slate-600 sm:text-sm">{label}</span>
             </span>
           </Link>
         ))}
@@ -600,6 +640,7 @@ function AppHome() {
           })}
         </div>
       </section>
+      <MyStrip />
       <Categories />
       <Urgent />
       <FeaturedWithOffers />
@@ -616,6 +657,7 @@ export default function Home() {
   return (
     <>
       <Hero />
+      <MyStrip />
       {order.map((key) => {
         const Section = SECTIONS[key];
         return Section ? <Section key={key} /> : null;

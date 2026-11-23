@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Search, SlidersHorizontal, MessageCircle, FileCheck2, ListChecks, Inbox, ShieldCheck, Scale, Users, Target, Mail, BadgeCheck, PhoneCall, CircleCheck, Briefcase,
+  Search, SlidersHorizontal, MessageCircle, FileCheck2, ListChecks, Inbox, ShieldCheck, Scale, Users, Target, Mail, BadgeCheck, PhoneCall, CircleCheck, Briefcase, ClipboardList,
 } from 'lucide-react';
 import { Alert, Badge, Button, ErrorAlert, TextArea, TextField, useForm, cx } from '../components/ui.jsx';
 import PhoneField from '../components/PhoneField.jsx';
 import PageHero from '../components/PageHero.jsx';
 import { CountUp } from '../components/Motion.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { useAuth } from '../lib/auth.jsx';
+import { useAuth, useIsCustomer } from '../lib/auth.jsx';
 import { useSite } from '../lib/site.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { post } from '../lib/api.js';
@@ -37,6 +37,7 @@ function Steps({ items }) {
 
 export function HowItWorks() {
   const { tr } = useI18n();
+  const customer = useIsCustomer();
   usePageTitle(tr('كيف تشتغل فزعة؟', 'How it works'));
   return (
     <>
@@ -52,7 +53,9 @@ export function HowItWorks() {
             ]}
           />
         </section>
-        <section id="companies">
+        {/* العميل المسجّل ما يحتاج خطوات تسجيل الشركات */}
+        {!customer && (
+          <section id="companies">
           <h2 className="mb-5 text-2xl font-bold">{tr('للشركات ومقدمي الخدمات', 'For businesses')}</h2>
           <Steps
             items={[
@@ -65,7 +68,8 @@ export function HowItWorks() {
           <div className="mt-6">
             <Button size="lg" to="/register?type=company">{tr('سجّل شركتك مجانًا', 'List your business for free')}</Button>
           </div>
-        </section>
+          </section>
+        )}
         <section className="card p-6">
           <h2 className="flex items-center gap-2 text-xl font-bold"><Scale className="size-5 text-brand-600" /> {tr('كيف نرتّب النتائج؟', 'How we rank results')}</h2>
           <p className="mt-2 text-slate-700">
@@ -82,6 +86,7 @@ export function HowItWorks() {
 
 export function About() {
   const { tr, isAr, locale } = useI18n();
+  const customer = useIsCustomer();
   const { content } = useSite();
   const { services, cities, categories } = useCatalog();
   usePageTitle(tr('عن فزعة', 'About'));
@@ -156,13 +161,23 @@ export function About() {
             <span className="text-slate-600">{tr('تصفّح الخدمات وقارن بين الشركات في مدينتك.', 'Browse services and compare companies in your city.')}</span>
           </span>
         </Link>
-        <Link to="/business" className="card lift group flex items-center gap-4 rounded-3xl p-6">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--sun)] text-ink-700"><Briefcase className="size-6" aria-hidden="true" /></span>
-          <span>
-            <span className="block text-lg font-bold text-ink-700">{tr('عندك شركة؟', 'Own a business?')}</span>
-            <span className="text-slate-600">{tr('سجّلها مجانًا وتجيك عملاء جدد.', 'List it for free and get new customers.')}</span>
-          </span>
-        </Link>
+        {customer ? (
+          <Link to="/account/requests" className="card lift group flex items-center gap-4 rounded-3xl p-6">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--sun)] text-ink-700"><ClipboardList className="size-6" aria-hidden="true" /></span>
+            <span>
+              <span className="block text-lg font-bold text-ink-700">{tr('طلباتك', 'Your requests')}</span>
+              <span className="text-slate-600">{tr('تابع طلباتك وعروض الأسعار والمواعيد من مكان واحد.', 'Follow your requests, quotes and appointments in one place.')}</span>
+            </span>
+          </Link>
+        ) : (
+          <Link to="/business" className="card lift group flex items-center gap-4 rounded-3xl p-6">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--sun)] text-ink-700"><Briefcase className="size-6" aria-hidden="true" /></span>
+            <span>
+              <span className="block text-lg font-bold text-ink-700">{tr('عندك شركة؟', 'Own a business?')}</span>
+              <span className="text-slate-600">{tr('سجّلها مجانًا وتجيك عملاء جدد.', 'List it for free and get new customers.')}</span>
+            </span>
+          </Link>
+        )}
       </div>
     </>
   );
@@ -216,8 +231,17 @@ export function Contact() {
         </div>
         <aside className="card h-fit p-6">
           <Mail className="size-8 text-brand-600" aria-hidden="true" />
-          <h2 className="mt-3 text-lg font-bold">{tr('للشركات', 'Businesses')}</h2>
-          <p className="mt-1 text-slate-600">{tr('إذا تبي تعدل اسم الشركة أو تنقل ملكية سجل تجاري أو تحذف حساب شركة، اكتب لنا من هنا مع رقم السجل.', 'To rename a company, claim a CR or close a business account, contact us and include your CR number.')}</p>
+          {user?.role === 'customer' ? (
+            <>
+              <h2 className="mt-3 text-lg font-bold">{tr('عندك سؤال عن طلب؟', 'A question about a request?')}</h2>
+              <p className="mt-1 text-slate-600">{tr('اكتب رقم الطلب في رسالتك ونرد عليك بأسرع وقت. ولمتابعة طلب مفتوح، افتحه من «طلباتي».', 'Include the request number and we will reply quickly. To follow an open request, open it from “My requests”.')}</p>
+            </>
+          ) : (
+            <>
+              <h2 className="mt-3 text-lg font-bold">{tr('للشركات', 'Businesses')}</h2>
+              <p className="mt-1 text-slate-600">{tr('إذا تبي تعدل اسم الشركة أو تنقل ملكية سجل تجاري أو تحذف حساب شركة، اكتب لنا من هنا مع رقم السجل.', 'To rename a company, claim a CR or close a business account, contact us and include your CR number.')}</p>
+            </>
+          )}
           {(site.contact?.email || site.contact?.phone || site.contact?.whatsapp) && (
             <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-[15px]">
               {site.contact.email && <div><dt className="text-sm text-slate-500">{tr('البريد', 'Email')}</dt><dd><a className="link" href={`mailto:${site.contact.email}`}><bdi>{site.contact.email}</bdi></a></dd></div>}

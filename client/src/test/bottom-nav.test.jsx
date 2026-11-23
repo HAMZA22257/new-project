@@ -26,7 +26,8 @@ describe('phone bottom bar', () => {
   it('shows the right links for each kind of account', () => {
     const cases = [
       [null, ['/', '/services', '/search', '/now', '/login']],
-      [{ role: 'customer' }, ['/', '/services', '/account/requests', '/account/notifications', '/account']],
+      // العميل: قسمين بس — الخدمات والشركات، وطلباته وحسابه (بدون أي شي يخص الشركات)
+      [{ role: 'customer' }, ['/', '/services', '/search', '/account/requests', '/account']],
       [{ role: 'company' }, ['/company', '/company/requests', '/company/calendar', '/account/notifications', '/account/profile']],
       [{ role: 'staff' }, ['/team', '/account/notifications', '/account/profile']],
     ];

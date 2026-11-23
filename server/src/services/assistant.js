@@ -177,7 +177,10 @@ async function topicReply(topic, { t, en, user, base }) {
 /** قائمة "اسألني عن" للترحيب: لكل قسم 3 أسئلة (حسب نوع الحساب) */
 async function welcomeMenu(en, role) {
   const { topics } = await knowledgeBase();
-  const fits = (tp) => tp.aud === 'all' || (role === 'company' ? tp.aud === 'company' : role === 'staff' ? tp.aud === 'staff' : tp.aud === 'customer');
+  const fits = (tp) =>
+    // العميل: بدون قسم «للشركات» (تسجيل الشركات والباقات) — يخص أصحاب الشركات بس
+    !(role === 'customer' && tp.cat === 'business') &&
+    (tp.aud === 'all' || (role === 'company' ? tp.aud === 'company' : role === 'staff' ? tp.aud === 'staff' : tp.aud === 'customer'));
   return CATEGORIES.map((c) => ({
     id: c.id,
     icon: c.icon,
@@ -1344,7 +1347,9 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const svc = matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(text), 12).filter((tok) => !cityWords.has(tok)), idx.services);
   const km = matchTopic(kbase.prepared, text, { role });
   const top = km.best;
-  const faq = faqMatch(tokens, faqItems, t);
+  // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
+  const faqMine = role === 'customer' ? faqItems.filter((it) => it.audience !== 'companies') : faqItems;
+  const faq = faqMatch(tokens, faqMine, t);
   const wantsPrice = has(words, PRICE);
   const urgent = has(words, URGENT) || danger;
   // "أبي فني تكييف" / "المكيف خربان" / "احجز لي": المساعد يفتح الطلب عند الأفضل بنفسه (ويكمل لو سأل عن المدينة أول)
@@ -1429,7 +1434,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   if (aiStatus().configured && (await aiAllowed(aiShare(user)))) {
     if (!idx.system) idx.system = systemPrompt(idx, kbase.topics, faqItems);
     // البديل المجاني حدّه ~7000 كلمة في الدقيقة: نرسل له أقرب المواضيع للسؤال بس، مو المعرفة كلها
-    const system = aiStatus().provider === 'free' ? systemPrompt(idx, km.ranked.filter((r) => r.score > 0).slice(0, 4).map((r) => r.topic), relevantFaq(tokens, faqItems)) : idx.system;
+    const system = aiStatus().provider === 'free' ? systemPrompt(idx, km.ranked.filter((r) => r.score > 0).slice(0, 4).map((r) => r.topic), relevantFaq(tokens, faqMine)) : idx.system;
     const turns =[...history, { role: 'user', text }]
       .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
       // المجاني حده بالدقيقة صغير: محادثة أقصر شوي

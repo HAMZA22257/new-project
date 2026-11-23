@@ -18,12 +18,14 @@ import { useCatalog } from '../lib/catalog.js';
 import { get, toQuery } from '../lib/api.js';
 import { arCount, formatNumber } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { useIsCustomer } from '../lib/auth.jsx';
 
 /** صفحة "خدمة في مدينة" (مثل: سباكة في الرياض) — صفحة ثابتة الرابط لمحركات البحث، فيها الشركات وروابط المدن والخدمات القريبة */
 export default function ServiceLanding() {
   const params = useParams();
   const { tr, L, locale } = useI18n();
   const { serviceBySlug, cityBySlug, cities, isLoading } = useCatalog();
+  const customer = useIsCustomer();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   // ?area= من صفحة أسعار الحي: يختار الحي مباشرة
@@ -174,11 +176,15 @@ export default function ServiceLanding() {
             <EmptyState
               icon={SearchX}
               title={tr(`ما فيه شركات ${L(service)} في ${where} للحين`, `No ${L(service)} companies in ${where} yet`)}
-              description={tr('جرّب مدينة ثانية، ولو عندك شركة في هذا المجال سجّلها مجانًا.', 'Try another city — or if you run a business in this field, list it for free.')}
+              description={
+                customer
+                  ? tr('جرّب مدينة ثانية، أو فعّل التنبيه ونخبرك أول ما تنضم شركة.', 'Try another city, or turn on the alert and we will tell you as soon as a company joins.')
+                  : tr('جرّب مدينة ثانية، ولو عندك شركة في هذا المجال سجّلها مجانًا.', 'Try another city — or if you run a business in this field, list it for free.')
+              }
               action={
                 <div className="flex flex-wrap justify-center gap-2">
                   {city && <Button variant="secondary" to={`/services/${service.slug}`}>{tr('كل المدن', 'All cities')}</Button>}
-                  <Button to="/business">{tr('سجّل شركتك', 'List your business')}</Button>
+                  {customer ? <ServiceAlertButton service={service} city={city} /> : <Button to="/business">{tr('سجّل شركتك', 'List your business')}</Button>}
                 </div>
               }
             />

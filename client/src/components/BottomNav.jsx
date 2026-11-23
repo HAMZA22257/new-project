@@ -23,7 +23,14 @@ function linksFor(user, tr) {
     ];
   }
   if (user.role === 'customer') {
-    return [home, services, { to: '/account/requests', icon: ClipboardList, label: tr('طلباتي', 'Requests') }, notifications, { ...account, to: '/account', end: true }];
+    // قسمين بس: الخدمات والشركات، وطلباته وحسابه (الإشعارات من الجرس فوق، وعددها على «حسابي»)
+    return [
+      home,
+      services,
+      { to: '/search', icon: Search, label: tr('الشركات', 'Companies') },
+      { to: '/account/requests', icon: ClipboardList, label: tr('طلباتي', 'Requests') },
+      { ...account, to: '/account', end: true, badge: user.unreadNotifications },
+    ];
   }
   if (user.role === 'company') {
     return [

@@ -5,6 +5,7 @@ import InstallApp from './InstallApp.jsx';
 import PaymentMethods from './PaymentMethods.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
+import { useIsCustomer } from '../lib/auth.jsx';
 import { savedTextSize, setTextSize } from '../lib/textSize.js';
 
 const SOCIALS = [
@@ -40,6 +41,7 @@ export default function Footer() {
   const { tr, isAr } = useI18n();
   const { brandName, branding, contact, registration, payments } = useSite();
   const { pathname } = useLocation();
+  const customer = useIsCustomer();
   const year = new Date().getFullYear();
   if (APP_AREAS.test(pathname)) {
     const short = [
@@ -77,8 +79,20 @@ export default function Footer() {
         ['/contact', tr('تواصل معنا', 'Contact us')],
       ],
     },
+    // العميل المسجّل: طلباته أول شي، وما يشوف عمود الشركات ولا «إنشاء حساب»
+    customer && {
+      title: tr('طلباتي وحسابي', 'My requests & account'),
+      links: [
+        ['/account/requests', tr('طلباتي', 'My requests')],
+        ['/account/jobs', tr('شغلي المنشور', 'My posted jobs')],
+        ['/account/favorites', tr('الشركات المحفوظة', 'Saved companies')],
+        ['/account/history', tr('سجل الصيانة', 'Maintenance history')],
+        ['/account/notifications', tr('الإشعارات', 'Notifications')],
+        ['/account', tr('حسابي', 'My account')],
+      ],
+    },
     {
-      title: tr('للعملاء', 'For customers'),
+      title: customer ? tr('الخدمات والشركات', 'Services & companies') : tr('للعملاء', 'For customers'),
       links: [
         ['/services', tr('كل الخدمات', 'All services')],
         ['/search', tr('تصفح الشركات', 'Browse companies')],
@@ -90,10 +104,11 @@ export default function Footer() {
         ['/ask', tr('اسأل فني', 'Ask a pro')],
         ['/price-calculator', tr('حاسبة السعر', 'Price calculator')],
         ['/tips', tr('نصائح فزعة', 'Fazaa tips')],
-        registration?.customers !== false && ['/register', tr('إنشاء حساب', 'Create account')],
+        customer && ['/market', tr('فزعة ماركت', 'Fazaa Market')],
+        !customer && registration?.customers !== false && ['/register', tr('إنشاء حساب', 'Create account')],
       ].filter(Boolean),
     },
-    {
+    !customer && {
       title: tr('للشركات', 'For businesses'),
       links: [
         ['/business', tr('فزعة للشركات والباقات', 'Fazaa for businesses & plans')],
@@ -109,7 +124,7 @@ export default function Footer() {
         ['/privacy', tr('سياسة الخصوصية', 'Privacy policy')], ['/accessibility', tr('سهولة الوصول', 'Accessibility')], ['/status', tr('حالة الخدمة', 'Service status')],
       ],
     },
-  ];
+  ].filter(Boolean);
   const socials = SOCIALS.filter(([k]) => contact?.[k]);
   return (
     <footer className="deep relative mt-20 overflow-hidden">

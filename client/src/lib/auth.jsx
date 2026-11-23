@@ -84,6 +84,14 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
+/**
+ * حساب عميل مسجّل دخول؟ العميل يشوف قسمين بس: طلباته وحاجاته، والخدمات والشركات —
+ * بدون أي شي يخص أصحاب الشركات (باقات، اشتراكات، «سجّل شركتك»). الزائر يبقى يشوفها.
+ */
+export function useIsCustomer() {
+  return useContext(AuthContext)?.user?.role === 'customer';
+}
+
 /** المسار الافتراضي بعد تسجيل الدخول حسب نوع الحساب */
 export function homeFor(user) {
   if (!user) return '/';

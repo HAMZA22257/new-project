@@ -16,6 +16,14 @@ export function RequireAuth({ children, roles }) {
   return children;
 }
 
+/** صفحات أصحاب الشركات العامة (الباقات وكيف تسجّل شركتك): العميل المسجّل يرجع لطلباته — الزائر يشوفها عادي */
+export function NotForCustomers({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoader />;
+  if (user?.role === 'customer') return <Navigate to="/account" replace />;
+  return children;
+}
+
 /** صفحات الدخول والتسجيل: إذا كان المستخدم مسجلًا ننقله لوجهته المناسبة */
 export function GuestOnly({ children }) {
   const { user, loading } = useAuth();

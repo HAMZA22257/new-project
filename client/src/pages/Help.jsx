@@ -9,6 +9,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { get, toQuery } from '../lib/api.js';
 import { openAssistant } from '../lib/assistant.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { useIsCustomer } from '../lib/auth.jsx';
 
 /** سؤال وجواب (يفتح ويقفل) */
 function Item({ it, open, onToggle }) {
@@ -41,6 +42,7 @@ export default function HelpPage() {
   const [debounced, setDebounced] = useState('');
   const [open, setOpen] = useState(null);
   const [cat, setCat] = useState(null);
+  const customer = useIsCustomer();
   useEffect(() => {
     const id = setTimeout(() => setDebounced(q.trim()), 250);
     return () => clearTimeout(id);
@@ -52,10 +54,17 @@ export default function HelpPage() {
     enabled: debounced.length >= 2,
   });
   if (!data) return <PageLoader />;
-  const shown = cat ? data.categories.filter((c) => c.id === cat) : data.categories;
+  // العميل: بدون قسم الشركات ومواضيع الشركات والفنيين (الباقات والعمولة والمستحقات)
+  const categories = customer
+    ? data.categories
+        .filter((c) => c.id !== 'business')
+        .map((c) => ({ ...c, topics: c.topics.filter((tp) => tp.aud !== 'company' && tp.aud !== 'staff') }))
+        .filter((c) => c.topics.length)
+    : data.categories;
+  const shown = cat ? categories.filter((c) => c.id === cat) : categories;
   return (
     <>
-      <PageHero title={tr('مركز المساعدة', 'Help center')} subtitle={tr('اكتب سؤالك بأي كلام — «كيف أسترجع فلوسي؟»، «الفني ما جا»، «كم العمولة؟» — وتلقى الجواب على طول.', 'Type your question any way you like and get the answer right away.')}>
+      <PageHero title={tr('مركز المساعدة', 'Help center')} subtitle={customer ? tr('اكتب سؤالك بأي كلام — «كيف أسترجع فلوسي؟»، «الفني ما جا»، «متى يوصل الفني؟» — وتلقى الجواب على طول.', 'Type your question any way you like and get the answer right away.') : tr('اكتب سؤالك بأي كلام — «كيف أسترجع فلوسي؟»، «الفني ما جا»، «كم العمولة؟» — وتلقى الجواب على طول.', 'Type your question any way you like and get the answer right away.')}>
         <form className="mt-5 max-w-2xl" onSubmit={(e) => { e.preventDefault(); if (debounced) openAssistant(debounced); }}>
           <label htmlFor="help-q" className="sr-only">{tr('ابحث في المساعدة', 'Search help')}</label>
           <div className="relative">
@@ -79,7 +88,7 @@ export default function HelpPage() {
         <section>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setCat(null)} className={cx('rounded-full px-4 py-2 text-sm font-semibold ring-1 transition', !cat ? 'bg-brand-600 text-white ring-brand-600' : 'ring-[var(--line)] hover:ring-brand-300')}>{tr('الكل', 'All')}</button>
-            {data.categories.map((c) => {
+            {categories.map((c) => {
               const IconC = CATEGORY_ICONS[c.icon] || Sparkles;
               return (
                 <button key={c.id} type="button" onClick={() => setCat(c.id)} className={cx('inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold ring-1 transition', cat === c.id ? 'bg-brand-600 text-white ring-brand-600' : 'ring-[var(--line)] hover:ring-brand-300')}>

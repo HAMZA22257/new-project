@@ -12,11 +12,13 @@ import { useCatalog } from '../lib/catalog.js';
 import { get } from '../lib/api.js';
 import { arCount, formatNumber } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { useIsCustomer } from '../lib/auth.jsx';
 
 /** صفحة المدينة: "خدمات الرياض" — كل التصنيفات والخدمات اللي فيها شركات، وأعلى الشركات تقييمًا */
 export default function CityPage() {
   const { slug } = useParams();
   const { tr, L, locale } = useI18n();
+  const customer = useIsCustomer();
   const { data, isLoading, error } = useQuery({ queryKey: ['city', slug], queryFn: () => get(`/cities/${slug}`) });
   usePageTitle(data ? tr(`خدمات ${L(data.city)}`, `Services in ${L(data.city)}`) : null);
   if (isLoading) return <PageLoader />;
@@ -106,8 +108,17 @@ export default function CityPage() {
           <section className="panel p-8 text-center">
             <Search className="mx-auto size-10 text-brand-600" />
             <h2 className="mt-3 text-xl font-bold">{tr(`ما فيه شركات في ${name} للحين`, `No companies in ${name} yet`)}</h2>
-            <p className="mt-1 text-slate-600">{tr('عندك شركة هنا؟ سجّلها مجانًا وكن أول من يطلع للعملاء.', 'Own a business here? List it for free and be the first customers see.')}</p>
-            <Button className="mt-4" to="/business"><Building2 className="size-4.5" /> {tr('سجّل شركتك', 'List your business')}</Button>
+            {customer ? (
+              <>
+                <p className="mt-1 text-slate-600">{tr('الشركات تنضم لفزعة كل يوم. تقدر تشوف الخدمات وتطلب من مدينة قريبة.', 'New companies join Fazaa every day. Browse services in a nearby city meanwhile.')}</p>
+                <Button className="mt-4" to="/services"><Search className="size-4.5" /> {tr('تصفّح الخدمات', 'Browse services')}</Button>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-slate-600">{tr('عندك شركة هنا؟ سجّلها مجانًا وكن أول من يطلع للعملاء.', 'Own a business here? List it for free and be the first customers see.')}</p>
+                <Button className="mt-4" to="/business"><Building2 className="size-4.5" /> {tr('سجّل شركتك', 'List your business')}</Button>
+              </>
+            )}
           </section>
         )}
       </div>

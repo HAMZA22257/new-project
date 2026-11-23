@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Bell, LogOut, User, LayoutDashboard, Languages, Building2, ShieldCheck, Store, ClipboardList, MessagesSquare, Moon, Sun, ChevronDown, Home, Wrench, Search, HelpCircle, Info, Mail, Lightbulb, Briefcase, Siren, BookOpen, HardHat, Calculator, Users, Gift, LifeBuoy } from 'lucide-react';
+import { Menu, X, Bell, LogOut, User, LayoutDashboard, Languages, Building2, ShieldCheck, Store, ClipboardList, MessagesSquare, Moon, Sun, ChevronDown, Home, Wrench, Search, HelpCircle, Info, Mail, Lightbulb, Briefcase, Siren, BookOpen, HardHat, Calculator, Users, Gift, LifeBuoy, Heart } from 'lucide-react';
 import Logo from './Logo.jsx';
 import InstallApp from './InstallApp.jsx';
 import { Button, cx } from './ui.jsx';
@@ -15,15 +15,20 @@ import { UserAvatar } from './ProfileCard.jsx';
   الشاشات الكبيرة (xl فأكبر): القائمة كاملة + مؤشر ينزلق بنعومة بين العناصر.
   الجوال والتابلت: الشعار، فزعة ماركت في المنتصف، وزر القائمة — حتى لا تتزاحم العناصر أو تتداخل.
 */
-function useNav() {
+function useNav(customer) {
   const { tr } = useI18n();
+  const services = { to: '/services', label: tr('الخدمات', 'Services'), icon: Wrench };
+  const companies = { to: '/search', label: tr('الشركات', 'Companies'), icon: Search };
   return {
-    start: [
-      { to: '/', label: tr('الرئيسية', 'Home'), icon: Home, end: true },
-      { to: '/services', label: tr('الخدمات', 'Services'), icon: Wrench },
-      { to: '/search', label: tr('الشركات', 'Companies'), icon: Search },
-      { to: '/business', label: tr('للشركات', 'For businesses'), icon: Briefcase },
-    ],
+    // العميل: طلباته أول شي، ثم الخدمات والشركات — بدون «للشركات» (الشعار يرجّعه للرئيسية)
+    start: customer
+      ? [{ to: '/account/requests', label: tr('طلباتي', 'My requests'), icon: ClipboardList }, services, companies]
+      : [
+          { to: '/', label: tr('الرئيسية', 'Home'), icon: Home, end: true },
+          services,
+          companies,
+          { to: '/business', label: tr('للشركات', 'For businesses'), icon: Briefcase },
+        ],
     market: { to: '/market', label: tr('فزعة ماركت', 'Fazaa Market'), icon: Store },
     // الأسئلة الشائعة، وبجانبها "المزيد" وفيه: عن المنصة، كيف تعمل، تواصل معنا
     end: [{ to: '/faq', label: tr('الأسئلة الشائعة', 'FAQ'), icon: HelpCircle }],
@@ -222,10 +227,76 @@ function MoreMenu({ items, setRef, active, onPick }) {
   );
 }
 
+/** خلية في قائمة الجوال */
+function MenuCell({ item, idx, market }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      style={{ '--i': idx }}
+      className={({ isActive }) =>
+        cx(
+          'menu-item flex items-center gap-2.5 rounded-xl px-3 py-3 text-[15px] font-semibold transition',
+          market ? 'col-span-2 justify-center bg-[color-mix(in_oklab,var(--market-glow)_20%,white)] text-[color-mix(in_oklab,var(--market)_72%,black)] dark:bg-[#161b1f] dark:text-white' : isActive ? 'bg-brand-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
+        )
+      }
+    >
+      <item.icon className={cx('size-[18px] shrink-0', market && 'text-[var(--market)] dark:text-[var(--market-glow)]')} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.badge > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{item.badge > 9 ? '9+' : item.badge}</span>}
+    </NavLink>
+  );
+}
+
+/** قائمة الجوال للعميل: قسمين واضحين — «طلباتي وحسابي» و«الخدمات والشركات» — والباقي روابط صغيرة تحت */
+function CustomerMobileMenu({ market }) {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  const mine = [
+    { to: '/account/requests', label: tr('طلباتي', 'My requests'), icon: ClipboardList },
+    { to: '/account', label: tr('حسابي', 'My account'), icon: LayoutDashboard, end: true },
+    { to: '/account/favorites', label: tr('شركاتي', 'My companies'), icon: Heart },
+    { to: '/account/notifications', label: tr('الإشعارات', 'Notifications'), icon: Bell, badge: user.unreadNotifications },
+  ];
+  const find = [
+    { to: '/services', label: tr('الخدمات', 'Services'), icon: Wrench },
+    { to: '/search', label: tr('الشركات', 'Companies'), icon: Search },
+    { to: '/now', label: tr('فزعة الآن', 'Fazaa Now'), icon: Siren },
+    { to: '/deals', label: tr('عروض الحي', 'Neighborhood deals'), icon: Users },
+    { to: '/ask', label: tr('اسأل فني', 'Ask a pro'), icon: MessagesSquare },
+    { to: '/price-calculator', label: tr('حاسبة السعر', 'Price calculator'), icon: Calculator },
+  ];
+  const small = [
+    ['/faq', tr('الأسئلة الشائعة', 'FAQ')],
+    ['/help', tr('مركز المساعدة', 'Help center')],
+    ['/gift', tr('أهدِ خدمة', 'Gift a service')],
+    ['/tips', tr('نصائح فزعة', 'Fazaa tips')],
+    ['/about', tr('عن المنصة', 'About')],
+  ];
+  let idx = 0;
+  const group = (id, title, items) => (
+    <section aria-labelledby={id} className="col-span-2 grid grid-cols-2 gap-2">
+      <p id={id} className="col-span-2 px-1 pt-1 text-xs font-bold tracking-wide text-slate-500">{title}</p>
+      {items.map((it) => <MenuCell key={it.to} item={it} idx={idx++} />)}
+    </section>
+  );
+  return (
+    <>
+      {group('menu-mine', tr('طلباتي وحسابي', 'My requests & account'), mine)}
+      {group('menu-find', tr('الخدمات والشركات', 'Services & companies'), find)}
+      <MenuCell item={market} idx={idx++} market />
+      <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-1.5 px-1 pt-1 text-sm">
+        {small.map(([to, label]) => <Link key={to} to={to} className="link text-slate-600">{label}</Link>)}
+      </p>
+    </>
+  );
+}
+
 export default function Header() {
   const { tr, locale } = useI18n();
   const { user } = useAuth();
-  const nav = useNav();
+  const customer = user?.role === 'customer';
+  const nav = useNav(customer);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { pathname } = useLocation();
@@ -387,7 +458,7 @@ export default function Header() {
                 <ThemeToggle />
               </span>
               {user && (
-                <Link to="/account/notifications" className="header-tool relative hidden sm:flex" aria-label={tr('الإشعارات', 'Notifications')}>
+                <Link to="/account/notifications" className={cx('header-tool relative', customer ? 'flex' : 'hidden sm:flex')} aria-label={tr('الإشعارات', 'Notifications')}>
                   <Bell className="size-5" />
                   {user.unreadNotifications > 0 && (
                     <span className="absolute top-0.5 end-0.5 flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
@@ -430,23 +501,11 @@ export default function Header() {
       {mobileOpen && (
         <div className="mobile-menu px-3 pt-2 sm:px-5 xl:hidden">
           <nav className="mx-auto grid max-w-lg grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl" aria-label={tr('القائمة الرئيسية', 'Main menu')}>
-            {[...nav.start, nav.market, ...nav.end, ...nav.more].map((n, idx) => (
-              <NavLink
-                key={n.to}
-                to={n.to}
-                end={n.end}
-                style={{ '--i': idx }}
-                className={({ isActive }) =>
-                  cx(
-                    'menu-item flex items-center gap-2.5 rounded-xl px-3 py-3 text-[15px] font-semibold transition',
-                    n === nav.market ? 'col-span-2 justify-center bg-[color-mix(in_oklab,var(--market-glow)_20%,white)] text-[color-mix(in_oklab,var(--market)_72%,black)] dark:bg-[#161b1f] dark:text-white' : isActive ? 'bg-brand-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
-                  )
-                }
-              >
-                <n.icon className={cx('size-[18px]', n === nav.market && 'text-[var(--market)] dark:text-[var(--market-glow)]')} aria-hidden="true" />
-                {n.label}
-              </NavLink>
-            ))}
+            {customer ? (
+              <CustomerMobileMenu market={nav.market} />
+            ) : (
+              [...nav.start, nav.market, ...nav.end, ...nav.more].map((n, idx) => <MenuCell key={n.to} item={n} idx={idx} market={n === nav.market} />)
+            )}
             {user?.role === 'admin' && (
               <Link to="/admin" className="menu-item col-span-2 flex items-center justify-center gap-2 rounded-xl bg-ink-900 px-3 py-3 font-semibold text-white" style={{ '--i': 9 }}>
                 <ShieldCheck className="size-[18px]" aria-hidden="true" />

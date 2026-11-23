@@ -9,23 +9,27 @@ import { useSite } from '../lib/site.jsx';
 import { normalize } from '../lib/catalog.js';
 import { whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
+import { useIsCustomer } from '../lib/auth.jsx';
 
 export default function Faq() {
   const { tr, isAr } = useI18n();
   const { faq, contact } = useSite();
-  const [audience, setAudience] = useState('customers');
+  // العميل المسجّل يشوف أسئلة العملاء بس (أسئلة الشركات عن الباقات والاشتراكات ما تخصه)
+  const customer = useIsCustomer();
+  const [picked, setAudience] = useState('customers');
+  const audience = customer ? 'customers' : picked;
   const [query, setQuery] = useState('');
   usePageTitle(tr('الأسئلة الشائعة', 'FAQ'));
 
   const items = useMemo(() => {
     const list = (faq?.items || [])
       .map((it) => ({ ...it, q: isAr ? it.qAr : it.qEn || it.qAr, a: isAr ? it.aAr : it.aEn || it.aAr }))
-      .filter((it) => it.q && it.a);
+      .filter((it) => it.q && it.a && (!customer || it.audience === 'customers'));
     const needle = normalize(query.trim());
     // البحث يشمل الفئتين؛ بدون بحث نعرض الفئة المختارة فقط
     if (needle) return list.filter((it) => normalize(`${it.q} ${it.a}`).includes(needle));
     return list.filter((it) => it.audience === audience);
-  }, [faq, isAr, audience, query]);
+  }, [faq, isAr, audience, query, customer]);
 
   const tabs = [
     ['customers', tr('للعملاء', 'For customers'), Users],
@@ -36,7 +40,7 @@ export default function Faq() {
     <>
       <PageHero
         title={tr('الأسئلة الشائعة', 'Frequently asked questions')}
-        subtitle={tr('إجابات سريعة لأكثر الأسئلة اللي توصلنا من العملاء والشركات.', 'Quick answers to the questions customers and businesses ask us most.')}
+        subtitle={customer ? tr('إجابات سريعة عن الطلبات والدفع والمواعيد وحسابك.', 'Quick answers about requests, payments, appointments and your account.') : tr('إجابات سريعة لأكثر الأسئلة اللي توصلنا من العملاء والشركات.', 'Quick answers to the questions customers and businesses ask us most.')}
       >
         <label className="animate-rise relative mt-6 block max-w-xl" style={{ '--delay': '140ms' }}>
           <span className="sr-only">{tr('دوّر في الأسئلة', 'Search the questions')}</span>
@@ -46,7 +50,7 @@ export default function Faq() {
       </PageHero>
 
       <div className="container-page max-w-3xl py-10">
-        {!query.trim() && (
+        {!query.trim() && !customer && (
           <div className="mb-6 flex gap-2" role="tablist" aria-label={tr('الفئة', 'Audience')}>
             {tabs.map(([key, label, IconC]) => (
               <button

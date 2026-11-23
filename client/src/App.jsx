@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { Routes, Route } from 'react-router-dom';
 import Layout, { ScrollToTop } from './components/Layout.jsx';
-import { RequireAuth, GuestOnly } from './components/Guards.jsx';
+import { RequireAuth, GuestOnly, NotForCustomers } from './components/Guards.jsx';
 import { PageLoader } from './components/ui.jsx';
 import StepUpDialog from './components/StepUpDialog.jsx';
 import Home from './pages/Home.jsx';
@@ -98,7 +98,8 @@ const PUBLIC_PAGES = [load.search, load.company, load.faq, load.business, load.s
 const DASHBOARD = { customer: load.account, company: load.companyPanel, admin: load.admin, staff: load.staff };
 export default function App() {
   const { user } = useAuth();
-  usePreload([DASHBOARD[user?.role], ...PUBLIC_PAGES], user?.role || 'guest');
+  // العميل ما يدخل صفحة «للشركات» — ما نحمّلها له مسبقًا
+  usePreload([DASHBOARD[user?.role], ...PUBLIC_PAGES.filter((p) => user?.role !== 'customer' || p !== load.business)], user?.role || 'guest');
   return (
     <>
       <ScrollToTop />
@@ -132,7 +133,7 @@ export default function App() {
             <Route path="contact" element={<Contact />} />
             <Route path="faq" element={<FaqPage />} />
             <Route path="fazaa-score" element={<ScoreInfoPage />} />
-            <Route path="business" element={<BusinessPage />} />
+            <Route path="business" element={<NotForCustomers><BusinessPage /></NotForCustomers>} />
             <Route path="now" element={<NowPage />} />
             <Route path="price-calculator" element={<PriceCalculator />} />
             <Route path="history/:token" element={<PublicHistory />} />

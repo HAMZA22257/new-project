@@ -48,7 +48,7 @@ function VerifyEmailBanner() {
         <MailWarning className="size-5 shrink-0" aria-hidden="true" />
         <p className="flex-1">
           {tr('أرسلنا لك رمز تأكيد على', 'We sent a confirmation code to')} <bdi className="font-semibold">{user.email}</bdi>.{' '}
-          {tr('أكّد إيميلك عشان تقدر ترسل طلبات وتسجّل شركتك.', 'Confirm it to send requests and register a company.')}
+          {user.role === 'company' ? tr('أكّد إيميلك عشان تقدر تسجّل شركتك وتستقبل الطلبات.', 'Confirm it to register your company and receive requests.') : tr('أكّد إيميلك عشان تقدر ترسل طلبات وتتابعها.', 'Confirm it to send and follow your requests.')}
         </p>
         <Button size="sm" variant="secondary" to="/verify-email">{tr('أدخل الرمز', 'Enter code')}</Button>
         <Button
