@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
 import { config } from '../config.js';
 
@@ -60,12 +61,15 @@ function localDriver() {
       }
     },
     async delete(key) {
-      await fs.promises.unlink(resolve(key)).catch(() => {});
+      // ويندوز: مكافح الفيروسات/الفهرسة يمسك الملف الجديد لحظة فيفشل الحذف (EBUSY/EPERM) والملف يبقى يتيم —
+      // rm يعيد المحاولة بنفسه في هالحالات، وforce يتجاهل الملف المحذوف أصلًا
+      await fs.promises.rm(resolve(key), { force: true, maxRetries: 5, retryDelay: 60 }).catch(() => {});
     },
     async check() {
-      const probe = path.join(root, '.probe');
+      // اسم مختلف لكل فحص: فحصين بنفس اللحظة (الصحة + صفحة الحالة) كانوا يحذفون ملف بعض فيطلع «التخزين واقف» مرة
+      const probe = path.join(root, `.probe-${process.pid}-${crypto.randomUUID()}`);
       await fs.promises.writeFile(probe, 'ok');
-      await fs.promises.unlink(probe);
+      await fs.promises.rm(probe, { force: true, maxRetries: 5, retryDelay: 60 });
       return { ok: true };
     },
   };

@@ -23,7 +23,11 @@ export async function missingColumns(db = sql) {
 /** ينبّه الإدارة (سجل الأخطاء + إشعار) لو فيه عمود ناقص */
 export async function checkSchema() {
   const missing = await missingColumns();
-  if (!missing.length) return [];
+  if (!missing.length) {
+    // كل الأعمدة موجودة الحين (انطبق الترحيل): التنبيه القديم ينقفل لحاله
+    await sql`UPDATE error_logs SET resolved_at = now() WHERE path = 'job:schema-check' AND resolved_at IS NULL`.catch(() => {});
+    return [];
+  }
   const { log } = await import('../lib/logger.js');
   const { recordError } = await import('../services/errorLog.js');
   const message = `Database is missing columns: ${missing.slice(0, 20).join(', ')}`;

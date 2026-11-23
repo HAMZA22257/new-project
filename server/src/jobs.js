@@ -97,6 +97,8 @@ async function runJob(job) {
     retryNext.delete(job.name);
     const result = await job.run();
     await sql`UPDATE job_runs SET last_result = ${JSON.stringify(result ?? 'ok').slice(0, 300)} WHERE name = ${job.name}`;
+    // المهمة نجحت: خطأها القديم (لو فيه) ينقفل لحاله — بدل ما يبقى تنبيه قديم «مفتوح» في لوحة الإدارة للأبد
+    await sql`UPDATE error_logs SET resolved_at = now() WHERE path = ${`job:${job.name}`} AND resolved_at IS NULL`;
   } catch (err) {
     if (isDbDown(err)) {
       dbDownSince ||= Date.now();

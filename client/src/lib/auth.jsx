@@ -18,6 +18,10 @@ export function AuthProvider({ children }) {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['me'],
     queryFn: () => get('/auth/me'),
+    // تعثّر لحظي في الخادم أو القاعدة (500/بدون اتصال) وقت فتح الموقع: نصبر ونعيد بدل ما نعتبره «مو مسجّل»
+    // ونطرده لصفحة الدخول — كان يصير مرة ويرجع طبيعي بعد التحديث. (401/403 = مو مسجّل فعلًا، بدون إعادة)
+    retry: (count, err) => count < 6 && (err?.status === 0 || err?.status >= 500),
+    retryDelay: (n) => Math.min(1000 * 2 ** n, 6000),
     staleTime: 30_000,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,

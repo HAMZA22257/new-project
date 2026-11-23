@@ -45,3 +45,18 @@ test('a real failure inside a job is still recorded', async () => {
   for (let i = 0; i < 50 && !(await logged(sql, 'test-real-failure')); i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal(await logged(sql, 'test-real-failure'), 1);
 });
+
+test('a job that fails and then succeeds closes its own old alert (no stale "open" errors in the admin panel)', async () => {
+  const { runJob } = await import('../src/jobs.js');
+  const { sql } = await import('../src/db/index.js');
+  let fail = true;
+  const job = { name: 'test-recovers', key: 73219003, everyMs: 1, run: async () => { if (fail) throw new Error('temporary bad row'); } };
+  await runJob(job);
+  const open = async () => (await sql`SELECT count(*)::int AS n FROM error_logs WHERE path = 'job:test-recovers' AND resolved_at IS NULL`)[0].n;
+  for (let i = 0; i < 50 && !(await open()); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(await open(), 1, 'the failure is recorded');
+  fail = false;
+  await new Promise((r) => setTimeout(r, 5));
+  await runJob(job);
+  assert.equal(await open(), 0, 'the next successful run resolves it');
+});
