@@ -72,7 +72,6 @@ function Onboarding() {
   const individual = kind === 'individual';
   const f = useForm({ crNumber: '', legalName: '', name: '', cityId: '', phone: '', freelanceDoc: '' });
   // الاسم المسجّل في وزارة التجارة (يرجع مع خطأ عدم التطابق) — نعرضه ليختاره المستخدم بضغطة
-  const registeredName = f.errors.legalName === 'cr_name_mismatch' ? f.meta?.registeredName : null;
 
   // الخطوة 1: رقم السجل + اسم المنشأة كما في السجل — الخادم يطابقهما مع بيانات وزارة التجارة
   async function checkCr(e) {
@@ -209,12 +208,6 @@ function Onboarding() {
             error={f.errors.legalName}
             hint={tr('مثال: مؤسسة البرودة المثالية للمقاولات', 'e.g. Al-Buroda Contracting Est.')}
           />
-          {registeredName && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-accent-50 px-4 py-3 text-[15px]">
-              <span>{tr('الاسم المسجّل لهذا الرقم: ', 'Registered name for this number: ')}<b>{registeredName}</b></span>
-              <Button size="sm" variant="secondary" onClick={() => { f.setValues((s) => ({ ...s, legalName: registeredName })); f.setErrors({}); }}>{tr('هذا اسم منشأتي', 'That’s my business')}</Button>
-            </div>
-          )}
           <Button type="submit" size="lg" loading={f.submitting} className="w-full"><Search className="size-5" /> {tr('طابق مع وزارة التجارة', 'Match with the Ministry')}</Button>
         </form>
       ) : (

@@ -3,7 +3,8 @@ import { Router } from 'express';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden, badRequest } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zMobile, optional, zId, zRef, zPage, zBool, cleanText } from '../lib/validation.js';
-import { randomRef, randomToken } from '../lib/crypto.js';
+import { randomRef, randomToken, safeEqual } from '../lib/crypto.js';
+import { randomInt } from 'node:crypto';
 import { DAY, dayInRange, isOpenAt, nextOpenAt, riyadhNow } from '../lib/time.js';
 import { saveImage, saveVoice, saveVideo, sendPrivateFile, sendPrivateVideo } from '../services/media.js';
 import { storage, publicUrl, thumbKey } from '../integrations/storage.js';
@@ -807,7 +808,7 @@ r.get('/:ref', requireAuth, validate({ params: z.object({ ref: zRef }) }), async
   const { row, side, staff } = await loadRequestFor(req, req.v.params.ref);
   // "رمز الوصول": ينعمل أول ما العميل يفتح طلب مقبول
   if (side === 'customer' && row.status === 'accepted' && !row.arrival_code) {
-    const [u] = await sql`UPDATE service_requests SET arrival_code = COALESCE(arrival_code, lpad(floor(random() * 10000)::int::text, 4, '0')) WHERE id = ${row.id} RETURNING arrival_code`;
+    const [u] = await sql`UPDATE service_requests SET arrival_code = COALESCE(arrival_code, ${String(randomInt(0, 10000)).padStart(4, '0')}) WHERE id = ${row.id} RETURNING arrival_code`;
     row.arrival_code = u.arrival_code;
   }
   // العميل فتح الطلب وفيه عرض سعر جديد: الشركة تعرف إنه شافه
@@ -1327,7 +1328,7 @@ r.post('/:ref/arrive', requireAuth, limits.write, validate({ params: z.object({ 
     assertCompanyActive(row, side);
     if (row.status !== 'accepted' || !row.arrival_code) throw new HttpError(409, 'invalid_transition');
     if (row.arrival_attempts >= 5) throw new HttpError(429, 'arrival_code_locked');
-    if (req.v.body.code !== row.arrival_code) {
+    if (!safeEqual(String(req.v.body.code), row.arrival_code)) {
       await tx`UPDATE service_requests SET arrival_attempts = arrival_attempts + 1 WHERE id = ${row.id}`;
       return { wrong: true };
     }

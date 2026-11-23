@@ -210,7 +210,7 @@ async function crTakenBy(crNumber, excludeCompanyId = 0) {
   return one(sql`SELECT id FROM companies WHERE cr_number = ${crNumber} AND id <> ${excludeCompanyId}`);
 }
 
-/** نتيجة مطابقة السجل مع وزارة التجارة → رسالة خطأ على الحقل المناسب (الاسم المسجّل يُعرض ليصحح المستخدم اسمه) */
+/** نتيجة مطابقة السجل مع وزارة التجارة → رسالة خطأ على الحقل المناسب (الاسم المسجّل ما يُعرض: كان يكفي لانتحال سجل غيرك) */
 function assertCrMatch(match, nameField = 'legalName') {
   const { reason, cr } = match;
   if (reason === 'not_found' || reason === 'needs_unified') {
@@ -218,12 +218,12 @@ function assertCrMatch(match, nameField = 'legalName') {
   }
   if (reason === 'inactive') throw new HttpError(422, 'validation_failed', { fields: { crNumber: 'cr_inactive' } });
   if (reason === 'name_mismatch') {
-    throw new HttpError(422, 'validation_failed', { fields: { [nameField]: 'cr_name_mismatch' }, registeredName: cr.legalName });
+    throw new HttpError(422, 'validation_failed', { fields: { [nameField]: 'cr_name_mismatch' } });
   }
 }
 
 // الخطوة 1: رقم السجل + اسم المنشأة كما في السجل — يُطابقان مع بيانات وزارة التجارة مباشرة
-r.post('/cr-lookup', limits.otp, validate({ body: crSchema.extend({ legalName: zOptText(150) }) }), async (req, res) => {
+r.post('/cr-lookup', limits.otp, validate({ body: crSchema.extend({ legalName: zText(2, 150) }) }), async (req, res) => {
   const { crNumber, legalName } = req.v.body;
   if (await crTakenBy(crNumber)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
   const match = await matchCommercialRegistration(crNumber, [legalName]);
@@ -674,6 +674,10 @@ r.get('/offers', async (req, res) => {
 r.post('/offers', limits.write, validate({ body: offerSchema }), async (req, res) => {
   const c = await getOwnCompany(req);
   const b = req.v.body;
+  assertEditable(c);
+  for (const [field, text] of [['title', b.title], ['details', b.details]]) {
+    if (text && detectContactInfo(text).found) throw new HttpError(422, 'contact_info_blocked', { fields: { [field]: 'contact_info' } });
+  }
   if ((b.discountPercent == null) === (b.offerPrice == null)) throw new HttpError(422, 'validation_failed', { fields: { discountPercent: 'one_required' } });
   if (!(await one(sql`SELECT 1 FROM company_services WHERE company_id = ${c.id} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
   if ((await liveOffersCount(c.id)) >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
@@ -685,7 +689,9 @@ r.post('/offers', limits.write, validate({ body: offerSchema }), async (req, res
     VALUES (${c.id}, ${b.serviceId}, ${b.title}, ${b.details ?? null}, ${b.discountPercent}, ${b.offerPrice}, ${b.endsOn}, ${b.maxUses})
     RETURNING *`;
   await audit(req, 'company.offer_created', { targetType: 'company', targetId: c.id });
-  notifyFollowers(c, { title: o.title, link: `/companies/${c.slug}` }).catch(() => {});
+  // المتابعين ينبَّهون مرة باليوم بالكثير — حتى ما يصير إنشاء العروض قناة إزعاج
+  const recent = await one(sql`SELECT 1 FROM company_offers WHERE company_id = ${c.id} AND id <> ${o.id} AND created_at > now() - interval '1 day'`);
+  if (!recent) notifyFollowers(c, { title: maskAbuse(o.title).text, link: `/companies/${c.slug}` }).catch(() => {});
   res.status(201).json({ offer: offerView(o) });
 });
 r.patch('/offers/:id', limits.write, validate({ params: z.object({ id: zId }), body: z.object({ active: z.boolean() }) }), async (req, res) => {
@@ -897,6 +903,9 @@ r.post('/phone/send-code', limits.otp, async (req, res) => {
   const phoneKey = hmac(`otp-phone:${c.phone}`).slice(0, 16);
   const [{ toNumber }] = await sql`SELECT count(*)::int AS "toNumber" FROM audit_logs WHERE created_at > now() - interval '1 day' AND action = 'company.phone_code_sent' AND meta->>'phoneKey' = ${phoneKey}`;
   if (toNumber >= config.phoneCodesPerNumber) throw new HttpError(429, 'otp_number_limit');
+  // نفس الحساب أو نفس العنوان: 5 رسائل باليوم بالكثير — حسابات قليلة رخيصة ما تقدر تستهلك حد الموقع كله
+  const [{ mine }] = await sql`SELECT count(*)::int AS mine FROM audit_logs WHERE created_at > now() - interval '1 day' AND action = 'company.phone_code_sent' AND (actor_id = ${req.user.id} OR ip = ${req.ip ?? null})`;
+  if (mine >= config.phoneCodesPerNumber + 2) throw new HttpError(429, 'otp_number_limit');
 
   const code = randomDigits(6);
   await sql`DELETE FROM phone_otps WHERE company_id = ${c.id} AND channel = 'outbound'`;
@@ -1267,8 +1276,13 @@ async function performanceOf(companyIds) {
   };
 }
 
+// مقارنة الأداء استعلام ثقيل على كل الشركات المشابهة: نحفظ النتيجة 10 دقايق لكل شركة
+// shortcut: في ذاكرة الخادم (لكل نسخة لحالها) — يكفي لين يصير فيه أكثر من نسخة
+const perfCache = new Map();
 r.get('/performance', async (req, res) => {
   const c = await getOwnCompany(req);
+  const hit = perfCache.get(c.id);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return res.json(hit.body);
   const peers = (
     await sql`
       SELECT DISTINCT cs2.company_id AS id FROM company_services cs1
@@ -1276,14 +1290,17 @@ r.get('/performance', async (req, res) => {
       JOIN companies co ON co.id = cs2.company_id AND co.status = 'verified'
       WHERE cs1.company_id = ${c.id}`
   ).map((x) => x.id);
-  res.json({
+  const body = {
     periodDays: 90,
     mine: await performanceOf([c.id]),
     peers: peers.length ? await performanceOf(peers) : null,
     peersCount: peers.length,
     rating: c.rating_count ? Math.round(c.rating_avg * 10) / 10 : null,
     ratingCount: c.rating_count,
-  });
+  };
+  if (perfCache.size > 5000) perfCache.clear();
+  perfCache.set(c.id, { at: Date.now(), body });
+  res.json(body);
 });
 
 r.delete('/replies/:id', limits.write, validate({ params: z.object({ id: zId }) }), async (req, res) => {
@@ -1495,6 +1512,8 @@ r.post(
     if (await one(sql`SELECT 1 FROM users WHERE email = ${b.email}`)) throw new HttpError(422, 'validation_failed', { fields: { email: 'email_taken' } });
     const placeholder = await hashPassword(randomToken(32));
     const link = await sql.begin(async (tx) => {
+      // قفل صف الشركة: إضافتان بنفس اللحظة ما تتجاوزان حد الفريق
+      await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
       const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM company_members WHERE company_id = ${c.id}`;
       const max = teamMax(await effectivePlan(c));
       if (n >= max) throw conflict('team_limit', { max, pro: max < PRO_FEATURES.teamMembers });
@@ -1644,9 +1663,12 @@ r.get('/coupons', async (req, res) => {
 });
 r.post('/coupons', limits.write, validate({ body: customerCouponSchema }), async (req, res) => {
   const c = await proCompany(req);
-  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM customer_coupons WHERE company_id = ${c.id} AND is_active`;
-  if (n >= MAX_ACTIVE_COUPONS) throw new HttpError(409, 'too_many_coupons', { max: MAX_ACTIVE_COUPONS });
-  await createCustomerCoupon(req.v.body, { userId: req.user.id, companyId: c.id });
+  await sql.begin(async (tx) => {
+    await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM customer_coupons WHERE company_id = ${c.id} AND is_active`;
+    if (n >= MAX_ACTIVE_COUPONS) throw new HttpError(409, 'too_many_coupons', { max: MAX_ACTIVE_COUPONS });
+    await createCustomerCoupon(req.v.body, { userId: req.user.id, companyId: c.id });
+  });
   await audit(req, 'company.coupon_created', { targetType: 'company', targetId: c.id, meta: { code: req.v.body.code } });
   res.status(201).json({ coupons: await ownCoupons(c.id) });
 });
@@ -1888,8 +1910,12 @@ r.post('/campaigns', limits.write, validate({ body: z.object({ title: zText(3, 8
   for (const [field, text] of [['title', b.title], ['body', b.body]]) {
     if (detectContactInfo(text).found) throw new HttpError(422, 'contact_info_blocked', { fields: { [field]: 'contact_info' } });
   }
-  if ((await sentThisMonth(c.id)) >= monthlyLimit(c)) throw new HttpError(409, 'campaign_limit');
-  const sent = await sendCampaign(c, { title: maskAbuse(b.title).text, body: maskAbuse(b.body).text, audience: b.audience, serviceId: b.serviceId });
+  // قفل صف الشركة طول الإرسال: حملتان بنفس اللحظة ما تتجاوزان الحد الشهري
+  const sent = await sql.begin(async (tx) => {
+    await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
+    if ((await sentThisMonth(c.id)) >= monthlyLimit(c)) throw new HttpError(409, 'campaign_limit');
+    return sendCampaign(c, { title: maskAbuse(b.title).text, body: maskAbuse(b.body).text, audience: b.audience, serviceId: b.serviceId });
+  });
   if (!sent.recipients) throw new HttpError(409, 'campaign_no_audience');
   await audit(req, 'company.campaign_sent', { targetType: 'company', targetId: c.id, meta: { recipients: sent.recipients } });
   res.status(201).json({ recipients: sent.recipients });

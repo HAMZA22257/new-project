@@ -47,12 +47,12 @@ async function completeProfile(owner) {
 test('CR number + registered name match → verified on sign-up and live on submit, with no admin step', async () => {
   const owner = await registerVerified(ctx, { accountType: 'company', name: 'مالك' });
   const riyadh = (await owner.get('/api/catalog')).body.cities.find((c) => c.slug === 'riyadh');
-
+  // اسم مختلف عن المسجّل: يُرفض بدون ما يكشف الاسم المسجّل (كان يكفي لانتحال سجل غيرك)
   // اسم مختلف عن المسجّل: يُرفض ويرجع الاسم المسجّل ليختاره صاحب المنشأة
   const wrong = await owner.post('/api/company/cr-lookup', { crNumber: '7001111111', legalName: 'ورشة الصقر' });
   assert.equal(wrong.status, 422);
   assert.equal(wrong.body.error.fields.legalName, 'cr_name_mismatch');
-  assert.equal(wrong.body.error.registeredName, 'مؤسسة البرودة المثالية للمقاولات');
+  assert.equal(wrong.body.error.registeredName, undefined); // الاسم المسجّل ما يُكشف
 
   // نفس الاسم بكتابة مختلفة (بدون "مؤسسة" وبتاء مربوطة مختلفة) يتطابق
   const ok = await owner.post('/api/company/cr-lookup', { crNumber: '7001111111', legalName: 'البروده المثاليه للمقاولات' });

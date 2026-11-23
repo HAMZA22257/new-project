@@ -70,6 +70,7 @@ r.post('/', requireAuth, requireVerifiedEmail, limits.write, async (req, res) =>
   if (req.user.role !== 'customer') throw forbidden();
   const b = parseOrThrow(jobSchema, req.body || {});
   noContacts(b.details, 'details');
+  noContacts(b.district, 'district');
   if (b.preferredDate && !dayInRange(b.preferredDate)) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
   if (!(await one(sql`SELECT 1 FROM services WHERE id = ${b.serviceId} AND is_active`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
   if (b.serviceTypeId && !(await one(sql`SELECT 1 FROM service_types WHERE id = ${b.serviceTypeId} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceTypeId: 'invalid' } });
@@ -193,7 +194,7 @@ r.delete('/:id/bids', requireAuth, validate({ params: z.object({ id: zId }) }), 
 });
 
 // ——— العميل يختار عرض ← طلب مقبول بالسعر المتفق عليه ———
-r.post('/:id/choose', requireAuth, limits.write, validate({ params: z.object({ id: zId }), body: z.object({ bidId: zId }) }), async (req, res) => {
+r.post('/:id/choose', requireAuth, limits.write, validate({ params: z.object({ id: zId }), body: z.object({ bidId: zId, amount: z.coerce.number().min(0).optional() }) }), async (req, res) => {
   const ref = `SL-${randomRef(8)}`;
   const out = await sql.begin(async (tx) => {
     const [j] = await tx`SELECT * FROM open_jobs WHERE id = ${req.v.params.id} AND customer_id = ${req.user.id} FOR UPDATE`;
@@ -201,6 +202,8 @@ r.post('/:id/choose', requireAuth, limits.write, validate({ params: z.object({ i
     if (j.status !== 'open' || new Date(j.expires_at) < new Date()) throw new HttpError(409, 'job_closed');
     const bid = await one(tx`SELECT b.*, c.name AS company_name, c.owner_id, c.status AS company_status FROM job_bids b JOIN companies c ON c.id = b.company_id WHERE b.id = ${req.v.body.bidId} AND b.job_id = ${j.id} AND b.status = 'active'`);
     if (!bid || bid.company_status !== 'verified') throw new HttpError(409, 'bid_unavailable');
+    // الشركة غيّرت السعر بعد ما شافه العميل: ما نربطه بسعر ما شافه
+    if (req.v.body.amount != null && Number(bid.amount) !== req.v.body.amount) throw new HttpError(409, 'bid_changed');
     const [row] = await tx`
       INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address, budget,
         preferred_date, preferred_time, contact_phone, status, accepted_at, quote_amount, quote_note, quoted_at, appointment_date)

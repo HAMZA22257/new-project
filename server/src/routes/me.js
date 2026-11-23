@@ -249,6 +249,7 @@ r.put('/company-mute/:companyId', validate({ params: z.object({ companyId: zId }
 
 // ——— "جيب عملاءك": عميل جديد سجّل من رابط شركة ← يتابعها + نقاط ترحيب (مرة وحدة، للحسابات الجديدة بس) ———
 const INVITE_POINTS = 50;
+const INVITE_POINTS_DAILY_PER_COMPANY = 20;
 r.post('/company-invite', limits.write, validate({ body: z.object({ slug: z.string().trim().toLowerCase().max(40) }) }), async (req, res) => {
   if (req.user.role !== 'customer') throw forbidden();
   const out = await sql.begin(async (tx) => {
@@ -258,9 +259,12 @@ r.post('/company-invite', limits.write, validate({ body: z.object({ slug: z.stri
     if (!c || c.owner_id === req.user.id) return { joined: false };
     await tx`UPDATE users SET invited_by_company = ${c.id} WHERE id = ${req.user.id}`;
     await tx`INSERT INTO favorites (user_id, company_id) VALUES (${req.user.id}, ${c.id}) ON CONFLICT DO NOTHING`;
-    await tx`INSERT INTO loyalty_ledger (user_id, points, reason) VALUES (${req.user.id}, ${INVITE_POINTS}, 'company_invite')`;
+    // حد يومي لكل شركة: ما تنفع الحسابات الوهمية من رابط وحد لجمع النقاط (المتابعة تتم عادي)
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM users WHERE invited_by_company = ${c.id} AND created_at > now() - interval '1 day'`;
+    const points = n <= INVITE_POINTS_DAILY_PER_COMPANY ? INVITE_POINTS : 0;
+    if (points) await tx`INSERT INTO loyalty_ledger (user_id, points, reason) VALUES (${req.user.id}, ${points}, 'company_invite')`;
     await notify(c.owner_id, 'company_invite_joined', { name: (req.user.name || '').split(' ')[0] }, '/company/grow', {}, tx);
-    return { joined: true, company: c.name, points: INVITE_POINTS };
+    return { joined: true, company: c.name, points };
   });
   res.json(out);
 });
@@ -396,8 +400,10 @@ r.get('/identity', async (req, res) => {
 r.post('/identity', limits.upload, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }), async (req, res) => {
   if (!['staff', 'company'].includes(req.user.role)) throw forbidden();
   if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
-  const cur = await one(sql`SELECT status, storage_key FROM identity_checks WHERE user_id = ${req.user.id}`);
+  const cur = await one(sql`SELECT status, storage_key, created_at FROM identity_checks WHERE user_id = ${req.user.id}`);
   if (cur?.status === 'verified') throw new HttpError(409, 'identity_already_verified');
+  // كل رفع يكلّف فحص ذكاء اصطناعي وتنبيه للإدارة: رفع جديد بعد 10 دقايق من اللي قبله بس
+  if (cur?.status === 'pending' && Date.now() - new Date(cur.created_at).getTime() < 10 * 60_000) throw new HttpError(429, 'identity_wait');
   const img = await saveImage(req.file.buffer, 'identity', { visibility: 'private', maxSize: 1800 });
   await sql`
     INSERT INTO identity_checks (user_id, status, storage_key) VALUES (${req.user.id}, 'pending', ${img.key})

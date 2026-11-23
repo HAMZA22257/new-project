@@ -46,9 +46,17 @@ r.get(
   }
 );
 
+// زيارة واحدة لكل عنوان لكل سؤال في الساعة — حتى ما ينفخ سكربت العداد ويكتب على القاعدة كل طلب
+// shortcut: في ذاكرة الخادم (يضيع مع إعادة التشغيل، ولكل نسخة لحالها) — يكفي لين يصير فيه أكثر من نسخة
+const viewSeen = new Set();
+setInterval(() => viewSeen.clear(), 60 * 60 * 1000).unref();
+
 // ——— سؤال واحد بأجوبته (عام) ———
 r.get('/:id', validate({ params: z.object({ id: zId }) }), async (req, res) => {
-  const q = await one(sql`UPDATE questions SET views = views + 1 WHERE id = ${req.v.params.id} AND status = 'visible' RETURNING *`);
+  const viewKey = `${req.ip}:${req.v.params.id}`;
+  const fresh = !viewSeen.has(viewKey) && viewSeen.size < 100_000;
+  if (fresh) viewSeen.add(viewKey);
+  const q = await one(sql`UPDATE questions SET views = views + ${fresh ? 1 : 0} WHERE id = ${req.v.params.id} AND status = 'visible' RETURNING *`);
   if (!q) throw notFound();
   const answers = await sql`
     SELECT a.*, row_to_json(c) AS company FROM question_answers a JOIN companies c ON c.id = a.company_id AND c.status = 'verified'

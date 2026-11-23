@@ -41,8 +41,11 @@ export function encrypt(plain) {
 export function decrypt(payload) {
   const [v, iv, tag, ct] = String(payload).split('.');
   if (v !== 'v1') throw new Error('Unsupported ciphertext');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, Buffer.from(iv, 'base64url'));
-  decipher.setAuthTag(Buffer.from(tag, 'base64url'));
+  // الختم لازم 16 بايت كامل: Node يقبل ختم مقصوص لو ما حددنا الطول
+  const tagBuf = Buffer.from(tag, 'base64url');
+  if (tagBuf.length !== 16) throw new Error('Invalid auth tag');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', ENC_KEY, Buffer.from(iv, 'base64url'), { authTagLength: 16 });
+  decipher.setAuthTag(tagBuf);
   return Buffer.concat([decipher.update(Buffer.from(ct, 'base64url')), decipher.final()]).toString('utf8');
 }
 

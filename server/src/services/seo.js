@@ -4,7 +4,7 @@ import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { escapeHtml } from '../lib/text.js';
 import { getCatalog } from './catalog.js';
-import { siteSetting } from './settings.js';
+import { siteSetting, publicContactsOn } from './settings.js';
 import { priceGuide, bestList, bestCombos, areaPriceCombos } from './discovery.js';
 import { serviceFaq, faqJsonLd } from './serviceFaq.js';
 
@@ -204,7 +204,8 @@ export async function pageMeta(pathname) {
         url: abs(`/companies/${c.slug}`),
         image: abs(`/og/company/${c.slug}.jpg`),
         description: clip(c.description, 300) || undefined,
-        telephone: c.phone || undefined,
+        // الرقم يظهر بس لو أرقام الشركات مفتوحة للعامة (نفس قاعدة صفحة الشركة)
+        telephone: (publicContactsOn() && c.phone) || undefined,
         address: { '@type': 'PostalAddress', addressLocality: c.city_ar || undefined, streetAddress: c.address || undefined, addressCountry: 'SA' },
         ...(c.lat != null && c.lng != null ? { geo: { '@type': 'GeoCoordinates', latitude: Number(c.lat), longitude: Number(c.lng) } } : {}),
         ...(c.rating_count > 0

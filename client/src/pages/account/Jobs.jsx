@@ -160,7 +160,7 @@ export function MyJobPage() {
   async function choose(bid) {
     setBusy(bid.id);
     try {
-      const res = await post(`/jobs/${j.id}/choose`, { bidId: bid.id });
+      const res = await post(`/jobs/${j.id}/choose`, { bidId: bid.id, amount: Number(bid.amount) });
       qc.invalidateQueries({ queryKey: ['my-jobs'] });
       toast.success(tr('تمام! صار طلب مقبول — كمّل مع الشركة من صفحة الطلب', 'Done! It’s now an accepted request'));
       navigate(`/account/requests/${res.ref}`);
