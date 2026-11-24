@@ -309,6 +309,12 @@ r.post(
   async (req, res) => {
     const b = req.v.body;
     const u = await one(sql`SELECT name, email, phone FROM users WHERE id = ${req.user.id}`);
+    // رقم الطلب لازم يكون من طلبات صاحب البلاغ (عميل أو شركته) — وإلا الإدارة تشوف طلب واحد ثاني كأنه طلبه
+    if (b.requestRef && !(await one(sql`
+      SELECT 1 FROM service_requests sr WHERE sr.ref = ${b.requestRef} AND (sr.customer_id = ${req.user.id}
+        OR sr.company_id IN (SELECT id FROM companies WHERE owner_id = ${req.user.id} UNION SELECT company_id FROM company_members WHERE user_id = ${req.user.id}))`))) {
+      throw new HttpError(422, 'validation_failed', { fields: { requestRef: 'not_found' } });
+    }
     const [m] = await sql`
       INSERT INTO contact_messages (user_id, name, email, phone, subject, message, category, request_ref)
       VALUES (${req.user.id}, ${u.name}, ${u.email}, ${u.phone}, ${b.subject}, ${b.message}, ${b.category}, ${b.requestRef ?? null}) RETURNING id`;

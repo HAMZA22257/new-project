@@ -1159,7 +1159,8 @@ export async function handoffToTeam(user, history = [], text = '') {
   const transcript = [...history, { role: 'user', text }]
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
     .slice(-10)
-    .map((m) => `${m.role === 'user' ? 'العميل' : 'المساعد'}: ${m.text.trim().slice(0, 400)}`)
+    // المحادثة جاية من جهاز العميل وممكن تتزوّر: ردود "المساعد" فيها ما تنعرض كأنها كلام النظام
+    .map((m) => `${m.role === 'user' ? 'العميل' : 'المساعد (حسب جهاز العميل، غير موثّق)'}: ${m.text.trim().slice(0, 400)}`)
     .join('\n')
     .slice(0, 2900);
   const [open] = await sql`

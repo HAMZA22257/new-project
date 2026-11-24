@@ -1578,13 +1578,14 @@ r.post(
 );
 r.post('/team/:userId/invite', limits.write, validate({ params: z.object({ userId: zId }) }), async (req, res) => {
   const c = await getOwnCompany(req);
-  const m = await one(sql`SELECT u.id, u.name, u.email, u.google_sub FROM company_members m JOIN users u ON u.id = m.user_id WHERE m.company_id = ${c.id} AND m.user_id = ${req.v.params.userId} AND u.status = 'active'`);
+  const m = await one(sql`SELECT u.id, u.name, u.email, u.google_sub, u.email_verified_at FROM company_members m JOIN users u ON u.id = m.user_id WHERE m.company_id = ${c.id} AND m.user_id = ${req.v.params.userId} AND u.status = 'active'`);
   if (!m) throw notFound();
   // الرابط يوصل صاحب الشركة: حساب أثبته الفني بجوجل ما ينفتح بكلمة مرور منه
   if (m.google_sub) throw conflict('member_uses_google');
   const link = await inviteLink(m.id);
   sendMail({ to: m.email, ...emails.teamInvite(m.name, c.name, link) }).catch(() => {});
-  res.json({ inviteLink: link });
+  // الفني فعّل حسابه: الرابط يروح لبريده بس — لو رجع لصاحب الشركة يقدر يغيّر كلمة مروره ويدخل باسمه
+  res.json(m.email_verified_at ? { emailed: true } : { inviteLink: link });
 });
 r.delete('/team/:userId', limits.write, validate({ params: z.object({ userId: zId }) }), async (req, res) => {
   const c = await getOwnCompany(req);

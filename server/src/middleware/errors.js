@@ -24,6 +24,8 @@ export function errorHandler(err, req, res, _next) {
     return res.status(status).json({ error: { code } });
   }
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: { code: 'invalid_json' } });
+  // رابط فيه ترميز % مكسور: طلب غلط من الزائر، مو عطل يملأ سجل الأخطاء
+  if (err instanceof URIError) return res.status(400).json({ error: { code: 'bad_request' } });
   if (err?.type === 'entity.too.large') return res.status(413).json({ error: { code: 'payload_too_large' } });
   if (err?.type === 'encoding.unsupported' || err?.type === 'charset.unsupported') {
     return res.status(415).json({ error: { code: 'unsupported_media_type' } });

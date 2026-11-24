@@ -129,6 +129,7 @@ export default function CompanyTeam() {
   async function resend(m) {
     try {
       const res = await post(`/company/team/${m.userId}/invite`);
+      if (!res.inviteLink) return toast.success(tr('أرسلنا له رابط تغيير كلمة المرور على بريده', 'We emailed them a password reset link'));
       setInvite({ link: res.inviteLink, name: m.name, phone: m.phone });
     } catch (err) {
       toast.error(errorMessage(err, locale));

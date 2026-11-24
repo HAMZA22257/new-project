@@ -346,6 +346,9 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
 
   const user = await one(sql`SELECT * FROM users WHERE id = ${challenge.user_id}`);
   if (!user || user.status !== 'active' || !user.totp_enabled) throw new HttpError(401, 'mfa_expired');
+  // كلمة المرور صحيحة تفتح تحدي جديد كل مرة: نحسب الأكواد الغلط على الحساب نفسه (20 في اليوم ← يتوقف)
+  const [{ fails }] = await sql`SELECT count(*)::int AS fails FROM audit_logs WHERE actor_id = ${user.id} AND action = 'auth.mfa_failed' AND created_at > now() - interval '1 day'`;
+  if (fails >= 20) throw new HttpError(429, 'account_locked');
 
   const { code } = req.v.body;
   const digits = code.replace(/\s/g, '');
