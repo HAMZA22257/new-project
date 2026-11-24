@@ -300,6 +300,10 @@ test('loyalty points and customer referrals: earned automatically, once each', a
   const ref = await newRequest(friend);
   await complete(ref);
   const { runLoyaltyJobs } = await import('../src/services/loyalty.js');
+  // شغل مدفوع كاش برّه فزعة: لا نقاط ولا مكافأة دعوة
+  await runLoyaltyJobs();
+  assert.equal((await friend.get('/api/me/loyalty')).body.balance, 0, 'cash jobs earn nothing');
+  await ctx.sql`UPDATE service_requests SET pay_status = 'released' WHERE ref = ${ref}`;
   const first = await runLoyaltyJobs();
   assert.ok(first.loyaltyCompleted >= 1);
   assert.equal(first.loyaltyReferrals, 1);

@@ -110,7 +110,8 @@ export async function runLoyaltyJobs() {
              (SELECT CASE WHEN COUNT(*) >= ${TIERS[0].min} THEN ${TIERS[0].multiplier}::numeric WHEN COUNT(*) >= ${TIERS[1].min} THEN ${TIERS[1].multiplier}::numeric ELSE 1 END FROM service_requests x WHERE x.customer_id = sr.customer_id AND x.status = 'completed')))::int, 'request_completed', sr.id
     FROM service_requests sr JOIN users u ON u.id = sr.customer_id AND u.status = 'active' AND u.role = 'customer'
     JOIN companies c ON c.id = sr.company_id AND c.owner_id <> sr.customer_id
-    WHERE sr.status = 'completed' AND sr.completed_at > now() - interval '30 days'
+    -- النقاط على الشغل المدفوع عن طريق فزعة بس (الكاش برّه الموقع ممكن يكون طلبات وهمية لجمع خصومات)
+    WHERE sr.status = 'completed' AND sr.pay_status = 'released' AND sr.completed_at > now() - interval '30 days'
       AND (SELECT COUNT(*) FROM loyalty_ledger l WHERE l.user_id = sr.customer_id AND l.reason = 'request_completed' AND l.created_at > now() - interval '30 days') < ${MONTHLY_REQUEST_AWARDS}
     ON CONFLICT DO NOTHING RETURNING id`;
   const reviewed = await sql`
@@ -120,13 +121,13 @@ export async function runLoyaltyJobs() {
     WHERE rv.status = 'published' AND rv.created_at > now() - interval '30 days'
       AND EXISTS (SELECT 1 FROM loyalty_ledger l WHERE l.user_id = rv.customer_id AND l.reason = 'request_completed' AND l.request_id = rv.request_id)
     ON CONFLICT DO NOTHING RETURNING id`;
-  // الدعوات: أول طلب مكتمل للصديق
+  // الدعوات: أول طلب مكتمل ومدفوع عن طريق فزعة للصديق
   const invitees = await sql`
     SELECT u.id, u.referred_by AS inviter,
-           (SELECT sr.id FROM service_requests sr WHERE sr.customer_id = u.id AND sr.status = 'completed' ORDER BY sr.completed_at LIMIT 1) AS request_id
+           (SELECT sr.id FROM service_requests sr WHERE sr.customer_id = u.id AND sr.status = 'completed' AND sr.pay_status = 'released' ORDER BY sr.completed_at LIMIT 1) AS request_id
     FROM users u
     WHERE u.referred_by IS NOT NULL AND u.status = 'active'
-      AND EXISTS (SELECT 1 FROM service_requests sr WHERE sr.customer_id = u.id AND sr.status = 'completed')
+      AND EXISTS (SELECT 1 FROM service_requests sr WHERE sr.customer_id = u.id AND sr.status = 'completed' AND sr.pay_status = 'released')
       AND NOT EXISTS (SELECT 1 FROM loyalty_ledger l WHERE l.user_id = u.id AND l.reason = 'referral_invitee')
     LIMIT 100`;
   let referrals = 0;

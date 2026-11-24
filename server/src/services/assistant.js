@@ -377,7 +377,7 @@ async function greetingStatus({ user, role, t, en }) {
     const c = last && requestCard(last, en, { reviewsOn: (await features())?.reviews !== false });
     if (!c?.can.review) return null;
     return {
-      text: t(`⭐ ما قيّمت شغل ${last.company_name} للحين — تقييمك يساعد غيرك وتاخذ ${POINTS.review} نقاط:`, `⭐ You haven’t rated ${last.company_name} yet — it helps others and earns you ${POINTS.review} points:`),
+      text: t(`⭐ ما قيّمت شغل ${last.company_name} للحين — تقييمك يساعد غيرك وتاخذ ${POINTS.review} نقاط لو دفعت عن طريق فزعة:`, `⭐ You haven’t rated ${last.company_name} yet — it helps others and earns you ${POINTS.review} points if you paid via Fazaa:`),
       requests: [{ ...c, focus: 'review' }],
     };
   }
@@ -484,7 +484,7 @@ async function myRequestsReply({ user, text, norm, words, t, en }) {
     return {
       text: key === 'pay'
         ? t(`ادفع عن طريق فزعة وفلوسك بأمان 👇 ما توصل للشركة إلا بعد ما يخلص الشغل وتأكد (أو بعد ${RELEASE_DAYS} أيام).`, `Pay through Fazaa and your money is safe 👇 The company gets it only after the job is done and you confirm (or after ${RELEASE_DAYS} days).`)
-        : t(`قيّم الشغل بدقيقة 👇 تقييمك يساعد غيرك يختار صح، وتاخذ ${POINTS.review} نقاط.`, `Rate the job in a minute 👇 It helps others choose — and you get ${POINTS.review} points.`),
+        : t(`قيّم الشغل بدقيقة 👇 تقييمك يساعد غيرك يختار صح، وتاخذ ${POINTS.review} نقاط لو دفعت عن طريق فزعة.`, `Rate the job in a minute 👇 It helps others choose — and you get ${POINTS.review} points if you paid via Fazaa.`),
       requests: ok.slice(0, 3).map((c) => ({ ...c, focus: key })),
       links: [allLink],
     };

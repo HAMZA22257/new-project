@@ -171,7 +171,7 @@ test('Fazaa Plus: pay through Moyasar, then double points, an extra payment disc
   assert.equal(pay.status, 200, JSON.stringify(pay.body));
   assert.equal(invoices.get(pay.body.url.split('/').pop()).amount, 38000);
   // نقاط مضاعفة
-  await ctx.sql`UPDATE service_requests SET status = 'completed', completed_at = now() WHERE ref = ${ref}`;
+  await ctx.sql`UPDATE service_requests SET status = 'completed', completed_at = now(), pay_status = 'released' WHERE ref = ${ref}`;
   const { runLoyaltyJobs } = await import('../src/services/loyalty.js');
   await runLoyaltyJobs();
   const [pts] = await ctx.sql`SELECT points FROM loyalty_ledger WHERE reason = 'request_completed' AND request_id = (SELECT id FROM service_requests WHERE ref = ${ref})`;

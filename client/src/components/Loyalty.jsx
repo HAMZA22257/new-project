@@ -48,8 +48,8 @@ export function LoyaltyCard() {
         </p>
         <p className="mt-2 text-sm text-slate-600">
           {tr(
-            `+${r.requestCompleted} لكل طلب يخلص، +${r.review} لكل تقييم. كل ${r.block} نقطة = خصم ${r.sarPerBlock} ريال لما تدفع عن طريق فزعة.`,
-            `+${r.requestCompleted} per completed request, +${r.review} per review. Every ${r.block} points = SAR ${r.sarPerBlock} off when you pay via Fazaa.`
+            `+${r.requestCompleted} لكل طلب يخلص وتدفعه عن طريق فزعة، +${r.review} لكل تقييم. كل ${r.block} نقطة = خصم ${r.sarPerBlock} ريال لما تدفع عن طريق فزعة.`,
+            `+${r.requestCompleted} per completed request paid via Fazaa, +${r.review} per review. Every ${r.block} points = SAR ${r.sarPerBlock} off when you pay via Fazaa.`
           )}
         </p>
         {data.tier && (
@@ -77,7 +77,7 @@ export function LoyaltyCard() {
       <div className="panel p-5 sm:p-6">
         <p className="flex items-center gap-2 font-bold"><Gift className="size-5 text-brand-600" /> {tr('ادعُ صديق', 'Invite a friend')}</p>
         <p className="mt-2 text-[15px] text-slate-600">
-          {tr(`لما صديقك يسجّل من رابطك ويخلص أول طلب، أنت وهو تاخذون ${formatNumber(r.referral, locale)} نقطة.`, `When a friend signs up with your link and finishes their first request, you both get ${r.referral} points.`)}
+          {tr(`لما صديقك يسجّل من رابطك ويخلص أول طلب يدفعه عن طريق فزعة، أنت وهو تاخذون ${formatNumber(r.referral, locale)} نقطة.`, `When a friend signs up with your link and finishes their first request paid via Fazaa, you both get ${r.referral} points.`)}
         </p>
         <p className="mt-3 select-all break-all rounded-xl bg-[var(--mist)] px-3 py-2 text-sm ring-1 ring-[var(--line)]" dir="ltr">{link}</p>
         <div className="mt-3 flex flex-wrap gap-2">

@@ -57,6 +57,8 @@ test('customer tiers: silver after 3 completed jobs gives 1.25× points; the yea
     assert.equal((await co.owner.post(`/api/requests/${ref}/quote`, { amount: 200 })).status, 200);
     for (const status of ['in_progress', 'completed']) assert.equal((await co.owner.post(`/api/requests/${ref}/status`, { status })).status, 200);
   }
+  // النقاط على الشغل المدفوع عن طريق فزعة بس
+  await ctx.sql`UPDATE service_requests SET pay_status = 'released' WHERE ref = ANY(${refs})`;
   const { runLoyaltyJobs } = await import('../src/services/loyalty.js');
   await runLoyaltyJobs();
   const points = await ctx.sql`SELECT points FROM loyalty_ledger WHERE reason = 'request_completed' AND user_id = (SELECT id FROM users WHERE email = ${customer.email}) ORDER BY points`;
