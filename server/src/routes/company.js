@@ -219,8 +219,13 @@ r.get('/', async (req, res) => {
 // ——— الخطوة 1: فحص رقم السجل التجاري ———
 const crSchema = z.object({ crNumber: z.string().trim().refine(isValidCrNumber, { message: 'invalid_cr' }) });
 
-async function crTakenBy(crNumber, excludeCompanyId = 0) {
-  return one(sql`SELECT id FROM companies WHERE cr_number = ${crNumber} AND id <> ${excludeCompanyId}`);
+async function crTakenBy(crNumber, excludeCompanyId = 0, userId = null) {
+  const held = await one(sql`SELECT id FROM companies WHERE cr_number = ${crNumber} AND id <> ${excludeCompanyId}`);
+  if (held || userId == null) return held;
+  // سجل نقلته الإدارة لصاحبه: محجوز له 30 يوم، عشان اللي أخذه قبل ما يرجع ياخذه قبل صاحبه
+  return one(sql`
+    SELECT 0 AS id FROM cr_disputes WHERE cr_number = ${crNumber} AND status = 'transferred' AND claimant_id <> ${userId}
+      AND decided_at > now() - interval '30 days' LIMIT 1`);
 }
 
 /** نتيجة مطابقة السجل مع وزارة التجارة → رسالة خطأ على الحقل المناسب (الاسم المسجّل ما يُعرض: كان يكفي لانتحال سجل غيرك) */
@@ -238,7 +243,7 @@ function assertCrMatch(match, nameField = 'legalName') {
 // الخطوة 1: رقم السجل + اسم المنشأة كما في السجل — يُطابقان مع بيانات وزارة التجارة مباشرة
 r.post('/cr-lookup', limits.otp, validate({ body: crSchema.extend({ legalName: zText(2, 150) }) }), async (req, res) => {
   const { crNumber, legalName } = req.v.body;
-  if (await crTakenBy(crNumber)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
+  if (await crTakenBy(crNumber, 0, req.user.id)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
   const match = await matchCommercialRegistration(crNumber, [legalName]);
   await audit(req, 'company.cr_lookup', { meta: { mode: match.cr.mode, found: match.cr.found ?? null, verified: match.verified } });
   assertCrMatch(match);
@@ -301,7 +306,7 @@ r.post(
     let verified = false;
     if (!individual) {
       b.crNumber = parseOrThrow(crSchema, { crNumber: b.crNumber || '' }).crNumber;
-      if (await crTakenBy(b.crNumber)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
+      if (await crTakenBy(b.crNumber, 0, req.user.id)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
       // التحقق يتم في الخادم دائمًا ولا نعتمد على نتيجة أرسلتها الواجهة: الرقم موجود ونشط والاسم مطابق
       const match = await matchCommercialRegistration(b.crNumber, [b.legalName || b.name]);
       assertCrMatch(match, b.legalName ? 'legalName' : 'name');
@@ -1048,7 +1053,7 @@ r.put('/cr', limits.write, validate({ body: crSchema.extend({ legalName: zText(2
   const c = await getOwnCompany(req);
   if (!['draft', 'rejected'].includes(c.status)) throw new HttpError(403, 'cr_locked');
   const b = req.v.body;
-  if (await crTakenBy(b.crNumber, c.id)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
+  if (await crTakenBy(b.crNumber, c.id, req.user.id)) throw conflict('cr_taken', { fields: { crNumber: 'cr_taken' } });
   const match = await matchCommercialRegistration(b.crNumber, [b.legalName]);
   assertCrMatch(match);
   const { cr, verified } = match;

@@ -503,7 +503,9 @@ r.post('/verify-email', limits.passwordReset, validate({ body: z.object({ token:
 async function anonEmailsLeft() {
   const [{ n }] = await sql`
     SELECT (SELECT count(*) FROM auth_tokens WHERE purpose = 'reset_password' AND created_at > now() - interval '1 day')
-         + (SELECT count(*) FROM email_codes WHERE created_at > now() - interval '1 day') AS n`;
+         + (SELECT count(*) FROM email_codes e JOIN users u ON u.id = e.user_id
+            -- كود التسجيل الأول ما ينحسب: يوم فيه تسجيلات كثيرة ما يوقف «نسيت كلمة المرور» عن الكل
+            WHERE e.created_at > now() - interval '1 day' AND e.created_at > u.created_at + interval '1 minute') AS n`;
   if (Number(n) < config.anonEmailsDailyLimit) return true;
   log.warn('anonymous email daily limit reached', { limit: config.anonEmailsDailyLimit });
   return false;

@@ -96,6 +96,30 @@ test('CR ownership claim: the real owner uploads the CR, the admin transfers it,
   assert.equal(held.status, 'rejected');
   const [row] = await ctx.sql`SELECT status, storage_key FROM cr_disputes WHERE id = ${d.id}`;
   assert.deepEqual({ ...row }, { status: 'transferred', storage_key: null });
+  const back = await squatter.put('/api/company/cr', { crNumber: cr, legalName: 'شركة منتحلة' });
+  assert.equal(back.status, 409, 'the squatter cannot grab the CR back before the owner');
   const mine = await owner.post('/api/company', { crNumber: cr, name: 'الشركة الأصلية', cityId: riyadh.id, phone: '0551234568' });
   assert.equal(mine.status, 201, JSON.stringify(mine.body));
+});
+
+test('the daily cap on anonymous emails stops resets past the limit, and sign-ups do not use it up', async () => {
+  const { config } = await import('../src/config.js');
+  const saved = config.anonEmailsDailyLimit;
+  const users = [];
+  for (let i = 0; i < 3; i++) users.push(await registerVerified(ctx));
+  const [{ n }] = await ctx.sql`
+    SELECT (SELECT count(*) FROM auth_tokens WHERE purpose = 'reset_password' AND created_at > now() - interval '1 day')
+         + (SELECT count(*) FROM email_codes e JOIN users u ON u.id = e.user_id
+            WHERE e.created_at > now() - interval '1 day' AND e.created_at > u.created_at + interval '1 minute') AS n`;
+  config.anonEmailsDailyLimit = Number(n) + 2; // the three new sign-ups are not counted
+  try {
+    const sent = [];
+    for (const u of users) {
+      assert.equal((await ctx.client().post('/api/auth/forgot-password', { email: u.email })).status, 200);
+      sent.push((await outbox()).some((m) => m.to === u.email && m.text.includes('reset-password')));
+    }
+    assert.deepEqual(sent, [true, true, false]);
+  } finally {
+    config.anonEmailsDailyLimit = saved;
+  }
 });
