@@ -9,6 +9,8 @@ export function reportError(message, stack) {
   const key = String(message).slice(0, 200);
   // حد معقول لكل فتحة صفحة، وما نكرر نفس الخطأ
   if (!message || sent.has(key) || count >= 5) return;
+  // إضافات المتصفح (رسائل بين النوافذ أو ملفات chrome-extension://) مو أعطال في الموقع
+  if (/^Window message "|chrome: call method/.test(key) || /(chrome|moz)-extension:\/\//.test(String(stack || ''))) return;
   sent.add(key);
   count++;
   post('/client-errors', { message: key, stack: stack ? String(stack).slice(0, 4000) : undefined, path: window.location.pathname.slice(0, 300) }).catch(() => {});
