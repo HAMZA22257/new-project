@@ -505,7 +505,7 @@ export async function completeOrder(tx, order, { actorRole, actorId = null, acti
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${order.company_id}`);
     // البائع الموقوف: مستحقاته تنحجز لين تقرر الإدارة (ما تطلع تلقائيًا)
     const seller = await one(tx`SELECT status, market_suspended_at FROM companies WHERE id = ${order.company_id}`);
-    const sellerHold = seller?.status === 'suspended' || seller?.market_suspended_at ? 'company_suspended' : null;
+    const sellerHold = ['suspended', 'rejected', 'deleted'].includes(seller?.status) || seller?.market_suspended_at ? 'company_suspended' : null;
     const hold = sellerHold || (!acct ? 'payout_account_missing' : acct.status !== 'verified' ? 'payout_account_unverified' : null);
     await tx`
       INSERT INTO market_payouts (order_id, company_id, amount_halalas, status, hold_reason, beneficiary_name, iban_last4)

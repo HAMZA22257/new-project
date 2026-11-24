@@ -1,7 +1,7 @@
 import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
-import { randomRef } from '../lib/crypto.js';
+import { randomRef, sha256 } from '../lib/crypto.js';
 import { DAY } from '../lib/time.js';
 import { notify } from './notifications.js';
 import { getSetting, setSetting } from './settings.js';
@@ -75,8 +75,11 @@ export async function grantProDays(companyId, days, reason, q = sql) {
 /** بعد أول توثيق للشركة: التجربة المجانية + مكافأة الدعوة (داخل نفس المعاملة) */
 export async function onCompanyVerified(companyId, q) {
   const s = await growthSettings();
-  const c = await one(q`SELECT id, owner_id, name, trial_used_at, referred_by, referral_rewarded_at FROM companies WHERE id = ${companyId}`);
+  const c = await one(q`SELECT id, owner_id, name, cr_number, trial_used_at, referred_by, referral_rewarded_at FROM companies WHERE id = ${companyId}`);
   if (!c) return;
+  // أول مرة يتوثق هذا السجل؟ (لو انحذف حساب قبل بنفس السجل، ما فيه تجربة ولا مكافأة دعوة ثانية)
+  const firstCr = !c.cr_number || (await q`INSERT INTO trial_crs (cr_hash) VALUES (${sha256(c.cr_number)}) ON CONFLICT DO NOTHING RETURNING cr_hash`).length > 0;
+  if (!firstCr) return;
   if (!c.trial_used_at && s.trialDays > 0) {
     await q`UPDATE companies SET trial_used_at = now() WHERE id = ${c.id}`;
     const g = await grantProDays(c.id, s.trialDays, 'trial', q);

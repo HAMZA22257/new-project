@@ -347,7 +347,7 @@ export async function releaseRequestPayment(requestId, { force = false } = {}) {
     const amount = Math.max(0, price - fee - commission) + tip;
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${r.company_id}`);
     // الشركة الموقوفة: المبلغ ينحجز لين تقرر الإدارة (ما يطلع تلقائيًا لشركة ممنوعة تشتغل)
-    const suspended = r.company_status === 'suspended';
+    const suspended = ['suspended', 'rejected', 'deleted'].includes(r.company_status);
     const ready = acct?.status === 'verified' && !suspended;
     const holdReason = suspended ? 'company_suspended' : ready ? null : 'no_payout_account';
     await tx`

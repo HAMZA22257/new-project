@@ -1290,6 +1290,8 @@
 "support_replies.id",
 "support_replies.message_id",
 "support_replies.sender_id",
+"trial_crs.cr_hash",
+"trial_crs.used_at",
 "user_addresses.address",
 "user_addresses.area_id",
 "user_addresses.city_id",

@@ -103,9 +103,10 @@ async function loadRequestFor(req, ref, q = sql, { lock = false } = {}) {
   return { row, side, staff };
 }
 
-/** الشركة الموقوفة ما تتصرف في الطلبات المفتوحة (رسائل، وصول، صور عمل) — مثل تغيير الحالة وعرض السعر */
+/** الشركة الموقوفة (أو المرفوضة بعد نزاع سجل، أو المحذوفة) ما تتصرف في الطلبات المفتوحة — رسائل، وصول، حالة، سعر */
+const BLOCKED_COMPANY = ['suspended', 'rejected', 'deleted'];
 function assertCompanyActive(row, side) {
-  if (side === 'company' && row.company_status === 'suspended') throw new HttpError(403, 'company_suspended');
+  if (side === 'company' && BLOCKED_COMPANY.includes(row.company_status)) throw new HttpError(403, 'company_suspended');
 }
 
 const MESSAGE_OPEN = ['new', 'accepted', 'in_progress', 'completed'];
@@ -848,7 +849,7 @@ r.post(
       if (side === 'admin') throw forbidden();
       if (side === 'company') {
         const c = await one(tx`SELECT status FROM companies WHERE id = ${row.company_id}`);
-        if (c.status === 'suspended') throw new HttpError(403, 'company_suspended');
+        if (BLOCKED_COMPANY.includes(c.status)) throw new HttpError(403, 'company_suspended');
       }
       const allowed = (staff ? STAFF_TRANSITIONS : TRANSITIONS[side])?.[row.status] || [];
       if (!allowed.includes(next)) throw new HttpError(409, 'invalid_transition');
@@ -1570,7 +1571,7 @@ r.post(
       if (side !== 'company' || staff) throw forbidden();
       if (row.pay_status !== 'none') throw new HttpError(409, 'quote_locked_paid');
       const c = await one(tx`SELECT status FROM companies WHERE id = ${row.company_id}`);
-      if (c.status === 'suspended') throw new HttpError(403, 'company_suspended');
+      if (BLOCKED_COMPANY.includes(c.status)) throw new HttpError(403, 'company_suspended');
       if (!['new', 'accepted'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
       await tx`
         UPDATE service_requests SET quote_amount = ${amount}, quote_note = ${note}, quote_items = ${details ? tx.json(details) : null}, quoted_at = now(), updated_at = now(),
@@ -1623,7 +1624,8 @@ r.post(
         if (row.status !== 'completed' || Date.now() - completedAt.getTime() >= REVIEW_WINDOW_DAYS * DAY) throw new HttpError(409, 'cannot_review');
         // إشراف تلقائي: كلام مسيء، أو إشارات تقييم وهمي ← ينحفظ مخفي لين تراجعه الإدارة
         const abusive = b.comment && findAbuse(b.comment).length > 0;
-        const check = abusive || !config.fakeReviewChecks ? { suspicious: false, signals: {} } : await reviewSignals({ companyId: row.company_id, customerId: req.user.id, request: row, ip: req.ip, comment: b.comment }, tx);
+        // إشارات الوهمي تنحسب حتى لو الكلام مسيء: وإلا "مسبّة ثم تعديل نظيف" ينشر التقييم بدون فحص
+        const check = !config.fakeReviewChecks ? { suspicious: false, signals: {} } : await reviewSignals({ companyId: row.company_id, customerId: req.user.id, request: row, ip: req.ip, comment: b.comment }, tx);
         const flag = abusive ? 'abuse' : check.suspicious ? 'suspected_fake' : null;
         held = flag;
         let review;
@@ -1631,7 +1633,7 @@ r.post(
           [review] = await tx`
             INSERT INTO reviews (request_id, company_id, customer_id, quality, punctuality, conduct, value, rating, tech_rating, comment, status, auto_flag, auto_signals, moderation_note)
             VALUES (${row.id}, ${row.company_id}, ${req.user.id}, ${b.quality}, ${b.punctuality}, ${b.conduct}, ${b.value}, ${rating}, ${row.assigned_to ? (b.techRating ?? null) : null}, ${b.comment},
-                    ${flag ? 'hidden' : 'published'}, ${flag}, ${flag === 'suspected_fake' ? tx.json(check.signals) : null},
+                    ${flag ? 'hidden' : 'published'}, ${flag}, ${check.suspicious ? tx.json(check.signals) : null},
                     ${flag === 'abuse' ? 'auto: ألفاظ مسيئة' : flag ? 'auto: إشارات تقييم مشبوه' : null})
             RETURNING id`;
         } catch (err) {
@@ -1714,19 +1716,21 @@ r.put(
     await sql.begin(async (tx) => {
       const { row, side } = await loadRequestFor(req, req.v.params.ref, tx, { lock: true });
       if (side !== 'customer') throw forbidden();
-      const review = await one(tx`SELECT id, created_at, status, auto_flag, moderated_by FROM reviews WHERE request_id = ${row.id} AND customer_id = ${req.user.id}`);
+      const review = await one(tx`SELECT id, created_at, status, auto_flag, auto_signals, moderated_by FROM reviews WHERE request_id = ${row.id} AND customer_id = ${req.user.id}`);
       if (!review) throw notFound();
       const claim = await one(tx`SELECT status, resolved_at FROM warranty_claims WHERE request_id = ${row.id}`);
       if (Date.now() - review.created_at.getTime() >= REVIEW_EDIT_DAYS * DAY && !reviewReopenedByWarranty(claim)) throw new HttpError(409, 'review_edit_closed');
       if (b.comment && detectContactInfo(b.comment).found) throw new HttpError(422, 'contact_info_blocked', { fields: { comment: 'contact_info' } });
       const abusive = b.comment && findAbuse(b.comment).length > 0;
       // اللي أخفته الإدارة (أو اشتبهنا إنه وهمي) يبقى مخفي — والمخفي بسبب ألفاظ بس ينشر لو انصلح الكلام
-      const keepHidden = review.status === 'hidden' && (review.auto_flag !== 'abuse' || review.moderated_by);
+      const keepHidden = review.status === 'hidden' && (review.auto_flag !== 'abuse' || review.moderated_by || review.auto_signals);
       const status = abusive || keepHidden ? 'hidden' : 'published';
-      held = abusive ? 'abuse' : keepHidden ? review.auto_flag || 'hidden' : null;
+      // كان مخفي بسبب الألفاظ وفيه إشارات وهمي: بعد تنظيف الكلام يبقى «مشتبه وهمي» لين تراجعه الإدارة
+      const keptFlag = review.auto_flag === 'abuse' && review.auto_signals && !review.moderated_by ? 'suspected_fake' : review.auto_flag;
+      held = abusive ? 'abuse' : keepHidden ? keptFlag || 'hidden' : null;
       await tx`
         UPDATE reviews SET tech_rating = ${row.assigned_to ? (b.techRating ?? null) : null}, quality = ${b.quality}, punctuality = ${b.punctuality}, conduct = ${b.conduct}, value = ${b.value}, rating = ${rating},
-          comment = ${b.comment}, status = ${status}, auto_flag = ${abusive ? 'abuse' : status === 'published' ? null : review.auto_flag}, updated_at = now()
+          comment = ${b.comment}, status = ${status}, auto_flag = ${abusive ? 'abuse' : status === 'published' ? null : keptFlag}, updated_at = now()
         WHERE id = ${review.id}`;
       await refreshCompanyRating(row.company_id, tx);
       if (status === 'published') await notify(row.company_owner, 'review_updated', { ref: row.ref, rating }, '/company/reviews', {}, tx);
