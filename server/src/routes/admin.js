@@ -1882,7 +1882,7 @@ r.get(
     const w = () => (conds.length ? conds.reduce((a, b) => sql`${a} AND ${b}`) : sql`TRUE`);
     const [{ n: total }] = await sql`SELECT COUNT(*)::int AS n FROM service_requests sr JOIN companies c ON c.id = sr.company_id WHERE ${w()}`;
     const rows = await sql`
-      SELECT sr.ref, sr.status, sr.created_at, sr.city_id, c.name AS company_name, u.name AS customer_name, s.name_ar AS service_ar
+      SELECT sr.ref, sr.status, sr.created_at, sr.city_id, c.name AS company_name, u.name AS customer_name, s.name_ar AS service_ar, s.name_en AS service_en
       FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN users u ON u.id = sr.customer_id
       JOIN services s ON s.id = sr.service_id WHERE ${w()} ORDER BY sr.created_at DESC LIMIT ${SIZE} OFFSET ${offset(page)}`;
     res.json({
@@ -1897,6 +1897,7 @@ r.get(
         companyName: x.company_name,
         customerName: x.customer_name,
         service: x.service_ar,
+        serviceEn: x.service_en,
       })),
     });
   }

@@ -58,17 +58,13 @@ export function useMyCompany() {
 }
 
 /** «هذا السجل لي»: السجل مسجّل باسم شركة ثانية — صاحبه يرفع مستند السجل والإدارة تقرر */
-function CrDispute({ crNumber }) {
+function CrDispute({ crNumber, onSent }) {
   const { tr, locale } = useI18n();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
-  if (sent) {
-    return <Alert tone="success">{tr('وصلنا مستندك ✅ الإدارة بتراجعه، ولو ثبت إن السجل لك يوصلك إشعار وإيميل وتكمّل تسجيلك فيه.', 'We received your document ✅ The team will review it. If the CR is yours you will get a notification and email to continue.')}</Alert>;
-  }
   async function send(e) {
     e.preventDefault();
     if (!file) return toast.error(tr('ارفع صورة أو PDF للسجل التجاري', 'Upload a photo or PDF of the CR'));
@@ -79,7 +75,7 @@ function CrDispute({ crNumber }) {
       if (note.trim()) form.append('note', note.trim());
       form.append('file', file);
       await upload('/company/cr-dispute', form);
-      setSent(true);
+      onSent(crNumber.trim());
     } catch (err) {
       toast.error(errorMessage(err, locale));
     } finally {
@@ -115,10 +111,12 @@ function Onboarding() {
   usePageTitle(tr('تسجيل الشركة', 'Register company'));
   const [step, setStep] = useState(1);
   const [lookup, setLookup] = useState(null);
+  const [claimed, setClaimed] = useState('');
   // منشأة بسجل تجاري، أو فني مستقل (بدون سجل — يتوثق برقم جواله)
   const [kind, setKind] = useState(user.businessKind === 'individual' ? 'individual' : 'business');
   const individual = kind === 'individual';
   const f = useForm({ crNumber: '', legalName: '', name: '', cityId: '', phone: '', freelanceDoc: '' });
+  const claimDone = !!claimed && claimed === f.values.crNumber.trim();
   // الاسم المسجّل في وزارة التجارة (يرجع مع خطأ عدم التطابق) — نعرضه ليختاره المستخدم بضغطة
 
   // الخطوة 1: رقم السجل + اسم المنشأة كما في السجل — الخادم يطابقهما مع بيانات وزارة التجارة
@@ -246,8 +244,8 @@ function Onboarding() {
             <FileCheck2 className="size-8 shrink-0 text-brand-600" />
             <p className="text-slate-700">{tr('اكتب رقم السجل التجاري واسم المنشأة مثل ما هو مكتوب في السجل. نطابقهم مع بيانات وزارة التجارة على طول، وإذا تطابقوا انتهى التوثيق.', 'Enter your CR number and the business name exactly as registered. We match them with Ministry of Commerce data instantly — if they match, you’re verified.')}</p>
           </div>
-          <ErrorAlert error={f.error} />
-          <TextField label={tr('رقم السجل التجاري', 'CR number')} inputMode="numeric" dir="ltr" maxLength={10} placeholder="700XXXXXXX" value={f.values.crNumber} onChange={f.set('crNumber')} error={f.errors.crNumber} autoFocus />
+          <ErrorAlert error={claimDone ? null : f.error} />
+          <TextField label={tr('رقم السجل التجاري', 'CR number')} inputMode="numeric" dir="ltr" maxLength={10} placeholder="700XXXXXXX" value={f.values.crNumber} onChange={f.set('crNumber')} error={claimDone ? undefined : f.errors.crNumber} autoFocus />
           <TextField
             label={tr('اسم المنشأة كما في السجل التجاري', 'Business name as registered')}
             maxLength={150}
@@ -256,7 +254,11 @@ function Onboarding() {
             error={f.errors.legalName}
             hint={tr('مثال: مؤسسة البرودة المثالية للمقاولات', 'e.g. Al-Buroda Contracting Est.')}
           />
-          {(f.errors.crNumber === 'cr_taken' || f.error?.code === 'cr_taken') && <CrDispute crNumber={f.values.crNumber} />}
+          {claimDone ? (
+            <Alert tone="success">{tr('وصلنا مستندك ✅ الإدارة بتراجعه، ولو ثبت إن السجل لك يوصلك إشعار وإيميل وتكمّل تسجيلك فيه.', 'We received your document ✅ The team will review it. If the CR is yours you will get a notification and email to continue.')}</Alert>
+          ) : (
+            (f.errors.crNumber === 'cr_taken' || f.error?.code === 'cr_taken') && <CrDispute crNumber={f.values.crNumber} onSent={setClaimed} />
+          )}
           <Button type="submit" size="lg" loading={f.submitting} className="w-full"><Search className="size-5" /> {tr('طابق مع وزارة التجارة', 'Match with the Ministry')}</Button>
         </form>
       ) : (

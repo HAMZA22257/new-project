@@ -1043,7 +1043,7 @@ async function serviceAnswer({ service, city, wantsPrice, urgent, intro, t, user
   }
   lines.push(
     book
-      ? t(`تمام! فتحت لك طلب ${svcName} عند **${best.name}** (الأفضل حسب درجة فزعة) — راجعه واضغط «أرسل الطلب». تبي شركة ثانية؟ اضغط «احجز» جنبها 👇`, `Done! I opened a ${svcName} request with **${best.name}** (top Fazaa score) — review it and tap “Send”. Prefer another company? Tap “Book” next to it 👇`)
+      ? t(`تمام! فتحت لك طلب ${svcName} عند **${best.name}** (الأفضل حسب درجة فزعة) — راجعه واضغط «أرسل الطلب». تبي شركة ثانية؟ اضغط «احجز» جنبها 👇`, `Done! I opened your ${svcName} request with **${best.name}** (top Fazaa score) — review it and tap “Send”. Prefer another company? Tap “Book” next to it 👇`)
       : t(`هذي أفضل شركات ${svcName} في ${cityName} حسب درجة فزعة 👇 اضغط «احجز» جنب أي شركة وأجهّز لك الطلب هنا.`, `Here are the top ${svcName} companies in ${cityName} by Fazaa score 👇 Tap “Book” next to any of them and I’ll prepare the request here.`)
   );
   if (companies.some((c) => c.instant)) lines.push(t('⚡ اللي عليها حجز فوري: تختار موعدك ويتأكد على طول.', '⚡ Those with instant booking confirm your slot right away.'));
@@ -1272,7 +1272,8 @@ export async function assistantReply(args) {
 
 async function replyInner({ message, context = {}, history = [], user = null, onText = null, forceEn = false }) {
   const text = String(message || '').trim().slice(0, 500);
-  const en = forceEn || isEnglish(text);
+  // التحية الأولى بدون نص: نرد بلغة الواجهة
+  const en = forceEn || (text ? isEnglish(text) : context.lang === 'en');
   const t = (ar, enText) => (en ? enText : ar);
   const idx = await serviceIndex();
   const kbase = await knowledgeBase();

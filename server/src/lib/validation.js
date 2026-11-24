@@ -71,11 +71,9 @@ function phoneSchema({ mobileOnly }) {
 export const zPhone = phoneSchema({ mobileOnly: false });
 export const zMobile = phoneSchema({ mobileOnly: true });
 
+// preprocess مو union: الـ union كان يخفي سبب الخطأ الحقيقي (مثل invalid_mobile) ويرجّع «القيمة غلط»
 export const optional = (schema) =>
-  z
-    .union([z.literal(''), z.null(), schema])
-    .optional()
-    .transform((v) => (v === '' || v === undefined ? null : v));
+  z.preprocess((v) => (v === '' || v === null ? undefined : v), schema.optional()).transform((v) => (v === undefined ? null : v));
 
 export const zId = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const zPage = z.coerce.number().int().min(1).max(10_000).default(1);

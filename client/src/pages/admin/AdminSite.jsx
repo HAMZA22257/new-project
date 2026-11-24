@@ -249,7 +249,7 @@ function ContentEditor({ data }) {
     const Comp = area ? TextArea : TextField;
     return (
       <>
-        <Comp label={`${labelAr} (${tr('عربي', 'Arabic')})`} rows={area ? rows : undefined} maxLength={max} value={f.values[`${key}Ar`] || ''} onChange={f.set(`${key}Ar`)} error={f.errors[`${key}Ar`]} />
+        <Comp label={`${tr(labelAr, labelEn)} (${tr('عربي', 'Arabic')})`} rows={area ? rows : undefined} maxLength={max} value={f.values[`${key}Ar`] || ''} onChange={f.set(`${key}Ar`)} error={f.errors[`${key}Ar`]} />
         <Comp label={`${labelEn} (${tr('إنجليزي', 'English')})`} dir="ltr" rows={area ? rows : undefined} maxLength={max} value={f.values[`${key}En`] || ''} onChange={f.set(`${key}En`)} error={f.errors[`${key}En`]} />
       </>
     );

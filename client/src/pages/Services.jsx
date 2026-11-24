@@ -41,7 +41,7 @@ export default function Services() {
     <>
       <PageHero
         title={tr('كل الخدمات', 'All services')}
-        subtitle={tr(`${services.length || ''} ${arCount(services.length, 'خدمة', 'خدمات')} في ${categories.length || ''} ${arCount(categories.length, 'قسم', 'أقسام')}. اختر الخدمة وتشوف الشركات اللي تقدمها وأسعارها وتقييماتها.`, `${services.length} services in ${categories.length} categories. Pick one to compare providers, prices and reviews.`)}
+        subtitle={tr(`${services.length || ''} ${arCount(services.length, 'خدمة', 'خدمات')} في ${categories.length || ''} ${arCount(categories.length, 'قسم', 'أقسام')}. اختر الخدمة وتشوف الشركات اللي تقدمها وأسعارها وتقييماتها.`, `${services.length} ${services.length === 1 ? 'service' : 'services'} in ${categories.length} ${categories.length === 1 ? 'category' : 'categories'}. Pick one to compare providers, prices and reviews.`)}
       >
         <nav className="no-scrollbar -mx-4 mt-7 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden" aria-label={tr('الأقسام', 'Categories')}>
           {categories.map((cat) => (

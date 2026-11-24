@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import { del, get, post, patch } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
-import { arPlural, formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
+import { arCount, arPlural, formatNumber, timeAgo, whatsappHref } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { IdentityBadge } from '../../components/Identity.jsx';
 import { TeamStatement } from '../../components/TeamPay.jsx';
@@ -147,7 +147,7 @@ export default function CompanyTeam() {
         <Button onClick={() => setAdding(true)} disabled={full}><UserPlus className="size-4.5" /> {tr('أضف فني', 'Add technician')}</Button>
       </section>
       <AutoAssign />
-      {full && <Alert tone="info">{tr(`وصلت الحد (${formatNumber(data.max, locale)} فنيين).`, `You reached the limit (${data.max}).`)}</Alert>}
+      {full && <Alert tone="info">{tr(`وصلت حد باقتك (${data.max === 1 ? 'فني واحد' : `${formatNumber(data.max, locale)} ${data.max === 2 ? 'فنيين' : arCount(data.max, 'فني', 'فنيين')}`}). رقّ باقتك عشان تضيف أكثر.`, `You reached your plan’s limit (${data.max} technician${data.max === 1 ? '' : 's'}). Upgrade to add more.`)}</Alert>}
       {team.length ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {team.map((m) => (

@@ -207,8 +207,8 @@ function Categories() {
             {all.length > 0 && (
               <>
                 <span className="font-bold text-brand-700">
-                  <CountUp value={all.length} locale={locale} /> {tr(arCount(all.length, 'خدمة', 'خدمات'), 'services')} {tr('في', 'in')}{' '}
-                  <CountUp value={categories.length} locale={locale} /> {tr(arCount(categories.length, 'قسم', 'أقسام'), 'categories')}.
+                  <CountUp value={all.length} locale={locale} /> {tr(arCount(all.length, 'خدمة', 'خدمات'), all.length === 1 ? 'service' : 'services')} {tr('في', 'in')}{' '}
+                  <CountUp value={categories.length} locale={locale} /> {tr(arCount(categories.length, 'قسم', 'أقسام'), categories.length === 1 ? 'category' : 'categories')}.
                 </span>{' '}
               </>
             )}
@@ -217,7 +217,7 @@ function Categories() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="soft" to="/account/jobs?new=1" onClick={() => abConvert('post_job_cta')}>
-            {jobCta === 'b' ? tr('اكتب طلبك وخذ أسعار من كل الشركات', 'Describe your job and get prices from every company') : tr('انشر شغلك وخذ عروض من الكل', 'Post your job and get offers')}
+            {jobCta === 'b' ? tr('اكتب طلبك وخذ أسعار من كل الشركات', 'Get prices from every company') : tr('انشر شغلك وخذ عروض من الكل', 'Post your job and get offers')}
           </Button>
         </div>
       </div>
