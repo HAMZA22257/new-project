@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: center;
   gap: 22px;
-  background: #f5fbf8;
+  background: #f4f8ee;
   transition: opacity 0.5s ease, visibility 0.5s ease;
 }
 [data-theme="dark"] #splash {
@@ -36,14 +36,14 @@
   height: 3px;
   overflow: hidden;
   border-radius: 3px;
-  background: rgb(18 183 106 / 0.15);
+  background: rgb(107 144 113 / 0.15);
 }
 #splash .splash-bar::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: #12b76a;
+  background: #6b9071;
   transform-origin: left;
   animation: splash-bar 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.1s both;
 }
@@ -111,7 +111,7 @@ html.no-splash #splash {
   padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  background: #12b76a;
+  background: #6b9071;
   color: #fff;
   font: inherit;
   font-weight: 700;

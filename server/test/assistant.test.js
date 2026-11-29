@@ -506,9 +506,9 @@ test('customers see only their own side: no company topics (plans, commission, p
   const companyOnly = new Set(knowledge({}).filter((t) => t.aud === 'company' || t.aud === 'staff').map((t) => t.id));
   const q = `/api/assistant/search?q=${encodeURIComponent('كم العمولة على الشركات وباقة برو')}`;
 
-  // الزائر يلقى مواضيع الشركات (ممكن يكون صاحب شركة جاي يسجّل)
+  // الزائر مثل العميل: ما تطلع له مواضيع الشركات (الشركات تدخل من رابطها الخاص)
   const guest = await ctx.client().get(q);
-  assert.ok(guest.body.results.some((r) => companyOnly.has(r.id)), JSON.stringify(guest.body.results.map((r) => r.id)));
+  assert.ok(!guest.body.results.some((r) => companyOnly.has(r.id)), JSON.stringify(guest.body.results.map((r) => r.id)));
 
   // العميل المسجّل ما تطلع له أبدًا، ولا قسم «للشركات» في قائمة المساعد
   const customer = await registerVerified(ctx);

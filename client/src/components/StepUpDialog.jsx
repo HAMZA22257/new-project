@@ -81,7 +81,7 @@ export default function StepUpDialog() {
       <form onSubmit={confirm} className="space-y-4" noValidate>
         <div className="flex gap-3">
           <ShieldCheck className="size-8 shrink-0 text-brand-600" aria-hidden="true" />
-          <p className="text-[15px] text-slate-700">
+          <p className="text-[0.9375rem] text-slate-700">
             {tr(
               'هذي العملية حساسة (فلوس أو حذف أو ربط واتساب)، فنبي نتأكد إنك أنت. اكتب الرمز من تطبيق المصادقة، أو اطلب رمز على الإيميل. التأكيد يبقى صالح 15 دقيقة.',
               'This is a sensitive action (money, deletion or WhatsApp linking), so we need to confirm it’s you. Enter the code from your authenticator app, or get one by email. It stays valid for 15 minutes.'

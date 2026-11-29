@@ -63,11 +63,6 @@ export function MarketShell() {
                 {it.badge > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs text-white">{it.badge}</span>}
               </NavLink>
             ))}
-            {!user && (
-              <Link to="/register?type=company" className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-2 text-sm font-bold text-white transition hover:bg-brand-700">
-                {tr('بِع فائض منشأتك', 'Sell your surplus')}
-              </Link>
-            )}
           </nav>
         </div>
         <div className="market-stripe h-[3px] opacity-80" aria-hidden="true" />
@@ -89,7 +84,7 @@ export function MarketLockup({ className }) {
         <Boxes className="size-5" aria-hidden="true" />
       </span>
       <span className="leading-tight">
-        <span className="block font-display text-[17px] font-extrabold text-ink-700">{tr('فزعة ماركت', 'Fazaa Market')}</span>
+        <span className="block font-display text-[1.0625rem] font-extrabold text-ink-700">{tr('فزعة ماركت', 'Fazaa Market')}</span>
         <span className="block text-xs font-semibold text-brand-700">B2B · {tr('مواد وفائض', 'Surplus')}</span>
       </span>
     </Link>
@@ -272,7 +267,7 @@ export function OrderProgress({ status, statusBeforeDispute, events = [] }) {
                 >
                   {done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
                 </span>
-                <span className={cx('mt-2 text-[11px] font-semibold leading-tight sm:text-sm', isCurrent ? 'text-brand-800' : done ? 'text-slate-800' : 'text-slate-500')}>{label}</span>
+                <span className={cx('mt-2 text-[0.6875rem] font-semibold leading-tight sm:text-sm', isCurrent ? 'text-brand-800' : done ? 'text-slate-800' : 'text-slate-500')}>{label}</span>
                 {when && done && <span className="mt-0.5 hidden text-xs text-slate-500 sm:block">{formatDate(when, locale, { year: undefined })}</span>}
               </li>
             );

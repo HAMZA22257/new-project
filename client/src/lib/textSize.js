@@ -13,6 +13,7 @@ export function savedTextSize() {
 
 export function applyTextSize(size = savedTextSize()) {
   document.documentElement.style.fontSize = TEXT_SIZES[size] || TEXT_SIZES.normal;
+  document.documentElement.toggleAttribute('data-big-text', !!TEXT_SIZES[size] && size !== 'normal');
 }
 
 export function setTextSize(size) {

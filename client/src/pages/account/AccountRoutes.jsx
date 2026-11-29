@@ -57,7 +57,7 @@ function RequestCard({ r, to, i = 0, reorder = false }) {
             <p className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-slate-600">
               {r.companyName && (
                 <>
-                  <Avatar src={r.companyLogo} name={r.companyName} size="size-5" className="rounded-md text-[10px]" />
+                  <Avatar src={r.companyLogo} name={r.companyName} size="size-5" className="rounded-md text-[0.625rem]" />
                   <span className="truncate">{r.companyName}</span>
                 </>
               )}
@@ -329,7 +329,7 @@ function MyReviews() {
           <Stars value={r.rating} className="mt-1" />
           {r.comment && <p className="mt-2 text-slate-700">{r.comment}</p>}
           <ReviewPhotos photos={r.photos} />
-          {r.reply && <p className="mt-3 rounded-2xl border-s-4 border-brand-400 bg-brand-50 p-3 text-[15px]"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.reply}</p>}
+          {r.reply && <p className="mt-3 rounded-2xl border-s-4 border-brand-400 bg-brand-50 p-3 text-[0.9375rem]"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.reply}</p>}
           {r.status === 'hidden' && <p className="mt-2 text-sm text-red-600">{tr('الإدارة أخفت هذا التقييم.', 'Hidden by moderators.')}</p>}
         </li>
       ))}
@@ -440,7 +440,7 @@ export function Notifications() {
                           {!n.read && <span className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-brand-600 ring-2 ring-[var(--surface)]" aria-label={tr('جديد', 'New')} />}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className={cx('block text-[15px] leading-relaxed', n.read ? 'text-slate-700' : 'font-semibold text-slate-900')}>{notificationText(n, tr)}</span>
+                          <span className={cx('block text-[0.9375rem] leading-relaxed', n.read ? 'text-slate-700' : 'font-semibold text-slate-900')}>{notificationText(n, tr)}</span>
                           <span className="text-sm text-slate-500">{timeAgo(n.createdAt, locale)}</span>
                         </span>
                         {n.link?.startsWith('/') && <ChevronLeft className="mt-2.5 size-4 shrink-0 text-slate-300 transition group-hover:text-brand-600 ltr:rotate-180" aria-hidden="true" />}

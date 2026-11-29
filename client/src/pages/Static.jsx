@@ -8,7 +8,7 @@ import PhoneField from '../components/PhoneField.jsx';
 import PageHero from '../components/PageHero.jsx';
 import { CountUp } from '../components/Motion.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { useAuth, useIsCustomer } from '../lib/auth.jsx';
+import { useAuth, useHideBusiness, useIsCustomer } from '../lib/auth.jsx';
 import { useSite } from '../lib/site.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { post } from '../lib/api.js';
@@ -37,7 +37,7 @@ function Steps({ items }) {
 
 export function HowItWorks() {
   const { tr } = useI18n();
-  const customer = useIsCustomer();
+  const customer = useHideBusiness();
   usePageTitle(tr('كيف تشتغل فزعة؟', 'How it works'));
   return (
     <>
@@ -134,7 +134,7 @@ export function About() {
       </div>
       {custom && custom.trim() && (
         <div className="container-page max-w-3xl pb-12">
-          <div className="whitespace-pre-line text-[17px] leading-loose text-slate-800">{custom}</div>
+          <div className="whitespace-pre-line text-[1.0625rem] leading-loose text-slate-800">{custom}</div>
         </div>
       )}
 
@@ -184,6 +184,7 @@ export function About() {
 }
 
 export function Contact() {
+  const hideBusiness = useHideBusiness();
   const { tr, isAr } = useI18n();
   const { user } = useAuth();
   const site = useSite();
@@ -231,7 +232,7 @@ export function Contact() {
         </div>
         <aside className="card h-fit p-6">
           <Mail className="size-8 text-brand-600" aria-hidden="true" />
-          {user?.role === 'customer' ? (
+          {hideBusiness ? (
             <>
               <h2 className="mt-3 text-lg font-bold">{tr('عندك سؤال عن طلب؟', 'A question about a request?')}</h2>
               <p className="mt-1 text-slate-600">{tr('اكتب رقم الطلب في رسالتك ونرد عليك بأسرع وقت. ولمتابعة طلب مفتوح، افتحه من «طلباتي».', 'Include the request number and we will reply quickly. To follow an open request, open it from “My requests”.')}</p>
@@ -243,7 +244,7 @@ export function Contact() {
             </>
           )}
           {(site.contact?.email || site.contact?.phone || site.contact?.whatsapp) && (
-            <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-[15px]">
+            <dl className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-[0.9375rem]">
               {site.contact.email && <div><dt className="text-sm text-slate-500">{tr('البريد', 'Email')}</dt><dd><a className="link" href={`mailto:${site.contact.email}`}><bdi>{site.contact.email}</bdi></a></dd></div>}
               {site.contact.phone && <div><dt className="text-sm text-slate-500">{tr('الهاتف', 'Phone')}</dt><dd dir="ltr" className="text-start">{site.contact.phone}</dd></div>}
               {site.contact.whatsapp && <div><dt className="text-sm text-slate-500">{tr('واتساب', 'WhatsApp')}</dt><dd dir="ltr" className="text-start">{site.contact.whatsapp}</dd></div>}
@@ -316,7 +317,7 @@ export function Legal({ kind }) {
           {list.map(([t, text], i) => (
             <section key={i} id={`s-${i + 1}`} className="panel scroll-mt-28 p-5 sm:p-7">
               {t && <h2 className="flex items-center gap-3 text-xl font-bold"><span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm text-brand-700">{i + 1}</span>{t}</h2>}
-              <p className={cx('whitespace-pre-line text-[17px] leading-loose text-slate-700', t && 'mt-3')}>{text}</p>
+              <p className={cx('whitespace-pre-line text-[1.0625rem] leading-loose text-slate-700', t && 'mt-3')}>{text}</p>
             </section>
           ))}
           <p className="pt-2 text-slate-600">

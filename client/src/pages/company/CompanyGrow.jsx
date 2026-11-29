@@ -59,11 +59,11 @@ function QrDesigns({ company }) {
                 <Avatar src={company.logo} name={company.name} size="size-16" className="rounded-2xl" />
                 <p className="text-[1.35rem] font-extrabold leading-tight">{company.name}</p>
               </div>
-              <div className="rounded-[18px] bg-white p-[4%] shadow-[0_10px_30px_-12px_rgb(15_155_90/0.45)] ring-4 ring-[#12b76a]">
+              <div className="rounded-[18px] bg-white p-[4%] shadow-[0_10px_30px_-12px_rgb(55_85_52/0.45)] ring-4 ring-[#375534]">
                 <img src={qr} alt={tr('كود QR لصفحة الشركة', 'QR code to the company page')} className="aspect-square w-40" />
               </div>
               <div>
-                <p className="text-[1.6rem] font-black text-[#0f9b5a]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
+                <p className="text-[1.6rem] font-black text-[#375534]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
                 <p className="mt-1 text-sm text-slate-600">{tr('امسح الكود: شوف تقييماتنا وأسعارنا واطلب الخدمة', 'Scan to see our reviews and prices and book')}</p>
               </div>
             </div>
@@ -87,11 +87,11 @@ function QrDesigns({ company }) {
               <h3 className="font-bold">{tr('ستيكر للسيارة', 'Car sticker')}</h3>
               <Button size="sm" variant="secondary" onClick={() => printDesign('car')}><Printer className="size-4" /> {tr('اطبع', 'Print')}</Button>
             </div>
-            <div data-design="car" className="print-design mx-auto flex w-full max-w-md items-center gap-4 rounded-[22px] bg-white p-4 text-ink-700 shadow-[var(--shadow-card)] ring-4 ring-[#12b76a]">
+            <div data-design="car" className="print-design mx-auto flex w-full max-w-md items-center gap-4 rounded-[22px] bg-white p-4 text-ink-700 shadow-[var(--shadow-card)] ring-4 ring-[#375534]">
               <img src={qr} alt="" className="aspect-square w-24 shrink-0" />
               <div className="min-w-0">
                 <p className="truncate text-lg font-extrabold">{company.name}</p>
-                <p className="text-xl font-black text-[#0f9b5a]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
+                <p className="text-xl font-black text-[#375534]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
                 <Wordmark className="mt-1 h-6 text-ink-700" title="فزعة" />
               </div>
             </div>
@@ -110,7 +110,7 @@ function Widget({ g }) {
   const code = `<iframe src="${src}" width="420" height="96" style="border:0;max-width:100%" title="فزعة" loading="lazy"></iframe>`;
   return (
     <div className="space-y-5">
-      <p className="text-[15px] text-slate-600">{tr('حط هذا الكود في موقع شركتك (أو أرسله لمبرمج موقعك): يطلع كارت فيه تقييمك في فزعة وزر "اطلب على فزعة"، ويتحدث لوحده مع كل تقييم جديد.', 'Add this code to your website: a card with your Fazaa rating and a “Book on Fazaa” button that updates with every new review.')}</p>
+      <p className="text-[0.9375rem] text-slate-600">{tr('حط هذا الكود في موقع شركتك (أو أرسله لمبرمج موقعك): يطلع كارت فيه تقييمك في فزعة وزر "اطلب على فزعة"، ويتحدث لوحده مع كل تقييم جديد.', 'Add this code to your website: a card with your Fazaa rating and a “Book on Fazaa” button that updates with every new review.')}</p>
       <Segmented value={theme} onChange={setTheme} options={[{ value: 'light', label: tr('فاتح', 'Light') }, { value: 'dark', label: tr('داكن', 'Dark') }]} />
       <div className={cx('rounded-[22px] p-6 ring-1 ring-[var(--line)]', theme === 'dark' ? 'bg-[#0d1512]' : 'bg-[var(--mist)]')}>
         <iframe src={src} title={tr('معاينة الويدجت', 'Widget preview')} width="420" height="96" className="mx-auto block max-w-full border-0" loading="lazy" />
@@ -135,7 +135,7 @@ function Referral({ g }) {
         <span className="service-icon tone-1 size-12!"><Gift className="size-6" /></span>
         <div>
           <h3 className="text-lg font-bold">{tr(`ادعُ شركة، وخذوا الاثنين ${formatNumber(r.days, locale)} يوم Pro ببلاش`, `Invite a business — you both get ${r.days} days of Pro`)}</h3>
-          <p className="text-[15px] text-slate-700">{tr('أي شركة تسجل من رابطك، أول ما تتوثّق تاخذ هي وأنت المكافأة تلقائيًا.', 'When a business you invite gets verified, you both get the reward automatically.')}</p>
+          <p className="text-[0.9375rem] text-slate-700">{tr('أي شركة تسجل من رابطك، أول ما تتوثّق تاخذ هي وأنت المكافأة تلقائيًا.', 'When a business you invite gets verified, you both get the reward automatically.')}</p>
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">

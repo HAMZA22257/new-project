@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
-import { useI18n } from './i18n.jsx';
+import { tidy, useI18n } from './i18n.jsx';
 import { loadFont, loadLatinFont } from './fonts.js';
 import { boot, bootAt } from './boot.js';
 
@@ -9,7 +9,7 @@ import { boot, bootAt } from './boot.js';
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8', font: 'rubik', latinFont: 'rubik' },
+  theme: { brand: '#6b9071', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f4f8ee', font: 'rubik', latinFont: 'rubik' },
   branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },
@@ -56,6 +56,7 @@ function applyTheme(theme) {
     loadLatinFont(theme.latinFont);
     root.setProperty('--latin-font', LATIN_FONT_FAMILIES[theme.latinFont]);
   }
+  document.documentElement.toggleAttribute('data-custom-brand', HEX.test(theme?.brand || '') && theme.brand.toLowerCase() !== FALLBACK.theme.brand);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && HEX.test(theme?.brand || '')) meta.setAttribute('content', theme.brand);
 }
@@ -117,6 +118,6 @@ export function useContent() {
   const { isAr } = useI18n();
   return (key, fallbackAr, fallbackEn) => {
     const v = content?.[`${key}${isAr ? 'Ar' : 'En'}`];
-    return v && String(v).trim() ? v : isAr ? fallbackAr : fallbackEn ?? fallbackAr;
+    return tidy(v && String(v).trim() ? v : isAr ? fallbackAr : fallbackEn ?? fallbackAr);
   };
 }

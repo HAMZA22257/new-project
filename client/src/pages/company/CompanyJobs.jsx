@@ -24,10 +24,10 @@ export function JobsBoard() {
     <div className="space-y-4">
       <section className="panel p-5">
         <h2 className="flex items-center gap-2 text-lg font-bold"><Megaphone className="size-5 text-brand-600" /> {tr('سوق الطلبات', 'Job board')}</h2>
-        <p className="mt-1 text-[15px] text-slate-600">{tr('عملاء نشروا شغلهم بدون ما يختارون شركة. قدّم سعر واضح — العميل يقارن ويختار، ولو اختارك يصير طلب مقبول عندك على طول.', 'Customers posted jobs without picking a company. Send a clear price — if they choose you, it becomes an accepted request.')}</p>
+        <p className="mt-1 text-[0.9375rem] text-slate-600">{tr('عملاء نشروا شغلهم بدون ما يختارون شركة. قدّم سعر واضح — العميل يقارن ويختار، ولو اختارك يصير طلب مقبول عندك على طول.', 'Customers posted jobs without picking a company. Send a clear price — if they choose you, it becomes an accepted request.')}</p>
       </section>
       {data?.proOnly > 0 && (
-        <p className="panel p-4 text-[15px] font-semibold text-brand-800">
+        <p className="panel p-4 text-[0.9375rem] font-semibold text-brand-800">
           {tr(`فيه ${data.proOnly} شغل جديد يشوفونه مشتركين Pro الحين، ويوصلك بعد نص ساعة.`, `${data.proOnly} new job(s) are visible to Pro now and reach you in 30 minutes.`)}{' '}
           <Link to="/company/billing" className="link">{tr('رقّ لـ Pro', 'Upgrade to Pro')}</Link>
         </p>
@@ -92,7 +92,7 @@ export function CompanyJobPage() {
       {mine && (
         <section className="panel p-5">
           <p className="font-bold">{tr(`عرضك: ${formatPrice(mine.amount, locale)}`, `Your offer: ${formatPrice(mine.amount, locale)}`)}</p>
-          {mine.note && <p className="mt-1 text-[15px] text-slate-600">{mine.note}</p>}
+          {mine.note && <p className="mt-1 text-[0.9375rem] text-slate-600">{mine.note}</p>}
           <p className="mt-1 text-sm text-slate-500">{{ active: tr('ننتظر العميل يختار', 'Waiting for the customer'), chosen: tr('العميل اختارك 🎉', 'The customer chose you 🎉'), lost: tr('العميل اختار عرض ثاني', 'The customer chose another offer'), withdrawn: tr('سحبت عرضك', 'You withdrew your offer') }[mine.status]}</p>
           {mine.status === 'active' && <button type="button" onClick={async () => { await del(`/jobs/${j.id}/bids`).catch(() => {}); refresh(); }} className="mt-2 text-sm text-rose-600 hover:underline">{tr('اسحب العرض', 'Withdraw offer')}</button>}
         </section>

@@ -19,7 +19,7 @@ function InviteLink({ link, name, phone }) {
   const text = tr(`هلا ${name}، فعّل حسابك كفني في فزعة من هذا الرابط: ${link}`, `Hi ${name}, activate your Fazaa technician account: ${link}`);
   return (
     <div className="space-y-3 rounded-[20px] bg-brand-50 p-4 ring-1 ring-brand-100">
-      <p className="text-[15px] text-slate-700">{tr('أرسلنا الدعوة على إيميله. وتقدر ترسل له الرابط بنفسك (صالح 7 أيام):', 'We emailed the invite. You can also send the link yourself (valid 7 days):')}</p>
+      <p className="text-[0.9375rem] text-slate-700">{tr('أرسلنا الدعوة على إيميله. وتقدر ترسل له الرابط بنفسك (صالح 7 أيام):', 'We emailed the invite. You can also send the link yourself (valid 7 days):')}</p>
       <p className="break-all rounded-xl bg-[var(--surface)] p-3 font-mono text-xs ring-1 ring-[var(--line)]" dir="ltr">{link}</p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -142,7 +142,7 @@ export default function CompanyTeam() {
         <span className="service-icon tone-0 size-12!"><HardHat className="size-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">{tr('فريقك من الفنيين', 'Your technicians')}</h2>
-          <p className="text-[15px] text-slate-600">{tr('أضف فنيينك، ووزّع الطلبات عليهم من صفحة كل طلب. كل فني يشوف طلباته بس، ويبلّغ العميل إنه في الطريق ويراسله.', 'Add your technicians and assign requests from each request page. Each sees only their jobs and can message the customer.')}</p>
+          <p className="text-[0.9375rem] text-slate-600">{tr('أضف فنيينك، ووزّع الطلبات عليهم من صفحة كل طلب. كل فني يشوف طلباته بس، ويبلّغ العميل إنه في الطريق ويراسله.', 'Add your technicians and assign requests from each request page. Each sees only their jobs and can message the customer.')}</p>
         </div>
         <Button onClick={() => setAdding(true)} disabled={full}><UserPlus className="size-4.5" /> {tr('أضف فني', 'Add technician')}</Button>
       </section>

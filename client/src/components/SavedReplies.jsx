@@ -63,7 +63,7 @@ export function SavedRepliesManager() {
           <span className="service-icon tone-1"><MessageSquareText className="size-5" /></span>
           <div>
             <h2 className="text-lg font-bold">{tr('الردود الجاهزة', 'Saved replies')}</h2>
-            <p className="text-[15px] text-slate-600">{tr('اكتب ردودك المتكررة مرة وحدة، وحطها في عرض السعر أو الاعتذار بضغطة.', 'Write your common replies once, then insert them into quotes or declines with one tap.')}</p>
+            <p className="text-[0.9375rem] text-slate-600">{tr('اكتب ردودك المتكررة مرة وحدة، وحطها في عرض السعر أو الاعتذار بضغطة.', 'Write your common replies once, then insert them into quotes or declines with one tap.')}</p>
           </div>
         </div>
         {!open && <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Plus className="size-4" /> {tr('رد جديد', 'New reply')}</Button>}
@@ -81,7 +81,7 @@ export function SavedRepliesManager() {
       )}
       {replies.length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[22px] bg-brand-50/60 p-3.5">
-          <span className="flex items-center gap-2 text-[15px] font-semibold text-slate-800"><Bot className="size-5 text-brand-600" /> {tr('رد تلقائي فوري على كل طلب جديد:', 'Instant auto-reply to every new request:')}</span>
+          <span className="flex items-center gap-2 text-[0.9375rem] font-semibold text-slate-800"><Bot className="size-5 text-brand-600" /> {tr('رد تلقائي فوري على كل طلب جديد:', 'Instant auto-reply to every new request:')}</span>
           <Picker
             className="min-w-56 flex-1"
             label={tr('الرد التلقائي', 'Auto-reply')}

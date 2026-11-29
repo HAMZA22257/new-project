@@ -107,7 +107,7 @@ export default function InstantBook({ company, offering, price, onClose, onSent,
                       className={cx('shrink-0 rounded-2xl px-4 py-2.5 text-sm font-semibold ring-1 transition disabled:opacity-40', date === d.date ? 'bg-brand-600 text-white ring-brand-600' : 'bg-[var(--surface)] ring-[var(--line)] hover:ring-brand-300')}
                     >
                       {dayLabel(d.date, i, tr, locale)}
-                      {locale === 'ar' && <span className="block text-[11px] font-normal opacity-75">{hijriDate(d.date)}</span>}
+                      {locale === 'ar' && <span className="block text-[0.6875rem] font-normal opacity-75">{hijriDate(d.date)}</span>}
                     </button>
                   );
                 })}

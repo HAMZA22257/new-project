@@ -102,7 +102,7 @@ export function matchTopic(prepared, text, { role = null } = {}) {
   const msgTri = trigrams(msg.join(' '));
   const ranked = prepared
     // العميل ما يطلع له مواضيع الشركات والفنيين (العمولة، الباقات، المستحقات…)
-    .filter((p) => role !== 'customer' || (p.topic.aud !== 'company' && p.topic.aud !== 'staff'))
+    .filter((p) => ['company', 'staff', 'admin'].includes(role) || (p.topic.aud !== 'company' && p.topic.aud !== 'staff'))
     .map((p) => {
       const s = scoreTopic(p, msg, msgTri);
       const aud = p.topic.aud;

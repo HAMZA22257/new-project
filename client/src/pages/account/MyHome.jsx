@@ -60,7 +60,7 @@ export function MyHome() {
       <section className="panel flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-xl font-bold"><HomeIcon className="size-6 text-brand-600" /> {tr('بيتي', 'My home')}</h2>
-          <p className="mt-1 text-[15px] text-slate-600">{tr('سجّل أجهزتك وآخر صيانة لها، ونذكّرك قبل موعدها بأسبوع — وتطلب الصيانة بضغطة.', 'Add your appliances and last service; we remind you a week before it’s due — request service in one tap.')}</p>
+          <p className="mt-1 text-[0.9375rem] text-slate-600">{tr('سجّل أجهزتك وآخر صيانة لها، ونذكّرك قبل موعدها بأسبوع — وتطلب الصيانة بضغطة.', 'Add your appliances and last service; we remind you a week before it’s due — request service in one tap.')}</p>
         </div>
         <Button onClick={() => setAdding(true)}><Plus className="size-4.5" /> {tr('أضف جهاز', 'Add item')}</Button>
       </section>

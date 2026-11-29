@@ -5,7 +5,7 @@ import InstallApp from './InstallApp.jsx';
 import PaymentMethods from './PaymentMethods.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
-import { useIsCustomer } from '../lib/auth.jsx';
+import { useHideBusiness, useIsCustomer } from '../lib/auth.jsx';
 import { savedTextSize, setTextSize } from '../lib/textSize.js';
 
 const SOCIALS = [
@@ -42,6 +42,7 @@ export default function Footer() {
   const { brandName, branding, contact, registration, payments } = useSite();
   const { pathname } = useLocation();
   const customer = useIsCustomer();
+  const hideBusiness = useHideBusiness();
   const year = new Date().getFullYear();
   if (APP_AREAS.test(pathname)) {
     const short = [
@@ -104,11 +105,10 @@ export default function Footer() {
         ['/ask', tr('اسأل فني', 'Ask a pro')],
         ['/price-calculator', tr('حاسبة السعر', 'Price calculator')],
         ['/tips', tr('نصائح فزعة', 'Fazaa tips')],
-        customer && ['/market', tr('فزعة ماركت', 'Fazaa Market')],
         !customer && registration?.customers !== false && ['/register', tr('إنشاء حساب', 'Create account')],
       ].filter(Boolean),
     },
-    !customer && {
+    !hideBusiness && {
       title: tr('للشركات', 'For businesses'),
       links: [
         ['/business', tr('فزعة للشركات والباقات', 'Fazaa for businesses & plans')],
@@ -144,7 +144,7 @@ export default function Footer() {
               <ul className="space-y-2.5">
                 {c.links.map(([to, label]) => (
                   <li key={to}>
-                    <Link to={to} className="text-[15px] text-white/65 transition hover:text-white">{label}</Link>
+                    <Link to={to} className="text-[0.9375rem] text-white/65 transition hover:text-white">{label}</Link>
                   </li>
                 ))}
               </ul>

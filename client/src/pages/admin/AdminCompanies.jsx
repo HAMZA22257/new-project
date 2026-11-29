@@ -97,7 +97,7 @@ export function AdminCompanies() {
       ) : (
         <>
           <div className="card overflow-x-auto" tabIndex={0}>
-            <table className="w-full min-w-[760px] text-[15px]">
+            <table className="w-full min-w-[760px] text-[0.9375rem]">
               <thead className="bg-slate-50 text-sm text-slate-600">
                 <tr>
                   <th className="w-10 px-4 py-3"><span className="sr-only">{tr('اختيار', 'Select')}</span></th>
@@ -234,7 +234,7 @@ function DocumentReview({ company, doc, onDone }) {
         <span className="ms-auto text-xs text-slate-500">{formatDateTime(doc.createdAt, locale)}</span>
       </div>
       {doc.originalName && <p className="mt-1 text-xs text-slate-500">{tr('اسم الملف الأصلي: ', 'Original name: ')}<bdi>{doc.originalName}</bdi></p>}
-      <p className="mt-1 font-mono text-[11px] text-slate-500" dir="ltr">sha256 {doc.sha256?.slice(0, 24)}…</p>
+      <p className="mt-1 font-mono text-[0.6875rem] text-slate-500" dir="ltr">sha256 {doc.sha256?.slice(0, 24)}…</p>
       {doc.note && <p className="mt-1 text-sm text-red-700">{doc.note}</p>}
       {doc.reviewer && <p className="mt-1 text-xs text-slate-500">{tr('راجعها: ', 'Reviewed by: ')}{doc.reviewer} — {formatDateTime(doc.reviewedAt, locale)}</p>}
       {doc.status === 'pending' && (
@@ -355,7 +355,7 @@ export function AdminCompany() {
         </div>
 
         {['submitted', 'under_review'].includes(c.status) && (
-          <div className="mt-5 grid gap-2 rounded-xl bg-slate-50 p-4 text-[15px] sm:grid-cols-3">
+          <div className="mt-5 grid gap-2 rounded-xl bg-slate-50 p-4 text-[0.9375rem] sm:grid-cols-3">
             {[
               [approvalChecks.crVerified, tr('السجل التجاري موثّق', 'CR verified')],
               [approvalChecks.profileComplete, tr('الملف مكتمل', 'Profile complete')],
@@ -434,7 +434,7 @@ export function AdminCompany() {
               {c.contactVerified ? tr('إلغاء التوثيق', 'Remove verification') : tr('توثيق بعد الاتصال بالشركة', 'Verify after calling the company')}
             </Button>
           </div>
-          <dl className="mt-4 space-y-2 text-[15px]">
+          <dl className="mt-4 space-y-2 text-[0.9375rem]">
             <div><dt className="text-sm text-slate-500">{tr('صاحب الحساب', 'Owner')}</dt><dd><Link to={`/admin/users/${owner.id}`} className="link">{owner.name}</Link> — <bdi className="text-slate-600">{owner.email}</bdi> {owner.emailVerified && <Badge tone="green">{tr('البريد مؤكد', 'Email verified')}</Badge>}</dd></div>
             {c.whatsapp && <div><dt className="text-sm text-slate-500">{tr('واتساب', 'WhatsApp')}</dt><dd dir="ltr" className="text-start">{displayPhone(c.whatsapp)}</dd></div>}
             {c.email && <div><dt className="text-sm text-slate-500">{tr('بريد الشركة', 'Company email')}</dt><dd><bdi>{c.email}</bdi></dd></div>}
@@ -442,7 +442,7 @@ export function AdminCompany() {
             <div><dt className="text-sm text-slate-500">{tr('مناطق الخدمة', 'Service areas')}</dt><dd>{areaLines.join(' — ') || '—'}</dd></div>
           </dl>
           <h3 className="mb-2 mt-5 font-bold">{tr('الوصف', 'Description')}</h3>
-          <p className="whitespace-pre-line text-[15px] text-slate-700">{c.description || '—'}</p>
+          <p className="whitespace-pre-line text-[0.9375rem] text-slate-700">{c.description || '—'}</p>
         </section>
       </div>
 
@@ -454,7 +454,7 @@ export function AdminCompany() {
             {c.plan === 'pro' && <Button size="sm" variant="danger-soft" loading={busy} onClick={() => run(() => post(`/admin/companies/${c.id}/plan`, { action: 'revoke' }), tr('انلغى الاشتراك', 'Subscription revoked'))}>{tr('إلغاء فوري', 'Revoke now')}</Button>}
           </div>}
         </div>
-        <p className="mt-2 text-[15px] text-slate-600">
+        <p className="mt-2 text-[0.9375rem] text-slate-600">
           {c.plan === 'pro'
             ? tr(`Pro لين ${formatDate(c.planExpiresAt, locale)}${c.subscription?.cancelAtPeriodEnd ? ' (ما بيتجدد)' : ''}`, `Pro until ${formatDate(c.planExpiresAt, locale)}${c.subscription?.cancelAtPeriodEnd ? ' (not renewing)' : ''}`)
             : tr('الباقة المجانية', 'Free plan')}
@@ -473,7 +473,7 @@ export function AdminCompany() {
 
       <section className="card p-5">
         <h3 className="mb-3 font-bold">{tr(`الخدمات (${offerings.length})`, `Services (${offerings.length})`)}</h3>
-        <ul className="divide-y divide-slate-100 text-[15px]">
+        <ul className="divide-y divide-slate-100 text-[0.9375rem]">
           {offerings.map((o) => (
             <li key={o.id} className="flex flex-wrap justify-between gap-3 py-2">
               <span>{o.title} <span className="text-slate-500">— {o.service}</span></span>
@@ -495,7 +495,7 @@ export function AdminCompany() {
         <section className="card p-5">
           <h3 className="mb-3 flex items-center gap-2 font-bold"><ShieldAlert className="size-5" /> {tr('البلاغات', 'Reports')}</h3>
           {reports.length ? (
-            <ul className="space-y-2 text-[15px]">
+            <ul className="space-y-2 text-[0.9375rem]">
               {reports.map((r) => (
                 <li key={r.id} className="rounded-xl bg-slate-50 p-3">
                   <div className="flex justify-between gap-2"><Badge tone={['open', 'in_review'].includes(r.status) ? 'red' : 'slate'}>{r.reason}</Badge><span className="text-sm text-slate-500">{formatDate(r.createdAt, locale)}</span></div>

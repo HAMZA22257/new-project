@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { User, Building2, Wrench, ShieldCheck, BadgeCheck, Lock, Mail, MailCheck, MailOpen, Pencil, RefreshCw, Check } from 'lucide-react';
+import { User, Building2, Wrench, ShieldCheck, BadgeCheck, Lock, Mail, MailCheck, MailOpen, Pencil, RefreshCw } from 'lucide-react';
 import Logo from '../components/Logo.jsx';
 import RouteMap from '../components/RouteMap.jsx';
 import { CountUp } from '../components/Motion.jsx';
@@ -87,10 +87,10 @@ function AuthShell({ title, subtitle, children, footer }) {
         <div className="relative mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-12">
           <div className="animate-rise">
             <h1 className="h-section">{title}</h1>
-            {subtitle && <div className="mt-2 text-[15px] leading-relaxed text-slate-600">{subtitle}</div>}
+            {subtitle && <div className="mt-2 text-[0.9375rem] leading-relaxed text-slate-600">{subtitle}</div>}
           </div>
           <div className="animate-rise mt-8" style={{ '--delay': '90ms' }}>{children}</div>
-          {footer && <div className="animate-rise mt-8 border-t border-[var(--line)] pt-6 text-center text-[15px] text-slate-600" style={{ '--delay': '160ms' }}>{footer}</div>}
+          {footer && <div className="animate-rise mt-8 border-t border-[var(--line)] pt-6 text-center text-[0.9375rem] text-slate-600" style={{ '--delay': '160ms' }}>{footer}</div>}
         </div>
         <p className="relative text-center text-xs text-slate-500">
           © {year} · <Link to="/terms" className="hover:text-slate-600">{tr('الشروط', 'Terms')}</Link> · <Link to="/privacy" className="hover:text-slate-600">{tr('الخصوصية', 'Privacy')}</Link>
@@ -102,8 +102,13 @@ function AuthShell({ title, subtitle, children, footer }) {
 }
 
 // ——— تسجيل الدخول ———
-export function Login() {
+export function Login({ kind = 'customer' }) {
   const { tr, locale } = useI18n();
+  const door = {
+    customer: { register: '/register', title: tr('هلا والله، نورت من جديد', 'Welcome back'), text: tr('سجّل دخولك عشان تتابع طلباتك وشركاتك المحفوظة', 'Sign in to track your requests and saved companies') },
+    company: { register: '/company-register', title: tr('دخول الشركات', 'Business sign in'), text: tr('سجّل دخولك لإدارة شركتك وطلباتها', 'Sign in to manage your company and its requests') },
+    technician: { register: '/tech-register', title: tr('دخول الفنيين', 'Technician sign in'), text: tr('سجّل دخولك لمتابعة شغلك وطلباتك', 'Sign in to follow your jobs and requests') },
+  }[kind];
   const { login, verifyMfa } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -259,18 +264,18 @@ export function Login() {
 
   return (
     <AuthShell
-      title={tr('هلا والله، نورت من جديد', 'Welcome back')}
-      subtitle={tr('سجّل دخولك عشان تتابع طلباتك وشركاتك المحفوظة.', 'Sign in to track your requests and saved companies.')}
+      title={door.title}
+      subtitle={door.text}
       footer={
         <>
           {tr('ما عندك حساب؟', "Don't have an account?")}{' '}
-          <Link to={`/register${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="link">{tr('سوّ حساب مجانًا', 'Create a free account')}</Link>
+          <Link to={`${door.register}${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="link">{tr('سوّ حساب مجانًا', 'Create a free account')}</Link>
         </>
       }
     >
       <div className="mb-5 space-y-4">
         <GoogleError />
-        <GoogleSignIn next={next} />
+        <GoogleSignIn type={kind === 'customer' ? undefined : kind} next={next} />
       </div>
       <form onSubmit={submitPassword} className="space-y-5" noValidate>
         <ErrorAlert error={f.error} />
@@ -310,7 +315,7 @@ function GoogleIcon() {
   );
 }
 
-const GOOGLE_BUTTON = 'flex h-13 w-full items-center justify-center gap-3 rounded-full border border-[var(--line)] bg-white text-[15px] font-semibold text-slate-800 shadow-[var(--shadow-card)] transition';
+const GOOGLE_BUTTON = 'flex h-13 w-full items-center justify-center gap-3 rounded-full border border-[var(--line)] bg-white text-[0.9375rem] font-semibold text-slate-800 shadow-[var(--shadow-card)] transition';
 
 /**
  * زر جوجل: رابط عادي (وليس طلب API) — المتصفح ينتقل لصفحة جوجل ثم يعود للموقع.
@@ -381,7 +386,7 @@ function GoogleError() {
 }
 
 // ——— إنشاء حساب ———
-export function Register() {
+export function Register({ kind = 'customer' }) {
   const { tr } = useI18n();
   const { registration, auth } = useSite();
   const navigate = useNavigate();
@@ -391,7 +396,7 @@ export function Register() {
   const googleOnly = !!auth?.google;
 
   const f = useForm({
-    accountType: ['company', 'technician'].includes(params.get('type')) ? params.get('type') : 'customer',
+    accountType: kind,
     name: '',
     email: '',
     phone: '',
@@ -417,41 +422,17 @@ export function Register() {
   const closed = types.length === 0;
   const selectedClosed = !types.some((t) => t.value === f.values.accountType);
 
-  const typePicker = (
-    <fieldset>
-      <legend className="label">{tr('نوع الحساب', 'Account type')}</legend>
-      <div className={cx('grid gap-3', types.length > 2 ? 'grid-cols-1 sm:grid-cols-3' : types.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
-        {types.map((t) => {
-          const on = f.values.accountType === t.value;
-          return (
-            <label
-              key={t.value}
-              className={cx(
-                'relative flex cursor-pointer flex-col gap-3 rounded-2xl border p-4 transition duration-300 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand-100',
-                on ? cx(t.on, 'shadow-[var(--shadow-card)]') : 'border-[var(--line)] hover:border-slate-300'
-              )}
-            >
-              <input type="radio" name="accountType" value={t.value} checked={on} onChange={f.set('accountType')} className="sr-only" />
-              <span className={cx('flex size-10 items-center justify-center rounded-xl transition', on ? 'bg-white text-current shadow-sm' : 'bg-slate-100 text-slate-500')}>
-                <t.icon className={cx('size-5', on && t.ic)} />
-              </span>
-              <span>
-                <span className="block font-bold text-slate-900">{t.title}</span>
-                <span className="block text-sm text-slate-500">{t.text}</span>
-              </span>
-              <span className={cx('absolute end-3 top-3 flex size-5 items-center justify-center rounded-full border transition', on ? 'border-transparent bg-brand-600 text-white' : 'border-slate-300 text-transparent')} aria-hidden="true">
-                <Check className="size-3.5" strokeWidth={3} />
-              </span>
-            </label>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
+  // روابط الدعوة القديمة (?type=company) تروح لصفحة النوع نفسه
+  const asked = params.get('type');
+  if (kind === 'customer' && (asked === 'company' || asked === 'technician')) {
+    const rest = new URLSearchParams(params);
+    rest.delete('type');
+    return <Navigate to={{ pathname: asked === 'company' ? '/company-register' : '/tech-register', search: rest.toString() }} replace />;
+  }
 
   return (
     <AuthShell
-      title={tr('أنشئ حسابك', 'Create your account')}
+      title={kind === 'company' ? tr('سجّل شركتك', 'Register your company') : kind === 'technician' ? tr('سجّل كفني', 'Sign up as a technician') : tr('أنشئ حسابك', 'Create your account')}
       subtitle={
         googleOnly
           ? tr('مجاني وبضغطة وحدة بحساب جوجل — بدون كلمة مرور ولا رمز تأكيد.', 'Free, in one tap with your Google account — no password, no confirmation code.')
@@ -459,7 +440,7 @@ export function Register() {
       }
       footer={
         <>
-          {tr('عندك حساب؟', 'Already have an account?')} <Link to="/login" className="link">{tr('سجّل الدخول', 'Sign in')}</Link>
+          {tr('عندك حساب؟', 'Already have an account?')} <Link to={kind === 'company' ? '/company-login' : kind === 'technician' ? '/tech-login' : '/login'} className="link">{tr('سجّل الدخول', 'Sign in')}</Link>
         </>
       }
     >
@@ -468,7 +449,6 @@ export function Register() {
       ) : googleOnly ? (
         <div className="space-y-6">
           {selectedClosed && <Alert tone="info">{tr('التسجيل لهذا النوع من الحسابات موقّف حاليًا.', 'Registration for this account type is closed right now.')}</Alert>}
-          {typePicker}
           {!selectedClosed && (
             <div className="space-y-3">
               <GoogleButton
@@ -492,7 +472,6 @@ export function Register() {
       <form onSubmit={submit} className="space-y-5" noValidate>
         {selectedClosed && <Alert tone="info">{tr('التسجيل لهذا النوع من الحسابات موقّف حاليًا.', 'Registration for this account type is closed right now.')}</Alert>}
         {registration?.emailReady === false && <Alert tone="warning">{tr('التسجيل مو متاح مؤقتًا لأن خدمة الإيميل مو مفعّلة.', 'Sign-up is temporarily unavailable because email is not configured.')}</Alert>}
-        {typePicker}
         {!selectedClosed && <GoogleSignIn type={f.values.accountType} next={params.get('next')} />}
         <ErrorAlert error={f.error} />
         <TextField label={isCompany ? tr('اسمك (صاحب الحساب)', 'Your name (account owner)') : tr('الاسم', 'Full name')} icon={User} required autoComplete="name" value={f.values.name} onChange={f.set('name')} error={f.errors.name} maxLength={80} />

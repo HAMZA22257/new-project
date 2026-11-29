@@ -67,7 +67,7 @@ export function RescheduleModal({ r, onClose, onSaved }) {
     >
       <div className="space-y-4">
         <ErrorAlert error={error} />
-        <p className="text-[15px] text-slate-700">
+        <p className="text-[0.9375rem] text-slate-700">
           {direct
             ? tr('الشركة ما ردت على طلبك للحين، فالموعد يتغير على طول ونبلّغها.', 'The company hasn’t replied yet, so the time changes right away and we’ll tell them.')
             : tr('نرسل الموعد الجديد للشركة، وتوافق عليه بضغطة. الموعد الحالي يبقى لين توافق.', 'We’ll send the new time to the company to approve. The current visit stays until they do.')}
@@ -194,7 +194,7 @@ export function OnTheWayModal({ r, onClose, onSaved }) {
     >
       <div className="space-y-4">
         <ErrorAlert error={error} />
-        <p className="text-[15px] text-slate-700">{tr('يوصل العميل إشعار على طول إن الفني طالع له. كم تتوقع توصل؟', 'The customer is notified right away. When will you arrive?')}</p>
+        <p className="text-[0.9375rem] text-slate-700">{tr('يوصل العميل إشعار على طول إن الفني طالع له. كم تتوقع توصل؟', 'The customer is notified right away. When will you arrive?')}</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr('الوقت المتوقع للوصول', 'Arrival time')}>
           {ETAS.map((m) => (
             <button key={m} type="button" role="radio" aria-checked={eta === m} onClick={() => setEta(m)} className={cx('rounded-full px-4 py-2 text-sm font-bold ring-1 transition', eta === m ? 'bg-brand-600 text-white ring-brand-600' : 'bg-[var(--surface)] text-slate-700 ring-[var(--line)] hover:ring-brand-300')}>
@@ -254,7 +254,7 @@ export function PackageBox({ pkg }) {
   const { tr, locale } = useI18n();
   if (!pkg) return null;
   return (
-    <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 p-3 text-[15px] ring-1 ring-brand-100">
+    <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 p-3 text-[0.9375rem] ring-1 ring-brand-100">
       <ShoppingBag className="size-4.5 text-brand-700" />
       <span className="font-bold text-brand-900">{tr('باقة:', 'Package:')}</span> {pkg.label}
       {pkg.amount != null && <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-bold tabular-nums text-brand-800">{formatPrice(pkg.amount, locale)}</span>}
@@ -402,7 +402,7 @@ export function QuoteItemsTable({ quote }) {
             </tr>
           ))}
         </tbody>
-        <tfoot className="bg-[var(--mist)] text-[15px]">
+        <tfoot className="bg-[var(--mist)] text-[0.9375rem]">
           {quote.vat !== 'none' && (
             <tr>
               <td colSpan={2} className="px-3 py-1.5 text-slate-500">{quote.vat === 'added' ? tr('ضريبة القيمة المضافة 15%', 'VAT 15%') : tr('منها ضريبة 15%', 'Includes 15% VAT')}</td>
@@ -465,7 +465,7 @@ export function ShareTracking({ r, onChange }) {
         <Share2 className="size-4" /> {r.shareUrl ? tr('رابط متابعة الطلب (مشارك)', 'Tracking link (shared)') : tr('شارك حالة الطلب مع أهلك', 'Share request status')}
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title={tr('رابط متابعة الطلب', 'Request tracking link')}>
-        <p className="text-[15px] text-slate-600">
+        <p className="text-[0.9375rem] text-slate-600">
           {tr('أي أحد معه الرابط يشوف حالة الطلب والموعد واسم الفني — بدون عنوانك أو جوالك. تقدر توقفه متى ما بغيت.', 'Anyone with the link sees the status, visit time and technician name — never your address or phone. You can stop it anytime.')}
         </p>
         {r.shareUrl && (
@@ -531,7 +531,7 @@ export function LiveLocationShare({ r }) {
   return (
     <section className={cx('flex flex-wrap items-center gap-3 rounded-[24px] p-4 ring-1 sm:px-5', on ? 'bg-brand-50 ring-brand-200' : 'bg-[var(--surface)] ring-[var(--line)]')} aria-live="polite">
       <Navigation className={cx('size-5 shrink-0', on ? 'text-brand-700' : 'text-slate-500')} />
-      <p className="min-w-0 flex-1 text-[15px]">
+      <p className="min-w-0 flex-1 text-[0.9375rem]">
         {on
           ? tr('العميل يشوف مكانك الحين على الخريطة — خلّ هذي الصفحة مفتوحة لين توصل.', 'The customer sees your location live — keep this page open until you arrive.')
           : tr('شارك موقعك المباشر مع العميل عشان يعرف متى توصل بالضبط.', 'Share your live location so the customer knows exactly when you arrive.')}

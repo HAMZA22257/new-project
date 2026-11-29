@@ -29,7 +29,7 @@ export default function NotFound() {
         <p className="relative mx-auto inline-flex items-center font-black leading-none text-brand-600" style={{ fontSize: 'clamp(5rem, 18vw, 9rem)' }} aria-hidden="true">
           <span>4</span>
           <span className="relative mx-1 inline-flex size-[0.82em] items-center justify-center rounded-full bg-brand-50 text-[0.42em] ring-8 ring-brand-50/60">
-            <svg viewBox="-30 -55 60 110" className="h-[1.4em] w-auto" aria-hidden="true"><path d="M8 -50L-24 6L-2 6L-10 50L24 -10L2 -10L14 -50Z" fill="#ffc53d" stroke="#12b76a" strokeWidth="6" strokeLinejoin="round" /></svg>
+            <svg viewBox="-30 -55 60 110" className="h-[1.4em] w-auto" aria-hidden="true"><path d="M8 -50L-24 6L-2 6L-10 50L24 -10L2 -10L14 -50Z" fill="#ffc53d" stroke="#375534" strokeWidth="6" strokeLinejoin="round" /></svg>
           </span>
           <span>4</span>
         </p>

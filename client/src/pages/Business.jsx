@@ -143,7 +143,7 @@ function Plans() {
         {free && (
           <article className="panel flex flex-col p-7">
             <h3 className="text-xl font-bold">{L(free)}</h3>
-            <p className="mt-1 text-[15px] text-slate-600">{L(free, 'description')}</p>
+            <p className="mt-1 text-[0.9375rem] text-slate-600">{L(free, 'description')}</p>
             <p className="mt-6 text-5xl font-extrabold text-ink-700">{tr('مجانًا', 'Free')}</p>
             <p className="mt-1 text-sm text-slate-500">{tr('بدون مدة ولا التزام', 'No term, no commitment')}</p>
             <div className="mt-auto pt-8"><StartButton variant="secondary" size="lg" className="w-full" label={tr('ابدأ مجانًا', 'Start free')} /></div>
@@ -155,7 +155,7 @@ function Plans() {
               <h3 className="text-xl font-bold">{L(pro)}</h3>
               {period === 'yearly' && savings > 0 && <Badge tone="green">{tr(`وفّر ${formatPrice(savings, locale)}`, `Save ${formatPrice(savings, locale)}`)}</Badge>}
             </div>
-            <p className="mt-1 text-[15px] text-slate-600">{L(pro, 'description')}</p>
+            <p className="mt-1 text-[0.9375rem] text-slate-600">{L(pro, 'description')}</p>
             <p className="mt-6 flex items-baseline gap-2 text-5xl font-extrabold text-ink-700 tabular-nums">
               <span key={pro.code} className="price-roll">{formatPrice(pro.price, locale)}</span>
               <span className="text-base font-medium text-slate-500">{pro.billingPeriod === 'yearly' ? tr('/ سنة', '/ year') : tr('/ شهر', '/ month')}</span>
@@ -173,7 +173,7 @@ function Plans() {
 
       {/* مقارنة المزايا */}
       <div className="panel mt-6 overflow-x-auto" tabIndex={0}>
-        <table className="w-full min-w-[560px] text-[15px]">
+        <table className="w-full min-w-[560px] text-[0.9375rem]">
           <caption className="sr-only">{tr('مقارنة الباقات', 'Plan comparison')}</caption>
           <thead>
             <tr className="border-b border-[var(--line)] text-sm text-slate-500">
@@ -202,7 +202,7 @@ function Plans() {
         {payments?.enabled || payments?.bank ? (
           <PaymentMethods card={!!payments.enabled} bank={!!payments.bank} />
         ) : (
-          <Link to="/contact" className="link text-[15px]">{tr('الدفع الإلكتروني قيد التفعيل — كلّمنا عشان تشترك', 'Online payment is being set up — contact us to subscribe')}</Link>
+          <Link to="/contact" className="link text-[0.9375rem]">{tr('الدفع الإلكتروني قيد التفعيل — كلّمنا عشان تشترك', 'Online payment is being set up — contact us to subscribe')}</Link>
         )}
       </div>
     </section>
@@ -244,7 +244,7 @@ export default function Business() {
         <div className="street-grid absolute inset-0" aria-hidden="true" />
         <div className="container-page relative grid items-center gap-14 pb-20 pt-10 sm:pt-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pb-24 lg:pt-16">
           <div>
-            <p className="animate-rise inline-flex items-center gap-2 text-[15px] font-bold text-brand-700">
+            <p className="animate-rise inline-flex items-center gap-2 text-[0.9375rem] font-bold text-brand-700">
               <Store className="size-5" aria-hidden="true" /> {tr('فزعة للشركات ومقدمي الخدمات', 'Fazaa for businesses')}
             </p>
             <h1 className="h-display mt-4">

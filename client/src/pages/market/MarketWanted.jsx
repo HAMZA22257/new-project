@@ -35,7 +35,7 @@ function WantedCard({ w }) {
         {w.status !== 'open' && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600">{w.status === 'expired' ? tr('انتهى', 'Expired') : tr('مقفل', 'Closed')}</span>}
       </div>
       <p className="mt-1.5 text-lg font-bold">{w.title}</p>
-      {w.details && <p className="mt-1 line-clamp-2 text-[15px] text-slate-600">{w.details}</p>}
+      {w.details && <p className="mt-1 line-clamp-2 text-[0.9375rem] text-slate-600">{w.details}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
         {w.quantity && <span className="rounded-full bg-[var(--mist)] px-2.5 py-0.5">{w.quantity}</span>}
         {w.budget != null && <span className="font-semibold text-ink-700">{tr(`بحدود ${formatPrice(w.budget, locale)}`, `Up to ${formatPrice(w.budget, locale)}`)}</span>}

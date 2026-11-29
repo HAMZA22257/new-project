@@ -27,7 +27,7 @@ for (const [name, url] of [['home', '/'], ['search', ''], ['company', ''], ['log
     await page.goto(target);
     await page.waitForLoadState('networkidle');
     // نستنى الحركات (الظهور والتلاشي) تخلص عشان الفحص يشوف الألوان بشكلها النهائي
-    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.timeline !== document.timeline || a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity), null, { timeout: 15000 });
     await page.waitForTimeout(300);
     let builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']);
     for (const sel of ACCEPTED) builder = builder.exclude(sel);

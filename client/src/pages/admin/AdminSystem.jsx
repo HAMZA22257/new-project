@@ -23,7 +23,7 @@ function Card({ icon: IconC, title, status, children, envVars }) {
         <h3 className="flex items-center gap-2 font-bold"><IconC className="size-5 text-brand-600" aria-hidden="true" /> {title}</h3>
         {status}
       </div>
-      <div className="mt-3 flex-1 text-[15px] text-slate-700">{children}</div>
+      <div className="mt-3 flex-1 text-[0.9375rem] text-slate-700">{children}</div>
       {envVars && (
         <p className="mt-3 text-xs text-slate-500">
           {tr('يُضبط من متغيرات البيئة على الخادم: ', 'Configured via server environment variables: ')}
@@ -249,7 +249,7 @@ function WhatsappLink() {
           <h2 className="flex items-center gap-2 font-sans text-lg font-bold">
             <Smartphone className="size-5 text-brand-600" aria-hidden="true" /> {tr('رقم واتساب فزعة — توثيق أرقام الشركات تلقائيًا', 'Fazaa WhatsApp number — automatic company verification')}
           </h2>
-          <p className="mt-1 text-[15px] text-slate-600">
+          <p className="mt-1 text-[0.9375rem] text-slate-600">
             {tr(
               'اربط رقم واتساب بزنس حقك بالموقع مرة وحدة. الشركة ترسل رسالة التوثيق من رقمها، والموقع يتأكد إنها جاية من نفس الرقم المسجّل ويوثّقها ويرد عليها في ثواني — بدون ما تفتح أي شي.',
               'Link your WhatsApp Business number once. A company sends its verification message from its own number; the site checks it came from the registered number, verifies it and replies within seconds — with no action from you.'
@@ -263,7 +263,7 @@ function WhatsappLink() {
 
       {s === 'connected' && (
         <div className="mt-4 space-y-3">
-          <p className="text-[15px] text-slate-700">
+          <p className="text-[0.9375rem] text-slate-700">
             {tr('الرقم المربوط:', 'Linked number:')} <bdi dir="ltr" className="font-semibold">{link.number}</bdi>
             {link.name && <> · {link.name}</>}
           </p>
@@ -316,7 +316,7 @@ function WhatsappLink() {
       )}
 
       {s === 'connecting' && (
-        <p className="mt-4 flex items-center gap-2 text-[15px] text-slate-700">
+        <p className="mt-4 flex items-center gap-2 text-[0.9375rem] text-slate-700">
           <Loader2 className="size-4.5 animate-spin" aria-hidden="true" /> {tr('نعيد الاتصال بالواتساب...', 'Reconnecting to WhatsApp...')}
         </p>
       )}
@@ -332,7 +332,7 @@ function WhatsappLink() {
               <Loader2 className="size-8 animate-spin text-slate-400" aria-label={tr('لحظات', 'Loading')} />
             )}
           </div>
-          <div className="space-y-2 text-[15px] text-slate-700">
+          <div className="space-y-2 text-[0.9375rem] text-slate-700">
             <p className="font-semibold text-slate-900">{tr('على الجوال اللي عليه رقم واتساب بزنس:', 'On the phone with your WhatsApp Business number:')}</p>
             <ol className="list-decimal space-y-1 ps-5">
               <li>{tr('افتح الواتساب ← ⋮ (أو الإعدادات في الآيفون) ← الأجهزة المرتبطة.', 'Open WhatsApp → ⋮ (or Settings on iPhone) → Linked devices.')}</li>
@@ -360,7 +360,7 @@ function WhatsappLink() {
             )}
           </Alert>
           {s === 'off' ? (
-            <p className="text-[15px] text-slate-700">{tr('الربط موقّف على هذا الخادم (WHATSAPP_LINK=false).', 'Linking is turned off on this server (WHATSAPP_LINK=false).')}</p>
+            <p className="text-[0.9375rem] text-slate-700">{tr('الربط موقّف على هذا الخادم (WHATSAPP_LINK=false).', 'Linking is turned off on this server (WHATSAPP_LINK=false).')}</p>
           ) : (
             <div className="flex flex-wrap items-end gap-2">
               {usePhone && (

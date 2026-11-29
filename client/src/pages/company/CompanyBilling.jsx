@@ -452,7 +452,7 @@ export default function CompanyBilling({ data: companyData }) {
           <p className="text-slate-500">{tr('ما فيه مدفوعات للحين.', 'No payments yet.')}</p>
         ) : (
           <div className="overflow-x-auto" tabIndex={0}>
-            <table className="w-full min-w-[640px] text-[15px]">
+            <table className="w-full min-w-[640px] text-[0.9375rem]">
               <thead className="text-sm text-slate-500">
                 <tr>
                   <th className="py-2 text-start font-semibold">{tr('الرقم', 'Ref')}</th>

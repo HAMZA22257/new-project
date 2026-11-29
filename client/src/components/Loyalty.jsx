@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Gift, MessageCircle, Sparkles } from 'lucide-react';
+import { Copy, Gift, MessageCircle, } from 'lucide-react';
 import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
@@ -40,7 +40,7 @@ export function LoyaltyCard() {
   return (
     <section className="grid gap-4 lg:grid-cols-2">
       <div className="panel p-5 sm:p-6">
-        <p className="flex items-center gap-2 font-bold"><Sparkles className="size-5 text-amber-500" /> {tr('نقاط فزعة', 'Fazaa points')}</p>
+        <p className="flex items-center gap-2 font-bold"><MessageCircle className="size-5 text-amber-500" /> {tr('نقاط فزعة', 'Fazaa points')}</p>
         <p className="mt-2">
           <b className="text-4xl font-extrabold tabular-nums text-ink-700">{formatNumber(data.balance, locale)}</b>{' '}
           <span className="text-slate-600">{tr('نقطة', 'points')}</span>
@@ -76,7 +76,7 @@ export function LoyaltyCard() {
       </div>
       <div className="panel p-5 sm:p-6">
         <p className="flex items-center gap-2 font-bold"><Gift className="size-5 text-brand-600" /> {tr('ادعُ صديق', 'Invite a friend')}</p>
-        <p className="mt-2 text-[15px] text-slate-600">
+        <p className="mt-2 text-[0.9375rem] text-slate-600">
           {tr(`لما صديقك يسجّل من رابطك ويخلص أول طلب يدفعه عن طريق فزعة، أنت وهو تاخذون ${formatNumber(r.referral, locale)} نقطة.`, `When a friend signs up with your link and finishes their first request paid via Fazaa, you both get ${r.referral} points.`)}
         </p>
         <p className="mt-3 select-all break-all rounded-xl bg-[var(--mist)] px-3 py-2 text-sm ring-1 ring-[var(--line)]" dir="ltr">{link}</p>

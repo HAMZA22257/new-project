@@ -43,7 +43,7 @@ export default function CampaignPage() {
         </div>
       </section>
       <div className="container-page space-y-10 py-10">
-        {p.body && <p className="max-w-3xl whitespace-pre-line text-[17px] leading-8 text-slate-700">{p.body}</p>}
+        {p.body && <p className="max-w-3xl whitespace-pre-line text-[1.0625rem] leading-8 text-slate-700">{p.body}</p>}
         {services.length > 0 && (
           <section>
             <h2 className="text-2xl font-extrabold">{tr('خدمات الحملة', 'Campaign services')}</h2>

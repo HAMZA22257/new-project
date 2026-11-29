@@ -28,7 +28,7 @@ const VARIANTS = {
 // أزرار دائرية الأطراف (شكل شبابي ودود)، ترتفع قليلًا عند المرور وتنضغط عند الضغط
 const SIZES = {
   sm: 'h-9 px-3.5 text-sm gap-1.5 rounded-full',
-  md: 'h-11 px-5 text-[15px] gap-2 rounded-full',
+  md: 'h-11 px-5 text-[0.9375rem] gap-2 rounded-full',
   lg: 'h-13 px-7 text-base gap-2 rounded-full',
   icon: 'size-10 rounded-full',
 };
@@ -136,7 +136,7 @@ export function Checkbox({ label, description, className, ...props }) {
     <label className={cx('flex cursor-pointer items-start gap-3', className)}>
       <input type="checkbox" className="mt-1 size-5 shrink-0 cursor-pointer rounded border-slate-300 accent-brand-600" {...props} />
       <span>
-        <span className="text-[15px] text-slate-800">{label}</span>
+        <span className="text-[0.9375rem] text-slate-800">{label}</span>
         {description && <span className="block text-sm text-slate-500">{description}</span>}
       </span>
     </label>
@@ -280,7 +280,7 @@ export function Alert({ tone = 'info', title, children, className, action }) {
   return (
     <div className={cx('flex gap-3 rounded-xl border p-4', cls, className)} role={tone === 'error' ? 'alert' : 'status'}>
       <IconC className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1 text-[15px]">
+      <div className="min-w-0 flex-1 text-[0.9375rem]">
         {title && <p className="font-bold">{title}</p>}
         {children && <div className={title ? 'mt-0.5' : ''}>{children}</div>}
         {action && <div className="mt-3">{action}</div>}

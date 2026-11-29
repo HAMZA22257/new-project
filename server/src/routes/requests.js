@@ -31,7 +31,6 @@ import { notifyAdmins } from '../services/notifications.js';
 import { CUSTOMER_TAGS, customerSummary, ownCustomerRating, rateCustomer } from '../services/customerRatings.js';
 import { countStep } from '../services/funnel.js';
 import { applyOffer } from '../services/offers.js';
-import { isPlus } from '../services/plus.js';
 import { publishRequest, subscribeRequest, typingAllowed } from '../services/live.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
 import { aiStatus, askClaudeJson } from '../integrations/claude.js';
@@ -853,8 +852,6 @@ r.post(
       }
       const allowed = (staff ? STAFF_TRANSITIONS : TRANSITIONS[side])?.[row.status] || [];
       if (!allowed.includes(next)) throw new HttpError(409, 'invalid_transition');
-      // مشترك فزعة بلس: إلغاؤه ما ينحسب متأخر
-      const customerPlus = next === 'cancelled' && side === 'customer' && isPlus(await one(tx`SELECT plus_until FROM users WHERE id = ${row.customer_id}`));
 
       await tx`
         UPDATE service_requests SET status = ${next}, updated_at = now(),
@@ -864,7 +861,7 @@ r.post(
           appointment_date = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentDate ?? null}::date ELSE appointment_date END,
           appointment_time = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentTime ?? 'any'} ELSE appointment_time END,
           cancel_reason = CASE WHEN ${next} = 'cancelled' AND ${side === 'customer'} THEN ${req.v.body.reason ?? 'other'} ELSE cancel_reason END,
-          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !customerPlus && !row.missed_at && row.company_status !== 'suspended'},
+          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !row.missed_at && row.company_status !== 'suspended'},
           reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${next}, ${req.v.body.note})`;

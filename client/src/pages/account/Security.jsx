@@ -35,7 +35,7 @@ function RecoveryCodes({ codes, onClose }) {
       <Alert tone="warning" title={tr('احفظ هذي الرموز الحين', 'Save these codes now')}>
         {tr('إذا ضاع جوالك تقدر تدخل بواحد من هذي الرموز. كل رمز يشتغل مرة وحدة بس، وما راح تطلع لك مرة ثانية.', "If you lose your phone, use one of these to sign in. Each works once and won't be shown again.")}
       </Alert>
-      <ul className="my-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-4 font-mono text-[15px]" dir="ltr">
+      <ul className="my-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-4 font-mono text-[0.9375rem]" dir="ltr">
         {codes.map((c) => <li key={c}>{c}</li>)}
       </ul>
       <div className="flex gap-2">
@@ -137,7 +137,7 @@ function TwoFactor() {
         <div className="mt-5 grid gap-6 rounded-2xl border border-slate-200 p-5 md:grid-cols-[220px_1fr]">
           <img src={setup.qr} alt={tr('رمز QR لتطبيق المصادقة', 'Authenticator QR code')} className="mx-auto size-52 rounded-xl border border-slate-200 bg-white p-2" />
           <form onSubmit={confirmEnable} className="space-y-4" noValidate>
-            <ol className="list-decimal space-y-1.5 ps-5 text-[15px] text-slate-700">
+            <ol className="list-decimal space-y-1.5 ps-5 text-[0.9375rem] text-slate-700">
               <li>{tr('نزّل تطبيق Google Authenticator أو Microsoft Authenticator على جوالك.', 'Install Google Authenticator or Microsoft Authenticator.')}</li>
               <li>{tr('اضغط (+) وبعدين امسح رمز QR اللي يطلع.', 'Tap (+) and scan the QR code.')}</li>
               <li>{tr('أدخل الرمز اللي من 6 أرقام ويطلع في التطبيق.', 'Enter the 6-digit code shown in the app.')}</li>

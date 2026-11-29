@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarHeart, PiggyBank, Share2, Sparkles, Star, Wrench } from 'lucide-react';
+import { CalendarHeart, PiggyBank, Share2, MessageCircle, Star, Wrench } from 'lucide-react';
 import { Button, EmptyState, PageLoader } from '../../components/ui.jsx';
 import Icon from '../../components/Icon.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -32,7 +32,7 @@ export default function YearReview() {
   const stats = [
     [Wrench, tr('طلب خلص', 'jobs done'), formatNumber(data.completed, locale)],
     [PiggyBank, tr('وفّرت', 'saved'), formatPrice(data.saved, locale)],
-    [Sparkles, tr('نقطة كسبتها', 'points earned'), formatNumber(data.pointsEarned, locale)],
+    [MessageCircle, tr('نقطة كسبتها', 'points earned'), formatNumber(data.pointsEarned, locale)],
     [Star, tr('تقييم كتبته', 'reviews written'), formatNumber(data.reviews, locale)],
   ];
   return (
@@ -63,7 +63,7 @@ export default function YearReview() {
                   <p className="font-bold">{tr('أكثر خدماتك', 'Your top services')}</p>
                   <ul className="mt-2 space-y-1.5">
                     {data.services.map((s) => (
-                      <li key={s.slug} className="flex items-center gap-2 text-[15px]"><Icon name={s.icon} className="size-5 text-brand-600" /> {L(s)} <span className="text-slate-500">× {formatNumber(s.count, locale)}</span></li>
+                      <li key={s.slug} className="flex items-center gap-2 text-[0.9375rem]"><Icon name={s.icon} className="size-5 text-brand-600" /> {L(s)} <span className="text-slate-500">× {formatNumber(s.count, locale)}</span></li>
                     ))}
                   </ul>
                 </div>
@@ -73,7 +73,7 @@ export default function YearReview() {
                   <p className="font-bold">{tr('شركاتك المفضلة', 'Your favourite companies')}</p>
                   <ul className="mt-2 space-y-1.5">
                     {data.companies.map((c) => (
-                      <li key={c.slug}><Link to={`/companies/${c.slug}`} className="link text-[15px]">{c.name}</Link> <span className="text-sm text-slate-500">× {formatNumber(c.count, locale)}</span></li>
+                      <li key={c.slug}><Link to={`/companies/${c.slug}`} className="link text-[0.9375rem]">{c.name}</Link> <span className="text-sm text-slate-500">× {formatNumber(c.count, locale)}</span></li>
                     ))}
                   </ul>
                 </div>

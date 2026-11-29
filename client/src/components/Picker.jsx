@@ -193,7 +193,7 @@ export function Picker({ label, icon, value, onChange, options, allLabel, placeh
                 setActive(0);
               }}
               placeholder={tr('اكتب للبحث…', 'Type to search…')}
-              className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--input-bg)] ps-10 pe-4 text-[15px] focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+              className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--input-bg)] ps-10 pe-4 text-[0.9375rem] focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
             />
           </label>
         )}
@@ -209,7 +209,7 @@ export function Picker({ label, icon, value, onChange, options, allLabel, placeh
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(o)}
                   className={cx(
-                    'flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-[15px] transition',
+                    'flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start text-[0.9375rem] transition',
                     i === active ? 'bg-brand-50' : 'hover:bg-brand-50/70',
                     selected && 'font-bold text-brand-800'
                   )}
@@ -279,7 +279,7 @@ export function BudgetPicker({ label, icon, value, onChange, presets = [100, 200
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
               placeholder={tr('أو اكتب مبلغ', 'Or type an amount')}
-              className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--input-bg)] ps-4 pe-14 text-[15px] focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+              className="h-11 w-full rounded-full border border-[var(--line)] bg-[var(--input-bg)] ps-4 pe-14 text-[0.9375rem] focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
             />
             <span className="pointer-events-none absolute inset-y-0 end-4 my-auto h-fit text-sm text-slate-500">{tr('ريال', 'SAR')}</span>
           </label>

@@ -20,16 +20,16 @@ export function companyWidgetHtml(c, { theme = 'light' } = {}) {
 *{box-sizing:border-box;margin:0}
 html,body{background:transparent;font-family:Rubik,Tahoma,Arial,sans-serif}
 a.card{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;text-decoration:none;color:${dark ? '#eef6f1' : '#1f2a24'};background:${dark ? '#16211c' : '#ffffff'};border:1px solid ${dark ? '#26352d' : '#e3eae6'};box-shadow:0 6px 20px -12px rgb(12 40 30/.35);max-width:420px}
-a.card:hover{border-color:#12b76a}
+a.card:hover{border-color:#6b9071}
 img,.ph{width:48px;height:48px;border-radius:14px;object-fit:cover;flex-shrink:0}
-.ph{display:flex;align-items:center;justify-content:center;background:#e7f8ef;color:#0f9b5a;font-weight:800;font-size:20px}
+.ph{display:flex;align-items:center;justify-content:center;background:#e3eed4;color:#375534;font-weight:800;font-size:20px}
 .body{min-width:0;flex:1}
 .name{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stars{display:flex;align-items:center;gap:1px;margin-top:3px}
 .meta{font-size:12px;color:${dark ? '#9fb2a7' : '#5f6b62'};margin-inline-start:6px}
-.cta{flex-shrink:0;background:#0f9b5a;color:#fff;font-weight:700;font-size:13px;padding:9px 14px;border-radius:999px;white-space:nowrap}
+.cta{flex-shrink:0;background:#375534;color:#fff;font-weight:700;font-size:13px;padding:9px 14px;border-radius:999px;white-space:nowrap}
 .by{font-size:10.5px;color:${dark ? '#7f938a' : '#8a968e'};margin-top:4px}
-.by b{color:#0f9b5a}
+.by b{color:#375534}
 </style></head><body>
 <a class="card" href="${escapeHtml(link)}" target="_blank" rel="noopener">
 ${logo}

@@ -22,6 +22,7 @@ import { initReveal } from './lib/reveal.js';
 import './index.css';
 import { trackStep } from './lib/funnel.js';
 import { initOfflineCache } from './lib/offline.js';
+import { initAutoUpdate } from './lib/autoUpdate.js';
 import { applyTextSize } from './lib/textSize.js';
 import { reloadForNewVersion } from './lib/lazyPage.jsx';
 
@@ -41,6 +42,7 @@ const queryClient = new QueryClient({
 });
 
 initOfflineCache(queryClient);
+initAutoUpdate();
 // ملف مسبق التحميل من نسخة قديمة (بعد تحديث الموقع): نعيد التحميل مرة وحدة ونجيب الجديدة
 window.addEventListener('vite:preloadError', (e) => {
   if (reloadForNewVersion()) e.preventDefault();

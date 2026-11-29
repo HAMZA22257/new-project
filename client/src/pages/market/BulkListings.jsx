@@ -219,7 +219,7 @@ export default function BulkListings() {
           <span className="market-icon size-12"><FileSpreadsheet className="size-6" /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold">{tr('ارفع إعلاناتك من ملف Excel', 'Upload listings from Excel')}</h2>
-            <p className="mt-1 text-[15px] text-slate-600">{tr(`حمّل القالب، عبّيه (لين ${MAX_ROWS} مادة في الملف)، وارفعه. الإعلانات تنحفظ كمسودات، وبعدها تضيف صورها وترسلها للنشر من "إعلاناتي".`, `Download the template, fill up to ${MAX_ROWS} items, and upload it. Listings are saved as drafts; add photos and submit them from “My listings”.`)}</p>
+            <p className="mt-1 text-[0.9375rem] text-slate-600">{tr(`حمّل القالب، عبّيه (لين ${MAX_ROWS} مادة في الملف)، وارفعه. الإعلانات تنحفظ كمسودات، وبعدها تضيف صورها وترسلها للنشر من "إعلاناتي".`, `Download the template, fill up to ${MAX_ROWS} items, and upload it. Listings are saved as drafts; add photos and submit them from “My listings”.`)}</p>
             <ul className="mt-3 grid gap-1.5 text-sm text-slate-600 sm:grid-cols-3">
               <li className="flex items-center gap-1.5"><CheckCircle2 className="size-4 text-brand-600" /> {tr('التصنيف والمدينة والوحدة تختارها من قائمة', 'Pick category, city and unit from a list')}</li>
               <li className="flex items-center gap-1.5"><CheckCircle2 className="size-4 text-brand-600" /> {tr('فيه صف مثال يوضح لك كل خانة', 'An example row shows each column')}</li>

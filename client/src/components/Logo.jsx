@@ -13,7 +13,7 @@ export function Wordmark({ className, title }) {
     <svg viewBox={LOGO.viewBox} className={cx('w-auto', className)} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
       <g transform={LOGO.skew}>
         <path d={LOGO.word} fill="currentColor" />
-        <path d={LOGO.bolt} className="logo-bolt" fill="#ffc53d" stroke="#12b76a" strokeWidth="7" strokeLinejoin="round" />
+        <path d={LOGO.bolt} className="logo-bolt" fill="#ffc53d" stroke="#375534" strokeWidth="7" strokeLinejoin="round" />
       </g>
     </svg>
   );

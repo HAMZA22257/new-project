@@ -316,7 +316,7 @@ export function RequestModal({ open, onClose, company, offerings, initial, onSen
           {restored && <p className="rounded-2xl bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100 sm:col-span-2">{tr('رجّعنا لك اللي كتبته المرة اللي فاتت 👍', 'We restored what you wrote last time 👍')}</p>}
           {again?.techName && <p className="rounded-2xl bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100 sm:col-span-2">{tr(`بنطلب نفس الفني: ${again.techName} 👷`, `We’ll request the same technician: ${again.techName} 👷`)}</p>}
           {again?.packageLabel && String(again.serviceId) === f.values.serviceId && (
-            <p className="flex flex-wrap items-center gap-2 rounded-[20px] bg-brand-50 px-4 py-3 text-[15px] ring-1 ring-brand-100 sm:col-span-2">
+            <p className="flex flex-wrap items-center gap-2 rounded-[20px] bg-brand-50 px-4 py-3 text-[0.9375rem] ring-1 ring-brand-100 sm:col-span-2">
               <span className="font-bold text-brand-900">{tr('الباقة:', 'Package:')}</span> {again.packageLabel}
               {again.packagePrice && <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-bold tabular-nums text-brand-800">{again.packagePrice}</span>}
             </p>

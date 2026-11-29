@@ -111,7 +111,7 @@ export default function PhotoViewer({ items, index, onClose, onIndex, actions })
     <div className="viewer-in fixed inset-0 z-[70] flex flex-col bg-black/95 text-white" role="dialog" aria-modal="true" aria-label={g.caption || tr('عرض الصور', 'Photo viewer')}>
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="rounded-full bg-white/10 px-3 py-1 text-sm tabular-nums">{index + 1} / {items.length}</span>
-        <p className="min-w-0 flex-1 truncate text-[15px] text-white/85">{g.caption}</p>
+        <p className="min-w-0 flex-1 truncate text-[0.9375rem] text-white/85">{g.caption}</p>
         {actions}
         <button type="button" onClick={(e) => toggleZoom(e)} className="rounded-full p-2 text-white/80 hover:bg-white/10 hover:text-white" aria-label={zoom > 1 ? tr('صغّر', 'Zoom out') : tr('كبّر', 'Zoom in')}>
           {zoom > 1 ? <ZoomOut className="size-5" /> : <ZoomIn className="size-5" />}

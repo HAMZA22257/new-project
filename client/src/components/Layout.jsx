@@ -1,22 +1,25 @@
-import { Suspense, useEffect, useState, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { MailWarning, Megaphone, WifiOff } from 'lucide-react';
+import { applyUpdateIfWaiting } from '../lib/autoUpdate.js';
 import Header from './Header.jsx';
-import AppBar from './AppBar.jsx';
 import { useInstall } from '../lib/install.js';
 import Footer from './Footer.jsx';
 import { safeHref } from '../lib/safeHref.js';
 import WhatsAppFab from './WhatsAppFab.jsx';
 import AssistantLauncher from './AssistantLauncher.jsx';
 import BottomNav from './BottomNav.jsx';
-import InstallPrompt from './InstallPrompt.jsx';
-import PullToRefresh from './PullToRefresh.jsx';
 import { useEnterClass } from '../lib/motion.js';
 import { Button, PageLoader, cx } from './ui.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useSite } from '../lib/site.jsx';
 import { useToast } from '../lib/toast.jsx';
+
+const InstallPrompt = lazy(() => import('./InstallPrompt.jsx'));
+// شريط التطبيق المثبّت بس: زوار الموقع ما يحمّلونه
+const AppBar = lazy(() => import('./AppBar.jsx'));
+const PullToRefresh = lazy(() => import('./PullToRefresh.jsx'));
 import { patch, post } from '../lib/api.js';
 import { errorMessage } from '../lib/messages.js';
 import { forgetCompanyInvite, forgetReferral, storedCompanyInvite, storedReferral } from '../lib/referral.js';
@@ -44,7 +47,7 @@ function VerifyEmailBanner() {
   if (!user || user.emailVerified) return null;
   return (
     <div className="border-b border-amber-200 bg-amber-50">
-      <div className="container-page flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-[15px] text-amber-900">
+      <div className="container-page flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 text-[0.9375rem] text-amber-900">
         <MailWarning className="size-5 shrink-0" aria-hidden="true" />
         <p className="flex-1">
           {tr('أرسلنا لك رمز تأكيد على', 'We sent a confirmation code to')} <bdi className="font-semibold">{user.email}</bdi>.{' '}
@@ -180,6 +183,8 @@ export default function Layout() {
   useAttachReferral();
   useAttachCompanyInvite();
   const { pathname } = useLocation();
+  // نسخة جديدة مستنية: تتحدّث وقت الانتقال بين الصفحات
+  useEffect(() => applyUpdateIfWaiting(), [pathname]);
   const section = pathname.split('/')[1] || 'home';
   const transitionKey = SHELLS.has(section) ? section : pathname;
   const enterClass = useEnterClass(transitionKey);
@@ -193,7 +198,7 @@ export default function Layout() {
       <Announcement />
       <VerifyEmailBanner />
       {/* التطبيق المثبّت: شريط علوي مثل التطبيقات (رجوع + اسم الصفحة) بدل هيدر الموقع */}
-      {isApp ? <AppBar /> : <Header />}
+      {isApp ? <Suspense fallback={<header className="site-header app-bar sticky top-0 z-30" />}><AppBar /></Suspense> : <Header />}
       {/* أقل شي طول الشاشة: الفوتر يبدأ تحت، فما ينط لتحت لما يوصل محتوى الصفحة (اهتزاز الصفحة) */}
       <main id="main" className="min-h-[100dvh] flex-1">
         <div key={transitionKey} className={enterClass}>
@@ -210,8 +215,14 @@ export default function Layout() {
       <WhatsAppFab />
       <AssistantLauncher />
       <BottomNav />
-      <InstallPrompt />
-      <PullToRefresh />
+      <Suspense fallback={null}>
+        <InstallPrompt />
+      </Suspense>
+      {isApp && (
+        <Suspense fallback={null}>
+          <PullToRefresh />
+        </Suspense>
+      )}
     </div>
   );
 }

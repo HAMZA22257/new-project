@@ -233,7 +233,7 @@ export function RequestChat({ r, side }) {
       </header>
       {/* #8 تذكير ثابت: الحماية تشتغل بس داخل فزعة، وزر بلاغ لو الطرف الثاني طلب يتعامل برا */}
       {!admin && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--line)] bg-brand-50/60 px-5 py-2 text-[13px] text-brand-900 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--line)] bg-brand-50/60 px-5 py-2 text-[0.8125rem] text-brand-900 sm:px-6">
           <Lock className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">{tr('الضمان واسترجاع المبلغ يشتغلون بس لما الاتفاق والدفع داخل فزعة.', 'The guarantee and refunds only work when you agree and pay inside Fazaa.')}</span>
           <button type="button" onClick={reportOutside} className="inline-flex items-center gap-1 font-semibold text-rose-700 hover:underline">
@@ -266,13 +266,13 @@ export function RequestChat({ r, side }) {
           m.fazaa && !m.mine ? (
             // رسالة «فريق فزعة» (موظف) أو «مساعد فزعة» (آلي): في النص، بلون مختلف
             <li key={m.id} className="chat-in mt-3 flex justify-center">
-              <div className="max-w-[90%] rounded-2xl bg-amber-50 px-3.5 py-2.5 text-[14px] leading-relaxed text-amber-900 ring-1 ring-amber-200">
-                <span className="mb-0.5 flex items-center gap-1 text-[11px] font-bold">
+              <div className="max-w-[90%] rounded-2xl bg-amber-50 px-3.5 py-2.5 text-[0.875rem] leading-relaxed text-amber-900 ring-1 ring-amber-200">
+                <span className="mb-0.5 flex items-center gap-1 text-[0.6875rem] font-bold">
                   {m.fazaa === 'bot' ? <Bot className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
                   {m.fazaa === 'bot' ? tr('مساعد فزعة', 'Fazaa assistant') : tr('فريق فزعة', 'Fazaa team')}
                 </span>
                 <p className="whitespace-pre-line">{m.body}</p>
-                <span className="mt-0.5 block text-[11px] text-amber-700">{clock(m.createdAt, locale)}</span>
+                <span className="mt-0.5 block text-[0.6875rem] text-amber-700">{clock(m.createdAt, locale)}</span>
               </div>
             </li>
           ) : (
@@ -290,19 +290,19 @@ export function RequestChat({ r, side }) {
               if (dx > 60 && dy < 40) { navigator.vibrate?.(6); setReplyTo(m); inputRef.current?.focus(); }
             }}
           >
-            <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2 text-[15px] leading-relaxed shadow-sm', m.mine ? 'bg-brand-600 text-white' : 'bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]', !grouped && (m.mine ? 'rounded-ee-md' : 'rounded-es-md'))}>
+            <div className={cx('max-w-[82%] rounded-[20px] px-3.5 py-2 text-[0.9375rem] leading-relaxed shadow-sm', m.mine ? 'bg-brand-600 text-white' : 'bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]', !grouped && (m.mine ? 'rounded-ee-md' : 'rounded-es-md'))}>
               {m.reply && (
                 <button
                   type="button"
                   onClick={() => document.getElementById(`msg-${m.reply.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                  className={cx('-mx-1 mb-1.5 block w-[calc(100%+0.5rem)] rounded-xl border-s-4 px-2.5 py-1.5 text-start text-[13px] leading-snug', m.mine ? 'border-white/70 bg-white/15 text-white/90' : 'border-brand-500 bg-brand-50 text-slate-700')}
+                  className={cx('-mx-1 mb-1.5 block w-[calc(100%+0.5rem)] rounded-xl border-s-4 px-2.5 py-1.5 text-start text-[0.8125rem] leading-snug', m.mine ? 'border-white/70 bg-white/15 text-white/90' : 'border-brand-500 bg-brand-50 text-slate-700')}
                 >
-                  <span className="block text-[11px] font-bold opacity-80">{m.reply.side === side ? tr('رد على رسالتك', 'Replying to you') : m.reply.side === m.side ? tr('رد على رسالته', 'Replying to own message') : tr('رد على رسالة', 'Replying')}</span>
+                  <span className="block text-[0.6875rem] font-bold opacity-80">{m.reply.side === side ? tr('رد على رسالتك', 'Replying to you') : m.reply.side === m.side ? tr('رد على رسالته', 'Replying to own message') : tr('رد على رسالة', 'Replying')}</span>
                   <span className="line-clamp-2">{m.reply.missing ? tr('رسالة قديمة', 'Earlier message') : m.reply.hidden ? tr('رسالة مخفية', 'Hidden message') : m.reply.body || (m.reply.photo ? tr('📷 صورة', '📷 Photo') : m.reply.voice ? tr('🎤 بصمة', '🎤 Voice note') : '…')}</span>
                 </button>
               )}
               {m.auto && (
-                <span className={cx('mb-0.5 flex items-center gap-1 text-[11px] font-bold', m.mine ? 'text-white/80' : 'text-brand-700')}>
+                <span className={cx('mb-0.5 flex items-center gap-1 text-[0.6875rem] font-bold', m.mine ? 'text-white/80' : 'text-brand-700')}>
                   <Bot className="size-3.5" /> {tr('رد تلقائي', 'Auto-reply')}
                 </span>
               )}
@@ -330,13 +330,13 @@ export function RequestChat({ r, side }) {
                   <EyeOff className="size-4 shrink-0" /> {tr('انخفت هذي الرسالة لأنها تخالف سياسة التواصل داخل فزعة', 'This message was hidden for breaking the Fazaa contact policy')}
                 </p>
               )}
-              {m.flagged && <span className="mb-0.5 block text-[11px] font-bold text-rose-200">{tr('مخفية عن الطرفين (مخالفة)', 'Hidden from both sides (violation)')}</span>}
+              {m.flagged && <span className="mb-0.5 block text-[0.6875rem] font-bold text-rose-200">{tr('مخفية عن الطرفين (مخالفة)', 'Hidden from both sides (violation)')}</span>}
               {m.body && <p className="whitespace-pre-line">{m.body}</p>}
-              {translated[m.id] && translated[m.id] !== '…' && <p className={cx('mt-1 border-t pt-1 whitespace-pre-line text-[14px]', m.mine ? 'border-white/25 text-white/90' : 'border-[var(--line)] text-slate-600')}>{translated[m.id]}</p>}
+              {translated[m.id] && translated[m.id] !== '…' && <p className={cx('mt-1 border-t pt-1 whitespace-pre-line text-[0.875rem]', m.mine ? 'border-white/25 text-white/90' : 'border-[var(--line)] text-slate-600')}>{translated[m.id]}</p>}
               {!m.mine && m.body && !translated[m.id] && (
                 <button
                   type="button"
-                  className="mt-0.5 text-[11px] font-semibold text-brand-700 hover:underline"
+                  className="mt-0.5 text-[0.6875rem] font-semibold text-brand-700 hover:underline"
                   onClick={async () => {
                     setTranslated((t) => ({ ...t, [m.id]: '…' }));
                     try {
@@ -351,7 +351,7 @@ export function RequestChat({ r, side }) {
                   {translated[m.id] === '…' ? tr('يترجم…', 'Translating…') : tr('ترجم', 'Translate')}
                 </button>
               )}
-              <span className={cx('mt-0.5 flex items-center justify-end gap-1 text-[11px] tabular-nums', m.mine ? 'text-white/75' : 'text-slate-500')}>
+              <span className={cx('mt-0.5 flex items-center justify-end gap-1 text-[0.6875rem] tabular-nums', m.mine ? 'text-white/75' : 'text-slate-500')}>
                 {clock(m.createdAt, locale)}
                 {m.mine && (m.pending ? <Clock className="size-3.5" aria-label={tr('ترسل…', 'Sending…')} /> : m.read ? <CheckCheck className="size-3.5 text-sky-200" aria-label={tr('انقرت', 'Read')} /> : <Check className="size-3.5" aria-label={tr('وصلت', 'Delivered')} />)}
               </span>

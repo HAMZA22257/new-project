@@ -110,6 +110,11 @@ export default function App() {
           <Route path="/s/:slug" element={<MiniSite />} />
           <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
+          {/* الشركات والفنيين: روابط خاصة ما تظهر للزوار */}
+          <Route path="/company-login" element={<GuestOnly><Login key="company" kind="company" /></GuestOnly>} />
+          <Route path="/company-register" element={<GuestOnly><Register key="company" kind="company" /></GuestOnly>} />
+          <Route path="/tech-login" element={<GuestOnly><Login key="technician" kind="technician" /></GuestOnly>} />
+          <Route path="/tech-register" element={<GuestOnly><Register key="technician" kind="technician" /></GuestOnly>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/verify-email" element={<VerifyEmail />} />
@@ -152,7 +157,7 @@ export default function App() {
             <Route path="status" element={<StatusPage />} />
             <Route path="track/:token" element={<TrackPage />} />
             <Route path="prices/:service/:city/:area" element={<AreaPricesPage />} />
-            <Route path="market/*" element={<MarketRoutes />} />
+            <Route path="market/*" element={<NotForCustomers><MarketRoutes /></NotForCustomers>} />
             <Route path="account/*" element={<RequireAuth><AccountRoutes /></RequireAuth>} />
             <Route path="company/*" element={<RequireAuth roles={['company']}><CompanyRoutes /></RequireAuth>} />
             <Route path="admin/*" element={<RequireAuth roles={['admin']}><AdminRoutes /></RequireAuth>} />

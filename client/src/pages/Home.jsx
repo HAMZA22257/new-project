@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useInstall } from '../lib/install.js';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, Star, Scale, Search, Siren, ClipboardList, Megaphone, MessageCircle, PhoneCall, Building2, LayoutGrid, Lightbulb, MapPin, Check, ChevronDown, Sparkles, History, Heart, Bell,
+  BadgeCheck, Star, Scale, Search, Siren, ClipboardList, MessageCircle, PhoneCall, LayoutGrid, Lightbulb, MapPin, ChevronDown, History, Heart, Bell,
 } from 'lucide-react';
 import SearchBox from '../components/SearchBox.jsx';
 import HomeProof from '../components/HomeProof.jsx';
@@ -19,9 +19,10 @@ import { useI18n } from '../lib/i18n.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useSite, useContent } from '../lib/site.jsx';
 import { get } from '../lib/api.js';
-import { arCount, formatNumber, formatPrice, readTime } from '../lib/format.js';
+import { arCount, formatNumber, readTime } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
 import { openAssistant } from '../lib/assistant.js';
+import { useDragScroll, useSwipe } from '../lib/swipe.js';
 import { useOffscreenPause } from '../lib/useOffscreenPause.js';
 import { OffersStrip } from '../components/Offers.jsx';
 import { recentCompanies } from '../lib/share.js';
@@ -88,7 +89,7 @@ function Hero() {
         <div className="grid gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start lg:gap-14">
           <div className="lg:pt-10">
             {badge && (
-              <p className="animate-rise inline-flex items-center gap-2 text-[15px] font-bold text-brand-700">
+              <p className="animate-rise inline-flex items-center gap-2 text-[0.9375rem] font-bold text-brand-700 max-sm:hidden">
                 <BadgeCheck className="size-5" aria-hidden="true" /> {badge}
               </p>
             )}
@@ -124,7 +125,7 @@ function Hero() {
           </div>
         )}
         <button type="button" onClick={() => openAssistant()} className="animate-rise mt-4 flex w-fit items-center gap-2 rounded-full bg-brand-50 max-sm:ms-auto sm:inline-flex px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 transition hover:bg-brand-100" style={{ '--delay': '480ms' }}>
-          <Sparkles className="size-4" aria-hidden="true" />
+          <MessageCircle className="size-4" aria-hidden="true" />
           <span className="max-sm:hidden">{tr('مو متأكد وش تحتاج؟ اكتب مشكلتك لمساعد فزعة', 'Not sure what you need? Describe it to the Fazaa assistant')}</span>
           {/* الجوال: نص أقصر وعلى الجهة الثانية عشان زر المساعد العائم ما يغطيه */}
           <span className="sm:hidden">{tr('مو متأكد؟ اسأل مساعد فزعة', 'Not sure? Ask the Fazaa assistant')}</span>
@@ -149,13 +150,13 @@ function Trust() {
     <section className="container-page py-8 sm:py-10">
       <div className="reveal-items grid gap-3 sm:grid-cols-3">
         {items.map(([IconC, title, text], i) => (
-          <div key={title} style={{ '--i': i }} className="flex items-start gap-4 rounded-[28px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
+          <div key={title} style={{ '--i': i }} className="flex items-start gap-4 max-sm:items-center max-sm:!py-3 rounded-[28px] border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
             <span className={cx('service-icon', `tone-${[0, 1, 2][i]}`)}>
               <IconC className="size-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="font-bold">{title}</h3>
-              <p className="mt-1 text-[15px] leading-relaxed text-slate-600">{text}</p>
+              <h3 className="font-bold max-sm:text-[0.9375rem]">{title}</h3>
+              <p className="mt-1 text-[0.9375rem] leading-relaxed text-slate-600 max-sm:hidden">{text}</p>
             </div>
           </div>
         ))}
@@ -181,7 +182,7 @@ function mixed(categories, limit) {
 }
 
 function Categories() {
-  const { tr, L, locale } = useI18n();
+  const { tr, L, locale, isRtl } = useI18n();
   const jobCta = useVariant('post_job_cta');
   const { categories, services: all } = useCatalog();
   const [active, setActive] = useState('all');
@@ -198,12 +199,28 @@ function Categories() {
   const hidden = list.length - shown.length;
   const tabs = [{ id: 'all', label: tr('كل الأقسام', 'All categories'), icon: 'grid', count: all.length }, ...categories.map((c) => ({ id: c.id, label: L(c), icon: c.icon, count: c.services.length }))];
 
+  // التقليب بالعرض بين الأقسام: سحبة على الخدمات تنقلك للقسم اللي جنبه، والشريط اللي فوق يمشي معك
+  const chips = useRef(null);
+  const drag = useDragScroll();
+  const swipe = useSwipe((step) => {
+    const next = tabs[tabs.findIndex((tb) => tb.id === active) + step];
+    if (next) setActive(next.id);
+  }, isRtl);
+  useEffect(() => {
+    const row = chips.current;
+    const chip = row?.querySelector('[aria-pressed="true"]');
+    if (!chip || !row.scrollBy) return;
+    const a = chip.getBoundingClientRect();
+    const b = row.getBoundingClientRect();
+    row.scrollBy({ left: a.left + a.width / 2 - (b.left + b.width / 2), behavior: 'smooth' });
+  }, [active]);
+
   return (
     <section className="container-page py-12 sm:py-20" data-reveal>
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="h-section">{tr('وش تحتاج اليوم؟', 'What do you need today?')}</h2>
-          <p className="lede mt-2">
+          <p className="lede mt-2 max-sm:hidden">
             {all.length > 0 && (
               <>
                 <span className="font-bold text-brand-700">
@@ -215,7 +232,7 @@ function Categories() {
             {tr('اختر الخدمة، ونطلع لك الشركات المناسبة في مدينتك.', 'Pick a service and we’ll show you the right companies in your city.')}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 max-sm:hidden">
           <Button variant="soft" to="/account/jobs?new=1" onClick={() => abConvert('post_job_cta')}>
             {jobCta === 'b' ? tr('اكتب طلبك وخذ أسعار من كل الشركات', 'Get prices from every company') : tr('انشر شغلك وخذ عروض من الكل', 'Post your job and get offers')}
           </Button>
@@ -224,7 +241,7 @@ function Categories() {
 
       <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
         {/* الجوال: شرائح أفقية */}
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:hidden" role="group" aria-label={tr('تصفية حسب القسم', 'Filter by category')}>
+        <div ref={chips} {...drag} className="no-scrollbar -mx-4 flex cursor-grab select-none gap-2 overflow-x-auto px-4 pb-1 lg:hidden" role="group" aria-label={tr('تصفية حسب القسم', 'Filter by category')}>
           {tabs.map((tb) => (
             <button key={tb.id} type="button" onClick={() => setActive(tb.id)} aria-pressed={active === tb.id} className={cx('hero-chip', active === tb.id && 'border-brand-600! bg-brand-600! text-white!')}>
               <Icon name={tb.icon} className="size-4" /> {tb.label}
@@ -243,18 +260,20 @@ function Categories() {
           ))}
         </div>
 
+        <div {...swipe} className="min-w-0 select-none">
         <ServiceGrid key={active} className="content-start">
           {shown.map((s, i) => (
-            <ServiceTile key={s.id} service={s} to={`/services/${s.slug}`} hint={typesHint(s, L, tr)} className={cx('tile-in', hidden > 0 && i >= 7 && 'max-sm:hidden')} style={{ '--i': i }} />
+            <ServiceTile key={s.id} service={s} to={`/services/${s.slug}`} hint={typesHint(s, L, tr)} className={cx('tile-in', hidden > 0 && i >= 5 && 'max-sm:hidden')} style={{ '--i': i }} />
           ))}
           {hidden > 0 && (
             <Link to="/services" className="service-tile spot tile-in justify-center" style={{ '--i': shown.length }}>
               <span className="service-icon"><LayoutGrid className="size-[22px]" aria-hidden="true" /></span>
-              <span className="text-[15px] font-bold text-brand-700">{tr('كل الخدمات', 'All services')}</span>
-              <span className="-mt-1.5 text-[13px] text-slate-500 max-sm:hidden">{tr(`+${hidden} ${arCount(hidden, 'خدمة أخرى', 'خدمات أخرى')}`, `+${hidden} more`)}</span>
+              <span className="text-[0.9375rem] font-bold text-brand-700">{tr('كل الخدمات', 'All services')}</span>
+              <span className="-mt-1.5 text-[0.8125rem] text-slate-500 max-sm:hidden">{tr(`+${hidden} ${arCount(hidden, 'خدمة أخرى', 'خدمات أخرى')}`, `+${hidden} more`)}</span>
             </Link>
           )}
         </ServiceGrid>
+        </div>
       </div>
     </section>
   );
@@ -282,7 +301,7 @@ function Urgent() {
           <ul className="reveal-items flex flex-wrap gap-2.5">
             {urgent.map((s, i) => (
               <li key={s.id} style={{ '--i': i % 4 }}>
-                <Link to={`/now?service=${s.slug}`} className="inline-flex items-center gap-2.5 rounded-full bg-white/12 px-4 py-2.5 text-[15px] font-bold text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:-translate-y-0.5 hover:bg-white/20">
+                <Link to={`/now?service=${s.slug}`} className="inline-flex items-center gap-2.5 rounded-full bg-white/12 px-4 py-2.5 text-[0.9375rem] font-bold text-white ring-1 ring-white/25 backdrop-blur-sm transition hover:-translate-y-0.5 hover:bg-white/20">
                   <span className="flex size-8 items-center justify-center rounded-full bg-white/15"><Icon name={s.icon} className="size-4.5" /></span>
                   {L(s)}
                 </Link>
@@ -305,7 +324,7 @@ function Featured() {
     <section className="container-page pt-12 sm:pt-20" data-reveal>
       <div className="mb-7">
         <h2 className="h-section">{tr('شركات مميزة', 'Featured companies')}</h2>
-        <p className="lede mt-2 text-[15px]">{tr('شركات مشتركة في باقة Pro تطلع هنا بالتناوب، وعليها علامة واضحة.', 'Pro members take turns appearing here, clearly labeled.')}</p>
+        <p className="lede mt-2 text-[0.9375rem]">{tr('شركات مشتركة في باقة Pro تطلع هنا بالتناوب، وعليها علامة واضحة.', 'Pro members take turns appearing here, clearly labeled.')}</p>
       </div>
       <div className="reveal-items grid gap-4 sm:grid-cols-2">
         {list.map((c, i) => <div key={c.id} style={{ '--i': i % 2 }}><CompanyCard company={c} /></div>)}
@@ -320,7 +339,7 @@ function StepArt({ step }) {
   if (step === 0) {
     return (
       <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
-        <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-[15px] font-semibold text-slate-800">
+        <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-[0.9375rem] font-semibold text-slate-800">
           <Search className="size-4 text-slate-400" aria-hidden="true" />
           <span className="caret"><span className="type-in">{tr('صيانة مكيفات', 'AC repair')}</span></span>
         </div>
@@ -416,7 +435,7 @@ function Cities() {
             ))}
           </ul>
           {cities.length > 12 && (
-            <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} className="link mt-4 inline-flex items-center gap-1 text-[15px]">
+            <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} className="link mt-4 inline-flex items-center gap-1 text-[0.9375rem]">
               {all ? tr('عرض أقل', 'Show fewer') : tr(`كل المدن (${cities.length})`, `All cities (${cities.length})`)}
               <ChevronDown className={cx('size-4 transition', all && 'rotate-180')} aria-hidden="true" />
             </button>
@@ -448,62 +467,12 @@ function Tips() {
               <span className="service-icon">
                 {a.service ? <Icon name={a.service.icon} className="size-[22px]" /> : <Lightbulb className="size-[22px]" />}
               </span>
-              <span className="block text-[17px] font-bold leading-snug group-hover:text-brand-700">{L(a, 'title')}</span>
+              <span className="block text-[1.0625rem] font-bold leading-snug group-hover:text-brand-700">{L(a, 'title')}</span>
               <span className="mt-auto text-sm text-slate-500">{readTime(a.readMinutes, isAr)}</span>
             </Link>
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-function CompaniesCta() {
-  const { tr, L, locale } = useI18n();
-  const t = useContent();
-  const { registration } = useSite();
-  const { user } = useAuth();
-  // «سجّل شركتك» والباقات للزوار بس: العميل ما يشوف شي يخص الشركات، والشركة مسجّلة أصلًا
-  const { data } = useQuery({ queryKey: ['plans'], queryFn: () => get('/plans'), staleTime: 5 * 60_000, enabled: !user });
-  if (user || (registration && !registration.companies)) return null;
-  const plans = (data?.plans || []).filter((p) => p.isActive !== false && p.tier === 'pro');
-  const monthly = plans.find((p) => p.billingPeriod === 'monthly');
-  const yearly = plans.find((p) => p.billingPeriod === 'yearly');
-  return (
-    <section className="container-page pt-12 sm:pt-20" data-reveal>
-      <div className="deep relative overflow-hidden rounded-[32px] px-6 py-12 sm:px-12 sm:py-16">
-        <div className="deep-lines" aria-hidden="true" />
-        <div className="relative grid items-center gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:gap-16">
-          <div>
-            <p className="inline-flex items-center gap-2 text-sm font-bold text-[var(--sun)]">
-              <Building2 className="size-4" aria-hidden="true" /> {tr('لأصحاب الشركات ومقدمي الخدمات', 'For businesses')}
-            </p>
-            <h2 className="h-section mt-3">{t('ctaTitle', 'عملاؤك يدوّرون عليك الحين. خلّهم يلقونك.', 'Customers are looking for you. Make sure they find you.')}</h2>
-            <p className="mt-3 max-w-xl text-white/75">
-              {t('ctaText', 'سجّل شركتك برقم السجل التجاري، أضف خدماتك وأسعارك، وتجيك الطلبات والاتصالات على طول. التسجيل مجاني.', 'Sign up with your CR number, list your services and prices, and start receiving calls and requests directly. It’s free to join.')}
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Button size="lg" variant="white" to="/register?type=company">{tr('سجّل شركتك مجانًا', 'List your business for free')}</Button>
-              <Button size="lg" variant="outline-light" to="/business">{tr('الباقات والأسعار', 'Plans & pricing')}</Button>
-            </div>
-          </div>
-          {monthly && (
-            <div className="rounded-[24px] bg-white/[0.06] p-6 ring-1 ring-white/15 backdrop-blur-sm">
-              <p className="text-sm font-semibold text-white/70">{L(monthly)}</p>
-              <p className="mt-2 text-4xl font-extrabold tabular-nums">
-                {formatPrice(monthly.price, locale)}
-                <span className="ms-1.5 text-base font-medium text-white/60">{tr('/ شهر', '/ month')}</span>
-              </p>
-              {yearly && <p className="mt-1 text-sm text-white/65">{tr(`أو ${formatPrice(yearly.price, locale)} للسنة كاملة`, `or ${formatPrice(yearly.price, locale)} for the whole year`)}</p>}
-              <ul className="mt-5 space-y-2 text-[15px] text-white/85">
-                {[tr('تطلع في قسم الشركات المميزة', 'A spot in Featured companies'), tr('صور أعمال وخدمات بلا حدود', 'Unlimited photos & services'), tr('روابط موقعك وحساباتك', 'Your website & social links')].map((x) => (
-                  <li key={x} className="flex items-center gap-2"><Check className="size-4 shrink-0 text-[var(--sun)]" aria-hidden="true" /> {x}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      </div>
     </section>
   );
 }
@@ -552,7 +521,7 @@ function MyStrip() {
     <section className="container-page pt-8" aria-labelledby="my-strip-title">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 id="my-strip-title" className="text-xl font-extrabold">{first ? tr(`طلباتك يا ${first}`, `Your requests, ${first}`) : tr('طلباتك', 'Your requests')}</h2>
-        <Link to="/account" className="link text-[15px] font-semibold">{tr('حسابي', 'My account')} <span aria-hidden="true">{tr('←', '→')}</span></Link>
+        <Link to="/account" className="link text-[0.9375rem] font-semibold">{tr('حسابي', 'My account')} <span aria-hidden="true">{tr('←', '→')}</span></Link>
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-3">
         {tiles.map(([I, label, value, to, tone], i) => (
@@ -587,7 +556,7 @@ function TrustAndProof() {
   );
 }
 
-const SECTIONS = { trust: TrustAndProof, categories: Categories, urgent: Urgent, featured: FeaturedWithOffers, how: How, cities: Cities, tips: Tips, companiesCta: CompaniesCta };
+const SECTIONS = { trust: TrustAndProof, categories: Categories, urgent: Urgent, featured: FeaturedWithOffers, how: How, cities: Cities, tips: Tips };
 
 /**
  * الرئيسية في التطبيق المثبّت: شاشة تطبيق مو صفحة تسويق — تحية، بحث، أزرار سريعة، ثم الخدمات والعروض.
@@ -595,54 +564,20 @@ const SECTIONS = { trust: TrustAndProof, categories: Categories, urgent: Urgent,
  */
 function AppHome() {
   const { tr } = useI18n();
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const [q, setQ] = useState('');
-  const first = user?.name?.split(' ')[0];
-  const actions = [
-    { to: '/now', icon: Siren, label: tr('فزعة الآن', 'Fazaa Now'), tone: 'bg-rose-50 text-rose-700' },
-    { onClick: () => openAssistant(), icon: Sparkles, label: tr('اسأل المساعد', 'Ask assistant'), tone: 'bg-brand-50 text-brand-700' },
-    { to: user ? '/account/requests' : '/login', icon: ClipboardList, label: tr('طلباتي', 'My requests'), tone: 'bg-sky-50 text-sky-700' },
-    { to: '/account/jobs?new=1', icon: Megaphone, label: tr('انشر شغلك', 'Post a job'), tone: 'bg-amber-50 text-amber-800' },
-  ];
   return (
     <div className="app-home">
       <section className="container-page pt-4">
-        <h1 className="text-2xl font-extrabold">{first ? tr(`هلا ${first} 👋`, `Hi ${first} 👋`) : tr('هلا والله 👋', 'Welcome 👋')}</h1>
-        <p className="mt-1 text-slate-600">{tr('كل خدمات بيتك وسيارتك في مكان واحد', 'Everything for your home and car, in one place')}</p>
-        <form
-          className="mt-4"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/search');
-          }}
-        >
-          <label className="flex items-center gap-2 rounded-2xl bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] focus-within:ring-2 focus-within:ring-brand-500">
-            <Search className="size-5 shrink-0 text-slate-500" aria-hidden="true" />
-            <span className="sr-only">{tr('ابحث عن خدمة', 'Search for a service')}</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} type="search" enterKeyHint="search" placeholder={tr('مثلًا: صيانة مكيفات، سباك…', 'e.g. AC repair, plumber…')} className="min-w-0 flex-1 bg-transparent text-[16px] outline-none" />
-          </label>
-        </form>
-        <div className="mt-4 grid grid-cols-4 gap-2">
-          {actions.map(({ to, onClick, icon: I, label, tone }) => {
-            const inner = (
-              <>
-                <span className={cx('flex size-12 items-center justify-center rounded-2xl', tone)}><I className="size-6" /></span>
-                <span className="mt-1.5 text-center text-xs font-semibold leading-tight text-slate-700">{label}</span>
-              </>
-            );
-            return to ? (
-              <Link key={label} to={to} className="flex flex-col items-center rounded-2xl p-1 active:scale-95">{inner}</Link>
-            ) : (
-              <button key={label} type="button" onClick={onClick} className="flex flex-col items-center rounded-2xl p-1 active:scale-95">{inner}</button>
-            );
-          })}
+        <div className="deep relative overflow-hidden rounded-[24px] p-6">
+          <h1 className="text-[1.75rem] font-extrabold leading-snug">{tr('محتاج فني أو شركة؟', 'Need a technician or a company?')}</h1>
+          <p className="mt-2 text-white/80">{tr('اختر الخدمة وقارن الشركات الموثّقة في مدينتك', 'Pick a service and compare verified companies in your city')}</p>
+          <Button variant="white" size="lg" to="/services" className="mt-5 w-full bg-[#e3eed4]! text-[#0f2a1d]!">{tr('اختر الخدمة', 'Choose a service')}</Button>
+          <Link to="/now" className="mt-3 flex items-center justify-center gap-2 py-1 text-[0.9375rem] font-bold text-white/90 underline-offset-4 hover:underline">
+            <Siren className="size-4.5" aria-hidden="true" /> {tr('موقف طارئ؟ فزعة الآن', 'Emergency? Fazaa Now')}
+          </Link>
         </div>
       </section>
       <MyStrip />
       <Categories />
-      <Urgent />
       <FeaturedWithOffers />
     </div>
   );
@@ -657,11 +592,10 @@ export default function Home() {
   return (
     <>
       <Hero />
-      <MyStrip />
-      {order.map((key) => {
-        const Section = SECTIONS[key];
-        return Section ? <Section key={key} /> : null;
-      })}
+      {/* كل قسم «سلايد» آخره كيرف فوق اللي بعده (طلب المالك) — --i يرتب الطبقات، والفاضي ما ينرسم */}
+      {[['mine', MyStrip], ...order.map((key) => [key, SECTIONS[key]]).filter(([, S]) => S)].map(([key, Section], i) => (
+        <div key={key} className="slide" style={{ '--i': i }}><Section /></div>
+      ))}
     </>
   );
 }

@@ -90,22 +90,22 @@ export default function CompanyCalendar() {
                   return (
                     <li key={r.ref}>
                       <Link to={`/company/requests/${r.ref}`} className="block rounded-2xl bg-[var(--surface)] p-2.5 ring-1 ring-[var(--line)] transition hover:ring-brand-300">
-                        <span className="flex items-center gap-1.5 text-[13px] font-bold text-slate-800">
+                        <span className="flex items-center gap-1.5 text-[0.8125rem] font-bold text-slate-800">
                           <Icon name={r.serviceIcon} className="size-4 text-brand-600" /> <span className="truncate">{L({ nameAr: r.serviceAr, nameEn: r.serviceEn })}</span>
                         </span>
                         <span className="mt-0.5 block truncate text-xs text-slate-600">{r.customerName}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.6875rem] text-slate-500">
                           <span className="inline-flex items-center gap-0.5"><TIcon className="size-3" />{tr(ar, en)}</span>
                           <span className="inline-flex items-center gap-0.5"><MapPin className="size-3" />{L(cityById(r.cityId))}</span>
                         </span>
                         <span className="mt-1 flex flex-wrap items-center gap-1">
                           <RequestStatus status={r.status} />
                           {r.appointmentDate ? (
-                            <span className="rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold text-white">{tr('موعد مؤكد', 'Confirmed')}</span>
+                            <span className="rounded-full bg-brand-500 px-2 py-0.5 text-[0.625rem] font-bold text-white">{tr('موعد مؤكد', 'Confirmed')}</span>
                           ) : (
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{tr('يفضّله العميل', 'Preferred')}</span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[0.625rem] font-semibold text-slate-500">{tr('يفضّله العميل', 'Preferred')}</span>
                           )}
-                          {r.urgent && <span className="rounded-full bg-coral-600 px-2 py-0.5 text-[10px] font-bold text-white">{tr('عاجل', 'Urgent')}</span>}
+                          {r.urgent && <span className="rounded-full bg-coral-600 px-2 py-0.5 text-[0.625rem] font-bold text-white">{tr('عاجل', 'Urgent')}</span>}
                         </span>
                       </Link>
                     </li>

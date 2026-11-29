@@ -34,7 +34,7 @@ export function CounterBox({ r, side }) {
   };
   if (c) {
     return (
-      <div className="mt-3 w-full rounded-2xl bg-amber-50 p-3 text-[15px] text-amber-900 ring-1 ring-amber-100">
+      <div className="mt-3 w-full rounded-2xl bg-amber-50 p-3 text-[0.9375rem] text-amber-900 ring-1 ring-amber-100">
         <p className="flex items-center gap-2 font-bold"><Handshake className="size-4.5" /> {side === 'customer' ? tr(`اقترحت ${formatPrice(c.amount, locale)} — ننتظر رد الشركة`, `You suggested ${formatPrice(c.amount, locale)} — waiting for the company`) : tr(`العميل يقترح ${formatPrice(c.amount, locale)}`, `The customer suggests ${formatPrice(c.amount, locale)}`)}</p>
         {c.note && <p className="mt-1 text-sm">{c.note}</p>}
         {r.canAnswerCounter && (

@@ -55,13 +55,23 @@ export function I18nProvider({ children }) {
       isRtl,
       dir: isRtl ? 'rtl' : 'ltr',
       setLocale,
-      tr: (ar, en) => (isAr ? ar : isUr ? (toUr(en) ?? ar) : (en ?? ar)),
+      tr: (ar, en) => tidy(isAr ? ar : isUr ? (toUr(en) ?? ar) : (en ?? ar)),
       // اختيار الاسم المناسب من كائن فيه nameAr / nameEn
       L: (obj, base = 'name') => (obj ? (isAr ? obj[`${base}Ar`] : (isUr ? toUr(obj[`${base}En`]) : obj[`${base}En`]) || obj[`${base}Ar`]) : ''),
     };
   }, [locale, setLocale, ur]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+/** ترقيم خفيف (طلب المالك): بدون نقطة آخر النص ولا تعجب ولا شرطة طويلة ولا إيموجي — علامة الاستفهام والـ… تبقى */
+export function tidy(text) {
+  if (typeof text !== 'string') return text;
+  return text
+    .replace(/ ?(👋|🎁|🎉|✨|🚀)/gu, '')
+    .replace(/ — /g, ' ')
+    .replace(/!+/g, '')
+    .replace(/(?<![.\s])\.(?=\s*$)/, '');
 }
 
 export function useI18n() {

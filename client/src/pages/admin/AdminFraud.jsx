@@ -46,7 +46,7 @@ export default function AdminFraud() {
   if (isLoading || !data) return <PageLoader />;
   return (
     <div className="space-y-6">
-      <p className="flex items-start gap-2 text-[15px] text-slate-600"><ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-600" /> {tr('هذي إشارات بس، مو دليل: ممكن عائلة وحدة تستخدم نفس الجهاز. راجع الحساب قبل أي إيقاف.', 'These are signals, not proof — a family can share a device. Review before suspending.')}</p>
+      <p className="flex items-start gap-2 text-[0.9375rem] text-slate-600"><ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-600" /> {tr('هذي إشارات بس، مو دليل: ممكن عائلة وحدة تستخدم نفس الجهاز. راجع الحساب قبل أي إيقاف.', 'These are signals, not proof — a family can share a device. Review before suspending.')}</p>
       <Group title={tr('نفس رقم الجوال لأكثر من حساب', 'One phone, several accounts')} hint={tr('حسابين أو أكثر مسجّلين بنفس الجوال.', 'Two or more accounts with the same phone.')} rows={data.phones} />
       <Group title={tr('نفس الجهاز لـ 3 حسابات أو أكثر', 'One device, 3+ accounts')} hint={tr('حسابات دخلت من نفس المتصفح أو الجوال.', 'Accounts signed in from the same browser or phone.')} rows={data.devices} />
       <Group title={tr('كود «أول طلب» تكرر من نفس الجوال', 'First-order code reused from one phone')} hint={tr('أكثر من حساب بنفس الجوال استخدموا نفس كود الخصم الخاص بأول طلب.', 'Several accounts with one phone used the same first-order code.')} rows={data.coupons} />

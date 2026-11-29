@@ -38,7 +38,7 @@ function CreateOrg() {
   return (
     <section className="panel max-w-2xl p-6 sm:p-7">
       <h2 className="flex items-center gap-2 text-xl font-bold"><Building2 className="size-6 text-brand-600" /> {tr('حساب منشأة', 'Organization account')}</h2>
-      <p className="mt-2 text-[15px] text-slate-600">
+      <p className="mt-2 text-[0.9375rem] text-slate-600">
         {tr('عندك مطعم بفروع، مكاتب، مدرسة أو عمارات؟ سوّ حساب منشأة وادعُ زملاءك: كل طلباتهم تنحسب على المنشأة، وتشوف المصاريف كل شهر في مكان واحد، والفواتير الضريبية تطلع باسم المنشأة.', 'Run branches, offices, a school or buildings? Create an organization and invite colleagues: all their requests count under it, you see monthly spending in one place, and tax invoices carry your organization name.')}
       </p>
       <form onSubmit={submit} className="mt-5 space-y-4">
@@ -62,7 +62,7 @@ function OrgMember({ org }) {
   return (
     <section className="panel max-w-2xl p-6">
       <h2 className="flex items-center gap-2 text-xl font-bold"><Building2 className="size-6 text-brand-600" /> {org.name}</h2>
-      <p className="mt-2 text-[15px] text-slate-600">{tr('أنت عضو في هذي المنشأة: طلباتك تنحسب عليها، ومديرها يشوف قائمة الطلبات والمصاريف.', 'You are a member: your requests count under this organization and its admins see the request list and spending.')}</p>
+      <p className="mt-2 text-[0.9375rem] text-slate-600">{tr('أنت عضو في هذي المنشأة: طلباتك تنحسب عليها، ومديرها يشوف قائمة الطلبات والمصاريف.', 'You are a member: your requests count under this organization and its admins see the request list and spending.')}</p>
       <Button variant="ghost" className="mt-4 text-rose-600" onClick={() => setLeaving(true)}><LogOut className="size-4.5" /> {tr('اطلع من المنشأة', 'Leave organization')}</Button>
       <ConfirmModal
         open={leaving}
@@ -195,7 +195,7 @@ function OrgAdmin({ org }) {
           <>
             <ul className="mt-3 divide-y divide-[var(--line)]">
               {reqs.data.requests.map((x) => (
-                <li key={x.ref} className="flex flex-wrap items-center gap-3 py-2.5 text-[15px]">
+                <li key={x.ref} className="flex flex-wrap items-center gap-3 py-2.5 text-[0.9375rem]">
                   <span className="font-mono text-xs text-slate-500">{x.ref}</span>
                   <span className="min-w-0 flex-1"><b>{tr(x.serviceAr, x.serviceEn || x.serviceAr)}</b> · {x.company}<span className="block text-xs text-slate-500">{x.member} · {formatDate(x.createdAt, locale)}</span></span>
                   {x.amount != null && <span className="font-semibold tabular-nums">{formatPrice(x.amount, locale)}</span>}
@@ -251,7 +251,7 @@ export function JoinOrganization() {
   return (
     <section className="panel max-w-xl p-6">
       <h2 className="flex items-center gap-2 text-xl font-bold"><Building2 className="size-6 text-brand-600" /> {tr('دعوة لحساب منشأة', 'Organization invite')}</h2>
-      <p className="mt-2 text-[15px] text-slate-600">{tr('لما تنضم، طلباتك الجاية تنحسب على المنشأة ومديرها يشوفها. تقدر تطلع متى ما بغيت.', 'Once you join, your future requests count under the organization and its admins can see them. You can leave anytime.')}</p>
+      <p className="mt-2 text-[0.9375rem] text-slate-600">{tr('لما تنضم، طلباتك الجاية تنحسب على المنشأة ومديرها يشوفها. تقدر تطلع متى ما بغيت.', 'Once you join, your future requests count under the organization and its admins can see them. You can leave anytime.')}</p>
       <Button className="mt-4" onClick={join} loading={busy}>{tr('انضم', 'Join')}</Button>
     </section>
   );

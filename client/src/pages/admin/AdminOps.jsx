@@ -363,7 +363,7 @@ function BackupHealth({ check }) {
       </span>
       <div className="min-w-0 flex-1">
         <h2 className="text-lg font-bold">{tr('فحص تلقائي كل أسبوع', 'Automatic weekly check')}</h2>
-        <p className="text-[15px] text-slate-600">
+        <p className="text-[0.9375rem] text-slate-600">
           {!check
             ? tr('كل أسبوع نجرب نسترجع أحدث نسخة في جداول مؤقتة ونتأكد إن كل سطر سليم — بدون ما نلمس بياناتك. أول فحص قريب.', 'Every week we test-restore the latest backup into temporary tables and check every row — without touching your data. The first check is coming up.')
             : ok
@@ -422,7 +422,7 @@ function PhotoRetention() {
         <span className="service-icon tone-1 size-12!"><Timer className="size-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">{tr('صور المحادثات القديمة', 'Old chat photos')}</h2>
-          <p className="text-[15px] text-slate-600">
+          <p className="text-[0.9375rem] text-slate-600">
             {tr('الصور اللي في محادثات الطلبات المنتهية (ومحادثات الماركت الخاملة) تنمسح تلقائيًا بعد المدة هذي عشان توفر مساحة. نص الرسايل يبقى.', 'Photos in chats of finished requests (and idle market chats) are removed automatically after this period to save space. Message text stays.')}
           </p>
         </div>
@@ -454,11 +454,11 @@ function BackupOffsite({ offsite }) {
       <div className="min-w-0 flex-1">
         <h2 className="text-lg font-bold">{tr('نسخة في مخزن سحابي', 'A copy in cloud storage')}</h2>
         {!offsite?.configured ? (
-          <p className="text-[15px] text-slate-600">
+          <p className="text-[0.9375rem] text-slate-600">
             {tr('مو مفعّلة. لتفعيلها حط BACKUP_S3_BUCKET (ومفاتيح مخزن R2 أو S3) في إعدادات الاستضافة، وبعدها كل نسخة يومية ترتفع للمخزن تلقائيًا وتبقى لو قرص السيرفر ضاع.', 'Not turned on. Set BACKUP_S3_BUCKET (plus your R2 or S3 keys) in the hosting settings and every daily backup is uploaded automatically, so it survives a lost server disk.')}
           </p>
         ) : (
-          <p className={cx('text-[15px]', failed ? 'text-red-700' : 'text-slate-600')}>
+          <p className={cx('text-[0.9375rem]', failed ? 'text-red-700' : 'text-slate-600')}>
             {failed
               ? !offsite.keyReady
                 ? tr('النسخ ما ترتفع لأن مفتاح التشفير ناقص: حط BACKUP_ENCRYPTION_KEY (24 حرف أو أكثر) في إعدادات الاستضافة، واحفظ نسخة منه في مكان ثاني.', 'Backups are not uploaded because the encryption key is missing: set BACKUP_ENCRYPTION_KEY (24+ characters) in the hosting settings and keep a copy somewhere else.')
@@ -503,7 +503,7 @@ function BackupMirror({ mirror }) {
         <span className="service-icon tone-3 size-12!"><HardDriveDownload className="size-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">{tr('نسخة ثانية في مكان ثاني', 'A second copy somewhere else')}</h2>
-          <p className="text-[15px] text-slate-600">
+          <p className="text-[0.9375rem] text-slate-600">
             {tr('لو الجهاز نفسه خرب، النسخ اللي عليه تروح معه. اختر هارد خارجي أو مجلد OneDrive / Google Drive على جهازك، وكل نسخة توصل له تلقائيًا.', 'If this machine breaks, its backups go with it. Pick an external drive or a OneDrive / Google Drive folder and every backup is copied there automatically.')}
           </p>
           {mirror?.dir && (
@@ -575,7 +575,7 @@ export function AdminBackups() {
         <span className="service-icon tone-0 size-12!"><DatabaseBackup className="size-6" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">{tr('نسخة تلقائية كل يوم على جهازك', 'Automatic daily backup on your machine')}</h2>
-          <p className="text-[15px] text-slate-600">
+          <p className="text-[0.9375rem] text-slate-600">
             {tr('كل يوم ننسخ كل البيانات والصور المرفوعة، ونحتفظ بآخر 14 نسخة. ', 'Every day we copy all data and uploaded photos and keep the last 14. ')}
             {data.lastRun && tr(`آخر نسخة تلقائية: ${timeAgo(data.lastRun, locale)}.`, `Last automatic run: ${timeAgo(data.lastRun, locale)}.`)}
           </p>
@@ -662,7 +662,7 @@ export function AdminPerformance() {
         </p>
         {rows.size ? (
           <div className="mt-4 overflow-x-auto" tabIndex={0}>
-            <table className="w-full text-[15px]">
+            <table className="w-full text-[0.9375rem]">
               <thead className="text-sm text-slate-500">
                 <tr>
                   <th className="px-3 py-2 text-start font-semibold">{tr('الصفحة', 'Page')}</th>

@@ -150,7 +150,7 @@ export function MarketHome() {
                 <span className="block truncate font-bold text-ink-700">{L(c)}</span>
                 {c.children.length > 0 && <span className="block truncate text-xs text-slate-500">{c.children.map((ch) => L(ch)).join(tr('، ', ', '))}</span>}
               </span>
-              <span className="absolute end-2 top-1.5 font-mono text-[10px] font-semibold text-slate-500" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span className="absolute end-2 top-1.5 font-mono text-[0.625rem] font-semibold text-slate-500" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
             </Link>
           ))}
         </div>
@@ -193,7 +193,7 @@ export function MarketHome() {
             <li key={s.t} className="group relative" style={{ '--i': i }}>
               <span className="market-icon relative size-12 ring-4 ring-[var(--color-canvas)]">
                 <s.icon className="size-5.5" aria-hidden="true" />
-                <span className="absolute -top-2 -end-2 rounded-full bg-[var(--market-glow)] px-1.5 font-mono text-[10px] font-bold text-[#221a11]">{String(i + 1).padStart(2, '0')}</span>
+                <span className="absolute -top-2 -end-2 rounded-full bg-[var(--market-glow)] px-1.5 font-mono text-[0.625rem] font-bold text-[#221a11]">{String(i + 1).padStart(2, '0')}</span>
               </span>
               <h3 className="mt-4 font-bold">{s.t}</h3>
               <p className="mt-1 text-sm text-slate-600">{s.d}</p>
@@ -209,7 +209,7 @@ export function MarketHome() {
       </section>
 
       {/* عرض «بِع فائضك» للمنشآت والزوار — العميل ما يشوف شي يخص الشركات */}
-      {user?.role !== 'customer' && (
+      {['company', 'staff', 'admin'].includes(user?.role) && (
       <section className="container-page pb-14" data-reveal>
         <div className="deep relative overflow-hidden rounded-[28px] p-6 sm:p-10">
           <div className="market-stripe absolute inset-x-0 top-0 h-1.5" aria-hidden="true" />

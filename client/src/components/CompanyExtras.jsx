@@ -135,7 +135,7 @@ export function CompanyFaqs({ faqs }) {
         {faqs.map((x, i) => (
           <details key={i} className="group py-3">
             <summary className="cursor-pointer list-none font-semibold text-slate-800 marker:hidden">{x.q}</summary>
-            <p className="mt-2 whitespace-pre-line text-[15px] text-slate-600">{x.a}</p>
+            <p className="mt-2 whitespace-pre-line text-[0.9375rem] text-slate-600">{x.a}</p>
           </details>
         ))}
       </div>

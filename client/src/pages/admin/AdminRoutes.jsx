@@ -73,7 +73,7 @@ function Growth({ label, g }) {
       <h3 className="font-bold">{label}</h3>
       <dl className="mt-3 space-y-2">
         {rows.map(([name, value, pct]) => (
-          <div key={name} className="flex items-center justify-between text-[15px]">
+          <div key={name} className="flex items-center justify-between text-[0.9375rem]">
             <dt className="text-slate-600">{name}</dt>
             <dd className="flex items-center gap-2 font-bold tabular-nums">
               {formatNumber(value, locale)}
@@ -163,7 +163,7 @@ function Pulse() {
       <div>
         <p className="mb-2 text-sm font-semibold">{tr('متى يطلب الناس؟ (اليوم × الساعة، بتوقيت السعودية)', 'When do people order? (day × hour, Saudi time)')}</p>
         <div className="overflow-x-auto">
-          <table className="border-separate border-spacing-0.5 text-[10px]" dir="ltr">
+          <table className="border-separate border-spacing-0.5 text-[0.625rem]" dir="ltr">
             <tbody>
               {DAYS.map(([ar, en], i) => (
                 <tr key={en}>

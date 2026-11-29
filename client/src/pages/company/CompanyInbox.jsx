@@ -42,7 +42,7 @@ function InboxCard({ r, i }) {
             {r.urgent && <span className="inline-flex items-center gap-1 rounded-full bg-coral-600 px-2.5 py-0.5 text-xs font-bold text-white"><Siren className="size-3.5" />{tr('عاجل', 'Urgent')}</span>}
           </div>
         </div>
-        {r.excerpt && <p className="line-clamp-2 text-[15px] leading-relaxed text-slate-700">{r.excerpt}</p>}
+        {r.excerpt && <p className="line-clamp-2 text-[0.9375rem] leading-relaxed text-slate-700">{r.excerpt}</p>}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[var(--line)] pt-3 text-sm text-slate-500">
           <span className="flex items-center gap-1"><MapPin className="size-3.5" />{[L(cityById(r.cityId)), L(cityById(r.cityId)?.areas?.find((a) => a.id === r.areaId)) || r.district].filter(Boolean).join(' — ')}</span>
           {(r.appointmentDate || r.preferredDate) && (
@@ -164,7 +164,7 @@ function ReplyBox({ review, onDone }) {
   }
   if (!open) {
     return (
-      <div className="mt-3 rounded-2xl border-s-4 border-brand-400 bg-brand-50 p-3 text-[15px]">
+      <div className="mt-3 rounded-2xl border-s-4 border-brand-400 bg-brand-50 p-3 text-[0.9375rem]">
         <p className="font-semibold text-brand-800">{tr('ردك:', 'Your reply:')}</p>
         <p className="text-slate-700">{review.reply}</p>
         <button type="button" className="link mt-1 text-sm" onClick={() => setOpen(true)}>{tr('عدّل الرد', 'Edit reply')}</button>

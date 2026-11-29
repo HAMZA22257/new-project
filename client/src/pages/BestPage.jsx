@@ -61,7 +61,7 @@ export default function BestPage() {
             <h2 className="font-bold">{tr('كيف رتّبنا الشركات؟', 'How we rank')}</h2>
             <ul className="mt-3 space-y-2.5">
               {how.map(([IconC, text]) => (
-                <li key={text} className="flex items-start gap-2.5 text-[15px] text-slate-700"><IconC className="mt-0.5 size-4.5 shrink-0 text-brand-600" /> {text}</li>
+                <li key={text} className="flex items-start gap-2.5 text-[0.9375rem] text-slate-700"><IconC className="mt-0.5 size-4.5 shrink-0 text-brand-600" /> {text}</li>
               ))}
             </ul>
           </section>

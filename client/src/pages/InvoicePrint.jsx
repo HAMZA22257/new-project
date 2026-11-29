@@ -29,7 +29,7 @@ export default function InvoicePrint() {
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-end gap-2 px-4 print:hidden">
         <Button onClick={() => window.print()}><Printer className="size-4.5" /> {tr('اطبع أو احفظ PDF', 'Print or save as PDF')}</Button>
       </div>
-      <article className="quote-sheet mx-auto max-w-[210mm] bg-white p-8 text-[14px] leading-relaxed text-ink-700 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] sm:rounded-[24px] sm:p-12 print:max-w-none print:rounded-none print:p-0 print:shadow-none print:ring-0">
+      <article className="quote-sheet mx-auto max-w-[210mm] bg-white p-8 text-[0.875rem] leading-relaxed text-ink-700 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] sm:rounded-[24px] sm:p-12 print:max-w-none print:rounded-none print:p-0 print:shadow-none print:ring-0">
         <header className="flex items-start justify-between gap-6 border-b-4 border-brand-500 pb-6">
           <div className="flex items-center gap-4">
             <Avatar src={inv.seller.logo} name={inv.seller.name} size="size-16" className="rounded-2xl" />
@@ -88,7 +88,7 @@ export default function InvoicePrint() {
         <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
           <figure className="text-center">
             <img src={inv.qr} alt={tr('رمز QR للفاتورة الضريبية', 'Tax invoice QR code')} className="size-36" />
-            <figcaption className="mt-1 text-[11px] text-slate-500">{tr('امسحه بتطبيق الهيئة للتحقق', 'Scan with the ZATCA app to verify')}</figcaption>
+            <figcaption className="mt-1 text-[0.6875rem] text-slate-500">{tr('امسحه بتطبيق الهيئة للتحقق', 'Scan with the ZATCA app to verify')}</figcaption>
           </figure>
           <div className="w-full max-w-xs space-y-1.5">
             <p className="flex justify-between text-slate-600"><span>{tr('المجموع بدون الضريبة', 'Total excl. VAT')}</span><span className="tabular-nums">{formatPrice(inv.subtotal, locale)}</span></p>

@@ -51,7 +51,7 @@ function CancelModal({ card, onClose, onDone }) {
       }
     >
       <div className="space-y-3">
-        <p className="text-[15px] text-slate-700">{tr(`${card.service} عند ${card.company.name} (${card.ref})`, `${card.service} with ${card.company.name} (${card.ref})`)}</p>
+        <p className="text-[0.9375rem] text-slate-700">{tr(`${card.service} عند ${card.company.name} (${card.ref})`, `${card.service} with ${card.company.name} (${card.ref})`)}</p>
         {card.lateCancel && (
           <Alert tone="warning">{tr('باقي على موعدك أقل من 24 ساعة — الإلغاء الحين يعتبر "إلغاء متأخر"، و3 إلغاءات متأخرة توقف الحجز الفوري عن حسابك 30 يوم.', 'Your visit is less than 24 hours away — cancelling now counts as a late cancellation; 3 of them pause instant booking for 30 days.')}</Alert>
         )}

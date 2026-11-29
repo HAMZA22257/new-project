@@ -70,7 +70,7 @@ function SellerOverview() {
       )}
       <div className="panel p-5">
         <h2 className="font-sans text-lg font-bold">{tr('كيف تنحسب مستحقاتك؟', 'How payouts are calculated')}</h2>
-        <p className="mt-2 text-[15px] text-slate-700">
+        <p className="mt-2 text-[0.9375rem] text-slate-700">
           {tr(
             `المشتري يدفع لفزعة، وبعد ما يكتمل الطلب نخصم ${data.commissionPercent}% من قيمة البضاعة كعمولة ونحوّل الباقي (مع رسوم التوصيل إذا فيه) لحساب الآيبان المعتمد. مثلًا: بيع بقيمة 1,000 ريال ← تستلم ${formatNumber(1000 - data.commissionPercent * 10, locale)} ريال.`,
             `The buyer pays Fazaa. When the order completes, ${data.commissionPercent}% of the goods value is deducted as commission and the rest (plus any delivery fee) is transferred to your verified IBAN. Example: a SAR 1,000 sale → you receive SAR ${1000 - data.commissionPercent * 10}.`
@@ -356,7 +356,7 @@ function ImagesManager({ listing, onChange }) {
         {listing.images.map((img, idx) => (
           <div key={img.id} className="group relative overflow-hidden rounded-xl bg-ink-50">
             <img src={img.url} alt="" className="aspect-square w-full object-cover" />
-            {idx === 0 && <span className="absolute start-1 top-1 rounded bg-ink-900/80 px-1.5 text-[11px] font-bold text-white">{tr('الغلاف', 'Cover')}</span>}
+            {idx === 0 && <span className="absolute start-1 top-1 rounded bg-ink-900/80 px-1.5 text-[0.6875rem] font-bold text-white">{tr('الغلاف', 'Cover')}</span>}
             <div className="absolute inset-x-1 bottom-1 flex justify-between">
               <span className="flex gap-1">
                 <button type="button" className="rounded bg-white/90 p-1" onClick={() => move(idx, -1)} aria-label={tr('قدّم', 'Move earlier')}><ArrowUp className="size-3.5" /></button>

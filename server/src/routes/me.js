@@ -183,8 +183,11 @@ const addressSchema = z.object({
   address: optional(zText(1, 300)),
   // العنوان الوطني المختصر: نقبل الحروف الصغيرة والمسافات ونخزنه موحّد (RRRD2929)
   shortAddress: optional(z.string().transform((v) => v.replace(/[\s-]/g, '').toUpperCase()).pipe(z.string().regex(/^[A-Z]{4}[0-9]{4}$/))),
-});
-const addressView = (a) => ({ id: a.id, label: a.label, kind: a.kind, cityId: a.city_id, areaId: a.area_id, district: a.district, address: a.address, shortAddress: a.short_address });
+  // موقع العنوان على الخريطة (داخل السعودية)، والاثنين مع بعض أو ولا واحد
+  lat: optional(z.number().min(15).max(33)),
+  lng: optional(z.number().min(34).max(57)),
+}).refine((b) => (b.lat == null) === (b.lng == null), { path: ['lat'], message: 'invalid' });
+const addressView = (a) => ({ id: a.id, label: a.label, kind: a.kind, cityId: a.city_id, areaId: a.area_id, district: a.district, address: a.address, shortAddress: a.short_address, lat: a.lat, lng: a.lng });
 async function addressesOf(userId) {
   return (await sql`SELECT * FROM user_addresses WHERE user_id = ${userId} ORDER BY created_at`).map(addressView);
 }
@@ -202,8 +205,8 @@ r.post('/addresses', limits.write, validate({ body: addressSchema }), async (req
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM user_addresses WHERE user_id = ${req.user.id}`;
   if (n >= 10) throw new HttpError(409, 'addresses_limit');
   await sql`
-    INSERT INTO user_addresses (user_id, label, kind, city_id, area_id, district, address, short_address)
-    VALUES (${req.user.id}, ${b.label}, ${b.kind}, ${b.cityId}, ${b.areaId ?? null}, ${b.district ?? null}, ${b.address ?? null}, ${b.shortAddress ?? null})`;
+    INSERT INTO user_addresses (user_id, label, kind, city_id, area_id, district, address, short_address, lat, lng)
+    VALUES (${req.user.id}, ${b.label}, ${b.kind}, ${b.cityId}, ${b.areaId ?? null}, ${b.district ?? null}, ${b.address ?? null}, ${b.shortAddress ?? null}, ${b.lat ?? null}, ${b.lng ?? null})`;
   res.status(201).json({ addresses: await addressesOf(req.user.id) });
 });
 r.put('/addresses/:id', limits.write, validate({ params: z.object({ id: zId }), body: addressSchema }), async (req, res) => {
@@ -211,7 +214,7 @@ r.put('/addresses/:id', limits.write, validate({ params: z.object({ id: zId }), 
   await checkAddress(b);
   const rows = await sql`
     UPDATE user_addresses SET label = ${b.label}, kind = ${b.kind}, city_id = ${b.cityId}, area_id = ${b.areaId ?? null},
-      district = ${b.district ?? null}, address = ${b.address ?? null}, short_address = ${b.shortAddress ?? null}, updated_at = now()
+      district = ${b.district ?? null}, address = ${b.address ?? null}, short_address = ${b.shortAddress ?? null}, lat = ${b.lat ?? null}, lng = ${b.lng ?? null}, updated_at = now()
     WHERE id = ${req.v.params.id} AND user_id = ${req.user.id} RETURNING id`;
   if (!rows.count) throw notFound();
   res.json({ addresses: await addressesOf(req.user.id) });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, Home, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, Checkbox, ErrorAlert, Modal, Segmented, TextField, cx, useForm } from './ui.jsx';
@@ -8,6 +8,10 @@ import { useAuth } from '../lib/auth.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { useToast } from '../lib/toast.jsx';
 import { del, get, post, put } from '../lib/api.js';
+import { mapsLink } from '../lib/maps.js';
+
+// الخريطة (Leaflet) ما تتحمل إلا لما العميل يفتحها
+const MapPicker = lazy(() => import('./MapPicker.jsx'));
 
 const KIND_ICON = { home: Home, work: Briefcase, other: MapPin };
 
@@ -38,8 +42,13 @@ function AddressForm({ initial, onClose, onSaved }) {
     district: initial?.district || '',
     address: initial?.address || '',
     shortAddress: initial?.shortAddress || '',
+    spot: initial?.lat != null ? { lat: initial.lat, lng: initial.lng } : null,
   });
+  const [mapOpen, setMapOpen] = useState(initial?.lat != null);
   const city = cities.find((c) => c.id === Number(f.values.cityId));
+  // الخريطة تبدأ من الحي المختار، وإلا من المدينة
+  const place = [city?.areas?.find((a) => a.id === Number(f.values.areaId)), city].find((p) => p?.lat != null);
+  const spotCenter = place ? { lat: Number(place.lat), lng: Number(place.lng) } : null;
   const kinds = [
     { value: 'home', label: tr('البيت', 'Home') },
     { value: 'work', label: tr('الشغل', 'Work') },
@@ -56,6 +65,8 @@ function AddressForm({ initial, onClose, onSaved }) {
         district: v.areaId ? null : v.district.trim() || null,
         address: v.address.trim() || null,
         shortAddress: v.shortAddress.trim() || null,
+        lat: v.spot?.lat ?? null,
+        lng: v.spot?.lng ?? null,
       };
       return initial?.id ? put(`/me/addresses/${initial.id}`, body) : post('/me/addresses', body);
     });
@@ -93,6 +104,17 @@ function AddressForm({ initial, onClose, onSaved }) {
         </div>
         <TextField label={tr('العنوان التفصيلي', 'Detailed address')} hint={tr('ما يطلع لأي شركة إلا بعد ما تقبل طلبك.', 'Shown to a company only after it accepts your request.')} maxLength={300} value={f.values.address} onChange={f.set('address')} error={f.errors.address} />
         <TextField label={tr('العنوان الوطني المختصر (اختياري)', 'Short national address (optional)')} hint={tr('4 حروف و4 أرقام مثل RRRD2929 — تلقاه في تطبيق سبل أو توكلنا. يسهّل على الفني يوصلك.', '4 letters and 4 digits like RRRD2929, from the SPL or Tawakkalna app.')} dir="ltr" maxLength={10} autoComplete="off" value={f.values.shortAddress} onChange={f.set('shortAddress')} error={f.errors.shortAddress} />
+        {/* آخر شي: تحديد المكان على الخريطة (اختياري) */}
+        <div className="space-y-3">
+          <p className="label">{tr('الموقع على الخريطة (اختياري)', 'Location on the map (optional)')}</p>
+          {mapOpen ? (
+            <Suspense fallback={<div className="h-64 rounded-2xl bg-[var(--mist)]" />}>
+              <MapPicker value={f.values.spot} center={spotCenter} onChange={(spot) => f.setValues((s) => ({ ...s, spot }))} />
+            </Suspense>
+          ) : (
+            <Button variant="soft" size="sm" onClick={() => setMapOpen(true)}><MapPin className="size-4" /> {tr('حدد الموقع على الخريطة', 'Pick on the map')}</Button>
+          )}
+        </div>
       </form>
     </Modal>
   );
@@ -131,6 +153,7 @@ export function AddressBook() {
                 <div className="min-w-0 flex-1">
                   <p className="font-bold">{a.label}</p>
                   <p className="text-sm text-slate-600">{line(a)}</p>
+                  {a.lat != null && <a href={mapsLink(a)} target="_blank" rel="noopener noreferrer" className="link text-sm">{tr('الموقع في خرائط جوجل', 'Open in Google Maps')}</a>}
                 </div>
                 <button type="button" onClick={() => setEditing(a)} className="rounded-full p-2 text-slate-500 hover:bg-[var(--surface)] hover:text-brand-700" aria-label={tr('عدّل', 'Edit')}><Pencil className="size-4" /></button>
                 <button type="button" onClick={() => remove(a)} className="rounded-full p-2 text-slate-500 hover:bg-[var(--surface)] hover:text-rose-600" aria-label={tr('احذف', 'Delete')}><Trash2 className="size-4" /></button>

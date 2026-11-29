@@ -64,7 +64,7 @@ export default function QuoteCompare() {
         <p className="text-slate-600">{[city && L(city), formatDate(data.createdAt, locale)].filter(Boolean).join(tr('، ', ', '))}</p>
       </div>
       {!data.chosen && (
-        <p className="rounded-[22px] bg-brand-50 p-4 text-[15px] text-brand-900">
+        <p className="rounded-[22px] bg-brand-50 p-4 text-[0.9375rem] text-brand-900">
           {priced.length
             ? tr('قارن الأسعار والتقييمات، وبعدين اختر العرض الأنسب. باقي الشركات يوصلها إشعار تلقائيًا.', 'Compare prices and ratings, then choose. The other companies are notified automatically.')
             : tr('أرسلنا طلبك للشركات. العروض بتطلع هنا أول ما توصل، ويوصلك إشعار وإيميل.', 'Your request went out. Quotes appear here as they arrive, and you’ll get a notification and email.')}
@@ -110,7 +110,7 @@ export default function QuoteCompare() {
                         <p className="mt-1 text-xs text-slate-500">{diff > 0 ? tr(`أغلى من أرخص عرض بـ ${formatPrice(diff, locale)}`, `${formatPrice(diff, locale)} more than the cheapest`) : tr('أرخص عرض وصلك', 'The cheapest quote')}</p>
                       </>
                     )}
-                    {q.note && <p className="mt-2.5 rounded-2xl bg-slate-50 p-3 text-[15px] text-slate-700">{q.note}</p>}
+                    {q.note && <p className="mt-2.5 rounded-2xl bg-slate-50 p-3 text-[0.9375rem] text-slate-700">{q.note}</p>}
                   </>
                 ) : (
                   q.opensAt ? (

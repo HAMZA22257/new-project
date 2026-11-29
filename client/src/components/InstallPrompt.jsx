@@ -40,9 +40,10 @@ export default function InstallPrompt() {
   if (isInstalled) return null;
 
   const step = (n, children) => (
-    <li className="flex flex-wrap items-center gap-1.5">
+    <li className="flex items-start gap-1.5">
       <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">{n}</span>
-      {children}
+      {/* النص جنب الرقم دايمًا، ويلف تحت نفسه على الشاشات الضيقة */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</span>
     </li>
   );
   const shareIcon = <Share className="size-5 text-brand-700" aria-label={tr('زر المشاركة', 'Share button')} />;
@@ -70,10 +71,10 @@ export default function InstallPrompt() {
     >
       <div className="flex items-center gap-4">
         <img src="/brand/icon-192.png" alt="" width="64" height="64" className="size-16 shrink-0 rounded-2xl shadow-md ring-1 ring-[var(--line)]" />
-        <p className="text-[15px] text-slate-700">{tr('حطه في شاشتك الرئيسية ويفتح مثل التطبيق: أسرع، بملء الشاشة، وتوصلك الإشعارات — بدون تحميل من المتجر.', 'Add it to your home screen and it opens like an app: faster, full screen, with notifications — no app store needed.')}</p>
+        <p className="text-[0.9375rem] text-slate-700">{tr('حطه في شاشتك الرئيسية ويفتح مثل التطبيق: أسرع، بملء الشاشة، وتوصلك الإشعارات — بدون تحميل من المتجر.', 'Add it to your home screen and it opens like an app: faster, full screen, with notifications — no app store needed.')}</p>
       </div>
       {!canPrompt && (
-        <ol className="mt-4 space-y-3 rounded-2xl bg-[var(--mist)] p-4 text-[15px] text-slate-800">
+        <ol className="mt-4 space-y-3 rounded-2xl bg-[var(--mist)] p-4 text-[0.9375rem] text-slate-800">
           {browser === 'chrome' ? (
             <>
               {step(1, <>{tr('اضغط زر المشاركة', 'Tap the Share button')} {shareIcon} {tr('فوق جنب رابط الموقع', 'at the top, next to the address')}</>)}

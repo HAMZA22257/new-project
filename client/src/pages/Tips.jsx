@@ -28,7 +28,7 @@ export function ArticleBody({ text }) {
     else blocks.push({ type: 'p', text: line });
   }
   return (
-    <div className="space-y-4 text-[17px] leading-8 text-slate-700">
+    <div className="space-y-4 text-[1.0625rem] leading-8 text-slate-700">
       {blocks.map((b, i) => (
         <Fragment key={i}>
           {b.type === 'h' && <h2 className="pt-3 text-xl font-bold text-ink-700">{b.text}</h2>}

@@ -4,7 +4,7 @@ import { useParams, Link, useLocation, useSearchParams } from 'react-router-dom'
 import { safeHref } from '../lib/safeHref.js';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Share2, Sparkles, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
+  BadgeCheck, PhoneCall, MessageCircle, MapPin, Heart, Flag, Share2, Clock, Globe, Mail, ClipboardList, Calendar, Award, Wallet, Info, Star as StarIcon, ExternalLink, Eye, CircleCheck, ChevronLeft, Images, ShieldCheck, Zap, Palmtree, ShoppingBag, Check,
   Crown,
   Wrench,
   Moon,
@@ -123,7 +123,7 @@ function ReviewsSummary({ s }) {
   const v = isAr ? s.ar : s.en;
   return (
     <div className="mt-4 rounded-[22px] bg-[var(--mist)] p-4 ring-1 ring-[var(--line)]">
-      <p className="flex items-center gap-1.5 text-sm font-bold text-brand-800"><Sparkles className="size-4 text-amber-500" /> {tr('وش يقول العملاء', 'What customers say')}</p>
+      <p className="flex items-center gap-1.5 text-sm font-bold text-brand-800"><MessageCircle className="size-4 text-amber-500" /> {tr('وش يقول العملاء', 'What customers say')}</p>
       <p className="mt-1.5 leading-7 text-slate-700">{v.text}</p>
       {(v.pros?.length > 0 || v.cons?.length > 0) && (
         <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
@@ -131,7 +131,7 @@ function ReviewsSummary({ s }) {
           {v.cons?.map((x) => <span key={x} className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">• {x}</span>)}
         </div>
       )}
-      <p className="mt-2 text-[11px] text-slate-500">{tr(`ملخص تلقائي من ${arPlural(s.count, { one: 'تقييم حقيقي واحد', two: 'تقييمين حقيقيين', few: 'تقييمات حقيقية', many: 'تقييم حقيقي' }, locale)}`, `Auto-summary of ${s.count} real reviews`)}</p>
+      <p className="mt-2 text-[0.6875rem] text-slate-500">{tr(`ملخص تلقائي من ${arPlural(s.count, { one: 'تقييم حقيقي واحد', two: 'تقييمين حقيقيين', few: 'تقييمات حقيقية', many: 'تقييم حقيقي' }, locale)}`, `Auto-summary of ${s.count} real reviews`)}</p>
     </div>
   );
 }
@@ -217,7 +217,7 @@ function Reviews({ slug, company, summary, onReport }) {
                 {r.reply && (
                   <div className="mt-3 rounded-2xl bg-brand-50/70 p-3.5 ps-4 ring-1 ring-brand-100">
                     <p className="text-sm font-bold text-brand-800">{tr('رد الشركة', 'Company reply')}</p>
-                    <p className="mt-1 whitespace-pre-line text-[15px] text-slate-700">{r.reply}</p>
+                    <p className="mt-1 whitespace-pre-line text-[0.9375rem] text-slate-700">{r.reply}</p>
                   </div>
                 )}
               </li>
@@ -481,7 +481,7 @@ export default function CompanyPage({ mini = false }) {
     <div className="pb-28 lg:pb-0">
       {data.preview && (
         <div className="relative z-10 border-b border-amber-200 bg-amber-50">
-          <div className="container-page flex items-center gap-2 py-2.5 text-[15px] text-amber-900">
+          <div className="container-page flex items-center gap-2 py-2.5 text-[0.9375rem] text-amber-900">
             <Eye className="size-5 shrink-0" />
             {data.hiddenNoServices
               ? tr('معاينة: الصفحة مخفية عن الناس لأن الشركة ما تقدم أي خدمة حاليًا. أضف خدمة وحدة على الأقل وترجع تطلع.', 'Preview: this page is hidden because the company offers no services. Add at least one service to show it again.')
@@ -505,7 +505,7 @@ export default function CompanyPage({ mini = false }) {
               <Avatar src={c.logo} name={c.name} size="size-20 sm:size-24" className="rounded-[24px] text-3xl shadow-[var(--shadow-float)] ring-4 ring-[var(--surface)]" />
               <div className="min-w-0">
                 <h1 className="h-section">{c.name}</h1>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[15px]">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.9375rem]">
                   {c.ratingCount > 0 ? (
                     <a href="#reviews" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1 ring-1 ring-[var(--line)] transition hover:ring-accent-400">
                       <StarIcon className="size-4 fill-accent-400 text-accent-400" />
@@ -588,7 +588,7 @@ export default function CompanyPage({ mini = false }) {
 
           {params.get('from') === 'campaign' && <CampaignMute companyId={c.id} />}
           {params.get('invite') === '1' && !user && (
-            <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-[15px] font-semibold text-brand-800 ring-1 ring-brand-100">
+            <p className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-brand-50 px-4 py-3 text-[0.9375rem] font-semibold text-brand-800 ring-1 ring-brand-100">
               🎁 {tr(`${c.name} عازمتك على فزعة — سجّل الحين وخذ 50 نقطة هدية`, `${c.name} invited you to Fazaa — sign up and get 50 points`)}
               <Link to={`/register?next=${encodeURIComponent(`/companies/${c.slug}`)}`} className="link">{tr('سجّل', 'Sign up')}</Link>
             </p>
@@ -609,7 +609,7 @@ export default function CompanyPage({ mini = false }) {
 
       {c.vacationUntil && (
         <div className="container-page mt-4">
-          <p className="flex flex-wrap items-center gap-2 rounded-[22px] bg-amber-50 px-4 py-3 text-[15px] text-amber-900 ring-1 ring-amber-200">
+          <p className="flex flex-wrap items-center gap-2 rounded-[22px] bg-amber-50 px-4 py-3 text-[0.9375rem] text-amber-900 ring-1 ring-amber-200">
             <Palmtree className="size-5 shrink-0" />
             <b>{tr(`الشركة في إجازة لين ${formatDate(c.vacationUntil, locale)}`, `On vacation until ${formatDate(c.vacationUntil, locale)}`)}</b>
             <span>{c.vacationNote || tr('الطلبات موقفة لين ترجع. تقدر تحفظها وترجع لها بعدين.', 'Requests are paused until they return. Save them and come back later.')}</span>
@@ -621,7 +621,7 @@ export default function CompanyPage({ mini = false }) {
       <nav className="sticky top-[var(--header-h)] z-10 border-b border-[var(--line)] bg-[color-mix(in_oklab,var(--color-canvas)_97%,transparent)] lg:bg-[color-mix(in_oklab,var(--color-canvas)_88%,transparent)] lg:backdrop-blur" aria-label={tr('أقسام الصفحة', 'Page sections')}>
         <div className="container-page no-scrollbar flex gap-1 overflow-x-auto py-2">
           {sections.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="shrink-0 rounded-full px-4 py-2 text-[15px] font-semibold text-slate-600 transition hover:bg-[var(--surface)] hover:text-slate-900">{label}</a>
+            <a key={id} href={`#${id}`} className="shrink-0 rounded-full px-4 py-2 text-[0.9375rem] font-semibold text-slate-600 transition hover:bg-[var(--surface)] hover:text-slate-900">{label}</a>
           ))}
         </div>
       </nav>
@@ -658,7 +658,7 @@ export default function CompanyPage({ mini = false }) {
                                 <li key={p.id}>
                                   <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
                                     {p.label && <span className="text-sm text-slate-500">{p.label}: </span>}
-                                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[15px] font-bold tabular-nums text-brand-800">{priceLabel(p, locale)}</span>
+                                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[0.9375rem] font-bold tabular-nums text-brand-800">{priceLabel(p, locale)}</span>
                                     {canRequest && p.instant && (
                                       <Button size="sm" onClick={() => setInstant({ o, p })} aria-label={tr(`احجز الحين ${[o.title, p.label].filter(Boolean).join(' — ')}`, `Book now ${o.title}`)}>
                                         <Zap className="size-4" aria-hidden="true" /> {tr('احجز الحين', 'Book now')}
@@ -711,7 +711,7 @@ export default function CompanyPage({ mini = false }) {
             {!c.phone && !c.whatsapp && !c.email && (
               // الأرقام مخفية (التواصل داخل فزعة): نشرح ليش ونفتح الطلب
               <div className="space-y-3">
-                <p className="text-[15px] text-slate-600">{tr('اطلب الخدمة وكلّم الشركة من محادثة الطلب داخل فزعة — مبلغك محفوظ لين يخلص الشغل، والضمان يشتغل.', 'Request the service and chat with the company inside Fazaa — your payment is held until the job is done, and the guarantee applies.')}</p>
+                <p className="text-[0.9375rem] text-slate-600">{tr('اطلب الخدمة وكلّم الشركة من محادثة الطلب داخل فزعة — مبلغك محفوظ لين يخلص الشغل، والضمان يشتغل.', 'Request the service and chat with the company inside Fazaa — your payment is held until the job is done, and the guarantee applies.')}</p>
                 {canRequest && <Button className="w-full" onClick={() => setRequestOpen(true)}>{tr('اطلب الخدمة', 'Request the service')}</Button>}
               </div>
             )}
@@ -724,7 +724,7 @@ export default function CompanyPage({ mini = false }) {
                 </span>
               </a>
             )}
-            <ul className="mt-3 space-y-1 text-[15px]">
+            <ul className="mt-3 space-y-1 text-[0.9375rem]">
               {c.whatsapp && (
                 <li>
                   <a href={whatsappHref(c.whatsapp, waText)} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent(slug, 'whatsapp')} className="flex items-center gap-2.5 rounded-xl px-2 py-2 transition hover:bg-slate-50 hover:text-brand-700">
@@ -761,7 +761,7 @@ export default function CompanyPage({ mini = false }) {
               <h2 className="font-sans text-lg font-bold">{tr('ساعات العمل', 'Working hours')}</h2>
               <span className="text-xs text-slate-500">{tr('بتوقيت الرياض', 'Riyadh time')}</span>
             </div>
-            <ul className="space-y-0.5 text-[15px]">
+            <ul className="space-y-0.5 text-[0.9375rem]">
               {[0, 1, 2, 3, 4, 5, 6].map((d) => {
                 const h = data.hours.find((x) => x.day === d);
                 const today = d === todayIdx;
@@ -790,7 +790,7 @@ export default function CompanyPage({ mini = false }) {
                   <LocationMap lat={c.lat} lng={c.lng} label={c.name} className="fazaa-map h-48 w-full" />
                 </Suspense>
               </WhenVisible>
-              <a href={`https://www.google.com/maps?q=${c.lat},${c.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 px-5 py-3 text-[15px] font-semibold text-brand-700 transition hover:bg-slate-50">
+              <a href={`https://www.google.com/maps?q=${c.lat},${c.lng}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-2 px-5 py-3 text-[0.9375rem] font-semibold text-brand-700 transition hover:bg-slate-50">
                 <span className="flex items-center gap-2"><MapPin className="size-4.5" /> {tr('افتح الموقع في الخرائط', 'Open in Maps')}</span>
                 <ExternalLink className="size-4" />
               </a>
@@ -799,7 +799,7 @@ export default function CompanyPage({ mini = false }) {
 
           <section className="panel p-5">
             <h2 className="mb-4 font-sans text-lg font-bold">{tr('بيانات الشركة', 'Company details')}</h2>
-            <dl className="space-y-3 text-[15px]">
+            <dl className="space-y-3 text-[0.9375rem]">
               {c.legalName && (
                 <div>
                   <dt className="text-sm text-slate-500">{tr('الاسم الرسمي في السجل', 'Registered name')}</dt>

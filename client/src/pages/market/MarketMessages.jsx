@@ -141,14 +141,14 @@ function ThreadView({ id }) {
             </p>
           ) : (
             <div key={m.id} className={cx('flex', m.mine ? 'justify-end' : 'justify-start')}>
-              <div className={cx('group max-w-[82%] rounded-[20px] px-3.5 py-2.5 text-[15px] leading-relaxed shadow-sm', m.mine ? 'rounded-ee-md bg-brand-600 text-white' : 'rounded-es-md bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]')}>
+              <div className={cx('group max-w-[82%] rounded-[20px] px-3.5 py-2.5 text-[0.9375rem] leading-relaxed shadow-sm', m.mine ? 'rounded-ee-md bg-brand-600 text-white' : 'rounded-es-md bg-[var(--surface)] text-slate-800 ring-1 ring-[var(--line)]')}>
                 {m.photo && (
                   <a href={m.photo} target="_blank" rel="noopener noreferrer" className="-mx-1 mb-1 block overflow-hidden rounded-2xl">
                     <img src={`${m.photo}?size=thumb`} alt={tr('صورة في المحادثة', 'Photo in the conversation')} loading="lazy" className="max-h-64 w-full object-cover" />
                   </a>
                 )}
                 {m.hidden ? <span className="italic opacity-70">{tr('الإدارة خبّت هذي الرسالة', 'Hidden by the admin')}</span> : m.body ? <span className="whitespace-pre-line break-words">{m.body}</span> : null}
-                <span className={cx('mt-0.5 flex items-center gap-2 text-[11px]', m.mine ? 'text-white/70' : 'text-slate-500')}>
+                <span className={cx('mt-0.5 flex items-center gap-2 text-[0.6875rem]', m.mine ? 'text-white/70' : 'text-slate-500')}>
                   {formatDateTime(m.createdAt, locale)}
                   {!m.mine && !m.hidden && t.side !== 'admin' && (
                     <button type="button" onClick={() => setReportId(m.id)} className="opacity-0 transition group-hover:opacity-100 focus:opacity-100" aria-label={tr('بلّغ عن الرسالة', 'Report message')}>

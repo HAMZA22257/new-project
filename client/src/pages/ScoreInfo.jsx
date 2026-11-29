@@ -28,7 +28,7 @@ export default function ScoreInfo() {
           <li key={en} className="panel flex gap-4 p-5">
             <span className="flex size-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-50 font-black text-brand-800">
               <span className="text-xl tabular-nums">{pts}</span>
-              <span className="text-[10px] font-semibold">{tr('نقطة', 'pts')}</span>
+              <span className="text-[0.625rem] font-semibold">{tr('نقطة', 'pts')}</span>
             </span>
             <div>
               <h2 className="text-lg font-bold">{tr(ar, en)}</h2>

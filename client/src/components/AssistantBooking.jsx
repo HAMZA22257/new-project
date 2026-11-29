@@ -41,7 +41,7 @@ export default function AssistantBooking({ slug, order, onClose, onSent, onNavig
           </>
         }
       >
-        <p className="text-[15px] text-slate-700">
+        <p className="text-[0.9375rem] text-slate-700">
           {c?.vacationUntil
             ? tr('الشركة في إجازة الحين — اختر شركة ثانية من القائمة، أو شوف صفحتها.', 'This company is on leave — pick another one from the list, or see its page.')
             : tr('الشركة ما تستقبل طلبات من هنا الحين — اختر شركة ثانية من القائمة، أو شوف صفحتها.', 'This company isn’t taking requests here right now — pick another one, or see its page.')}

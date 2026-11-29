@@ -321,7 +321,7 @@ export function AdminCities() {
         </section>
       )}
       <div className="card overflow-x-auto" tabIndex={0}>
-        <table className="w-full min-w-[560px] text-[15px]">
+        <table className="w-full min-w-[560px] text-[0.9375rem]">
           <thead className="bg-slate-50 text-sm text-slate-600">
             <tr>
               <th className="px-4 py-3 text-start font-semibold">{tr('المدينة', 'City')}</th>

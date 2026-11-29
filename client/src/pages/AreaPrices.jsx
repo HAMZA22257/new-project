@@ -43,7 +43,7 @@ export default function AreaPrices() {
           <PriceGuide service={service} city={city} area={area} />
           <section className="panel p-5 sm:p-6">
             <h2 className="font-bold">{tr('وش يأثر على السعر؟', 'What affects the price?')}</h2>
-            <ul className="mt-3 list-disc space-y-1.5 ps-5 text-[15px] text-slate-600">
+            <ul className="mt-3 list-disc space-y-1.5 ps-5 text-[0.9375rem] text-slate-600">
               <li>{tr('حجم الشغل وعدد القطع أو الغرف.', 'The size of the job and number of units or rooms.')}</li>
               <li>{tr('القطع والمواد: من الشركة أو منك.', 'Parts and materials: supplied by the company or by you.')}</li>
               <li>{tr('الموعد: الطلب العاجل وآخر الليل أغلى غالبًا.', 'Timing: urgent and late-night jobs usually cost more.')}</li>
@@ -62,7 +62,7 @@ export default function AreaPrices() {
         <aside className="space-y-4">
           <section className="panel p-5">
             <p className="font-bold">{tr('تبي سعر دقيق لبيتك؟', 'Want an exact price?')}</p>
-            <p className="mt-1 text-[15px] text-slate-600">{tr('اطلب عروض أسعار من الشركات اللي تخدم حيك وقارن بينها — ببلاش.', 'Get quotes from companies serving your district and compare — free.')}</p>
+            <p className="mt-1 text-[0.9375rem] text-slate-600">{tr('اطلب عروض أسعار من الشركات اللي تخدم حيك وقارن بينها — ببلاش.', 'Get quotes from companies serving your district and compare — free.')}</p>
             <Button to={`/services/${service.slug}/${city.slug}?area=${area.slug}`} className="mt-4 w-full"><SearchIcon className="size-4.5" /> {tr('شوف الشركات واطلب سعر', 'See companies & get quotes')}</Button>
           </section>
           <AreaPriceLinks service={service} city={city} current={area.slug} />

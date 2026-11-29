@@ -179,7 +179,7 @@ async function welcomeMenu(en, role) {
   const { topics } = await knowledgeBase();
   const fits = (tp) =>
     // العميل: بدون قسم «للشركات» (تسجيل الشركات والباقات) — يخص أصحاب الشركات بس
-    !(role === 'customer' && tp.cat === 'business') &&
+    !(!['company', 'staff', 'admin'].includes(role) && tp.cat === 'business') &&
     (tp.aud === 'all' || (role === 'company' ? tp.aud === 'company' : role === 'staff' ? tp.aud === 'staff' : tp.aud === 'customer'));
   return CATEGORIES.map((c) => ({
     id: c.id,
@@ -1350,7 +1350,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const km = matchTopic(kbase.prepared, text, { role });
   const top = km.best;
   // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
-  const faqMine = role === 'customer' ? faqItems.filter((it) => it.audience !== 'companies') : faqItems;
+  const faqMine = ['company', 'staff', 'admin'].includes(role) ? faqItems : faqItems.filter((it) => it.audience !== 'companies');
   const faq = faqMatch(tokens, faqMine, t);
   const wantsPrice = has(words, PRICE);
   const urgent = has(words, URGENT) || danger;

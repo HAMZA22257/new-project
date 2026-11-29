@@ -36,7 +36,7 @@ export default function QuotePrint() {
       <div className="mx-auto mb-4 flex max-w-[210mm] justify-end gap-2 px-4 print:hidden">
         <Button onClick={() => window.print()}><Printer className="size-4.5" /> {tr('اطبع أو احفظ PDF', 'Print or save as PDF')}</Button>
       </div>
-      <article className="quote-sheet mx-auto max-w-[210mm] bg-white p-8 text-[14px] leading-relaxed text-ink-700 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] sm:rounded-[24px] sm:p-12 print:max-w-none print:rounded-none print:p-0 print:shadow-none print:ring-0">
+      <article className="quote-sheet mx-auto max-w-[210mm] bg-white p-8 text-[0.875rem] leading-relaxed text-ink-700 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] sm:rounded-[24px] sm:p-12 print:max-w-none print:rounded-none print:p-0 print:shadow-none print:ring-0">
         <header className="flex items-start justify-between gap-6 border-b-4 border-brand-500 pb-6">
           <div className="flex items-center gap-4">
             <Avatar src={r.company.logo} name={r.company.name} size="size-16" className="rounded-2xl" />
@@ -70,7 +70,7 @@ export default function QuotePrint() {
           </div>
         </section>
 
-        <table className="mt-6 w-full border-collapse text-[14px]">
+        <table className="mt-6 w-full border-collapse text-[0.875rem]">
           <thead>
             <tr className="bg-brand-600 text-white">
               <th className="rounded-s-xl px-3 py-2.5 text-start font-bold">#</th>

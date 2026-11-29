@@ -157,7 +157,7 @@ export default function Now() {
               type="button"
               aria-pressed={s.id === service?.id}
               onClick={() => set({ service: s.slug })}
-              className={cx('inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[15px] font-semibold transition', s.id === service?.id ? 'bg-coral-600 text-white shadow-[0_10px_20px_-12px] shadow-coral-500' : 'bg-[var(--surface)] text-slate-700 ring-1 ring-[var(--line)] hover:ring-coral-300')}
+              className={cx('inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-[0.9375rem] font-semibold transition', s.id === service?.id ? 'bg-coral-600 text-white shadow-[0_10px_20px_-12px] shadow-coral-500' : 'bg-[var(--surface)] text-slate-700 ring-1 ring-[var(--line)] hover:ring-coral-300')}
             >
               <Icon name={s.icon} className="size-5" /> {L(s)}
             </button>
@@ -181,7 +181,7 @@ export default function Now() {
         {anyTime && results.length > 0 && (
           <p className="mt-4 text-sm text-slate-500">{tr('تشوف الحين كل الشركات، حتى اللي مسكّرة.', 'Showing all companies, including those closed now.')} <button type="button" className="link" onClick={() => setAnyTime(false)}>{tr('الفاتحة الحين بس', 'Open now only')}</button></p>
         )}
-        <p className="mt-8 rounded-2xl bg-red-50 p-4 text-[15px] text-red-900">
+        <p className="mt-8 rounded-2xl bg-red-50 p-4 text-[0.9375rem] text-red-900">
           {tr('في الحالات الخطيرة (حادث، حريق، إصابة) اتصل على الطوارئ الموحّد', 'In a dangerous situation (accident, fire, injury), call the unified emergency number')} <a href="tel:911" className="font-bold underline underline-offset-4">911</a>.
         </p>
       </div>

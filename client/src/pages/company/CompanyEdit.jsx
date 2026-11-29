@@ -529,7 +529,7 @@ function WhatsappVerification({ company: c, request, onRequest, busy, auto }) {
     return (
       <div className="mt-4 space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
         <p className="font-semibold text-slate-900">{tr('آخر خطوة: أرسل الرسالة من الواتساب', 'Last step: send the message on WhatsApp')}</p>
-        <ol className="list-decimal space-y-1 ps-5 text-[15px] text-slate-700">
+        <ol className="list-decimal space-y-1 ps-5 text-[0.9375rem] text-slate-700">
           <li>
             {tr('اضغط الزر وأرسل الرسالة الجاهزة مثل ما هي', 'Tap the button and send the ready message as is')}{' '}
             <strong>{tr('من نفس الرقم المسجل', 'from the registered number')}</strong> <bdi dir="ltr">{displayPhone(request.phone)}</bdi>.
@@ -574,7 +574,7 @@ function WhatsappVerification({ company: c, request, onRequest, busy, auto }) {
           )}
         </Alert>
       ) : (
-        <p className="text-[15px] text-slate-700">
+        <p className="text-[0.9375rem] text-slate-700">
           {auto
             ? tr(
                 'وثّق رقمك برسالة واتساب وحدة: نعطيك رمز، وترسله من رقم شركتك لواتساب فزعة، ويتوثّق تلقائيًا خلال ثواني.',
@@ -726,7 +726,7 @@ export function Verification({ data }) {
             </div>
             {c.crVerified ? <Badge tone="green" icon={CheckCircle2}>{tr('موثّق', 'Verified')}</Badge> : <Badge tone="amber" icon={Clock3}>{tr('ينتظر التحقق', 'Pending')}</Badge>}
           </div>
-          <p className="mt-4 text-[15px] text-slate-700">
+          <p className="mt-4 text-[0.9375rem] text-slate-700">
             {c.crVerified
               ? c.crVerifyMethod === 'wathq'
                 ? tr(`تحققنا عن طريق منصة واثق الرسمية بتاريخ ${formatDate(c.crVerifiedAt, locale)}.`, `Verified via the official Wathq platform on ${formatDate(c.crVerifiedAt, locale)}.`)
@@ -745,7 +745,7 @@ export function Verification({ data }) {
                 {c.documents.map((d) => {
                   const [ar, en, toneName] = DOC_STATUS[d.status] || [d.status, d.status, 'slate'];
                   return (
-                    <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-[15px]">
+                    <li key={d.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-[0.9375rem]">
                       <FileText className="size-5 text-slate-400" aria-hidden="true" />
                       <a href={`/api/company/documents/${d.id}`} target="_blank" rel="noopener noreferrer" className="link">
                         {d.mime === 'application/pdf' ? 'PDF' : tr('صورة', 'Image')} · {formatDate(d.createdAt, locale)}
@@ -818,7 +818,7 @@ export function Verification({ data }) {
               ))}
             </div>
           ) : (
-            <p className="mt-4 text-[15px] text-slate-700">{tr('الرقم أرضي أو موحد، عشان كذا فريقنا بيتحقق منه باتصال وقت المراجعة.', 'Landline and unified (920) numbers are verified by our team with a phone call.')}</p>
+            <p className="mt-4 text-[0.9375rem] text-slate-700">{tr('الرقم أرضي أو موحد، عشان كذا فريقنا بيتحقق منه باتصال وقت المراجعة.', 'Landline and unified (920) numbers are verified by our team with a phone call.')}</p>
           ))}
       </section>
 

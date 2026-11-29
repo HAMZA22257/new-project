@@ -90,7 +90,7 @@ export default function BulkPhotos() {
           <span className="market-icon size-12"><Images className="size-6" /></span>
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold">{tr('أضف صور كذا إعلان مرة وحدة', 'Add photos to many listings at once')}</h2>
-            <p className="mt-1 text-[15px] text-slate-600">{tr('حط الصور في خانة كل إعلان، أو اختر كل الصور مرة وحدة ونوزعها لوحدنا: سمّ الصورة برقم الإعلان (مثل 125.jpg) أو بكلمات من عنوانه.', 'Drop photos on each listing, or pick them all and we sort them by name: use the listing number (e.g. 125.jpg) or words from its title.')}</p>
+            <p className="mt-1 text-[0.9375rem] text-slate-600">{tr('حط الصور في خانة كل إعلان، أو اختر كل الصور مرة وحدة ونوزعها لوحدنا: سمّ الصورة برقم الإعلان (مثل 125.jpg) أو بكلمات من عنوانه.', 'Drop photos on each listing, or pick them all and we sort them by name: use the listing number (e.g. 125.jpg) or words from its title.')}</p>
           </div>
         </div>
         <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--line)] px-4 py-6 font-semibold text-slate-600 transition hover:border-brand-400 hover:text-brand-700">

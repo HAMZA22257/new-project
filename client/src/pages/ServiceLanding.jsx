@@ -18,14 +18,14 @@ import { useCatalog } from '../lib/catalog.js';
 import { get, toQuery } from '../lib/api.js';
 import { arCount, formatNumber } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
-import { useIsCustomer } from '../lib/auth.jsx';
+import { useHideBusiness } from '../lib/auth.jsx';
 
 /** صفحة "خدمة في مدينة" (مثل: سباكة في الرياض) — صفحة ثابتة الرابط لمحركات البحث، فيها الشركات وروابط المدن والخدمات القريبة */
 export default function ServiceLanding() {
   const params = useParams();
   const { tr, L, locale } = useI18n();
   const { serviceBySlug, cityBySlug, cities, isLoading } = useCatalog();
-  const customer = useIsCustomer();
+  const customer = useHideBusiness();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   // ?area= من صفحة أسعار الحي: يختار الحي مباشرة

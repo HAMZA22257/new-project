@@ -40,7 +40,7 @@ function Tag({ map, value }) {
 function Table({ head, children, min = 720 }) {
   return (
     <div className="card overflow-x-auto" tabIndex={0}>
-      <table className="w-full text-[15px]" style={{ minWidth: min }}>
+      <table className="w-full text-[0.9375rem]" style={{ minWidth: min }}>
         <thead className="bg-slate-50 text-sm text-slate-600">
           <tr>{head.map((h) => <th key={h} className="px-4 py-3 text-start font-semibold">{h}</th>)}</tr>
         </thead>
@@ -1204,7 +1204,7 @@ function AdminThread() {
       </div>
       <ul className="space-y-2">
         {t.messages.map((m) => (
-          <li key={m.id} className={cx('rounded-xl p-3 text-[15px]', m.side === 'system' ? 'bg-ink-50 text-center text-sm' : m.side === 'buyer' ? 'bg-white ring-1 ring-ink-100' : 'bg-brand-50')}>
+          <li key={m.id} className={cx('rounded-xl p-3 text-[0.9375rem]', m.side === 'system' ? 'bg-ink-50 text-center text-sm' : m.side === 'buyer' ? 'bg-white ring-1 ring-ink-100' : 'bg-brand-50')}>
             {m.side === 'system' ? systemMessageText(m.body, m.orderRef, tr) : (
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">

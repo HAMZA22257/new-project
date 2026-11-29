@@ -12,7 +12,7 @@ import { config } from '../config.js';
   الملف ZIP فيه ملفات XML (معيار Office Open XML) — يفتح في Excel وGoogle Sheets وNumbers.
 */
 
-const COLORS = { mint: 'FF12B76A', brand: 'FF0F9B5A', ink: 'FF1F2A24', muted: 'FF5F6B62', faint: 'FF8A968E', line: 'FFE3EAE6', soft: 'FFF5FBF8', mintSoft: 'FFE7F8EF', sunSoft: 'FFFFF6D6', sunInk: 'FF8A6400', zebra: 'FFFAFDFB', white: 'FFFFFFFF' };
+const COLORS = { mint: 'FF6B9071', brand: 'FF375534', ink: 'FF1F2A24', muted: 'FF5F6B62', faint: 'FF8A968E', line: 'FFE3EAE6', soft: 'FFF4F8EE', mintSoft: 'FFE7F8EF', sunSoft: 'FFFFF6D6', sunInk: 'FF8A6400', zebra: 'FFFAFDFB', white: 'FFFFFFFF' };
 const FONT = 'Arial';
 
 // ——— أدوات XML ———

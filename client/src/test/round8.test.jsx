@@ -53,7 +53,7 @@ describe('chat inside a request', () => {
   it('attaches a photo and sends it as a form', async () => {
     vi.mocked(get).mockResolvedValue({ canSend: true, messages: [] });
     const { container } = renderChat({ r: { ref: 'R200', company: { name: 'شركة' } }, side: 'customer' });
-    expect(screen.getByText('ما فيه رسايل للحين. اكتب أول رسالة تحت.')).toBeInTheDocument();
+    expect(screen.getByText('ما فيه رسايل للحين. اكتب أول رسالة تحت')).toBeInTheDocument();
     await screen.findByPlaceholderText('اكتب رسالتك…');
     const file = new File(['x'], 'leak.jpg', { type: 'image/jpeg' });
     await userEvent.upload(container.querySelector('input[type="file"]'), file);

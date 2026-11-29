@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, Sparkles, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, Volume2, Wallet, X } from 'lucide-react';
+import { ArrowUpLeft, ArrowUpRight, Briefcase, Camera, ChevronDown, ClipboardList, Gift, LifeBuoy, Maximize2, Mic, Minimize2, RotateCcw, Search, SendHorizontal, ShieldCheck, MessageCircle, Star, ThumbsDown, ThumbsUp, Trash2, UserRound, Volume2, Wallet, X } from 'lucide-react';
 import { Avatar, cx } from './ui.jsx';
 import { ScoreBadge } from './FazaaScore.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -104,7 +104,7 @@ function TopicMenu({ menu, onAsk }) {
       <p className="px-2 pb-1.5 pt-1 text-xs font-bold text-slate-500">{tr('اسألني عن:', 'Ask me about:')}</p>
       <ul className="space-y-1">
         {menu.map((c) => {
-          const IconC = CATEGORY_ICONS[c.icon] || Sparkles;
+          const IconC = CATEGORY_ICONS[c.icon] || MessageCircle;
           const isOpen = open === c.id;
           return (
             <li key={c.id}>
@@ -116,7 +116,7 @@ function TopicMenu({ menu, onAsk }) {
               {isOpen && (
                 <div className="flex flex-wrap gap-1.5 px-2 pb-2 pt-1">
                   {c.questions.map((q) => (
-                    <button key={q} type="button" onClick={() => onAsk(q)} className="rounded-full bg-[var(--mist)] px-3 py-1.5 text-start text-[13px] font-semibold text-slate-700 ring-1 ring-[var(--line)] transition hover:bg-brand-50 hover:text-brand-800 hover:ring-brand-200">
+                    <button key={q} type="button" onClick={() => onAsk(q)} className="rounded-full bg-[var(--mist)] px-3 py-1.5 text-start text-[0.8125rem] font-semibold text-slate-700 ring-1 ring-[var(--line)] transition hover:bg-brand-50 hover:text-brand-800 hover:ring-brand-200">
                       {q}
                     </button>
                   ))}
@@ -357,7 +357,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
     >
       <header className="flex items-center gap-3 border-b border-[var(--line)] bg-[linear-gradient(135deg,var(--color-brand-50),var(--surface))] px-4 py-3">
         <span className="relative flex size-10 items-center justify-center rounded-full bg-brand-600 text-white" aria-hidden="true">
-          <Sparkles className="size-5" />
+          <MessageCircle className="size-5" />
           <span className="absolute -bottom-0.5 -end-0.5 size-3 rounded-full bg-emerald-400 ring-2 ring-white" />
         </span>
         <div className="min-w-0 flex-1">
@@ -381,7 +381,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
       <div ref={listRef} className="chat-list flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4" aria-live="polite">
         {messages.map((m) =>
           m.role === 'user' ? (
-            <div key={m.id} className="chat-in ms-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl rounded-ee-md bg-brand-600 px-3.5 py-2 text-[15px] text-white shadow-sm">
+            <div key={m.id} className="chat-in ms-auto w-fit max-w-[85%] whitespace-pre-line rounded-2xl rounded-ee-md bg-brand-600 px-3.5 py-2 text-[0.9375rem] text-white shadow-sm">
               {m.photo && <img src={m.photo} alt="" className="-mx-1 mb-1.5 max-h-48 rounded-xl object-cover" onError={(e) => e.currentTarget.remove()} />}
               {m.voice && <VoiceNote voice={m.voice} mine />}
               {m.pending ? <span className="text-sm text-white/80">{tr('أسمع البصمة…', 'Listening…')}</span> : m.voice ? m.text && <span className="block text-sm text-white/90">«{m.text}»</span> : m.text}
@@ -390,7 +390,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
             <div key={m.id} className={cx('chat-in relative space-y-2 ps-9', wide ? 'max-w-[84%]' : 'max-w-[96%]')}>
               {/* صورة المساعد جنب رده (مثل تطبيقات الشات) */}
               <img src="/brand/icon-192.png" alt="" width="28" height="28" className="absolute start-0 top-0.5 size-7 rounded-full shadow-sm ring-1 ring-[var(--line)]" />
-              <p className={cx('w-fit rounded-2xl rounded-ss-md px-3.5 py-2.5 text-[15px] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
+              <p className={cx('w-fit rounded-2xl rounded-ss-md px-3.5 py-2.5 text-[0.9375rem] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
                 <RichText text={m.text} />
                 {!m.error && typeof window !== 'undefined' && 'speechSynthesis' in window && (
                   <button type="button" onClick={() => speak(m.text, locale)} className="ms-1.5 inline-flex align-middle text-slate-500 hover:text-brand-700" aria-label={tr('اسمع الرد', 'Listen to the reply')}>

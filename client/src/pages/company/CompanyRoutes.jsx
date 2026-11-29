@@ -2,7 +2,7 @@ import { Suspense, useState } from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  LayoutDashboard, Package, ShieldCheck, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, Sparkles, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
+  LayoutDashboard, Package, ShieldCheck, ClipboardList, Tags, Image, Building2, Clock, BadgeCheck, Star, Eye, PhoneCall, MessageCircle, Heart, FileCheck2, Search, Send, Globe, CreditCard, Store, Check, ArrowLeft, ArrowRight, CalendarDays, Gauge, HardHat, Contact, Megaphone, MessageCircleQuestion,
 } from 'lucide-react';
 import { BarChart, CompanyStatus, DashboardShell, ProgressRing, Sparkline } from '../../components/Dashboard.jsx';
 import { CountUp } from '../../components/Motion.jsx';
@@ -84,7 +84,7 @@ function CrDispute({ crNumber, onSent }) {
   }
   return (
     <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
-      <p className="text-[15px] text-amber-900">{tr('السجل هذا مسجّل باسم حساب ثاني. إذا هو سجل منشأتك فعلًا، أثبت ملكيتك وترجع لك.', 'This CR is registered to another account. If it really is your business, prove it and it comes back to you.')}</p>
+      <p className="text-[0.9375rem] text-amber-900">{tr('السجل هذا مسجّل باسم حساب ثاني. إذا هو سجل منشأتك فعلًا، أثبت ملكيتك وترجع لك.', 'This CR is registered to another account. If it really is your business, prove it and it comes back to you.')}</p>
       {!open ? (
         <Button size="sm" variant="secondary" className="mt-3" onClick={() => setOpen(true)}>{tr('هذا السجل لي', 'This CR is mine')}</Button>
       ) : (
@@ -401,7 +401,7 @@ function StatusPanel({ company, completeness }) {
         <ProgressRing value={(done / entries.length) * 100} label={tr(`اكتمل ${done} من ${entries.length}`, `${done} of ${entries.length} done`)} />
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold">{individual ? tr('كمّل ملفك وانشره', 'Complete your profile and go live') : tr('كمّل ملف شركتك وانشره', 'Complete your profile and go live')}</h2>
-          <p className="mt-1 text-[15px] text-slate-600">
+          <p className="mt-1 text-[0.9375rem] text-slate-600">
             {completeness.ready
               ? tr('ملفك جاهز! انشره وتطلع شركتك للعملاء على طول.', 'Your profile is ready — publish it and go live right away.')
               : tr(`باقي ${entries.length - done} ${entries.length - done === 1 ? 'خطوة' : 'خطوات'} — كل خطوة تاخذ دقيقة.`, `${entries.length - done} steps left — each takes about a minute.`)}
@@ -418,7 +418,7 @@ function StatusPanel({ company, completeness }) {
             <Link
               to={STEP_LINKS[k] || '/company/profile'}
               className={cx(
-                'group flex items-center gap-3 rounded-2xl px-3.5 py-3 text-[15px] transition',
+                'group flex items-center gap-3 rounded-2xl px-3.5 py-3 text-[0.9375rem] transition',
                 ok ? 'text-slate-500' : k === nextKey ? 'bg-brand-50 font-semibold text-brand-900 ring-1 ring-brand-200' : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
               )}
             >
@@ -558,14 +558,14 @@ function CompanyHome({ data }) {
         {billing && (
           isPro ? (
             <section className="plan-pro flex flex-col rounded-[28px] p-5 sm:p-6">
-              <p className="flex items-center gap-2 font-bold text-slate-900"><Sparkles className="size-5 text-accent-500" /> {tr('أنت مشترك في Pro', 'You’re on Pro')}</p>
+              <p className="flex items-center gap-2 font-bold text-slate-900"><MessageCircle className="size-5 text-accent-500" /> {tr('أنت مشترك في Pro', 'You’re on Pro')}</p>
               {billing.billing.expiresAt && <p className="mt-1 text-sm text-slate-600">{tr(`فعّال لين ${formatDate(billing.billing.expiresAt, locale)}`, `Active until ${formatDate(billing.billing.expiresAt, locale)}`)}</p>}
               <Button variant="secondary" size="sm" to="/company/billing" className="mt-auto self-start">{tr('إدارة الاشتراك', 'Manage subscription')}</Button>
             </section>
           ) : (
             <section className="deep relative flex flex-col overflow-hidden rounded-[28px] p-5 sm:p-6">
               <div className="deep-lines" aria-hidden="true" />
-              <p className="relative flex items-center gap-2 font-bold"><Sparkles className="size-5 text-[var(--sun)]" /> {tr('طلّع شركتك قدام أكثر', 'Get seen by more customers')}</p>
+              <p className="relative flex items-center gap-2 font-bold"><MessageCircle className="size-5 text-[var(--sun)]" /> {tr('طلّع شركتك قدام أكثر', 'Get seen by more customers')}</p>
               <p className="relative mt-1.5 text-sm text-white/75">{tr('مع Pro: ظهور في الشركات المميزة، صور وخدمات بلا حدود، وروابط موقعك.', 'With Pro: a Featured spot, unlimited photos & services, and your website links.')}</p>
               {monthly && <p className="relative mt-3 text-2xl font-extrabold tabular-nums">{formatPrice(monthly.price, locale)} <span className="text-sm font-medium text-white/60">{tr('/ شهر', '/ month')}</span></p>}
               <Button variant="white" size="sm" to="/company/billing" className="relative mt-4 self-start">{tr('شوف الباقات', 'See plans')}</Button>

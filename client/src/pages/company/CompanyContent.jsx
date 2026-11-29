@@ -203,7 +203,7 @@ function InstantHint({ onEdit }) {
   return (
     <section className="flex flex-wrap items-center gap-3 rounded-[22px] bg-accent-50 p-4 ring-1 ring-[color-mix(in_oklab,var(--sun)_40%,transparent)]">
       <span className="text-2xl" aria-hidden="true">⚡</span>
-      <p className="min-w-0 flex-1 text-[15px]">
+      <p className="min-w-0 flex-1 text-[0.9375rem]">
         <b>{tr('فعّل الحجز الفوري', 'Turn on instant booking')}</b> — {tr('عندك أسعار ثابتة: علّم عليها "حجز فوري" والعملاء يحجزون موعد متأكد بدون ما تحتاج ترد.', 'You have fixed prices: mark them “Instant booking” and customers book confirmed visits without you replying.')}
       </p>
       <Button size="sm" onClick={onEdit}>{tr('فعّله', 'Turn on')}</Button>

@@ -138,7 +138,7 @@ function QuoteBox({ r, side, onUpdated }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
-                {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
+                {r.quote.note && <p className="text-[0.9375rem] text-slate-700">{r.quote.note}</p>}
                 {r.quoteSigned && <p className="mt-1 text-sm font-semibold text-emerald-700">{r.quoteSigned.url ? tr('✍️ العميل وقّع على العرض', '✍️ The customer signed the quote') : tr('✅ العميل وافق على العرض', '✅ The customer approved the quote')}</p>}
                 <p className="mt-1 text-xs font-semibold text-slate-500">{r.quoteSeenAt ? tr(`✓✓ العميل شاف عرضك ${timeAgo(r.quoteSeenAt, locale)}`, `✓✓ Seen by the customer ${timeAgo(r.quoteSeenAt, locale)}`) : tr('✓ وصل للعميل — ما فتحه للحين', '✓ Delivered — not opened yet')}</p>
               </div>
@@ -200,7 +200,7 @@ function QuoteBox({ r, side, onUpdated }) {
           <div>
             <p className="text-sm text-slate-600">{tr('عرض سعر الشركة', 'The company’s quote')}</p>
             <p className="text-2xl font-extrabold tabular-nums text-brand-800">{formatPrice(r.quote.amount, locale)}</p>
-            {r.quote.note && <p className="text-[15px] text-slate-700">{r.quote.note}</p>}
+            {r.quote.note && <p className="text-[0.9375rem] text-slate-700">{r.quote.note}</p>}
             <FairPrice className="mt-1.5" amount={r.quote.amount} serviceSlug={r.service?.slug} cityId={r.cityId} areaId={r.areaId} />
             {r.quoteSigned ? <p className="mt-1.5 text-sm font-semibold text-emerald-700">{r.quoteSigned.url ? tr('✍️ اعتمدت العرض بتوقيعك', '✍️ You signed this quote') : tr('✅ وافقت على العرض', '✅ You approved this quote')}</p> : r.canSignQuote ? <div className="mt-2"><SignQuote r={r} onDone={onUpdated} /></div> : r.canApproveQuote ? <div className="mt-2"><ApproveQuote r={r} onDone={onUpdated} /></div> : r.quoteExpired && <p className="mt-1.5 text-sm font-semibold text-amber-700">{tr('انتهت مدة هذا العرض. راسل الشركة عشان ترسل لك عرض جديد.', 'This quote has expired. Message the company for a new one.')}</p>}
           </div>
@@ -418,7 +418,7 @@ export default function RequestDetail({ side }) {
               )}
               {side === 'customer' && r.forwarded && r.status === 'new' && <p className="mt-2.5 rounded-2xl bg-brand-50 px-3.5 py-2.5 text-sm font-semibold text-brand-800 ring-1 ring-brand-100">{tr('الشركة ما ردت خلال 3 ساعات، فبعتنا طلبك لشركات ثانية — تلاقيها في «طلباتي». لو ردت هالشركة يوصلك إشعار.', 'This company didn’t reply in 3 hours, so we sent your request to other companies — see My requests.')}</p>}
               {(r.appointment || r.canSetAppointment) && (
-                <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[15px]">
+                <p className="mt-2.5 flex flex-wrap items-center gap-2 text-[0.9375rem]">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 font-semibold text-brand-800 ring-1 ring-brand-100">
                     <CalendarClock className="size-4" />
                     {r.appointment ? tr(`موعد الزيارة: ${appointmentText(r.appointment, tr, locale)}`, `Visit: ${appointmentText(r.appointment, tr, locale)}`) : tr('ما تحدد موعد الزيارة للحين', 'No visit time set yet')}
@@ -452,7 +452,7 @@ export default function RequestDetail({ side }) {
         {(nextHint || r.allowedActions.length > 0 || canReorder || r.canMarkOnTheWay) && (
           <div className="flex flex-wrap items-center gap-4 border-t border-[var(--line)] p-5 sm:px-7">
             {nextHint && (
-              <p className="flex min-w-0 flex-1 items-start gap-2.5 text-[15px] text-slate-700">
+              <p className="flex min-w-0 flex-1 items-start gap-2.5 text-[0.9375rem] text-slate-700">
                 <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-800"><Lightbulb className="size-3.5" /></span>
                 {nextHint}
               </p>
@@ -516,17 +516,17 @@ export default function RequestDetail({ side }) {
           {r.extraServices?.length > 0 && (
             <div className="mt-3 rounded-2xl bg-brand-50/60 p-3.5 ring-1 ring-brand-100">
               <p className="text-sm font-bold text-brand-800">{tr('خدمات إضافية في نفس الزيارة', 'Extra services in the same visit')}</p>
-              <ul className="mt-1.5 space-y-1 text-[15px]">
+              <ul className="mt-1.5 space-y-1 text-[0.9375rem]">
                 {r.extraServices.map((x) => <li key={x.serviceId}>• {L({ nameAr: x.nameAr, nameEn: x.nameEn })}{x.note && <span className="text-slate-600"> — {x.note}</span>}</li>)}
               </ul>
             </div>
           )}
           {r.status === 'cancelled' && r.cancelReason && (
-            <p className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 p-3 text-[15px] font-semibold text-rose-800 ring-1 ring-rose-100">
+            <p className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-50 p-3 text-[0.9375rem] font-semibold text-rose-800 ring-1 ring-rose-100">
               <CalendarX2 className="size-4.5" /> {tr(`سبب الإلغاء: ${cancelReasonLabel(r.cancelReason, tr)}`, `Cancelled because: ${cancelReasonLabel(r.cancelReason, tr)}`)}
             </p>
           )}
-          <div className="mt-5 grid gap-3 text-[15px] sm:grid-cols-2">
+          <div className="mt-5 grid gap-3 text-[0.9375rem] sm:grid-cols-2">
             <div className="flex items-start gap-2.5 rounded-2xl bg-slate-50 p-3 sm:col-span-2">
               <MapPin className="mt-0.5 size-4.5 shrink-0 text-brand-600" />
               <dl>
@@ -606,7 +606,7 @@ export default function RequestDetail({ side }) {
                   <Avatar src={r.company.logo} name={r.company.name} size="size-12" className="rounded-2xl" />
                   <span className="font-semibold">{r.company.name}</span>
                 </Link>
-                {r.technician && <p className="mt-3 flex items-center gap-2 text-[15px] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.identityVerified && <IdentityBadge />}{(r.technician.badges || []).map((b) => <span key={b} className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">{{ jobs100: tr('🏆 100 طلب', '🏆 100 jobs'), jobs50: tr('🥈 50 طلب', '🥈 50 jobs'), stars_month: tr('⭐ 5 نجوم هالشهر', '⭐ 5 stars this month') }[b]}</span>)}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
+                {r.technician && <p className="mt-3 flex items-center gap-2 text-[0.9375rem] text-slate-700">{r.technician.avatar ? <UserAvatar user={r.technician} size="size-8" /> : <HardHat className="size-4.5 text-brand-600" />} {tr(`الفني: ${r.technician.name}`, `Technician: ${r.technician.name}`)}{r.technician.identityVerified && <IdentityBadge />}{(r.technician.badges || []).map((b) => <span key={b} className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">{{ jobs100: tr('🏆 100 طلب', '🏆 100 jobs'), jobs50: tr('🥈 50 طلب', '🥈 50 jobs'), stars_month: tr('⭐ 5 نجوم هالشهر', '⭐ 5 stars this month') }[b]}</span>)}{r.technician.ratingCount > 0 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-700"><Star className="size-3.5 fill-current" aria-hidden="true" />{formatNumber(r.technician.rating, locale)} <span className="font-normal text-slate-500">({formatNumber(r.technician.ratingCount, locale)})</span></span>}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {r.company.whatsapp && (
                     <Button href={whatsappHref(r.company.whatsapp, tr(`السلام عليكم، بخصوص طلبي ${r.ref} على فزعة`, `Hello, about my Fazaa request ${r.ref}`))} target="_blank" rel="noopener noreferrer" variant="whatsapp">
@@ -626,7 +626,7 @@ export default function RequestDetail({ side }) {
               {[...r.events].reverse().map((e, i) => (
                 <li key={i} className="timeline-item relative" style={{ '--i': i }}>
                   <span className={cx('absolute -start-6 top-1 size-4 rounded-full ring-4 ring-[var(--surface)]', i === 0 ? 'bg-brand-600' : 'bg-slate-300')} aria-hidden="true" />
-                  <p className="text-[15px] font-semibold text-slate-900">{statusLabel(e.status, tr)}</p>
+                  <p className="text-[0.9375rem] font-semibold text-slate-900">{statusLabel(e.status, tr)}</p>
                   <p className="text-xs text-slate-500">{formatDateTime(e.createdAt, locale)}</p>
                   {e.note && <p className="mt-1 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{eventNote(e, tr, locale)}</p>}
                 </li>
@@ -639,7 +639,7 @@ export default function RequestDetail({ side }) {
       {side === 'customer' && ['accepted', 'in_progress'].includes(r.status) && (
         <section className="panel p-5 sm:p-6">
           <h3 className="flex items-center gap-2 font-bold"><Lightbulb className="size-5 text-amber-500" /> {tr('جهّز قبل الزيارة', 'Before the visit')}</h3>
-          <ul className="mt-2 space-y-1.5 text-[15px] text-slate-700">
+          <ul className="mt-2 space-y-1.5 text-[0.9375rem] text-slate-700">
             {prepTips(r.service?.slug).map(([ar, en]) => <li key={ar} className="flex gap-2"><span className="text-brand-600">✓</span> {tr(ar, en)}</li>)}
           </ul>
         </section>
@@ -666,7 +666,7 @@ export default function RequestDetail({ side }) {
           <Stars value={r.review.rating} size="size-5" />
           {r.review.comment && <p className="mt-2 leading-relaxed text-slate-700">{r.review.comment}</p>}
           <ReviewPhotos photos={r.review.photos} />
-          {r.review.reply && <p className="mt-3 rounded-2xl bg-brand-50 p-3.5 text-[15px] ring-1 ring-brand-100"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.review.reply}</p>}
+          {r.review.reply && <p className="mt-3 rounded-2xl bg-brand-50 p-3.5 text-[0.9375rem] ring-1 ring-brand-100"><span className="font-semibold">{tr('رد الشركة: ', 'Reply: ')}</span>{r.review.reply}</p>}
           {side === 'customer' && r.review.rating >= 4 && r.company?.slug && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--mist)] p-3.5">
               <p className="text-sm font-semibold">{tr('عجبتك الخدمة؟ شارك تجربتك مع أهلك وربعك 💚', 'Liked the service? Share it with family and friends 💚')}</p>
@@ -706,7 +706,7 @@ export default function RequestDetail({ side }) {
           }
         >
           <div className="space-y-4">
-            <p className="text-[15px] text-slate-700">{tr('حدد موعد الزيارة الحين (اختياري) — يوصل العميل على طول ويدخل تقويم مواعيدك.', 'Set the visit time now (optional) — the customer is notified and it goes into your calendar.')}</p>
+            <p className="text-[0.9375rem] text-slate-700">{tr('حدد موعد الزيارة الحين (اختياري) — يوصل العميل على طول ويدخل تقويم مواعيدك.', 'Set the visit time now (optional) — the customer is notified and it goes into your calendar.')}</p>
             <AppointmentFields value={appt} onChange={setAppt} />
           </div>
         </Modal>

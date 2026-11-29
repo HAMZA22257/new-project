@@ -19,7 +19,7 @@ function apply(mode) {
   const root = document.documentElement;
   root.setAttribute('data-theme', mode);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', mode === 'dark' ? '#0d1310' : getComputedStyle(root).getPropertyValue('--brand').trim() || '#12b76a');
+  if (meta) meta.setAttribute('content', mode === 'dark' ? '#0d1310' : getComputedStyle(root).getPropertyValue('--brand').trim() || '#6b9071');
   listeners.forEach((l) => l());
 }
 

@@ -10,9 +10,9 @@ body {
   font-family: "Rubik", "Segoe UI", Tahoma, system-ui, sans-serif;
   color: #1f2a24;
   background:
-    radial-gradient(60% 50% at 80% 0%, rgb(18 183 106 / 0.16), transparent 70%),
+    radial-gradient(60% 50% at 80% 0%, rgb(107 144 113 / 0.16), transparent 70%),
     radial-gradient(50% 40% at 10% 100%, rgb(255 197 61 / 0.18), transparent 70%),
-    #f5fbf8;
+    #f4f8ee;
 }
 .card {
   width: min(420px, 100%);
@@ -25,30 +25,30 @@ body {
 }
 .logo { height: 54px; width: auto; }
 .signal { display: flex; justify-content: center; align-items: flex-end; gap: 6px; height: 34px; margin: 22px 0 6px; }
-.signal span { width: 10px; border-radius: 6px; background: #d9e6df; animation: pulse 1.6s ease-in-out infinite; }
+.signal span { width: 10px; border-radius: 6px; background: #dde6d6; animation: pulse 1.6s ease-in-out infinite; }
 .signal span:nth-child(1) { height: 12px; }
 .signal span:nth-child(2) { height: 22px; animation-delay: 0.2s; }
 .signal span:nth-child(3) { height: 32px; animation-delay: 0.4s; }
-@keyframes pulse { 50% { background: #12b76a; } }
+@keyframes pulse { 50% { background: #6b9071; } }
 h1 { font-size: 22px; margin: 10px 0 6px; }
 p { color: #5f6b62; line-height: 1.8; margin: 0 0 18px; }
 .btn {
   display: inline-block;
-  background: #0f9b5a;
+  background: #375534;
   color: #fff;
   text-decoration: none;
   font-weight: 700;
   padding: 13px 28px;
   border-radius: 999px;
-  box-shadow: 0 14px 28px -16px #0f9b5a;
+  box-shadow: 0 14px 28px -16px #375534;
 }
 .hint { font-size: 13px; margin: 18px 0 0; }
-.hint a { color: #0c7f4a; font-weight: 700; }
+.hint a { color: #2b462c; font-weight: 700; }
 @media (prefers-color-scheme: dark) {
   body { color: #e8efe9; background: #0d1310; }
   .card { background: #141b17; border-color: #26302a; }
   .logo path:first-child { fill: #eef3ee; }
   p { color: #a9b5ac; }
-  .hint a { color: #3ddc97; }
+  .hint a { color: #aec3b0; }
 }
 @media (prefers-reduced-motion: reduce) { .signal span { animation: none; } }

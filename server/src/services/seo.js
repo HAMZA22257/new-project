@@ -336,7 +336,7 @@ export function robotsTxt() {
     'User-agent: *',
     'Allow: /',
     // "/company/" بشرطة (وليس "/company") حتى لا تُمنع صفحات الشركات العامة "/companies/..."
-    ...['/api/', '/account', '/company/', '/company$', '/admin', '/market/seller', '/market/orders', '/market/messages', '/login', '/register', '/verify-email', '/reset-password', '/forgot-password', '/track/', '/team', '/print/', '/history/', '/market/saved'].map(
+    ...['/api/', '/account', '/company/', '/company$', '/admin', '/market/seller', '/market/orders', '/market/messages', '/login', '/register', '/company-login', '/company-register', '/tech-login', '/tech-register', '/verify-email', '/reset-password', '/forgot-password', '/track/', '/team', '/print/', '/history/', '/market/saved'].map(
       (p) => `Disallow: ${p}`
     ),
     '',

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
@@ -23,7 +23,7 @@ export function AiWriteButton({ kind, requestRef, hint, label, onResult, classNa
   }
   return (
     <Button size="sm" variant="secondary" loading={busy} onClick={go} className={className}>
-      <Sparkles className="size-4 text-amber-500" /> {label || tr('اكتبها لي', 'Write it for me')}
+      <MessageCircle className="size-4 text-amber-500" /> {label || tr('اكتبها لي', 'Write it for me')}
     </Button>
   );
 }

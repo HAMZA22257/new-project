@@ -24,7 +24,7 @@ function QuestionRow({ q }) {
     <Link to={`/ask/${q.id}`} className="panel flex items-start gap-4 p-4 transition hover:-translate-y-0.5 hover:border-brand-300">
       <span className={cx('flex size-12 shrink-0 flex-col items-center justify-center rounded-2xl text-sm font-bold tabular-nums', q.answers ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-500')}>
         {formatNumber(q.answers, locale)}
-        <span className="text-[10px] font-semibold">{tr('جواب', 'ans.')}</span>
+        <span className="text-[0.625rem] font-semibold">{tr('جواب', 'ans.')}</span>
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-bold text-ink-700">{q.title}</span>

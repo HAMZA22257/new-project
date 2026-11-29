@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BadgeCheck, CreditCard, ShieldCheck, Sparkles, Tag, Undo2 } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, CreditCard, ShieldCheck, MessageCircle, Tag, Undo2 } from 'lucide-react';
 import { Button, Modal, TextArea, cx } from './ui.jsx';
 import { Picker } from './Picker.jsx';
 import { useI18n } from '../lib/i18n.jsx';
@@ -81,7 +81,7 @@ export function PayBox({ r, side }) {
           <span className="service-icon tone-1 size-11!"><ShieldCheck className="size-5.5" /></span>
           <div className="min-w-0 flex-1">
             <h3 className="font-bold">{p.deposit ? tr('ادفع العربون عشان يتأكد حجزك', 'Pay the deposit to confirm your booking') : tr('ادفع عن طريق فزعة — فلوسك محفوظة', 'Pay via Fazaa — your money is protected')}</h3>
-            <p className="mt-1 text-[15px] text-slate-600">
+            <p className="mt-1 text-[0.9375rem] text-slate-600">
               {p.deposit
                 ? tr(`ادفعه قبل ${p.depositDueAt ? formatTime(new Date(p.depositDueAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Riyadh' }), locale) : 'ساعة'} وإلا ينلغي الحجز. ينخصم من السعر، والباقي تدفعه للشركة بعد الشغل. لو ألغيت قبل الموعد بـ 24 ساعة يرجع لك كامل.`, 'Pay it within the hour or the booking is cancelled. It comes off the price; pay the rest to the company after the job. Cancel 24h+ before and you get it all back.')
                 : tr('المبلغ ينحفظ عندنا وما يوصل الشركة إلا بعد ما يخلص الشغل وتأكد. لو انلغى الطلب يرجع لك كامل تلقائيًا.', "We hold the money and only release it to the company after the job is done. If the request is cancelled, you get it all back automatically.")}
@@ -89,15 +89,15 @@ export function PayBox({ r, side }) {
           </div>
         </div>
         {points > 0 && (
-          <label className="mt-4 flex items-center gap-2.5 rounded-2xl bg-amber-50 px-3 py-2.5 text-[15px] ring-1 ring-amber-100">
+          <label className="mt-4 flex items-center gap-2.5 rounded-2xl bg-amber-50 px-3 py-2.5 text-[0.9375rem] ring-1 ring-amber-100">
             <input type="checkbox" checked={usePoints} onChange={(e) => setUsePoints(e.target.checked)} className="size-4.5 accent-brand-600" />
-            <Sparkles className="size-4.5 text-amber-600" />
+            <MessageCircle className="size-4.5 text-amber-600" />
             <span>{tr(`استخدم ${formatNumber(points, locale)} نقطة — خصم ${formatPrice(discount, locale)}`, `Use ${points} points — ${formatPrice(discount, locale)} off`)}</span>
           </label>
         )}
         <div className="mt-3">
           {coupon ? (
-            <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-50 px-3 py-2.5 text-[15px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
+            <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-emerald-50 px-3 py-2.5 text-[0.9375rem] font-semibold text-emerald-800 ring-1 ring-emerald-100">
               <Tag className="size-4" aria-hidden="true" /> {tr(`كود ${coupon.code}: خصم ${formatPrice(coupon.discount, locale)}`, `Code ${coupon.code}: ${formatPrice(coupon.discount, locale)} off`)}
               <button type="button" onClick={() => setCoupon(null)} className="ms-auto text-sm text-slate-500 hover:underline">{tr('شيله', 'Remove')}</button>
             </p>
@@ -122,7 +122,7 @@ export function PayBox({ r, side }) {
           )}
         </div>
         {walletUse > 0 && (
-          <label className="mt-3 flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3 py-2.5 text-[15px] ring-1 ring-brand-100">
+          <label className="mt-3 flex items-center gap-2.5 rounded-2xl bg-brand-50 px-3 py-2.5 text-[0.9375rem] ring-1 ring-brand-100">
             <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} className="size-4.5 accent-brand-600" />
             <span>{tr(`استخدم رصيدك في فزعة — ${formatPrice(walletUse, locale)}`, `Use your Fazaa balance — ${formatPrice(walletUse, locale)}`)}</span>
           </label>
@@ -150,7 +150,7 @@ export function PayBox({ r, side }) {
   const tone = p.status === 'refunded' ? 'bg-slate-50 ring-slate-200' : 'bg-brand-50 ring-brand-100';
   return (
     <section className={cx('rounded-[24px] p-4 ring-1 sm:px-5', tone)}>
-      <p className="flex flex-wrap items-center gap-2 text-[15px]">
+      <p className="flex flex-wrap items-center gap-2 text-[0.9375rem]">
         {p.status === 'refunded' ? <Undo2 className="size-5 text-slate-600" /> : p.status === 'released' ? <BadgeCheck className="size-5 text-brand-700" /> : <ShieldCheck className="size-5 text-brand-700" />}
         <span className="font-bold">
           {side === 'company'
@@ -254,7 +254,7 @@ function IssueBox({ r, side, onDone }) {
       {open && (
         <Modal open onClose={() => setOpen(false)} title={tr('وش المشكلة؟', "What's the problem?")}>
           <div className="space-y-4">
-            <p className="text-[15px] text-slate-600">{tr('بنوقف تحويل المبلغ للشركة ونبلّغها. لو ما حلّتها خلال 7 أيام يرجع لك المبلغ كامل تلقائيًا.', "We'll pause the payout and tell the company. If it isn't solved within 7 days, you get a full refund automatically.")}</p>
+            <p className="text-[0.9375rem] text-slate-600">{tr('بنوقف تحويل المبلغ للشركة ونبلّغها. لو ما حلّتها خلال 7 أيام يرجع لك المبلغ كامل تلقائيًا.', "We'll pause the payout and tell the company. If it isn't solved within 7 days, you get a full refund automatically.")}</p>
             <Picker label={tr('السبب', 'Reason')} value={reason} onChange={setReason} options={ISSUE_REASONS(tr)} />
             <TextArea label={tr('تفاصيل (اختياري)', 'Details (optional)')} rows={3} maxLength={1000} value={details} onChange={(e) => setDetails(e.target.value)} />
             <div className="flex justify-end gap-2">

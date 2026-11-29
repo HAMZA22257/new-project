@@ -77,7 +77,7 @@ function CategoryNav({ categories }) {
           const on = active === `cat-${cat.id}`;
           return (
             <li key={cat.id}>
-              <a href={`#cat-${cat.id}`} aria-current={on ? 'true' : undefined} className={cx('-ms-px flex items-center gap-2.5 border-s-2 py-2 ps-4 text-[15px] transition', on ? 'border-brand-600 font-bold text-brand-800' : 'border-transparent text-slate-600 hover:text-slate-900')}>
+              <a href={`#cat-${cat.id}`} aria-current={on ? 'true' : undefined} className={cx('-ms-px flex items-center gap-2.5 border-s-2 py-2 ps-4 text-[0.9375rem] transition', on ? 'border-brand-600 font-bold text-brand-800' : 'border-transparent text-slate-600 hover:text-slate-900')}>
                 <Icon name={cat.icon} className={cx('size-4 shrink-0', on ? 'text-brand-600' : 'text-slate-400')} />
                 <span className="flex-1">{L(cat)}</span>
                 <span className="text-xs tabular-nums text-slate-500">{cat.services.length}</span>

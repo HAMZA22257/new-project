@@ -98,7 +98,7 @@ export default function ComparePage() {
               <div key={label} className="contents">
                 <div className="flex items-center rounded-2xl bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-600">{label}</div>
                 {list.map((d, i) => (
-                  <div key={d.company.slug} className="flex items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3 text-center text-[15px]">{cell(d, i)}</div>
+                  <div key={d.company.slug} className="flex items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-3 text-center text-[0.9375rem]">{cell(d, i)}</div>
                 ))}
               </div>
             ))}

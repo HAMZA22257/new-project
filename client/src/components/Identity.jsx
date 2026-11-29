@@ -46,13 +46,13 @@ export function IdentityCard() {
     <section className="panel p-5 sm:p-6">
       <h2 className="flex items-center gap-2 font-bold"><IdCard className="size-5 text-brand-600" /> {tr('وثّق هويتك', 'Verify your identity')}</h2>
       {id?.status === 'verified' ? (
-        <p className="mt-2 flex flex-wrap items-center gap-2 text-[15px]">
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-[0.9375rem]">
           <IdentityBadge />
           <span className="text-slate-600">{tr(`تنتهي ${id.expiresOn ? formatDate(id.expiresOn, locale) : '—'} · آخر 4 أرقام ${id.idLast4 || '—'}`, `Expires ${id.expiresOn ? formatDate(id.expiresOn, locale) : '—'} · last 4 digits ${id.idLast4 || '—'}`)}</span>
         </p>
       ) : (
         <>
-          <p className="mt-1 text-[15px] text-slate-600">{tr('العملاء يرتاحون أكثر للفني الموثّق. صوّر الهوية أو الإقامة (الوجه الأمامي) — نتأكد منها تلقائيًا، والصورة تنحذف أول ما نتأكد.', 'Customers trust verified technicians more. Photograph your ID or iqama (front) — we check it automatically and delete the photo once checked.')}</p>
+          <p className="mt-1 text-[0.9375rem] text-slate-600">{tr('العملاء يرتاحون أكثر للفني الموثّق. صوّر الهوية أو الإقامة (الوجه الأمامي) — نتأكد منها تلقائيًا، والصورة تنحذف أول ما نتأكد.', 'Customers trust verified technicians more. Photograph your ID or iqama (front) — we check it automatically and delete the photo once checked.')}</p>
           {id?.status === 'pending' && <p className="mt-2 text-sm font-semibold text-amber-700">{tr('قاعدين نتأكد من الصورة…', 'Checking your photo…')}</p>}
           {id?.status === 'rejected' && <p className="mt-2 text-sm font-semibold text-rose-700">{tr('ما قدرنا نوثّقها — ارفع صورة أوضح (كاملة، بدون انعكاس، وسارية).', 'We couldn’t verify it — upload a clearer, complete and valid photo.')}</p>}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" aria-label={tr('أرفق صورة', 'Attach a photo')} className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; send(f); }} />

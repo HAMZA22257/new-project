@@ -67,7 +67,7 @@ export default function BottomNav() {
         <NavLink key={to} to={to} end={end} className={({ isActive }) => cx('bottom-nav-link', isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600')}>
           <span className="relative">
             <Icon className="size-[22px]" aria-hidden="true" />
-            {badge > 0 && <span className="absolute -end-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white">{badge > 99 ? '99+' : badge}</span>}
+            {badge > 0 && <span className="absolute -end-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[0.625rem] font-bold leading-none text-white">{badge > 99 ? '99+' : badge}</span>}
           </span>
           {label}
         </NavLink>

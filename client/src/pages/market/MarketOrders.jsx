@@ -213,7 +213,7 @@ function OfferBox({ order, onDone, onDecline }) {
   return (
     <div className="rounded-2xl border-2 border-accent-200 bg-accent-50/60 p-4">
       <p className="flex items-center gap-2 font-bold text-ink-900"><HandCoins className="size-5 text-accent-700" /> {tr('المشتري قدّم عرض سعر', 'The buyer made an offer')}</p>
-      <p className="mt-2 text-[15px] text-slate-700">
+      <p className="mt-2 text-[0.9375rem] text-slate-700">
         <b className="text-2xl font-extrabold tabular-nums text-ink-900">{money(order.proposedUnitPrice, locale)}</b> {tr(`للوحدة بدل ${money(order.listingUnitPrice, locale)}`, `per unit instead of ${money(order.listingUnitPrice, locale)}`)}
         {diff > 0 && <span className="ms-2 rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-bold text-accent-800">-{diff}%</span>}
       </p>
@@ -550,7 +550,7 @@ export function OrderPage() {
                 <SpecRow label={tr('العنوان', 'Address')}>{order.deliveryAddress || (order.side === 'seller' ? tr('يطلع بعد الدفع', 'Shown after payment') : '—')}</SpecRow>
               </dl>
             ) : (
-              <p className="text-[15px] text-slate-700">
+              <p className="text-[0.9375rem] text-slate-700">
                 {order.seller.pickupAddress || (order.side === 'buyer' ? tr('عنوان الاستلام يطلع بعد الدفع.', 'The pickup address appears after payment.') : '—')}
               </p>
             )}
@@ -565,7 +565,7 @@ export function OrderPage() {
           <section className="panel p-5">
             <h2 className="mb-2 font-sans text-lg font-bold">{tr('بيانات التواصل', 'Contact details')}</h2>
             {contact ? (
-              <ul className="space-y-1.5 text-[15px]">
+              <ul className="space-y-1.5 text-[0.9375rem]">
                 <li className="font-semibold">{order.side === 'buyer' ? order.seller.name : order.buyer.name}</li>
                 {contact.phone && <li><a className="link flex items-center gap-2" href={telHref(contact.phone)}><PhoneCall className="size-4" /> <span className="ltr">{displayPhone(contact.phone)}</span></a></li>}
                 {contact.email && <li><a className="link flex items-center gap-2" href={`mailto:${contact.email}`}><Mail className="size-4" /> <span className="ltr">{contact.email}</span></a></li>}
@@ -589,7 +589,7 @@ export function OrderPage() {
               {order.timeline.map((t, i) => (
                 <li key={i} className="relative">
                   <span className="absolute -start-[1.4rem] top-1.5 size-2.5 rounded-full bg-brand-500" aria-hidden="true" />
-                  <p className="text-[15px] font-semibold text-ink-700">{timelineText(t, tr)}</p>
+                  <p className="text-[0.9375rem] font-semibold text-ink-700">{timelineText(t, tr)}</p>
                   <p className="text-xs text-slate-500">{formatDateTime(t.createdAt, locale)} · {{ buyer: tr('المشتري', 'Buyer'), seller: tr('البائع', 'Seller'), admin: tr('الإدارة', 'Admin'), system: tr('النظام', 'System') }[t.actorRole]}</p>
                   {timelineNote(t, tr) && <p className="mt-0.5 text-sm text-slate-600">{timelineNote(t, tr)}</p>}
                 </li>
@@ -665,7 +665,7 @@ export function DisputeView({ dispute, onChange, admin = false }) {
           {dispute.entries.map((e) => (
             <li key={e.id} className={cx('rounded-xl p-3', e.authorSide === 'admin' ? 'bg-brand-50' : 'bg-slate-50')}>
               <p className="text-xs text-slate-500">{sideName[e.authorSide]}{kindName[e.kind] ? ` · ${kindName[e.kind]}` : ''} · {formatDateTime(e.createdAt, locale)}</p>
-              {e.body && <p className="mt-1 whitespace-pre-line text-[15px]">{e.body}</p>}
+              {e.body && <p className="mt-1 whitespace-pre-line text-[0.9375rem]">{e.body}</p>}
               {e.file && (
                 e.file.mime === 'image/webp'
                   ? <a href={e.file.url} target="_blank" rel="noopener noreferrer"><img src={e.file.url} alt={tr('دليل', 'Evidence')} className="mt-2 max-h-48 rounded-lg" loading="lazy" /></a>

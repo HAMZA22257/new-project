@@ -11,7 +11,7 @@ const iso = (d) => (d ? new Date(d).toISOString() : null);
 export async function exportUserData(userId) {
   const u = await one(sql`SELECT id, name, email, phone, role, locale, created_at, last_login_at, email_verified_at, google_sub FROM users WHERE id = ${userId}`);
   const [addresses, favorites, alerts, marketAlerts, requests, messages, reviews, notifications, devices, logins, orders] = await Promise.all([
-    sql`SELECT a.label, a.kind, ci.name_ar AS city, ar.name_ar AS area, a.district, a.address, a.short_address, a.created_at
+    sql`SELECT a.label, a.kind, ci.name_ar AS city, ar.name_ar AS area, a.district, a.address, a.short_address, a.lat, a.lng, a.created_at
         FROM user_addresses a LEFT JOIN cities ci ON ci.id = a.city_id LEFT JOIN areas ar ON ar.id = a.area_id WHERE a.user_id = ${userId} ORDER BY a.id`,
     sql`SELECT c.name AS company, f.created_at FROM favorites f JOIN companies c ON c.id = f.company_id WHERE f.user_id = ${userId} ORDER BY f.created_at`,
     sql`SELECT s.name_ar AS service, ci.name_ar AS city, a.created_at FROM service_alerts a JOIN services s ON s.id = a.service_id LEFT JOIN cities ci ON ci.id = a.city_id WHERE a.user_id = ${userId}`,

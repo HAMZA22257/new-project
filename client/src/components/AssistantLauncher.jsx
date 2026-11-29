@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 
@@ -55,7 +55,7 @@ export default function AssistantLauncher() {
           title={tr('اسأل مساعد فزعة', 'Ask the assistant')}
           className={`wa-fab fixed start-5 z-40 flex items-center rounded-full bg-brand-600 p-3.5 text-white shadow-lg ring-4 ring-white/70 transition hover:bg-brand-700 sm:bottom-6 sm:start-6 ${raised ? 'bottom-24' : 'bottom-5'}`}
         >
-          <Sparkles className="size-6" aria-hidden="true" />
+          <MessageCircle className="size-6" aria-hidden="true" />
         </button>
       )}
       {loaded && (

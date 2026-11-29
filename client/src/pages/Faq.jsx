@@ -9,13 +9,13 @@ import { useSite } from '../lib/site.jsx';
 import { normalize } from '../lib/catalog.js';
 import { whatsappHref } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
-import { useIsCustomer } from '../lib/auth.jsx';
+import { useHideBusiness } from '../lib/auth.jsx';
 
 export default function Faq() {
   const { tr, isAr } = useI18n();
   const { faq, contact } = useSite();
   // العميل المسجّل يشوف أسئلة العملاء بس (أسئلة الشركات عن الباقات والاشتراكات ما تخصه)
-  const customer = useIsCustomer();
+  const customer = useHideBusiness();
   const [picked, setAudience] = useState('customers');
   const audience = customer ? 'customers' : picked;
   const [query, setQuery] = useState('');
@@ -59,7 +59,7 @@ export default function Faq() {
                 role="tab"
                 aria-selected={audience === key}
                 onClick={() => setAudience(key)}
-                className={cx('inline-flex items-center gap-2 rounded-full px-4 py-2 text-[15px] font-semibold transition', audience === key ? 'bg-brand-600 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-brand-300')}
+                className={cx('inline-flex items-center gap-2 rounded-full px-4 py-2 text-[0.9375rem] font-semibold transition', audience === key ? 'bg-brand-600 text-white shadow-sm' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-brand-300')}
               >
                 <IconC className="size-4.5" aria-hidden="true" /> {label}
               </button>

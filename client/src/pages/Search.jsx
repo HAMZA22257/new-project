@@ -41,7 +41,7 @@ function bucketFrom(params) {
 function ChipGroup({ legend, options, value, onChange }) {
   return (
     <fieldset>
-      <legend className="mb-2.5 text-[15px] font-bold text-ink-700">{legend}</legend>
+      <legend className="mb-2.5 text-[0.9375rem] font-bold text-ink-700">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (
           <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)} className={cx('chip', value === o.value && 'chip-active')}>
@@ -56,7 +56,7 @@ function ChipGroup({ legend, options, value, onChange }) {
 /** مفتاح تشغيل/إيقاف بسطر واحد */
 function Toggle({ label, checked, onChange }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 py-1.5 text-[15px] text-slate-800">
+    <label className="flex cursor-pointer items-center justify-between gap-3 py-1.5 text-[0.9375rem] text-slate-800">
       {label}
       <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
       <span className="relative h-6 w-10 shrink-0 rounded-full bg-slate-200 transition peer-checked:bg-brand-600 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-100 after:absolute after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-[left,right] after:content-[''] ltr:after:left-0.5 ltr:peer-checked:after:left-[18px] rtl:after:right-0.5 rtl:peer-checked:after:right-[18px]" aria-hidden="true" />
@@ -75,7 +75,7 @@ function Filters({ params, update, origin }) {
     <div className="space-y-6">
       <div className="grid gap-3">
         <div>
-          <p className="mb-2 block text-[15px] font-bold text-ink-700">{tr('الخدمة', 'Service')}</p>
+          <p className="mb-2 block text-[0.9375rem] font-bold text-ink-700">{tr('الخدمة', 'Service')}</p>
           <Picker
             label={tr('الخدمة', 'Service')}
             icon={Wrench}
@@ -98,7 +98,7 @@ function Filters({ params, update, origin }) {
 
       <div className="grid gap-3 border-t border-[var(--line)] pt-5">
         <div>
-          <p className="mb-2 block text-[15px] font-bold text-ink-700">{tr('المدينة', 'City')}</p>
+          <p className="mb-2 block text-[0.9375rem] font-bold text-ink-700">{tr('المدينة', 'City')}</p>
           <Picker
             label={tr('المدينة', 'City')}
             icon={MapPin}
@@ -111,7 +111,7 @@ function Filters({ params, update, origin }) {
         </div>
         {city?.areas?.length > 0 && (
           <div>
-            <p className="mb-2 block text-[15px] font-bold text-ink-700">{tr('الحي', 'District')}</p>
+            <p className="mb-2 block text-[0.9375rem] font-bold text-ink-700">{tr('الحي', 'District')}</p>
             <Picker
               label={tr('الحي', 'District')}
               icon={Navigation}
@@ -463,12 +463,12 @@ export default function SearchPage() {
           <section aria-label={tr('النتائج', 'Results')}>
             <ErrorAlert error={error} className="mb-4" />
             {data?.fuzzy && (
-              <p className="mb-4 rounded-2xl bg-accent-50 px-4 py-3 text-[15px] text-accent-800">
+              <p className="mb-4 rounded-2xl bg-accent-50 px-4 py-3 text-[0.9375rem] text-accent-800">
                 {tr(`ما لقينا «${params.get('q')}» بالضبط — يمكن قصدك وحدة من هذي النتايج القريبة:`, `No exact match for “${params.get('q')}” — maybe you meant one of these:`)}
               </p>
             )}
             {data?.relaxed && !data?.fuzzy && (
-              <p className="mb-4 rounded-2xl bg-accent-50 px-4 py-3 text-[15px] text-accent-800">
+              <p className="mb-4 rounded-2xl bg-accent-50 px-4 py-3 text-[0.9375rem] text-accent-800">
                 {tr('ما لقينا شي يطابق كل الكلمات، فطلّعنا لك نتايج قريبة من بحثك.', 'No exact match for every word — here are the closest results.')}
               </p>
             )}

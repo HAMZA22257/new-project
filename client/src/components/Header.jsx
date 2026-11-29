@@ -5,7 +5,7 @@ import Logo from './Logo.jsx';
 import InstallApp from './InstallApp.jsx';
 import { Button, cx } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { useAuth, homeFor } from '../lib/auth.jsx';
+import { useAuth, useHideBusiness, homeFor } from '../lib/auth.jsx';
 import { useTheme } from '../lib/theme.js';
 import { UserAvatar } from './ProfileCard.jsx';
 
@@ -15,7 +15,7 @@ import { UserAvatar } from './ProfileCard.jsx';
   الشاشات الكبيرة (xl فأكبر): القائمة كاملة + مؤشر ينزلق بنعومة بين العناصر.
   الجوال والتابلت: الشعار، فزعة ماركت في المنتصف، وزر القائمة — حتى لا تتزاحم العناصر أو تتداخل.
 */
-function useNav(customer) {
+function useNav(customer, hideBusiness) {
   const { tr } = useI18n();
   const services = { to: '/services', label: tr('الخدمات', 'Services'), icon: Wrench };
   const companies = { to: '/search', label: tr('الشركات', 'Companies'), icon: Search };
@@ -27,9 +27,10 @@ function useNav(customer) {
           { to: '/', label: tr('الرئيسية', 'Home'), icon: Home, end: true },
           services,
           companies,
-          { to: '/business', label: tr('للشركات', 'For businesses'), icon: Briefcase },
+          ...(hideBusiness ? [] : [{ to: '/business', label: tr('للشركات', 'For businesses'), icon: Briefcase }]),
         ],
-    market: { to: '/market', label: tr('فزعة ماركت', 'Fazaa Market'), icon: Store },
+    // فزعة ماركت سوق بين المنشآت — العميل ما يشوفه (طلب المالك 2026-11-28)
+    market: hideBusiness ? null : { to: '/market', label: tr('فزعة ماركت', 'Fazaa Market'), icon: Store },
     // الأسئلة الشائعة، وبجانبها "المزيد" وفيه: عن المنصة، كيف تعمل، تواصل معنا
     end: [{ to: '/faq', label: tr('الأسئلة الشائعة', 'FAQ'), icon: HelpCircle }],
     more: [
@@ -128,7 +129,7 @@ export function LangButton() {
               aria-checked={locale === code}
               lang={code}
               onClick={() => { setLocale(code); setOpen(false); }}
-              className={cx('block w-full rounded-xl px-3 py-2 text-start text-[15px] font-semibold hover:bg-[var(--mist)]', locale === code && 'text-brand-700')}
+              className={cx('block w-full rounded-xl px-3 py-2 text-start text-[0.9375rem] font-semibold hover:bg-[var(--mist)]', locale === code && 'text-brand-700')}
             >
               {label}
             </button>
@@ -151,8 +152,8 @@ function UserMenu() {
     user.role === 'company' && { to: homeFor(user), icon: Building2, label: tr('لوحة الشركة', 'Company dashboard') },
     user.role === 'company' && { to: '/market/seller', icon: Store, label: tr('لوحة البائع في الماركت', 'Market seller dashboard') },
     user.role === 'staff' && { to: '/team', icon: HardHat, label: tr('مهامي', 'My jobs') },
-    !['admin', 'staff'].includes(user.role) && { to: '/market/orders', icon: ClipboardList, label: tr('طلبات الماركت', 'Market orders') },
-    !['admin', 'staff'].includes(user.role) && { to: '/market/messages', icon: MessagesSquare, label: tr('رسائل الماركت', 'Market messages') },
+    !['admin', 'staff', 'customer'].includes(user.role) && { to: '/market/orders', icon: ClipboardList, label: tr('طلبات الماركت', 'Market orders') },
+    !['admin', 'staff', 'customer'].includes(user.role) && { to: '/market/messages', icon: MessagesSquare, label: tr('رسائل الماركت', 'Market messages') },
     user.role === 'admin' && { to: '/admin/market', icon: Store, label: tr('إدارة الماركت', 'Market management') },
     // "حسابي" (طلباتي والمحفوظة) للعملاء فقط — حساب الشركة له لوحة الشركة
     user.role === 'customer' && { to: '/account', icon: LayoutDashboard, label: tr('حسابي', 'My account') },
@@ -172,7 +173,7 @@ function UserMenu() {
             <p className="ltr truncate text-sm text-slate-500">{user.email}</p>
           </div>
           {items.map((it, i) => (
-            <Link key={it.to} to={it.to} role="menuitem" onClick={() => setOpen(false)} className="menu-item flex items-center gap-3 px-4 py-2.5 text-[15px] transition hover:bg-slate-50" style={{ '--i': i }}>
+            <Link key={it.to} to={it.to} role="menuitem" onClick={() => setOpen(false)} className="menu-item flex items-center gap-3 px-4 py-2.5 text-[0.9375rem] transition hover:bg-slate-50" style={{ '--i': i }}>
               <it.icon className="size-4.5 text-slate-500" /> <span className="flex-1">{it.label}</span>
               {it.badge > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{it.badge > 9 ? '9+' : it.badge}</span>}
             </Link>
@@ -185,7 +186,7 @@ function UserMenu() {
               navigate('/');
               logout();
             }}
-            className="flex w-full items-center gap-3 border-t border-slate-100 px-4 py-2.5 text-[15px] text-red-600 transition hover:bg-red-50"
+            className="flex w-full items-center gap-3 border-t border-slate-100 px-4 py-2.5 text-[0.9375rem] text-red-600 transition hover:bg-red-50"
           >
             <LogOut className="size-4.5" /> {tr('تسجيل الخروج', 'Sign out')}
           </button>
@@ -216,7 +217,7 @@ function MoreMenu({ items, setRef, active, onPick }) {
               role="menuitem"
               onClick={onPick}
               style={{ '--i': i }}
-              className={({ isActive }) => cx('menu-item flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition', isActive ? 'bg-brand-50 font-semibold text-brand-800' : 'hover:bg-slate-50')}
+              className={({ isActive }) => cx('menu-item flex items-center gap-3 rounded-xl px-3 py-2.5 text-[0.9375rem] transition', isActive ? 'bg-brand-50 font-semibold text-brand-800' : 'hover:bg-slate-50')}
             >
               <it.icon className="size-4.5 text-slate-500" aria-hidden="true" /> {it.label}
             </NavLink>
@@ -236,7 +237,7 @@ function MenuCell({ item, idx, market }) {
       style={{ '--i': idx }}
       className={({ isActive }) =>
         cx(
-          'menu-item flex items-center gap-2.5 rounded-xl px-3 py-3 text-[15px] font-semibold transition',
+          'menu-item flex items-center gap-2.5 rounded-xl px-3 py-3 text-[0.9375rem] font-semibold transition',
           market ? 'col-span-2 justify-center bg-[color-mix(in_oklab,var(--market-glow)_20%,white)] text-[color-mix(in_oklab,var(--market)_72%,black)] dark:bg-[#161b1f] dark:text-white' : isActive ? 'bg-brand-600 text-white' : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
         )
       }
@@ -249,7 +250,7 @@ function MenuCell({ item, idx, market }) {
 }
 
 /** قائمة الجوال للعميل: قسمين واضحين — «طلباتي وحسابي» و«الخدمات والشركات» — والباقي روابط صغيرة تحت */
-function CustomerMobileMenu({ market }) {
+function CustomerMobileMenu() {
   const { tr } = useI18n();
   const { user } = useAuth();
   const mine = [
@@ -284,7 +285,6 @@ function CustomerMobileMenu({ market }) {
     <>
       {group('menu-mine', tr('طلباتي وحسابي', 'My requests & account'), mine)}
       {group('menu-find', tr('الخدمات والشركات', 'Services & companies'), find)}
-      <MenuCell item={market} idx={idx++} market />
       <p className="col-span-2 flex flex-wrap gap-x-4 gap-y-1.5 px-1 pt-1 text-sm">
         {small.map(([to, label]) => <Link key={to} to={to} className="link text-slate-600">{label}</Link>)}
       </p>
@@ -292,11 +292,33 @@ function CustomerMobileMenu({ market }) {
   );
 }
 
+/** بحث سريع في منتصف هيدر العميل (مكان فزعة ماركت اللي ما يشوفه) */
+export function HeaderSearch() {
+  const { tr } = useI18n();
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  return (
+    <form
+      role="search"
+      className="header-search relative w-[26vw] max-w-[26rem] sm:w-[28vw] xl:w-[15vw] 2xl:w-[18vw]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/search');
+        setQ('');
+      }}
+    >
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-[1.125rem] -translate-y-1/2 text-slate-500" aria-hidden="true" />
+      <input value={q} onChange={(e) => setQ(e.target.value)} type="search" enterKeyHint="search" maxLength={80} aria-label={tr('ابحث عن خدمة أو شركة', 'Search for a service or company')} placeholder={tr('ابحث', 'Search')} className="h-10 w-full rounded-full bg-[var(--mist)] pe-3 ps-10 text-[0.9375rem] text-slate-900 ring-1 ring-[var(--line)] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+    </form>
+  );
+}
+
 export default function Header() {
   const { tr, locale } = useI18n();
   const { user } = useAuth();
   const customer = user?.role === 'customer';
-  const nav = useNav(customer);
+  const hideBusiness = useHideBusiness();
+  const nav = useNav(customer, hideBusiness);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { pathname } = useLocation();
@@ -395,13 +417,13 @@ export default function Header() {
     const pos = rowRef.current && el ? offsetWithin(el, rowRef.current) : null;
     if (pos) setIndicator({ key, ...pos, visible: true, glide: true });
   };
-  const marketActive = isActivePath(pathname, nav.market);
+  const marketActive = !!nav.market && isActivePath(pathname, nav.market);
   let i = 0; // ترتيب ظهور العناصر في المقدمة: الشعار، الرئيسية، الخدمات، الشركات، فزعة ماركت، ثم الباقي
 
   return (
     <header className={cx('site-header sticky top-0 z-30', scrolled && 'is-scrolled')}>
       <div className="mx-auto w-full max-w-[1400px] px-3 pt-2 sm:px-5 sm:pt-2.5">
-        <div ref={rowRef} className="header-bar">
+        <div ref={rowRef} className={cx('header-bar', !nav.market && 'has-search', customer && 'is-customer')}>
           {indicator && (
             <span
               className={cx('nav-indicator pointer-events-none absolute hidden xl:block', !indicator.glide && 'no-glide')}
@@ -432,11 +454,15 @@ export default function Header() {
           </div>
 
           {/* المنتصف: فزعة ماركت */}
-          <NavLink to={nav.market.to} style={{ '--i': i++ }} className={cx('intro-item market-pill', marketActive && 'market-pill-active')}>
-            <span className="market-pill-icon"><nav.market.icon className="size-4" aria-hidden="true" /></span>
-            <span className="hidden sm:inline">{nav.market.label}</span>
-            <span className="sm:hidden">{tr('الماركت', 'Market')}</span>
-          </NavLink>
+          {nav.market ? (
+            <NavLink to={nav.market.to} style={{ '--i': i++ }} className={cx('intro-item market-pill', marketActive && 'market-pill-active')}>  
+              <span className="market-pill-icon"><nav.market.icon className="size-4" aria-hidden="true" /></span>  
+              <span className="hidden sm:inline">{nav.market.label}</span>  
+              <span className="sm:hidden">{tr('الماركت', 'Market')}</span>  
+            </NavLink>
+          ) : (
+            <HeaderSearch />
+          )}
 
           {/* النهاية: الأسئلة الشائعة والمزيد، ثم اللغة والوضع الليلي والحساب */}
           <div className="flex min-w-0 items-center justify-end gap-1">
@@ -452,16 +478,16 @@ export default function Header() {
             </nav>
             <span className="mx-1 hidden h-6 w-px bg-slate-200 xl:block" aria-hidden="true" />
 
-            <div className={cx('intro-item items-center', user ? 'flex' : 'hidden sm:flex')} style={{ '--i': i++ }}>
-              <span className="hidden sm:flex sm:items-center">
+            <div className="intro-item flex items-center" style={{ '--i': i++ }}>
+              <span className="flex items-center">
                 <LangButton />
                 <ThemeToggle />
               </span>
               {user && (
-                <Link to="/account/notifications" className={cx('header-tool relative', customer ? 'flex' : 'hidden sm:flex')} aria-label={tr('الإشعارات', 'Notifications')}>
+                <Link to="/account/notifications" className={'header-tool relative hidden sm:flex'} aria-label={tr('الإشعارات', 'Notifications')}>
                   <Bell className="size-5" />
                   {user.unreadNotifications > 0 && (
-                    <span className="absolute top-0.5 end-0.5 flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
+                    <span className="absolute top-0.5 end-0.5 flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[0.6875rem] font-bold text-white">
                       {user.unreadNotifications > 9 ? '9+' : user.unreadNotifications}
                     </span>
                   )}
@@ -479,7 +505,7 @@ export default function Header() {
             {!user && (
               <div className="intro-item hidden items-center gap-1 xl:flex" style={{ '--i': i++ }}>
                 <Link to="/login" className="nav-pill">{tr('دخول', 'Sign in')}</Link>
-                <Button to="/register?type=company" className="h-10 px-4">{tr('سجّل شركتك', 'List your business')}</Button>
+                <Button to="/register" className="h-10 px-4">{tr('إنشاء حساب', 'Sign up')}</Button>
               </div>
             )}
 
@@ -502,9 +528,9 @@ export default function Header() {
         <div className="mobile-menu px-3 pt-2 sm:px-5 xl:hidden">
           <nav className="mx-auto grid max-w-lg grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl" aria-label={tr('القائمة الرئيسية', 'Main menu')}>
             {customer ? (
-              <CustomerMobileMenu market={nav.market} />
+              <CustomerMobileMenu />
             ) : (
-              [...nav.start, nav.market, ...nav.end, ...nav.more].map((n, idx) => <MenuCell key={n.to} item={n} idx={idx} market={n === nav.market} />)
+              [...nav.start, nav.market, ...nav.end, ...nav.more].filter(Boolean).map((n, idx) => <MenuCell key={n.to} item={n} idx={idx} market={n === nav.market} />)
             )}
             {user?.role === 'admin' && (
               <Link to="/admin" className="menu-item col-span-2 flex items-center justify-center gap-2 rounded-xl bg-ink-900 px-3 py-3 font-semibold text-white" style={{ '--i': 9 }}>
@@ -521,7 +547,7 @@ export default function Header() {
               {!user && (
                 <div className="flex gap-2">
                   <Button variant="secondary" size="sm" to="/login">{tr('دخول', 'Sign in')}</Button>
-                  <Button size="sm" to="/register?type=company">{tr('سجّل شركتك', 'List your business')}</Button>
+                  <Button size="sm" to="/register">{tr('إنشاء حساب', 'Sign up')}</Button>
                 </div>
               )}
             </div>

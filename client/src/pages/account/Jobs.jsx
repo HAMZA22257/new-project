@@ -39,7 +39,7 @@ export function JobCardSummary({ j }) {
         <span>· {city ? L(city) : ''}{area ? ` — ${L(area)}` : ''}</span>
         <span>· {timeAgo(j.createdAt, locale)}</span>
       </p>
-      <p className="mt-1 whitespace-pre-line text-[15px] text-slate-800">{j.details}</p>
+      <p className="mt-1 whitespace-pre-line text-[0.9375rem] text-slate-800">{j.details}</p>
       <p className="mt-2 flex flex-wrap gap-3 text-sm text-slate-600">
         {j.budget != null && <span>{tr(`الميزانية: ${formatPrice(j.budget, locale)}`, `Budget: ${formatPrice(j.budget, locale)}`)}</span>}
         {j.preferredDate && <span className="inline-flex items-center gap-1"><CalendarDays className="size-4" /> {formatDate(j.preferredDate, locale)}</span>}
@@ -199,7 +199,7 @@ export function MyJobPage() {
                     {b.company.fazaaScore != null && <span>{tr(`درجة فزعة ${formatNumber(b.company.fazaaScore, locale)}`, `Fazaa score ${b.company.fazaaScore}`)}</span>}
                     {b.earliestDate && <span>{tr(`يقدر يجي ${formatDate(b.earliestDate, locale)}`, `Can come ${formatDate(b.earliestDate, locale)}`)}</span>}
                   </span>
-                  {b.note && <span className="mt-1 block text-[15px] text-slate-700">{b.note}</span>}
+                  {b.note && <span className="mt-1 block text-[0.9375rem] text-slate-700">{b.note}</span>}
                 </span>
               </Link>
               <div className="text-end">
@@ -215,7 +215,7 @@ export function MyJobPage() {
       )}
       {confirm && (
         <Modal open onClose={() => setConfirm(null)} title={tr('تختار هذا العرض؟', 'Choose this offer?')}>
-          <p className="text-[15px] text-slate-600">{tr(`بنرسل طلبك لـ ${confirm.company.name} بسعر ${formatPrice(confirm.amount, locale)} ويصير مقبول على طول، ونبلّغ الباقين. جوالك وعنوانك يوصلون لهذي الشركة بس.`, `We’ll send your request to ${confirm.company.name} at ${formatPrice(confirm.amount, locale)}, accepted right away. Only this company gets your phone and address.`)}</p>
+          <p className="text-[0.9375rem] text-slate-600">{tr(`بنرسل طلبك لـ ${confirm.company.name} بسعر ${formatPrice(confirm.amount, locale)} ويصير مقبول على طول، ونبلّغ الباقين. جوالك وعنوانك يوصلون لهذي الشركة بس.`, `We’ll send your request to ${confirm.company.name} at ${formatPrice(confirm.amount, locale)}, accepted right away. Only this company gets your phone and address.`)}</p>
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirm(null)}>{tr('إلغاء', 'Cancel')}</Button>
             <Button loading={busy === confirm.id} onClick={() => choose(confirm)}>{tr('اختار', 'Choose')}</Button>

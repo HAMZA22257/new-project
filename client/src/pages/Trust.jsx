@@ -24,13 +24,13 @@ export function Accessibility() {
       <div className="container-page max-w-3xl space-y-6 py-10">
         <section className="panel p-6">
           <h2 className="text-lg font-bold">{tr('وش نسوي', 'What we do')}</h2>
-          <ul className="mt-3 list-disc space-y-2 ps-5 text-[15px] text-slate-700">
+          <ul className="mt-3 list-disc space-y-2 ps-5 text-[0.9375rem] text-slate-700">
             {points.map((p) => <li key={p}>{p}</li>)}
           </ul>
         </section>
         <section className="panel p-6">
           <h2 className="text-lg font-bold">{tr('لقيت مشكلة؟', 'Found a problem?')}</h2>
-          <p className="mt-2 text-[15px] text-slate-700">{tr('اكتب لنا الصفحة ووش صار، ونرد عليك خلال يومي عمل ونصلحها بأسرع وقت.', 'Tell us the page and what happened — we reply within two working days.')}</p>
+          <p className="mt-2 text-[0.9375rem] text-slate-700">{tr('اكتب لنا الصفحة ووش صار، ونرد عليك خلال يومي عمل ونصلحها بأسرع وقت.', 'Tell us the page and what happened — we reply within two working days.')}</p>
           <Button className="mt-4" to="/contact">{tr('تواصل معنا', 'Contact us')}</Button>
         </section>
       </div>

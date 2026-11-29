@@ -147,7 +147,7 @@ test('"My home": a device reminds its owner once before its service is due', asy
   assert.ok(serviced.body.asset.dueInDays > 150);
 });
 
-test('Fazaa Plus: pay through Moyasar, then double points, an extra payment discount and no late-cancel mark', async () => {
+test('Fazaa Plus: pay through Moyasar, then double points, an extra payment discount; late cancels still count', async () => {
   const customer = await registerVerified(ctx);
   const status = (await customer.get('/api/me/plus')).body;
   assert.equal(status.active, false);
@@ -182,12 +182,12 @@ test('Fazaa Plus: pay through Moyasar, then double points, an extra payment disc
   await ac.owner.post(`/api/requests/${big}/quote`, { amount: 2000 });
   const bigPay = await customer.post(`/api/requests/${big}/pay`, {});
   assert.equal(invoices.get(bigPay.body.url.split('/').pop()).amount, 195000);
-  // الإلغاء المتأخر ما ينحسب
+  // بلس ما يعفي من الإلغاء المتأخر
   const late = await newRequest(customer);
   await ctx.sql`UPDATE service_requests SET status = 'accepted', instant = true, appointment_date = ${day(0)}::date, appointment_time = 'evening' WHERE ref = ${late}`;
   assert.equal((await customer.post(`/api/requests/${late}/status`, { status: 'cancelled', reason: 'time' })).status, 200);
   const [row] = await ctx.sql`SELECT late_cancelled FROM service_requests WHERE ref = ${late}`;
-  assert.equal(row.late_cancelled, false);
+  assert.equal(row.late_cancelled, true);
   // الإدارة تعدّل السعر
   assert.equal((await admin.put('/api/admin/billing/plus', { enabled: true, monthly: 25, yearly: 250, pointsMultiplier: 3, payDiscountPercent: 4 })).status, 200);
   assert.equal((await customer.get('/api/me/plus')).body.prices.monthly, 25);

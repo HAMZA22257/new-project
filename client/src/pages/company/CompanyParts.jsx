@@ -42,7 +42,7 @@ export default function CompanyParts() {
   const low = data.parts.filter((p) => p.low).length;
   return (
     <div className="space-y-5">
-      <p className="text-[15px] text-slate-600">
+      <p className="text-[0.9375rem] text-slate-600">
         {tr('سجّل القطع اللي عندك (فلاتر، فريون، مواسير…). من عرض السعر تضيف القطعة كبند بضغطة، ولما يكتمل الطلب الكمية تنقص لحالها.', 'Record the parts you keep (filters, gas, pipes…). Add them to a quote in one tap; stock goes down by itself when the job completes.')}
       </p>
       <form onSubmit={add} className="panel grid gap-3 p-5 sm:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_auto] sm:items-end">

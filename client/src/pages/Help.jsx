@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, MessageCircleQuestion, Search, Sparkles } from 'lucide-react';
+import { ChevronDown, MessageCircleQuestion, Search, MessageCircle } from 'lucide-react';
 import PageHero from '../components/PageHero.jsx';
 import { CATEGORY_ICONS } from '../components/Assistant.jsx';
 import { Button, PageLoader, cx } from '../components/ui.jsx';
@@ -9,7 +9,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { get, toQuery } from '../lib/api.js';
 import { openAssistant } from '../lib/assistant.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
-import { useIsCustomer } from '../lib/auth.jsx';
+import { useHideBusiness } from '../lib/auth.jsx';
 
 /** سؤال وجواب (يفتح ويقفل) */
 function Item({ it, open, onToggle }) {
@@ -42,7 +42,7 @@ export default function HelpPage() {
   const [debounced, setDebounced] = useState('');
   const [open, setOpen] = useState(null);
   const [cat, setCat] = useState(null);
-  const customer = useIsCustomer();
+  const customer = useHideBusiness();
   useEffect(() => {
     const id = setTimeout(() => setDebounced(q.trim()), 250);
     return () => clearTimeout(id);
@@ -82,14 +82,14 @@ export default function HelpPage() {
             ) : (
               <p className="text-slate-600">{tr('ما لقينا موضوع قريب — اسأل المساعد، هو يفهم أكثر 👇', 'No close topic — ask the assistant 👇')}</p>
             )}
-            <Button variant="secondary" onClick={() => openAssistant(debounced)}><Sparkles className="size-4.5" /> {tr('اسأل المساعد بنفس السؤال', 'Ask the assistant this')}</Button>
+            <Button variant="secondary" onClick={() => openAssistant(debounced)}><MessageCircle className="size-4.5" /> {tr('اسأل المساعد بنفس السؤال', 'Ask the assistant this')}</Button>
           </section>
         )}
         <section>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setCat(null)} className={cx('rounded-full px-4 py-2 text-sm font-semibold ring-1 transition', !cat ? 'bg-brand-600 text-white ring-brand-600' : 'ring-[var(--line)] hover:ring-brand-300')}>{tr('الكل', 'All')}</button>
             {categories.map((c) => {
-              const IconC = CATEGORY_ICONS[c.icon] || Sparkles;
+              const IconC = CATEGORY_ICONS[c.icon] || MessageCircle;
               return (
                 <button key={c.id} type="button" onClick={() => setCat(c.id)} className={cx('inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold ring-1 transition', cat === c.id ? 'bg-brand-600 text-white ring-brand-600' : 'ring-[var(--line)] hover:ring-brand-300')}>
                   <IconC className="size-4" aria-hidden="true" /> {c.label}
@@ -107,7 +107,7 @@ export default function HelpPage() {
         <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
           <p className="flex items-center gap-2 font-bold"><MessageCircleQuestion className="size-5 text-brand-600" /> {tr('ما لقيت جوابك؟', 'Didn’t find your answer?')}</p>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => openAssistant('')}><Sparkles className="size-4.5" /> {tr('اسأل مساعد فزعة', 'Ask the assistant')}</Button>
+            <Button onClick={() => openAssistant('')}><MessageCircle className="size-4.5" /> {tr('اسأل مساعد فزعة', 'Ask the assistant')}</Button>
             <Button variant="secondary" to="/account/support">{tr('كلّم الدعم', 'Contact support')}</Button>
           </div>
         </section>

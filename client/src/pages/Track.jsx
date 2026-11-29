@@ -34,7 +34,7 @@ export default function Track() {
         <div className="min-w-0 flex-1">
           <p className="text-sm text-slate-500">{tr(`طلب ${t.ref}`, `Request ${t.ref}`)}</p>
           <h1 className="text-xl font-extrabold">{service}</h1>
-          <Link to={`/companies/${t.company.slug}`} className="link text-[15px]">{t.company.name}</Link>
+          <Link to={`/companies/${t.company.slug}`} className="link text-[0.9375rem]">{t.company.name}</Link>
         </div>
         <RequestStatus status={t.status} />
       </header>
@@ -44,7 +44,7 @@ export default function Track() {
           <RequestSteps status={t.status} events={t.events} />
         </section>
       )}
-      <section className="panel space-y-3 p-5 text-[15px]">
+      <section className="panel space-y-3 p-5 text-[0.9375rem]">
         <p className="flex items-center gap-2">
           <CalendarClock className="size-4.5 text-brand-600" />
           {t.appointment ? tr(`موعد الزيارة: ${appointmentText(t.appointment, tr, locale)}`, `Visit: ${appointmentText(t.appointment, tr, locale)}`) : tr('ما تحدد موعد الزيارة للحين', 'No visit time set yet')}

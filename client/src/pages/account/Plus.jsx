@@ -9,7 +9,7 @@ import { errorMessage } from '../../lib/messages.js';
 import { formatDate, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 
-/** "فزعة بلس" للعملاء: نقاط مضاعفة، خصم إضافي، وإلغاء الحجز الفوري بدون ما ينحسب متأخر */
+/** "فزعة بلس" للعملاء: نقاط مضاعفة، خصم إضافي */
 export function PlusBadge() {
   const { tr } = useI18n();
   return <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800"><Crown className="size-3.5" /> {tr('فزعة بلس', 'Fazaa Plus')}</span>;
@@ -45,7 +45,6 @@ export function PlusPage() {
   const perks = [
     tr(`نقاط مضاعفة ×${formatNumber(p.pointsMultiplier, locale)} على كل طلب يخلص وتدفعه عن طريق فزعة`, `${p.pointsMultiplier}× points on every completed request paid via Fazaa`),
     p.payDiscountPercent > 0 && tr(`خصم إضافي ${formatNumber(p.payDiscountPercent, locale)}% (لين ${formatNumber(p.payDiscountMaxSar ?? 50, locale)} ريال) لما تدفع عن طريق فزعة`, `Extra ${p.payDiscountPercent}% off (up to ${p.payDiscountMaxSar ?? 50} SAR) when you pay through Fazaa`),
-    tr('ألغِ الحجز الفوري متى ما بغيت بدون ما ينحسب عليك إلغاء متأخر', 'Cancel instant bookings anytime without a late-cancel mark'),
     tr('شارة «فزعة بلس» وأولوية في الدعم', 'A Plus badge and priority support'),
   ].filter(Boolean);
   return (
@@ -60,7 +59,7 @@ export function PlusPage() {
       </section>
       <section className="panel p-5 sm:p-6">
         <ul className="space-y-2.5">
-          {perks.map((x) => <li key={x} className="flex items-start gap-2 text-[15px]"><Check className="mt-0.5 size-5 shrink-0 text-brand-600" /> {x}</li>)}
+          {perks.map((x) => <li key={x} className="flex items-start gap-2 text-[0.9375rem]"><Check className="mt-0.5 size-5 shrink-0 text-brand-600" /> {x}</li>)}
         </ul>
         {data.available ? (
           <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-[var(--line)] pt-5">

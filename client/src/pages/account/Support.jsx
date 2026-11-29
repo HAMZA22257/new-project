@@ -107,13 +107,13 @@ export function SupportThread() {
       <section className="panel space-y-3 p-5">
         <h2 className="text-lg font-bold">{t.subject}</h2>
         <div className={bubble(false)}>
-          <p className="whitespace-pre-line text-[15px]">{t.message}</p>
+          <p className="whitespace-pre-line text-[0.9375rem]">{t.message}</p>
           <p className="mt-1 text-xs text-slate-500">{formatDateTime(t.createdAt, locale)}</p>
         </div>
         {data.replies.map((r) => (
           <div key={r.id} className={bubble(r.fromAdmin)}>
             {r.fromAdmin && <p className="mb-0.5 text-xs font-bold text-brand-800">{tr('دعم فزعة', 'Fazaa support')}</p>}
-            <p className="whitespace-pre-line text-[15px]">{r.body}</p>
+            <p className="whitespace-pre-line text-[0.9375rem]">{r.body}</p>
             <p className="mt-1 text-xs text-slate-500">{formatDateTime(r.createdAt, locale)}</p>
           </div>
         ))}

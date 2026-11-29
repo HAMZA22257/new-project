@@ -160,7 +160,7 @@ export function PushPrompt({ text, className }) {
   return (
     <div className={cx('flex items-center gap-3 rounded-[22px] bg-brand-50 p-3.5 ring-1 ring-brand-100', className)} role="region" aria-label={tr('إشعارات الجوال', 'Phone notifications')}>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-brand-700"><BellRing className="size-5" /></span>
-      <p className="min-w-0 flex-1 text-[15px] text-slate-700">{text || tr('فعّل الإشعارات عشان يوصلك الرد على جوالك أول بأول.', 'Turn on notifications to get replies on your phone right away.')}</p>
+      <p className="min-w-0 flex-1 text-[0.9375rem] text-slate-700">{text || tr('فعّل الإشعارات عشان يوصلك الرد على جوالك أول بأول.', 'Turn on notifications to get replies on your phone right away.')}</p>
       <Button size="sm" loading={busy} onClick={enable}>{tr('فعّل', 'Turn on')}</Button>
       <button type="button" onClick={dismiss} className="rounded-full p-1.5 text-slate-500 transition hover:bg-[var(--surface)] hover:text-slate-800" aria-label={tr('لا، شكرًا', 'No thanks')}>
         <X className="size-4" />

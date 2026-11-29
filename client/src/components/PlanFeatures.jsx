@@ -30,7 +30,7 @@ export default function PlanFeatures({ plan }) {
     [true, tr(`إحصائيات آخر ${f.analyticsDays || 30} يومًا`, `${f.analyticsDays || 30} days of analytics`)],
   ];
   return (
-    <ul className="my-5 space-y-2 text-[15px]">
+    <ul className="my-5 space-y-2 text-[0.9375rem]">
       {items.map(([on, text]) => (
         <li key={text} className={cx('flex items-start gap-2', !on && 'text-slate-500 line-through decoration-slate-300')}>
           <Check className={cx('mt-1 size-4 shrink-0', on ? 'text-brand-600' : 'text-slate-300')} aria-hidden="true" /> {text}

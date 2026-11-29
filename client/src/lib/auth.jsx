@@ -96,6 +96,14 @@ export function useIsCustomer() {
   return useContext(AuthContext)?.user?.role === 'customer';
 }
 
+/**
+ * الزائر والعميل ما يشوفون أي شي يخص أصحاب الشركات (طلب المالك 2026-11-28): الشركات والفنيين
+ * يدخلون من روابطهم الخاصة (/company-login و /tech-login). يظهر بس لحساب شركة أو فني أو إدارة.
+ */
+export function useHideBusiness() {
+  return !['company', 'staff', 'admin'].includes(useContext(AuthContext)?.user?.role);
+}
+
 /** المسار الافتراضي بعد تسجيل الدخول حسب نوع الحساب */
 export function homeFor(user) {
   if (!user) return '/';

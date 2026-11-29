@@ -39,7 +39,7 @@ export default function AdminChatWatch() {
   if (isLoading || !data) return <PageLoader />;
   return (
     <div className="space-y-5">
-      <p className="flex items-start gap-2 text-[15px] text-slate-600">
+      <p className="flex items-start gap-2 text-[0.9375rem] text-slate-600">
         <ShieldCheck className="mt-0.5 size-5 shrink-0 text-brand-600" />
         {tr(
           'الحماية تلقائية بالكامل: الأرقام ووسائل التواصل تنمنع قبل ما توصل (حتى لو مقسومة على كذا رسالة أو منطوقة في بصمة)، والذكاء الاصطناعي يخفي المحاولات الملتوية ويكتب تنبيه «مساعد فزعة» داخل المحادثة، و5 محاولات في يوم = إيقاف المحادثة 24 ساعة. تقدر تكتب للطرفين باسم «فريق فزعة» من صفحة الطلب.',
@@ -83,7 +83,7 @@ export default function AdminChatWatch() {
                   {f.ref && <Link to={`/admin/requests/${f.ref}`} className="link font-mono" dir="ltr">{f.ref}</Link>}
                   <span className="text-slate-500">· {timeAgo(f.createdAt, locale)}</span>
                 </div>
-                {f.excerpt && <p className="rounded-xl bg-[var(--mist)] px-3 py-2 text-[15px]"><bdi>{f.excerpt}</bdi></p>}
+                {f.excerpt && <p className="rounded-xl bg-[var(--mist)] px-3 py-2 text-[0.9375rem]"><bdi>{f.excerpt}</bdi></p>}
                 {f.reason && <p className="text-sm text-slate-600">{f.reason}</p>}
                 <div className="flex flex-wrap gap-2">
                   {!f.reviewed && <Button size="sm" variant="secondary" onClick={() => act(`/admin/chat-flags/${f.id}/reviewed`)}>{tr('تمت المراجعة', 'Mark reviewed')}</Button>}

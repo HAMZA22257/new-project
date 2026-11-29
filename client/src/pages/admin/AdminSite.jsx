@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, Sparkles, Wrench } from 'lucide-react';
+import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, MessageCircle, Wrench } from 'lucide-react';
 import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { formatNumber } from '../../lib/format.js';
 import { LogoImage } from '../../components/Logo.jsx';
@@ -69,7 +69,8 @@ function ColorField({ label, value, onChange, error }) {
 }
 
 const PRESET_NAMES = {
-  fazaa: ['نعناعي فزعة (افتراضي)', 'Fazaa mint (default)'],
+  fazaa: ['أخضر فزعة (افتراضي)', 'Fazaa green (default)'],
+  mint: ['النعناعي السابق', 'Previous mint'],
   palm: ['أخضر النخل', 'Palm green'],
   teal: ['أزرق مخضر (القديم)', 'Teal (old)'],
   calm: ['هادئ', 'Calm'],
@@ -593,7 +594,7 @@ function AssistantInsights() {
   if (!data) return null;
   return (
     <Section
-      icon={Sparkles}
+      icon={MessageCircle}
       title={tr('مساعد فزعة', 'Fazaa assistant')}
       description={
         data.provider === 'claude'

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useToast } from '../lib/toast.jsx';
@@ -24,11 +24,11 @@ export default function AssistantMemory() {
   }
   return (
     <section className="panel space-y-3 p-5 sm:p-6">
-      <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><Sparkles className="size-5 text-brand-600" /> {tr('ذاكرة مساعد فزعة', 'Fazaa assistant memory')}</h2>
+      <h2 className="flex items-center gap-2 font-sans text-lg font-bold"><MessageCircle className="size-5 text-brand-600" /> {tr('ذاكرة مساعد فزعة', 'Fazaa assistant memory')}</h2>
       <p className="text-sm text-slate-600">{tr('المساعد يحفظ ملاحظات قصيرة من محادثاتك (مثل مدينتك وأجهزتك وطريقتك في الكلام) عشان يخدمك أسرع. ما يحفظ أرقام أو عناوين تفصيلية أو بيانات دفع.', 'The assistant keeps short notes from your chats (city, appliances, how you like to talk) to help you faster. It never stores numbers, exact addresses or payment details.')}</p>
       {data.notes ? (
         <>
-          <p className="whitespace-pre-line rounded-2xl bg-[var(--mist)] p-4 text-[15px] text-slate-800">{data.notes}</p>
+          <p className="whitespace-pre-line rounded-2xl bg-[var(--mist)] p-4 text-[0.9375rem] text-slate-800">{data.notes}</p>
           <Button variant="danger-soft" onClick={forget}>{tr('امسح الذاكرة', 'Erase memory')}</Button>
         </>
       ) : (

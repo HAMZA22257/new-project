@@ -42,7 +42,7 @@ import { riyadhNow } from './lib/time.js';
 
 // البنية: الواجهة ← API ← المصادقة والصلاحيات ← الخدمات (منطق العمل) ← قاعدة البيانات / التخزين / التكاملات
 // صفحات تظل مفتوحة وقت الصيانة (عشان المدير يدخل ويطفيها)
-const MAINTENANCE_OPEN = ['/login', '/admin', '/forgot-password', '/reset-password', '/verify-email'];
+const MAINTENANCE_OPEN = ['/login', '/company-login', '/tech-login', '/admin', '/forgot-password', '/reset-password', '/verify-email'];
 
 /** صفحة الصيانة: ثابتة وبدون سكربتات (تنسيق صفحة "ما فيه اتصال")، وتعيد المحاولة لحالها كل دقيقتين */
 function maintenanceHtml(m) {

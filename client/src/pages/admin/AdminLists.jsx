@@ -63,7 +63,7 @@ export function AdminUsers() {
       {isLoading ? <PageLoader /> : (
         <>
           <div className="card overflow-x-auto" tabIndex={0}>
-            <table className="w-full min-w-[720px] text-[15px]">
+            <table className="w-full min-w-[720px] text-[0.9375rem]">
               <thead className="bg-slate-50 text-sm text-slate-600">
                 <tr>
                   <th className="px-4 py-3 text-start font-semibold">{tr('المستخدم', 'User')}</th>
@@ -209,7 +209,7 @@ export function AdminUser() {
           ))}
         </dl>
         {company && (
-          <p className="mt-4 flex items-center gap-2 text-[15px]">{tr('الشركة:', 'Company:')} <Link to={`/admin/companies/${company.id}`} className="link">{company.name}</Link> <CompanyStatus status={company.status} /></p>
+          <p className="mt-4 flex items-center gap-2 text-[0.9375rem]">{tr('الشركة:', 'Company:')} <Link to={`/admin/companies/${company.id}`} className="link">{company.name}</Link> <CompanyStatus status={company.status} /></p>
         )}
       </section>
       {contactOpen && (
@@ -462,7 +462,7 @@ export function AdminRequests() {
       {isLoading ? <PageLoader /> : (
         <>
           <div className="card overflow-x-auto" tabIndex={0}>
-            <table className="w-full min-w-[640px] text-[15px]">
+            <table className="w-full min-w-[640px] text-[0.9375rem]">
               <thead className="bg-slate-50 text-sm text-slate-600">
                 <tr>
                   <th className="px-4 py-3 text-start font-semibold">{tr('الرقم', 'Ref')}</th>

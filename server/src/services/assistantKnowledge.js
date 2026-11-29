@@ -303,7 +303,7 @@ export function knowledge(f = {}) {
       q: ['وش فزعة بلس', 'اشتراك بلس', 'كم سعر الاشتراك', 'مزايا بلس', 'فزعه بلس', 'هل يستاهل الاشتراك', 'كيف اشترك في بلس', 'اصير مشترك في بلس'],
       qEn: ['what is fazaa plus', 'plus subscription', 'plus price'],
       keys: ['بلس', 'اشتراك', 'اشترك', 'مشترك', 'plus', 'subscription'],
-      a: [`👑 فزعة بلس: ${plusM} ريال بالشهر أو ${plusY} بالسنة (بدون تجديد تلقائي). المزايا: نقاط ×${plusPts} على كل طلب، خصم إضافي ${plusDisc}% (لين ${plusMax} ريال) لما تدفع عن طريق فزعة، وتلغي الحجز الفوري بدون ما ينحسب «إلغاء متأخر».`, `👑 Fazaa Plus: ${plusM} SAR/month or ${plusY}/year (no auto-renewal). Perks: ${plusPts}× points, extra ${plusDisc}% off (up to ${plusMax} SAR) when paying via Fazaa, and no late-cancel marks on instant bookings.`],
+      a: [`👑 فزعة بلس: ${plusM} ريال بالشهر أو ${plusY} بالسنة (بدون تجديد تلقائي). المزايا: نقاط ×${plusPts} على كل طلب، خصم إضافي ${plusDisc}% (لين ${plusMax} ريال) لما تدفع عن طريق فزعة.`, `👑 Fazaa Plus: ${plusM} SAR/month or ${plusY}/year (no auto-renewal). Perks: ${plusPts}× points, extra ${plusDisc}% off (up to ${plusMax} SAR) when paying via Fazaa.`],
       links: [{ l: ['فزعة بلس', 'Fazaa Plus'], to: '/account/plus' }],
       rel: ['points', 'cancel'],
     },
@@ -381,7 +381,7 @@ export function knowledge(f = {}) {
       rel: ['score'],
     },
     {
-      id: 'market', cat: 'discover', aud: 'all',
+      id: 'market', cat: 'discover', aud: 'company',
       q: ['وش فزعة ماركت', 'ابي ابيع معدات', 'قطع غيار', 'سوق المعدات'],
       qEn: ['fazaa market', 'sell equipment', 'spare parts'],
       keys: ['ماركت', 'معدات', 'قطع', 'ابيع', 'market'],

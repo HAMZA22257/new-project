@@ -106,7 +106,7 @@ export default function CompanyCard({ company: c, comparable = false }) {
               {tr('شركة مميزة (Pro)', 'Featured (Pro)')}
             </p>
           )}
-          <h3 className="text-[17px] font-bold leading-snug">
+          <h3 className="text-[1.0625rem] font-bold leading-snug">
             <Link to={`/companies/${c.slug}`} onPointerDown={() => qc.prefetchQuery({ queryKey: ['company', c.slug], queryFn: () => api(`/companies/${c.slug}`) })} className="outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-4 focus-visible:after:ring-brand-200 group-hover:text-brand-700">
               {c.name}
             </Link>
@@ -202,7 +202,7 @@ export default function CompanyCard({ company: c, comparable = false }) {
         </p>
       )}
 
-      {c.description && <p className="mt-3 line-clamp-3 text-[15px] leading-relaxed text-slate-600">{c.description}</p>}
+      {c.description && <p className="mt-3 line-clamp-3 text-[0.9375rem] leading-relaxed text-slate-600">{c.description}</p>}
 
       {c.services?.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={tr('خدمات الشركة', 'Services')}>

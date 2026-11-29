@@ -206,6 +206,12 @@ test('saved addresses: up to 10 per customer, private to the owner', async () =>
   // العنوان الوطني المختصر: يتوحّد (حروف كبيرة بدون مسافات) والصيغة الغلط ترجع 422
   res = await customer.put(`/api/me/addresses/${id}`, { label: 'بيت أهلي', cityId: riyadh().id, shortAddress: 'rrrd 2929' });
   assert.equal(res.body.addresses[0].shortAddress, 'RRRD2929');
+  // الموقع على الخريطة: ينحفظ داخل السعودية بس، والإحداثيين مع بعض
+  const spot = { label: 'بيت أهلي', cityId: riyadh().id, lat: 24.713612, lng: 46.675296 };
+  const saved = await customer.put(`/api/me/addresses/${id}`, spot);
+  assert.deepEqual([saved.body.addresses[0].lat, saved.body.addresses[0].lng], [24.713612, 46.675296]);
+  assert.equal((await customer.put(`/api/me/addresses/${id}`, { ...spot, lng: null })).status, 422);
+  assert.equal((await customer.put(`/api/me/addresses/${id}`, { ...spot, lat: 51.5, lng: -0.1 })).status, 422);
   assert.equal((await customer.put(`/api/me/addresses/${id}`, { label: 'x', cityId: riyadh().id, shortAddress: 'RR12' })).status, 422);
   assert.equal((await company.owner.post('/api/me/addresses', { label: 'المكتب', cityId: riyadh().id })).status, 403, 'customers only');
 });

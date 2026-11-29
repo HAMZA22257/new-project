@@ -78,7 +78,7 @@ export function ScoreBreakdown({ score, parts, className, children }) {
       <div className="flex items-center gap-4">
         <span className="flex size-16 shrink-0 flex-col items-center justify-center rounded-full bg-brand-50 ring-4 ring-brand-100">
           <span className="text-2xl font-black tabular-nums text-brand-800">{score}</span>
-          <span className="text-[10px] font-semibold text-brand-700">/100</span>
+          <span className="text-[0.625rem] font-semibold text-brand-700">/100</span>
         </span>
         <div>
           <h2 className="text-lg font-bold">{tr(`درجة فزعة: ${word}`, `Fazaa score: ${word}`)}</h2>

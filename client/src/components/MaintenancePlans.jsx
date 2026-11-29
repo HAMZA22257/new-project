@@ -35,7 +35,7 @@ export function PlanCards({ plans, onSubscribe }) {
   return (
     <section id="plans" className="panel scroll-mt-36 p-5 sm:p-7" data-reveal>
       <h2 className="flex items-center gap-2 text-xl font-bold"><CalendarSync className="size-5.5 text-brand-600" /> {tr('باقات الصيانة السنوية', 'Annual maintenance plans')}</h2>
-      <p className="mt-1 text-[15px] text-slate-600">{tr('اشترك مرة وحدة، والزيارات تنطلب لك تلقائيًا على مدار السنة.', 'Subscribe once — visits are booked for you automatically through the year.')}</p>
+      <p className="mt-1 text-[0.9375rem] text-slate-600">{tr('اشترك مرة وحدة، والزيارات تنطلب لك تلقائيًا على مدار السنة.', 'Subscribe once — visits are booked for you automatically through the year.')}</p>
       <ul className="mt-5 grid gap-3 sm:grid-cols-2">
         {plans.map((p) => {
           const svc = serviceById(p.serviceId);
@@ -43,7 +43,7 @@ export function PlanCards({ plans, onSubscribe }) {
             <li key={p.id} className="flex flex-col rounded-[22px] bg-[var(--mist)] p-4 ring-1 ring-[var(--line)]">
               <p className="text-sm text-slate-500">{svc ? L(svc) : ''}</p>
               <p className="mt-0.5 text-lg font-bold">{p.title}</p>
-              <p className="mt-1 text-[15px] text-slate-700">{tr(`${formatNumber(p.visits, locale)} زيارات في السنة — زيارة كل ${formatNumber(Math.round(12 / p.visits), locale)} شهور تقريبًا`, `${p.visits} visits a year`)}</p>
+              <p className="mt-1 text-[0.9375rem] text-slate-700">{tr(`${formatNumber(p.visits, locale)} زيارات في السنة — زيارة كل ${formatNumber(Math.round(12 / p.visits), locale)} شهور تقريبًا`, `${p.visits} visits a year`)}</p>
               {p.notes && <p className="mt-1.5 text-sm text-slate-600">{p.notes}</p>}
               <div className="mt-auto flex items-end justify-between gap-3 pt-4">
                 <p>
@@ -151,7 +151,7 @@ function PlanModal({ plan, serviceIds, onClose, onSaved }) {
         <Picker label={tr('عدد الزيارات في السنة', 'Visits a year')} value={f.values.visits} onChange={f.set('visits')} options={VISITS.map((v) => ({ value: String(v), label: tr(`${formatNumber(v, locale)} زيارات (كل ${formatNumber(Math.round(12 / v), locale)} شهور تقريبًا)`, `${v} visits (about every ${Math.round(12 / v)} months)`) }))} />
         <TextField label={tr('سعر الباقة كاملة (ريال)', 'Full plan price (SAR)')} type="number" inputMode="decimal" min="1" max="100000" value={f.values.price} onChange={f.set('price')} error={f.errors.price && tr('اكتب سعر صحيح', 'Enter a valid price')} hint={perVisit ? tr(`يعني ${formatPrice(perVisit, locale)} للزيارة`, `${formatPrice(perVisit, locale)} per visit`) : undefined} required />
         <TextArea label={tr('وش تشمل؟ (اختياري)', "What's included? (optional)")} rows={3} maxLength={500} value={f.values.notes} onChange={f.set('notes')} />
-        <label className="flex items-center gap-2 text-[15px]">
+        <label className="flex items-center gap-2 text-[0.9375rem]">
           <input type="checkbox" checked={f.values.active} onChange={f.set('active')} className="size-4.5 accent-brand-600" />
           {tr('الباقة ظاهرة للعملاء', 'Visible to customers')}
         </label>
@@ -191,7 +191,7 @@ export function ScheduleBox({ r }) {
   if (!s) {
     return (
       <>
-        <button type="button" onClick={() => setOpen(true)} className="link mt-4 inline-flex items-center gap-1.5 text-[15px]">
+        <button type="button" onClick={() => setOpen(true)} className="link mt-4 inline-flex items-center gap-1.5 text-[0.9375rem]">
           <Repeat className="size-4.5" /> {tr('كرّر الطلب تلقائيًا مع نفس الشركة', 'Repeat this request automatically')}
         </button>
         {open && <ScheduleModal r={r} onClose={() => setOpen(false)} onSaved={() => { refresh(); setOpen(false); toast.success(tr('تمام! بنطلبها لك تلقائيًا في وقتها', 'Done! We will book it for you automatically')); }} />}
@@ -202,7 +202,7 @@ export function ScheduleBox({ r }) {
     ? tr(`باقة ${s.label || ''}: ${formatNumber(s.visitsMade, locale)} من ${formatNumber(s.visitsTotal, locale)} زيارات`, `Plan ${s.label || ''}: ${s.visitsMade} of ${s.visitsTotal} visits`)
     : tr(`طلب متكرر — ${everyLabel(s.everyDays, tr)}`, `Recurring — ${everyLabel(s.everyDays, tr).toLowerCase()}`);
   return (
-    <div className="mt-4 rounded-2xl bg-brand-50 p-3 text-[15px] ring-1 ring-brand-100">
+    <div className="mt-4 rounded-2xl bg-brand-50 p-3 text-[0.9375rem] ring-1 ring-brand-100">
       <p className="flex flex-wrap items-center gap-2">
         <CalendarSync className="size-4.5 text-brand-700" />
         <span className="font-bold text-brand-900">{what}</span>
@@ -247,7 +247,7 @@ function ScheduleModal({ r, onClose, onSaved }) {
   return (
     <Modal open onClose={onClose} title={tr('كرّر الطلب تلقائيًا', 'Repeat automatically')}>
       <div className="space-y-4">
-        <p className="text-[15px] text-slate-600">{tr(`بنرسل نفس الطلب لـ ${r.company?.name || 'الشركة'} بنفس العنوان والتفاصيل في كل موعد، ويوصلك إشعار. تقدر توقفه متى ما بغيت.`, `We'll send the same request to ${r.company?.name || 'the company'} with the same address and details each time, and notify you. Stop anytime.`)}</p>
+        <p className="text-[0.9375rem] text-slate-600">{tr(`بنرسل نفس الطلب لـ ${r.company?.name || 'الشركة'} بنفس العنوان والتفاصيل في كل موعد، ويوصلك إشعار. تقدر توقفه متى ما بغيت.`, `We'll send the same request to ${r.company?.name || 'the company'} with the same address and details each time, and notify you. Stop anytime.`)}</p>
         <ErrorAlert error={error} />
         <Picker label={tr('كل قد إيش؟', 'How often?')} value={every} onChange={setEvery} options={[14, 30, 60, 90, 180, 365].map((d) => ({ value: String(d), label: everyLabel(d, tr) }))} />
         <Picker

@@ -250,7 +250,7 @@ export default function SearchBox({ initial = {}, variant = 'hero', slim = false
                 locate();
                 close();
               }}
-              className="flex w-full items-center gap-3 rounded-2xl bg-brand-50 px-3 py-2.5 text-start text-[15px] font-semibold text-brand-800 transition hover:bg-brand-100"
+              className="flex w-full items-center gap-3 rounded-2xl bg-brand-50 px-3 py-2.5 text-start text-[0.9375rem] font-semibold text-brand-800 transition hover:bg-brand-100"
             >
               <span className="flex size-8 items-center justify-center rounded-xl bg-brand-500 text-white">
                 {locating ? <Loader2 className="size-4.5 animate-spin" /> : <LocateFixed className="size-4.5" />}
@@ -267,7 +267,7 @@ export default function SearchBox({ initial = {}, variant = 'hero', slim = false
           onChange={setArea}
           disabled={!areas.length}
           allLabel={tr('كل الأحياء', 'All districts')}
-          placeholder={city ? tr('كل الأحياء', 'All districts') : tr('الحي (اختر المدينة أول)', 'District (pick a city first)')}
+          placeholder={city ? tr('كل الأحياء', 'All districts') : tr('الحي', 'District')}
           searchable
           options={areas.map((a) => ({ value: a.slug, label: L(a) }))}
         />
