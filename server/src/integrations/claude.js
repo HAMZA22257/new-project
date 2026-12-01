@@ -44,6 +44,11 @@ export function parseJsonReply(text) {
   }
 }
 
+// موديل زحمة/علّق: نتخطاه 3 دقايق ونبدأ بالاحتياطي على طول، بدل ما كل عميل ينتظره يعلّق من جديد
+const cooling = new Map();
+const COOL_MS = 3 * 60_000;
+const ready = (m) => !(cooling.get(m) > Date.now());
+
 async function freeJson({ system, messages, schema, maxTokens }) {
   const { apiKey, baseUrl, model, visionModel } = config.ai.free;
   const withImage = messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image'));
@@ -59,33 +64,54 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     messages: [{ role: 'system', content: system + jsonRule(schema) }, ...messages.map((m) => ({ role: m.role, content: toOpenAi(m.content) }))],
     response_format: { type: 'json_object' },
   };
-  const send = (b) =>
+  // النص: موديل علّق أكثر من 12 ثانية ما ننتظره — نروح للاحتياطي (Gemini أحيانًا يعلّق وقت الزحمة). الصورة تستاهل انتظار أطول
+  const timeoutMs = withImage ? 25_000 : Number(process.env.FREE_AI_TIMEOUT_MS) || 12_000;
+  const post = (b) =>
     fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(b),
-      signal: AbortSignal.timeout(25_000),
-    }).catch((err) => (err?.name === 'TimeoutError' ? Promise.reject(err) : pause(800).then(() => send2(b))));
-  const send2 = (b) =>
-    fetch(`${baseUrl}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(25_000) });
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  // انقطاع شبكة: نعيد مرة. علّق (timeout) أو فشل مرتين: null = نجرب الموديل اللي بعده
+  const send = (b) => post(b).catch((err) => (err?.name === 'TimeoutError' ? null : pause(800).then(() => post(b)).catch(() => null)));
   try {
-    let res = await send(body);
+    // الموديل الأساسي زحمة/واقف/علّق أو ردّه انقطع: نجرب الاحتياطيين بالترتيب (حد كل موديل لحاله).
+    // Gemini: الخفيف (flash-lite) آخر واحد — أقل زحمة من الكبار
+    const fallbacks = [...new Set([process.env.FREE_AI_FALLBACK_MODEL ?? 'llama-3.3-70b-versatile', roomy() ? 'gemini-3.5-flash-lite' : ''])].filter((m) => m && m !== used);
+    const busy = (r) => !r || (!r.ok && (r.status === 429 || r.status >= 500 || r.status === 404));
+    const start = withImage ? used : [used, ...fallbacks].find(ready) || used;
+    const first = start === used ? body : { ...body, model: start, reasoning_effort: undefined };
+    let res = await send(first);
     // بعض الموديلات ما تقبل إيقاف التفكير أو وضع JSON — نعيد بدونهم خطوة خطوة ونقرا الكائن من النص
-    if (res.status === 400 && body.reasoning_effort) res = await send({ ...body, reasoning_effort: undefined });
-    if (res.status === 400) res = await send({ ...body, reasoning_effort: undefined, response_format: undefined });
+    if (res?.status === 400 && first.reasoning_effort) res = await send({ ...first, reasoning_effort: undefined });
+    if (res?.status === 400) res = await send({ ...first, reasoning_effort: undefined, response_format: undefined });
     // حد الدقيقة: لو قال "استنى ثواني قليلة" نستنى ونعيد مرة وحدة، وإلا يرد المساعد بالقواعد
     // الصورة تستاهل انتظار أطول (العميل شايف «أحلل الصورة…»)، والنص لين 8 ثواني
-    let wait = res.status === 429 ? Number(res.headers.get('retry-after')) : NaN;
-    const errText = res.status === 429 ? await res.text().catch(() => '') : '';
+    let wait = res?.status === 429 ? Number(res.headers.get('retry-after')) : NaN;
+    const errText = res?.status === 429 ? await res.text().catch(() => '') : '';
     if (!(wait > 0)) wait = Number(/try again in ([\d.]+)s/.exec(errText)?.[1]);
     if (wait > 0 && wait <= (withImage ? 25 : RETRY_MAX_S)) {
       await pause(wait * 1000);
-      res = await send(body);
+      res = await send(first);
     }
-    // الموديل الأساسي زحمة/واقف أو ردّه انقطع: نجرب الموديل الاحتياطي مرة (حد الدقيقة في Groq لكل موديل لحاله)
-    const fallback = process.env.FREE_AI_FALLBACK_MODEL ?? 'llama-3.3-70b-versatile';
-    const tryFallback = () => (fallback && fallback !== used && !withImage ? send({ ...body, model: fallback, reasoning_effort: undefined }) : null);
-    if (!res.ok && res.status !== 401 && (res.status === 429 || res.status >= 500 || res.status === 404)) res = (await tryFallback()) || res;
+    const tryFallback = async () => {
+      if (withImage) return null;
+      for (const m of fallbacks.filter((x) => x !== start && ready(x))) {
+        const r = await send({ ...body, model: m, reasoning_effort: undefined });
+        if (r?.ok) return r;
+        if (busy(r)) cooling.set(m, Date.now() + COOL_MS);
+      }
+      return null;
+    };
+    if (busy(res)) {
+      cooling.set(start, Date.now() + COOL_MS);
+      res = (await tryFallback()) || res;
+    }
+    if (!res) {
+      log.warn('assistant: free AI timed out', { model: used });
+      return null;
+    }
     if (!res.ok) {
       if (res.status === 401) log.error('assistant: invalid free AI key (STT_API_KEY / FREE_AI_API_KEY)');
       else log.warn('assistant: free AI error', { status: res.status, err: ((await res.text().catch(() => '')) || errText).slice(0, 300) });
@@ -94,7 +120,7 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     let choice = (await res.json())?.choices?.[0];
     if (choice?.finish_reason === 'length') {
       const again = await tryFallback();
-      choice = again?.ok ? (await again.json())?.choices?.[0] : null;
+      choice = again ? (await again.json())?.choices?.[0] : null;
     }
     if (!choice || choice.finish_reason === 'length') return null;
     return parseJsonReply(choice.message?.content);
