@@ -45,10 +45,15 @@ export function parseJsonReply(text) {
 async function freeJson({ system, messages, schema, maxTokens }) {
   const { apiKey, baseUrl, model, visionModel } = config.ai.free;
   const withImage = messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image'));
+  const used = withImage && visionModel ? visionModel : model;
   const body = {
-    model: withImage && visionModel ? visionModel : model,
+    model: used,
     // Groq المجاني يرفض أي طلب max_tokens فيه فوق حد الدقيقة (1000) حتى لو الرد قصير — كان يكسر الصور وأغلب أسئلة الذكاء الاصطناعي
     max_tokens: Math.min(maxTokens, Number(process.env.FREE_AI_MAX_TOKENS) || 700),
+    // حرارة منخفضة: ردود ثابتة ومنطقية بدل جمل غريبة
+    temperature: 0.3,
+    // qwen يفكّر قبل الرد (<think>) ويصرف التوكنز والوقت — الرد قصير وما يحتاج تفكير، فيطلع أسرع وما ينقطع
+    ...(/qwen/i.test(used) ? { reasoning_effort: 'none' } : {}),
     messages: [{ role: 'system', content: system + jsonRule(schema) }, ...messages.map((m) => ({ role: m.role, content: toOpenAi(m.content) }))],
     response_format: { type: 'json_object' },
   };
@@ -63,8 +68,9 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     fetch(`${baseUrl}/chat/completions`, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(25_000) });
   try {
     let res = await send(body);
-    // بعض الموديلات ما تقبل وضع JSON — نعيد بدونه ونقرا الكائن من النص
-    if (res.status === 400) res = await send({ ...body, response_format: undefined });
+    // بعض الموديلات ما تقبل إيقاف التفكير أو وضع JSON — نعيد بدونهم خطوة خطوة ونقرا الكائن من النص
+    if (res.status === 400 && body.reasoning_effort) res = await send({ ...body, reasoning_effort: undefined });
+    if (res.status === 400) res = await send({ ...body, reasoning_effort: undefined, response_format: undefined });
     // حد الدقيقة: لو قال "استنى ثواني قليلة" نستنى ونعيد مرة وحدة، وإلا يرد المساعد بالقواعد
     // الصورة تستاهل انتظار أطول (العميل شايف «أحلل الصورة…»)، والنص لين 8 ثواني
     let wait = res.status === 429 ? Number(res.headers.get('retry-after')) : NaN;
@@ -74,12 +80,20 @@ async function freeJson({ system, messages, schema, maxTokens }) {
       await pause(wait * 1000);
       res = await send(body);
     }
+    // الموديل الأساسي زحمة/واقف أو ردّه انقطع: نجرب الموديل الاحتياطي مرة (حد الدقيقة في Groq لكل موديل لحاله)
+    const fallback = process.env.FREE_AI_FALLBACK_MODEL ?? 'llama-3.3-70b-versatile';
+    const tryFallback = () => (fallback && fallback !== used && !withImage ? send({ ...body, model: fallback, reasoning_effort: undefined }) : null);
+    if (!res.ok && res.status !== 401 && (res.status === 429 || res.status >= 500 || res.status === 404)) res = (await tryFallback()) || res;
     if (!res.ok) {
       if (res.status === 401) log.error('assistant: invalid free AI key (STT_API_KEY / FREE_AI_API_KEY)');
       else log.warn('assistant: free AI error', { status: res.status, err: ((await res.text().catch(() => '')) || errText).slice(0, 300) });
       return null;
     }
-    const choice = (await res.json())?.choices?.[0];
+    let choice = (await res.json())?.choices?.[0];
+    if (choice?.finish_reason === 'length') {
+      const again = await tryFallback();
+      choice = again?.ok ? (await again.json())?.choices?.[0] : null;
+    }
     if (!choice || choice.finish_reason === 'length') return null;
     return parseJsonReply(choice.message?.content);
   } catch (err) {
@@ -91,7 +105,7 @@ async function freeJson({ system, messages, schema, maxTokens }) {
 async function freeReply(system, history) {
   const out = await freeJson({ system, messages: history, schema: REPLY_SCHEMA, maxTokens: 1024 });
   if (!out || typeof out.reply !== 'string' || !out.reply.trim()) return null;
-  return { reply: out.reply.trim(), serviceSlug: String(out.serviceSlug || ''), citySlug: String(out.citySlug || '') };
+  return { reply: out.reply.trim(), serviceSlug: String(out.serviceSlug || ''), citySlug: String(out.citySlug || ''), chips: Array.isArray(out.chips) ? out.chips : [] };
 }
 
 const REPLY_SCHEMA = {
@@ -100,8 +114,10 @@ const REPLY_SCHEMA = {
     reply: { type: 'string' },
     serviceSlug: { type: 'string' },
     citySlug: { type: 'string' },
+    // اقتراحات الرسالة الجاية (أزرار بضغطة)
+    chips: { type: 'array', items: { type: 'string' } },
   },
-  required: ['reply', 'serviceSlug', 'citySlug'],
+  required: ['reply', 'serviceSlug', 'citySlug', 'chips'],
   additionalProperties: false,
 };
 

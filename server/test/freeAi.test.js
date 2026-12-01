@@ -24,6 +24,17 @@ before(async () => {
       res.end(JSON.stringify({ error: { message: 'Rate limit reached' } }));
       return;
     }
+    // الموديل الأساسي زحمة لدقيقة كاملة ← لازم يروح للاحتياطي
+    if (JSON.stringify(body.messages).includes('نمر') && /qwen/.test(body.model)) {
+      res.writeHead(429, { 'retry-after': '60', 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'Rate limit reached' } }));
+      return;
+    }
+    if (JSON.stringify(body.messages).includes('زرافة')) {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: 'أكيد!', serviceSlug: '', citySlug: '', chips: ['بكم تقريبًا؟', 'كلمني على 0551234567', 'احجز لي'] }) } }] }));
+      return;
+    }
     // نفس شكل الرد اللي ترجعه Groq — مع تفكير قبل الـ JSON (بعض الموديلات تسويه)
     const out = photo
       ? { reply: 'يبان إن المكيف يقطر موية ويحتاج تنظيف تصريف', replyEn: 'The AC is dripping and needs its drain cleaned', serviceSlug: 'ac', danger: false }
@@ -97,6 +108,20 @@ test('free AI: a short «wait a second» from the per-minute limit is retried on
   const res = await ctx.client().post('/api/assistant', { message: 'زقزقة عصفور فوق الشجرة' });
   assert.equal(res.body.reply.ai, true, JSON.stringify(res.body.reply));
   assert.equal(calls.length - before, 2, 'asked, waited, asked again');
+});
+
+test('free AI: suggests follow-up buttons (contact info dropped); a busy main model falls back to the spare one', async () => {
+  const c = ctx.client();
+  const r = (await c.post('/api/assistant', { message: 'زرافة طويلة جدا هناك' })).body.reply;
+  assert.deepEqual(r.chips.map((x) => x.send), ['بكم تقريبًا؟', 'احجز لي']);
+  const chat = calls.at(-1).body;
+  assert.equal(chat.temperature, 0.3);
+  assert.equal(chat.reasoning_effort, 'none', 'qwen thinking is off');
+
+  const before = calls.length;
+  const f = (await c.post('/api/assistant', { message: 'نمر يركض بسرعة كبيرة' })).body.reply;
+  assert.equal(f.ai, true, JSON.stringify(f));
+  assert.deepEqual(calls.slice(before).map((x) => x.body.model), ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile']);
 });
 
 test('the same general question from guests goes to the free AI once (cached), a signed-in chat is never cached', async () => {
