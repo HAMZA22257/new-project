@@ -30,6 +30,11 @@ before(async () => {
       res.end(JSON.stringify({ error: { message: 'Rate limit reached' } }));
       return;
     }
+    if (system.includes('most likely cause')) {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: 'غالبًا مجرى التصريف مسدود. شيّك إن الفلتر نظيف.' }) } }] }));
+      return;
+    }
     if (JSON.stringify(body.messages).includes('زرافة')) {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: 'أكيد!', serviceSlug: '', citySlug: '', chips: ['بكم تقريبًا؟', 'كلمني على 0551234567', 'احجز لي'] }) } }] }));
@@ -122,6 +127,18 @@ test('free AI: suggests follow-up buttons (contact info dropped); a busy main mo
   const f = (await c.post('/api/assistant', { message: 'نمر يركض بسرعة كبيرة' })).body.reply;
   assert.equal(f.ai, true, JSON.stringify(f));
   assert.deepEqual(calls.slice(before).map((x) => x.body.model), ['qwen/qwen3.8-27b', 'llama-3.3-70b-versatile']);
+});
+
+test('free AI: a described problem gets a likely cause + safe tip before the companies (cached); a bare service name does not', async () => {
+  const c = ctx.client();
+  const before = calls.length;
+  const r = (await c.post('/api/assistant', { message: 'المكيف ما يبرد ويطلع صوت' })).body.reply;
+  assert.match(r.text, /^💡 غالبًا مجرى التصريف مسدود/, r.text);
+  assert.equal(r.context.service, 'ac');
+  await c.post('/api/assistant', { message: 'المكيف ما يبرد ويطلع صوت' });
+  assert.equal(calls.length - before, 1, 'the same problem is asked once');
+  const bare = (await c.post('/api/assistant', { message: 'ابي فني تكييف' })).body.reply;
+  assert.doesNotMatch(bare.text, /💡/);
 });
 
 test('the same general question from guests goes to the free AI once (cached), a signed-in chat is never cached', async () => {
