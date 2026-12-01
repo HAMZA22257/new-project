@@ -105,7 +105,7 @@ async function freeJson({ system, messages, schema, maxTokens }) {
 async function freeReply(system, history) {
   const out = await freeJson({ system, messages: history, schema: REPLY_SCHEMA, maxTokens: 1024 });
   if (!out || typeof out.reply !== 'string' || !out.reply.trim()) return null;
-  return { reply: out.reply.trim(), serviceSlug: String(out.serviceSlug || ''), citySlug: String(out.citySlug || ''), chips: Array.isArray(out.chips) ? out.chips : [] };
+  return { reply: out.reply.trim(), serviceSlug: String(out.serviceSlug || ''), citySlug: String(out.citySlug || ''), chips: Array.isArray(out.chips) ? out.chips : [], page: String(out.page || '') };
 }
 
 const REPLY_SCHEMA = {
@@ -116,8 +116,10 @@ const REPLY_SCHEMA = {
     citySlug: { type: 'string' },
     // اقتراحات الرسالة الجاية (أزرار بضغطة)
     chips: { type: 'array', items: { type: 'string' } },
+    // صفحة في الموقع يفتحها بزر ("" = لا شي)
+    page: { type: 'string' },
   },
-  required: ['reply', 'serviceSlug', 'citySlug', 'chips'],
+  required: ['reply', 'serviceSlug', 'citySlug', 'chips', 'page'],
   additionalProperties: false,
 };
 

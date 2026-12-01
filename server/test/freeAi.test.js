@@ -30,6 +30,14 @@ before(async () => {
       res.end(JSON.stringify({ error: { message: 'Rate limit reached' } }));
       return;
     }
+    const last = String(body.messages?.at(-1)?.content || '');
+    const pageFor = { 'قطة سوداء': '/account/security', 'قطة بيضاء': '/company/billing' };
+    const pageKey = Object.keys(pageFor).find((k) => last.includes(k));
+    if (pageKey || last.includes('<note>')) {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: pageKey ? 'تفضل' : 'آسف، قصدك الضمان؟', serviceSlug: '', citySlug: '', chips: [], page: pageFor[pageKey] || '' }) } }] }));
+      return;
+    }
     if (system.includes('most likely cause')) {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ reply: 'غالبًا مجرى التصريف مسدود. شيّك إن الفلتر نظيف.' }) } }] }));
@@ -139,6 +147,27 @@ test('free AI: a described problem gets a likely cause + safe tip before the com
   assert.equal(calls.length - before, 1, 'the same problem is asked once');
   const bare = (await c.post('/api/assistant', { message: 'ابي فني تكييف' })).body.reply;
   assert.doesNotMatch(bare.text, /💡/);
+});
+
+test('free AI: knows who/where/when; «مو هذا قصدي» goes to the AI with the chat; it opens only pages the user may see', async () => {
+  const c = ctx.client();
+  const before = calls.length;
+  const history = [{ role: 'user', text: 'كيف أسترجع فلوسي' }, { role: 'assistant', text: 'تقدر تلغي الطلب من صفحة الطلب' }];
+  const r = (await c.post('/api/assistant', { message: 'لا مو هذا قصدي', history, context: { page: '/deals' } })).body.reply;
+  assert.equal(r.ai, true, JSON.stringify(r));
+  assert.equal(r.text, 'آسف، قصدك الضمان؟');
+  const sent = calls.slice(before).at(-1).body.messages;
+  const last = sent.at(-1).content;
+  assert.match(last, /who: guest/);
+  assert.match(last, /page: \/deals/);
+  assert.match(last, /Saudi time: /);
+  assert.match(last, /<note>/);
+  assert.ok(sent.some((m) => m.role === 'assistant' && m.content.includes('تلغي الطلب')), 'the earlier answer is in the chat');
+
+  const ok = (await c.post('/api/assistant', { message: 'قطة سوداء تمشي هنا' })).body.reply;
+  assert.deepEqual(ok.links, [{ label: 'الأمان وكلمة المرور', to: '/login?next=%2Faccount%2Fsecurity' }]);
+  const no = (await c.post('/api/assistant', { message: 'قطة بيضاء تمشي هنا' })).body.reply;
+  assert.deepEqual(no.links, [], 'a guest never gets a company page');
 });
 
 test('the same general question from guests goes to the free AI once (cached), a signed-in chat is never cached', async () => {

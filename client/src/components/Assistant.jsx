@@ -287,7 +287,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
     const live = (text) =>
       setMessages((list) => (list.some((m) => m.id === id) ? list.map((m) => (m.id === id ? { ...m, text } : m)) : [...list, { id, role: 'bot', text, live: true }]));
     try {
-      const { reply } = await api('/assistant', { method: 'POST', body: { message, context: { ...context, lang: locale }, history }, onStream: ({ text: t }) => live(t) });
+      const { reply } = await api('/assistant', { method: 'POST', body: { message, context: { ...context, lang: locale, page: window.location.pathname }, history }, onStream: ({ text: t }) => live(t) });
       show(reply, id);
     } catch (err) {
       setMessages((list) => [...list.filter((m) => m.id !== id), { id, role: 'bot', text: errorMessage(err, locale), error: true }]);
