@@ -9,7 +9,7 @@ import { boot, bootAt } from './boot.js';
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#6b9071', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f4f8ee', font: 'rubik', latinFont: 'rubik' },
+  theme: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f3fcf5', font: 'rubik', latinFont: 'rubik' },
   branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },

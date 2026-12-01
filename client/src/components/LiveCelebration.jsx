@@ -5,7 +5,7 @@ import { Button } from './ui.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { whatsappHref } from '../lib/format.js';
 
-const COLORS = ['#6b9071', '#ffc53d', '#ff5a3c', '#aec3b0', '#84cc16', '#fb923c'];
+const COLORS = ['#12a150', '#ffc53d', '#ff5a3c', '#6fdc97', '#84cc16', '#fb923c'];
 const KEY = (id) => `fazaa-live-seen-${id}`;
 
 /**
@@ -54,7 +54,7 @@ export default function LiveCelebration({ company }) {
       </div>
       <div className="picker-pop relative w-full max-w-md rounded-[32px] bg-[var(--surface)] p-7 text-center shadow-2xl">
         <button type="button" onClick={close} className="absolute end-3 top-3 rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label={tr('إغلاق', 'Close')}><X className="size-5" /></button>
-        <span className="celebrate-pop mx-auto flex size-20 items-center justify-center rounded-[28px] bg-linear-to-br from-[#aec3b0] to-[#6b9071] text-white shadow-[0_18px_40px_-18px] shadow-brand-600">
+        <span className="celebrate-pop mx-auto flex size-20 items-center justify-center rounded-[28px] bg-linear-to-br from-[#6fdc97] to-[#12a150] text-white shadow-[0_18px_40px_-18px] shadow-brand-600">
           <PartyPopper className="size-10" />
         </span>
         <h2 id="live-title" className="mt-5 text-2xl font-extrabold">{tr('مبروك! شركتك صارت ظاهرة للعملاء', 'Congrats — you’re live!')}</h2>

@@ -25,7 +25,7 @@ const brandLogo = [path.join(config.clientDist, 'brand', 'fazaa-logo-dark.webp')
 function background(shapes = '') {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
     <defs>
-      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f2a1d"/><stop offset="1" stop-color="#375534"/></linearGradient>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#052e16"/><stop offset="1" stop-color="#08753a"/></linearGradient>
       <radialGradient id="glow" cx="0.15" cy="0.95" r="0.6"><stop offset="0" stop-color="#ffc53d" stop-opacity="0.18"/><stop offset="1" stop-color="#ffc53d" stop-opacity="0"/></radialGradient>
     </defs>
     <rect width="${W}" height="${H}" fill="url(#g)"/><rect width="${W}" height="${H}" fill="url(#glow)"/>${shapes}
@@ -93,7 +93,7 @@ function remember(key, buffer) {
   return buffer;
 }
 
-const toJpeg = (base, layers) => sharp(base).composite(layers).flatten({ background: '#0f2a1d' }).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
+const toJpeg = (base, layers) => sharp(base).composite(layers).flatten({ background: '#052e16' }).jpeg({ quality: 86, mozjpeg: true }).toBuffer();
 
 /** صورة معاينة الموقع العامة (الرئيسية وباقي الصفحات) */
 export async function defaultOgImage() {
@@ -139,7 +139,7 @@ export async function companyOgImage(c) {
       if (label) {
         // دائرة صح بلون الهوية قبل النص (يمين)
         shapes += `<circle cx="${right - 22}" cy="${y + label.height / 2}" r="22" fill="#ffc53d"/>
-          <path d="M${right - 33} ${y + label.height / 2} l8 8 l15 -16" stroke="#0f2a1d" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+          <path d="M${right - 33} ${y + label.height / 2} l8 8 l15 -16" stroke="#052e16" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
         layers.push({ input: label.input, left: right - 60 - label.width, top: y });
       }
     }

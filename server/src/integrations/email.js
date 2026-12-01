@@ -48,7 +48,7 @@ export async function verifySmtp() {
 }
 
 // ألوان رسمية هادئة (نفس هوية الموقع الافتراضية)
-const MAIL = { brand: '#375534', ink: '#1f2a24', muted: '#5f6b62', line: '#e3eae6', soft: '#f4f8ee', mint: '#6b9071', sun: '#ffc53d' };
+const MAIL = { brand: '#08753a', ink: '#1f2a24', muted: '#5f6b62', line: '#e3eae6', soft: '#f3fcf5', mint: '#12a150', sun: '#ffc53d' };
 
 // قالب الرسائل: فاتح ونضيف بهوية فزعة الجديدة — الشعار فوق، بطاقة بزوايا دائرية، وزر نعناعي
 function layout(title, bodyHtml, lang = 'ar') {
@@ -61,7 +61,7 @@ function layout(title, bodyHtml, lang = 'ar') {
 <table role="presentation" width="100%" style="max-width:560px" cellpadding="0" cellspacing="0">
 <tr><td align="${align}" style="padding:4px 8px 18px">${logo}</td></tr>
 <tr><td style="background:#ffffff;border-radius:24px;border:1px solid ${MAIL.line};overflow:hidden">
-<div style="height:6px;background:${MAIL.mint};background-image:linear-gradient(90deg,${MAIL.mint},#aec3b0 60%,${MAIL.sun})"></div>
+<div style="height:6px;background:${MAIL.mint};background-image:linear-gradient(90deg,${MAIL.mint},#6fdc97 60%,${MAIL.sun})"></div>
 <div style="padding:28px;font-size:15px;line-height:1.9;text-align:${align}">${bodyHtml}</div>
 </td></tr>
 <tr><td style="padding:16px 12px;color:${MAIL.muted};font-size:12px;line-height:1.8;text-align:${align}">

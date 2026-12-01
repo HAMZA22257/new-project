@@ -570,7 +570,7 @@ function AppHome() {
         <div className="deep relative overflow-hidden rounded-[24px] p-6">
           <h1 className="text-[1.75rem] font-extrabold leading-snug">{tr('محتاج فني أو شركة؟', 'Need a technician or a company?')}</h1>
           <p className="mt-2 text-white/80">{tr('اختر الخدمة وقارن الشركات الموثّقة في مدينتك', 'Pick a service and compare verified companies in your city')}</p>
-          <Button variant="white" size="lg" to="/services" className="mt-5 w-full bg-[#e3eed4]! text-[#0f2a1d]!">{tr('اختر الخدمة', 'Choose a service')}</Button>
+          <Button variant="white" size="lg" to="/services" className="mt-5 w-full bg-[#cdf6da]! text-[#052e16]!">{tr('اختر الخدمة', 'Choose a service')}</Button>
           <Link to="/now" className="mt-3 flex items-center justify-center gap-2 py-1 text-[0.9375rem] font-bold text-white/90 underline-offset-4 hover:underline">
             <Siren className="size-4.5" aria-hidden="true" /> {tr('موقف طارئ؟ فزعة الآن', 'Emergency? Fazaa Now')}
           </Link>

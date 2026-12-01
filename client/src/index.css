@@ -25,11 +25,11 @@
   الظلال للعناصر العائمة فقط (الهيدر، البحث، القوائم)؛ البطاقات بحدود رفيعة.
 */
 :root {
-  --brand: #6b9071;
+  --brand: #12a150;
   --pop: #ff5a3c;
   --sun: #ffc53d;
   /* خلفية الصفحات: مريمي فاتح بدل الأبيض الصريح (طلب المالك)، والبطاقات أفتح منها بدرجات */
-  --canvas: #f4f8ee;
+  --canvas: #f3fcf5;
   --ink: #1f2a24;
   --heading: var(--ink);
   --sand: #8a8173;
@@ -1127,53 +1127,53 @@ html:not(.intro-done) .line-mask > span {
   display: none;
 }
 /* النزول لطبقة أعمق (طلب المالك): كل سلايد أغمق من اللي فوقه بدرجات التدريجة لين الفوتر */
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(1 of .slide:not(:empty)) { background: #f4f8ee; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(2 of .slide:not(:empty)) { background: #e3eed4; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(3 of .slide:not(:empty)) { background: #c8dac3; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(4 of .slide:not(:empty)) { background: #aec3b0; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(5 of .slide:not(:empty)) { background: #4a6b4c; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(6 of .slide:not(:empty)) { background: #375534; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(7 of .slide:not(:empty)) { background: #27462c; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 8 of .slide:not(:empty)) { background: #1b3825; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(1 of .slide:not(:empty)) { background: #173522; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(2 of .slide:not(:empty)) { background: #142e1e; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(3 of .slide:not(:empty)) { background: #11271a; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(4 of .slide:not(:empty)) { background: #0e2116; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(5 of .slide:not(:empty)) { background: #0b1b12; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(6 of .slide:not(:empty)) { background: #09160f; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(7 of .slide:not(:empty)) { background: #07120c; }
-:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(n + 8 of .slide:not(:empty)) { background: #050e09; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(1 of .slide:not(:empty)) { background: #f3fcf5; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(2 of .slide:not(:empty)) { background: #cdf6da; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(3 of .slide:not(:empty)) { background: #9eebb8; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(4 of .slide:not(:empty)) { background: #6fdc97; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(5 of .slide:not(:empty)) { background: #087a3b; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(6 of .slide:not(:empty)) { background: #08753a; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(7 of .slide:not(:empty)) { background: #06602f; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 8 of .slide:not(:empty)) { background: #054a27; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(1 of .slide:not(:empty)) { background: #0a3f21; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(2 of .slide:not(:empty)) { background: #08371c; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(3 of .slide:not(:empty)) { background: #072b17; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(4 of .slide:not(:empty)) { background: #062915; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(5 of .slide:not(:empty)) { background: #052111; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(6 of .slide:not(:empty)) { background: #041b0e; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(7 of .slide:not(:empty)) { background: #03160b; }
+:root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(n + 8 of .slide:not(:empty)) { background: #021108; }
 /* على الأخضر المتوسط النص الثانوي أغمق عشان يبان */
 :root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 3 of .slide:not(:empty)):nth-child(-n + 4 of .slide:not(:empty)) {
   --color-slate-500: var(--color-slate-800);
   --color-slate-600: var(--color-slate-800);
-  --color-brand-700: #0f2a1d;
+  --color-brand-700: #052e16;
 }
 /* الطبقات الغامقة: النص فاتح، والبطاقات الفاتحة جواها ترجع لألوانها
    (قسم الطبقة نفسه شفاف حتى لو مكتوب عليه خلفية فاتحة، فما ينحسب بطاقة) */
 :root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 5 of .slide:not(:empty)) {
-  --ink: #f4f8ee;
-  --heading: #f4f8ee;
-  --color-slate-900: #f4f8ee;
-  --color-slate-800: #f4f8ee;
-  --color-slate-700: #eef5e8;
-  --color-slate-600: #e3eed4;
-  --color-slate-500: #dbe7d3;
-  --color-brand-700: #f4f8ee;
-  --color-brand-800: #f4f8ee;
-  color: #f4f8ee;
+  --ink: #f3fcf5;
+  --heading: #f3fcf5;
+  --color-slate-900: #f3fcf5;
+  --color-slate-800: #f3fcf5;
+  --color-slate-700: #eefcf2;
+  --color-slate-600: #cdf6da;
+  --color-slate-500: #e8fcee;
+  --color-brand-700: #f3fcf5;
+  --color-brand-800: #f3fcf5;
+  color: #f3fcf5;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 5 of .slide:not(:empty)) :is([class*="bg-[var(--surface)]"], .panel, .bg-white):not(.slide > section) {
-  --ink: #0f2a1d;
-  --heading: #0f2a1d;
+  --ink: #052e16;
+  --heading: #052e16;
   --color-slate-900: oklch(0.212 0.013 162);
   --color-slate-800: oklch(0.282 0.015 160);
   --color-slate-700: oklch(0.372 0.017 158);
   --color-slate-600: oklch(0.462 0.017 155);
   --color-slate-500: oklch(0.535 0.016 152);
-  --color-brand-700: #2b462c;
-  --color-brand-800: #1d3825;
-  color: #0f2a1d;
+  --color-brand-700: #066132;
+  --color-brand-800: #064d29;
+  color: #052e16;
 }
 .slide {
   box-shadow: 0 26px 40px -22px rgb(4 18 10 / 0.5);
@@ -1192,10 +1192,10 @@ html:not(.intro-done) .line-mask > span {
   }
 }
 :root:not([data-custom-brand]) main:has(.slide) + footer.deep {
-  background: linear-gradient(180deg, #0f2a1d, #06140d);
+  background: linear-gradient(180deg, #052e16, #021a0d);
 }
 :root:not([data-custom-brand])[data-theme="dark"] main:has(.slide) + footer.deep {
-  background: #030a06;
+  background: #010c05;
 }
 .slide > section {
   margin-top: 0;
@@ -1522,96 +1522,96 @@ html[data-big-text] .hero .relative.z-10 {
   direction: ltr;
 }
 
-/* تدريجة المالك (#0F2A1D → #E3EED4) بدرجاتها الأصلية؛ لو الإدارة اختارت لونًا غيره تُشتق الدرجات من --brand */
+/* تدريجة المالك (#052e16 → #cdf6da) بدرجاتها الأصلية؛ لو الإدارة اختارت لونًا غيره تُشتق الدرجات من --brand */
 :root:not([data-custom-brand]):not([data-theme="dark"]) {
-  --ink: #0f2a1d;
-  --deep: #0f2a1d;
-  --mist: color-mix(in oklab, #e3eed4 60%, var(--surface));
-  --line: #dde6d6;
-  --color-brand-50: #f0f6e8;
-  --color-brand-100: #e3eed4;
-  --color-brand-200: #c8dac3;
-  --color-brand-300: #aec3b0;
-  --color-brand-400: #8caa90;
-  --color-brand-600: #375534;
-  --color-brand-700: #2b462c;
-  --color-brand-800: #1d3825;
-  --color-brand-900: #0f2a1d;
-  --color-brand-950: #091b12;
+  --ink: #052e16;
+  --deep: #052e16;
+  --mist: color-mix(in oklab, #cdf6da 60%, var(--surface));
+  --line: #cdeed8;
+  --color-brand-50: #e9fbef;
+  --color-brand-100: #cdf6da;
+  --color-brand-200: #9eebb8;
+  --color-brand-300: #6fdc97;
+  --color-brand-400: #2cc267;
+  --color-brand-600: #08753a;
+  --color-brand-700: #066132;
+  --color-brand-800: #064d29;
+  --color-brand-900: #052e16;
+  --color-brand-950: #032412;
 }
 :root:not([data-custom-brand])[data-theme="dark"] {
-  --color-canvas: #0a1911;
-  --surface: #102418;
-  --input-bg: #0d1f15;
-  --deep: #0f2a1d;
-  --mist: #11271a;
-  --line: #24402f;
-  --color-brand-50: #142b1e;
-  --color-brand-100: #1b3626;
-  --color-brand-200: #2a4a34;
-  --color-brand-300: #4d6f52;
-  --color-brand-400: #8caa90;
-  --color-brand-500: #9dba9f;
-  --color-brand-600: #aec3b0;
-  --color-brand-700: #c8dac3;
-  --color-brand-800: #e3eed4;
+  --color-canvas: #04170c;
+  --surface: #082415;
+  --input-bg: #061e11;
+  --deep: #052e16;
+  --mist: #072b17;
+  --line: #12512d;
+  --color-brand-50: #07301a;
+  --color-brand-100: #0a3d21;
+  --color-brand-200: #0f5a30;
+  --color-brand-300: #14803f;
+  --color-brand-400: #2cc267;
+  --color-brand-500: #42d67b;
+  --color-brand-600: #6fdc97;
+  --color-brand-700: #9eebb8;
+  --color-brand-800: #cdf6da;
 }
 :root:not([data-custom-brand]) .hero {
   background-image:
-    radial-gradient(48% 70% at var(--hero-x, 20%) 30%, rgb(107 144 113 / 0.55), transparent 72%),
-    linear-gradient(165deg, #0f2a1d 15%, #1f3d27 55%, #375534);
+    radial-gradient(48% 70% at var(--hero-x, 20%) 30%, rgb(34 197 94 / 0.55), transparent 72%),
+    linear-gradient(165deg, #043d1f 15%, #066b34 55%, #0f9447);
 }
 /* العنوان أبيض صريح عشان «فزعة» تبان على الخلفية (طلب المالك) */
 :root:not([data-custom-brand]) .hero .h-display {
   color: #fff;
 }
 :root:not([data-custom-brand]) .hero .lede {
-  color: #c8dac3;
+  color: #e2fcea;
 }
 :root:not([data-custom-brand]) .hero :is(p.text-brand-700, span.text-slate-500) {
-  color: #aec3b0;
+  color: #c9f7d8;
 }
 :root:not([data-custom-brand]) :is(.deep, .night):not(.market-scope *) {
   background:
-    radial-gradient(60% 90% at var(--glow-x, 0%) 0%, rgb(107 144 113 / 0.5), transparent 65%),
-    linear-gradient(160deg, #375534, #1f3d27 40%, #0f2a1d 85%);
+    radial-gradient(60% 90% at var(--glow-x, 0%) 0%, rgb(34 197 94 / 0.5), transparent 65%),
+    linear-gradient(160deg, #0f9447, #066b34 40%, #043d1f 85%);
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .page-top:not(.market-scope *) {
-  background-image: linear-gradient(180deg, #d5e4c9, var(--color-canvas));
+  background-image: linear-gradient(180deg, #c3f2d2, var(--color-canvas));
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .routemap {
-  background: radial-gradient(60% 55% at 50% 52%, rgb(174 195 176 / 0.35), transparent 70%), var(--surface);
+  background: radial-gradient(60% 55% at 50% 52%, rgb(111 220 151 / 0.35), transparent 70%), var(--surface);
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .ember {
   background: color-mix(in oklab, var(--pop) 7%, var(--surface));
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .btn-depth {
-  background-image: linear-gradient(140deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 45%, rgb(15 42 29 / 0.4));
+  background-image: linear-gradient(140deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 45%, rgb(5 46 22 / 0.4));
 }
 /* أيقونات الخدمات بدرجات التدريجة بدل الباستيل الملون */
 :root:not([data-custom-brand]):not([data-theme="dark"]) :is(.tone-0, .tone-3):not(.market-scope *) {
-  --tone-bg: #e3eed4;
-  --tone-fg: #375534;
+  --tone-bg: #cdf6da;
+  --tone-fg: #08753a;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) :is(.tone-1, .tone-4):not(.market-scope *) {
-  --tone-bg: #c8dac3;
-  --tone-fg: #0f2a1d;
+  --tone-bg: #9eebb8;
+  --tone-fg: #052e16;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .tone-2:not(.market-scope *) {
-  --tone-bg: #375534;
-  --tone-fg: #e3eed4;
+  --tone-bg: #08753a;
+  --tone-fg: #cdf6da;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .service-tile:is(:hover, :focus-visible) .service-icon:not(.market-scope *) {
-  background: #0f2a1d;
+  background: #052e16;
   color: #fff;
 }
 :root:not([data-custom-brand])[data-theme="dark"] :is(.tone-0, .tone-1, .tone-2, .tone-3, .tone-4):not(.market-scope *) {
-  --tone-bg: #1f3d2a;
-  --tone-fg: #c8dac3;
+  --tone-bg: #0a4a26;
+  --tone-fg: #9eebb8;
 }
 :root:not([data-custom-brand])[data-theme="dark"] .service-tile:is(:hover, :focus-visible) .service-icon:not(.market-scope *) {
-  background: #c8dac3;
-  color: #0f2a1d;
+  background: #9eebb8;
+  color: #052e16;
 }
 
 /* ——— فزعة ماركت: هوية مستقلة (فحمي + كهرماني) — كل ألوان "brand" داخل السوق تتحول للكهرماني ——— */

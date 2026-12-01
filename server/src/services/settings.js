@@ -27,7 +27,7 @@ export async function setSetting(key, value, userId = null, q = sql) {
 // ——— الألوان الجاهزة: هادئة ورسمية (لون أساسي داكن + لون ثانوي خافت + خلفية محايدة) ———
 // fazaa (الافتراضي) = ألوان الشعار بروح شبابية: أزرق مخضر أنصع من لون الشعار + برتقالي دافئ + أصفر مشمس + خلفية فاتحة نظيفة
 export const THEME_PRESETS = {
-  fazaa: { brand: '#6b9071', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f4f8ee' },
+  fazaa: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f3fcf5' },
   mint: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8' },
   // ألوان سابقة متاحة للاختيار من لوحة الإدارة
   palm: { brand: '#0f6a4c', pop: '#c0432a', sun: '#e0a43a', canvas: '#ecefe8' },

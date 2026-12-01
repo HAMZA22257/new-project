@@ -59,11 +59,11 @@ function QrDesigns({ company }) {
                 <Avatar src={company.logo} name={company.name} size="size-16" className="rounded-2xl" />
                 <p className="text-[1.35rem] font-extrabold leading-tight">{company.name}</p>
               </div>
-              <div className="rounded-[18px] bg-white p-[4%] shadow-[0_10px_30px_-12px_rgb(55_85_52/0.45)] ring-4 ring-[#375534]">
+              <div className="rounded-[18px] bg-white p-[4%] shadow-[0_10px_30px_-12px_rgb(55_85_52/0.45)] ring-4 ring-[#08753a]">
                 <img src={qr} alt={tr('كود QR لصفحة الشركة', 'QR code to the company page')} className="aspect-square w-40" />
               </div>
               <div>
-                <p className="text-[1.6rem] font-black text-[#375534]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
+                <p className="text-[1.6rem] font-black text-[#08753a]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
                 <p className="mt-1 text-sm text-slate-600">{tr('امسح الكود: شوف تقييماتنا وأسعارنا واطلب الخدمة', 'Scan to see our reviews and prices and book')}</p>
               </div>
             </div>
@@ -87,11 +87,11 @@ function QrDesigns({ company }) {
               <h3 className="font-bold">{tr('ستيكر للسيارة', 'Car sticker')}</h3>
               <Button size="sm" variant="secondary" onClick={() => printDesign('car')}><Printer className="size-4" /> {tr('اطبع', 'Print')}</Button>
             </div>
-            <div data-design="car" className="print-design mx-auto flex w-full max-w-md items-center gap-4 rounded-[22px] bg-white p-4 text-ink-700 shadow-[var(--shadow-card)] ring-4 ring-[#375534]">
+            <div data-design="car" className="print-design mx-auto flex w-full max-w-md items-center gap-4 rounded-[22px] bg-white p-4 text-ink-700 shadow-[var(--shadow-card)] ring-4 ring-[#08753a]">
               <img src={qr} alt="" className="aspect-square w-24 shrink-0" />
               <div className="min-w-0">
                 <p className="truncate text-lg font-extrabold">{company.name}</p>
-                <p className="text-xl font-black text-[#375534]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
+                <p className="text-xl font-black text-[#08753a]">{tr('اطلبنا على فزعة', 'Book us on Fazaa')}</p>
                 <Wordmark className="mt-1 h-6 text-ink-700" title="فزعة" />
               </div>
             </div>
