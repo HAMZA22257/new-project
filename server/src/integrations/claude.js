@@ -65,7 +65,7 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     response_format: { type: 'json_object' },
   };
   // النص: موديل علّق أكثر من 12 ثانية ما ننتظره — نروح للاحتياطي (Gemini أحيانًا يعلّق وقت الزحمة). الصورة تستاهل انتظار أطول
-  const timeoutMs = withImage ? 25_000 : Number(process.env.FREE_AI_TIMEOUT_MS) || 12_000;
+  const timeoutMs = withImage ? (roomy() ? 15_000 : 25_000) : Number(process.env.FREE_AI_TIMEOUT_MS) || 12_000;
   const post = (b) =>
     fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
@@ -80,7 +80,9 @@ async function freeJson({ system, messages, schema, maxTokens }) {
     // Gemini: الخفيف (flash-lite) آخر واحد — أقل زحمة من الكبار
     const fallbacks = [...new Set([process.env.FREE_AI_FALLBACK_MODEL ?? 'llama-3.3-70b-versatile', roomy() ? 'gemini-3.5-flash-lite' : ''])].filter((m) => m && m !== used);
     const busy = (r) => !r || (!r.ok && (r.status === 429 || r.status >= 500 || r.status === 404));
-    const start = withImage ? used : [used, ...fallbacks].find(ready) || used;
+    // الصورة: الاحتياطي لازم يشوف صور — كل موديلات Gemini تشوف، أما Groq فالأساسي بس
+    const solo = withImage && !roomy();
+    const start = solo ? used : [used, ...fallbacks].find(ready) || used;
     const first = start === used ? body : { ...body, model: start, reasoning_effort: undefined };
     let res = await send(first);
     // بعض الموديلات ما تقبل إيقاف التفكير أو وضع JSON — نعيد بدونهم خطوة خطوة ونقرا الكائن من النص
@@ -96,7 +98,7 @@ async function freeJson({ system, messages, schema, maxTokens }) {
       res = await send(first);
     }
     const tryFallback = async () => {
-      if (withImage) return null;
+      if (solo) return null;
       for (const m of fallbacks.filter((x) => x !== start && ready(x))) {
         const r = await send({ ...body, model: m, reasoning_effort: undefined });
         if (r?.ok) return r;
