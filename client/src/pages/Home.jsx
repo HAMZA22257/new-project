@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useInstall } from '../lib/install.js';
@@ -583,17 +583,30 @@ function AppHome() {
   );
 }
 
+// أول فتح: نرسم أعلى الصفحة ونكمّل الباقي بعدها — رسمها كلها دفعة وحدة كان يعلّق الجوال ثانية.
+// الرجوع للرئيسية بعدها يرسم كل شي مرة وحدة (عشان مكان التمرير يرجع مضبوط)
+let drawnOnce = false;
+function useRestOfPage() {
+  const [ready, setReady] = useState(drawnOnce);
+  useEffect(() => {
+    drawnOnce = true;
+    startTransition(() => setReady(true));
+  }, []);
+  return ready;
+}
+
 export default function Home() {
   const { home } = useSite();
   const { isInstalled } = useInstall();
   usePageTitle(null);
+  const rest = useRestOfPage();
   if (isInstalled) return <AppHome />;
   const order = home?.sections?.length ? home.sections.filter((s) => s.enabled).map((s) => s.key) : DEFAULT_SECTIONS;
   return (
     <>
       <Hero />
       {/* كل قسم «سلايد» آخره كيرف فوق اللي بعده (طلب المالك) — --i يرتب الطبقات، والفاضي ما ينرسم */}
-      {[['mine', MyStrip], ...order.map((key) => [key, SECTIONS[key]]).filter(([, S]) => S)].map(([key, Section], i) => (
+      {[['mine', MyStrip], ...order.map((key) => [key, SECTIONS[key]]).filter(([, S]) => S)].slice(0, rest ? undefined : 2).map(([key, Section], i) => (
         <div key={key} className="slide" style={{ '--i': i }}><Section /></div>
       ))}
     </>

@@ -10,7 +10,7 @@
   justify-content: center;
   gap: 22px;
   background: #f4f8ee;
-  transition: opacity 0.5s ease, visibility 0.5s ease;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 [data-theme="dark"] #splash {
   background: #0d1310;
@@ -56,7 +56,7 @@
 }
 #splash.splash-done img {
   transform: scale(1.06);
-  transition: transform 0.5s ease;
+  transition: transform 0.3s ease;
 }
 html.no-splash #splash {
   display: none;

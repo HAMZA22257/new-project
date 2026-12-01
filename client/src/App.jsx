@@ -8,7 +8,7 @@ import StepUpDialog from './components/StepUpDialog.jsx';
 import Home from './pages/Home.jsx';
 import Services from './pages/Services.jsx';
 import NotFound from './pages/NotFound.jsx';
-import { useAuth } from './lib/auth.jsx';
+import { useAuth, useHideBusiness } from './lib/auth.jsx';
 import { page, usePreload } from './lib/lazyPage.jsx';
 
 // الصفحة الرئيسية والخدمات تُحمّل فورًا؛ باقي الصفحات تُحمّل عند فتحها (موقع أخف وأسرع في أول زيارة)
@@ -98,8 +98,9 @@ const PUBLIC_PAGES = [load.search, load.company, load.faq, load.business, load.s
 const DASHBOARD = { customer: load.account, company: load.companyPanel, admin: load.admin, staff: load.staff };
 export default function App() {
   const { user } = useAuth();
-  // العميل ما يدخل صفحة «للشركات» — ما نحمّلها له مسبقًا
-  usePreload([DASHBOARD[user?.role], ...PUBLIC_PAGES.filter((p) => user?.role !== 'customer' || p !== load.business)], user?.role || 'guest');
+  // الزائر والعميل ما تظهر لهم صفحات الشركات ولا الماركت — ما نحمّلها لهم مسبقًا (توفير بيانات ومعالج على الجوال)
+  const hideBusiness = useHideBusiness();
+  usePreload([DASHBOARD[user?.role], ...PUBLIC_PAGES.filter((p) => !hideBusiness || (p !== load.business && p !== load.market))], user?.role || 'guest');
   return (
     <>
       <ScrollToTop />
