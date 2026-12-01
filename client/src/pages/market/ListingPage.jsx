@@ -162,11 +162,11 @@ function OrderForm({ listing }) {
       {f.values.fulfillment === 'delivery' && (
         <div className="space-y-3 rounded-xl bg-slate-50 p-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField label={tr('مدينة التوصيل', 'Delivery city')} value={f.values.deliveryCityId} onChange={(e) => f.setValues((s) => ({ ...s, deliveryCityId: e.target.value, deliveryAreaId: '' }))} error={f.errors.deliveryCityId}>
+            <SelectField searchable label={tr('مدينة التوصيل', 'Delivery city')} value={f.values.deliveryCityId} onChange={(e) => f.setValues((s) => ({ ...s, deliveryCityId: e.target.value, deliveryAreaId: '' }))} error={f.errors.deliveryCityId}>
               {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
             </SelectField>
             {city?.areas?.length > 0 && (
-              <SelectField label={tr('الحي (اختياري)', 'District (optional)')} value={f.values.deliveryAreaId} onChange={f.set('deliveryAreaId')} error={f.errors.deliveryAreaId}>
+              <SelectField searchable label={tr('الحي (اختياري)', 'District (optional)')} value={f.values.deliveryAreaId} onChange={f.set('deliveryAreaId')} error={f.errors.deliveryAreaId}>
                 <option value="">—</option>
                 {city.areas.map((a) => <option key={a.id} value={a.id}>{L(a)}</option>)}
               </SelectField>

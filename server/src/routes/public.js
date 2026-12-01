@@ -9,7 +9,7 @@ import { validate, parseOrThrow, z, zText, zEmail, zPhone, optional, zPage, zBoo
 import { hmac } from '../lib/crypto.js';
 import { ipKeyGenerator } from 'express-rate-limit';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
-import { getCatalog, findService, findCity, findArea } from '../services/catalog.js';
+import { getCatalog, getPublicCatalog, findService, findCity, findArea } from '../services/catalog.js';
 import { priceGuide, cityOverview, bestList, areasWithPrices } from '../services/discovery.js';
 import { serviceFaq } from '../services/serviceFaq.js';
 import { searchCompanies, SORTS } from '../services/search.js';
@@ -44,7 +44,15 @@ const r = Router();
 
 r.get('/catalog', async (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60');
-  res.json(await getCatalog());
+  res.json(await getPublicCatalog());
+});
+
+// أحياء مدينة واحدة (بالرقم أو الرابط)
+r.get('/cities/:slug/areas', validate({ params: z.object({ slug: z.string().max(60) }) }), async (req, res) => {
+  const city = await findCity(req.v.params.slug);
+  if (!city) throw notFound();
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  res.json({ areas: city.areas });
 });
 
 // إعدادات الموقع العامة (الألوان، النصوص، الأقسام، المزايا) — بدون أي أسرار

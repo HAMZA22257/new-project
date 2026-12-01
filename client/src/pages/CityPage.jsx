@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, ChevronLeft, MapPin, Search, Trophy } from 'lucide-react';
@@ -8,7 +9,7 @@ import SearchBox from '../components/SearchBox.jsx';
 import { Button, PageLoader, cx } from '../components/ui.jsx';
 import NotFound from './NotFound.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { useCatalog } from '../lib/catalog.js';
+import { normalize, useCatalog } from '../lib/catalog.js';
 import { get } from '../lib/api.js';
 import { arCount, formatNumber } from '../lib/format.js';
 import { usePageTitle } from '../lib/usePageTitle.js';
@@ -130,14 +131,19 @@ export default function CityPage() {
 export function CitiesIndex() {
   const { tr, L } = useI18n();
   const { cities, isLoading } = useCatalog();
+  const [q, setQ] = useState('');
   usePageTitle(tr('المدن', 'Cities'));
   if (isLoading) return <PageLoader />;
+  const n = normalize(q);
+  const shown = n ? cities.filter((c) => normalize(`${c.nameAr} ${c.nameEn} ${c.regionAr || ''}`).includes(n)) : cities;
   return (
     <>
       <PageHero title={tr('اختر مدينتك', 'Choose your city')} subtitle={tr('كل مدينة لها صفحة فيها خدماتها وشركاتها الموثّقة.', 'Each city has a page with its services and verified companies.')} />
       <div className="container-page py-10">
+        <input type="search" className="input mb-5 max-w-md" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('ابحث باسم المدينة أو المنطقة…', 'Search by city or region…')} aria-label={tr('ابحث عن مدينتك', 'Search for your city')} />
+        {!shown.length && <p className="text-slate-500">{tr('ما لقينا مدينة بهذا الاسم.', 'No city matches that name.')}</p>}
         <ul className="reveal-items grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {cities.map((c, i) => (
+          {shown.map((c, i) => (
             <li key={c.id} style={{ '--i': i % 4 }}>
               <Link to={`/cities/${c.slug}`} className="panel spot flex items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:border-brand-300">
                 <span className={cx('service-icon size-10!', `tone-${i % 5}`)}><MapPin className="size-5" /></span>

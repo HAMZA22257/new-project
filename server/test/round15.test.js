@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { once } from 'node:events';
 import { test, before, after } from 'node:test';
-import { setup, assert, createAdmin, verifiedCompany, registerVerified } from './helpers.js';
+import { setup, assert, createAdmin, verifiedCompany, registerVerified, fullCatalog } from './helpers.js';
 
 const SECRET = 'sk_test_' + 'r'.repeat(24);
 const invoices = new Map();
@@ -65,7 +65,7 @@ before(async () => {
   ctx = await setup({ MOYASAR_SECRET_KEY: SECRET, MOYASAR_WEBHOOK_SECRET: 'whsec_test_' + 'q'.repeat(20), MOYASAR_API_BASE: `http://127.0.0.1:${gateway.address().port}/v1` });
   admin = await createAdmin(ctx);
   ac = await verifiedCompany(ctx, admin, { name: 'مؤسسة الجولة 15 للتكييف' });
-  catalog = (await ctx.client().get('/api/catalog')).body;
+  catalog = await fullCatalog(ctx.client());
 });
 after(async () => {
   await ctx.close();

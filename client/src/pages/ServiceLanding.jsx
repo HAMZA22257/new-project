@@ -249,7 +249,7 @@ export default function ServiceLanding() {
         <section className="mt-10" data-reveal>
           <h2 className="text-xl font-bold">{tr(`${L(service)} في مدن أخرى`, `${L(service)} in other cities`)}</h2>
           <ul className="mt-4 flex flex-wrap gap-2">
-            {cities.filter((c) => c.id !== city?.id).map((c) => (
+            {cities.filter((c) => c.id !== city?.id).slice(0, 24).map((c) => (
               <li key={c.id}>
                 <Link to={`/services/${service.slug}/${c.slug}`} className="chip">{tr(`${L(service)} في ${L(c)}`, `${L(service)} in ${L(c)}`)}</Link>
               </li>

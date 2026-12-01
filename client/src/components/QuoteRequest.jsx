@@ -95,12 +95,12 @@ export default function QuoteRequest({ service, city: initialCity, onClose }) {
           <p className="text-slate-600 sm:col-span-2">{tr('اكتب طلبك مرة وحدة، واختر لين 3 شركات. كل شركة ترسل سعرها، وأنت تختار الأنسب.', 'Describe the job once and pick up to 3 companies. Each sends a price, and you choose.')}</p>
           <ErrorAlert error={f.error} className="sm:col-span-2" />
           <AddressChips selectedId={f.values.addressId} onPick={(a) => { if (String(a.cityId) !== f.values.cityId) setPicked([]); pickAddress(f, a); }} />
-          <SelectField label={tr('المدينة', 'City')} required value={f.values.cityId} onChange={(e) => { f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '', addressId: null })); setPicked([]); }} error={f.errors.cityId}>
+          <SelectField searchable label={tr('المدينة', 'City')} required value={f.values.cityId} onChange={(e) => { f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '', addressId: null })); setPicked([]); }} error={f.errors.cityId}>
             <option value="">{tr('اختر المدينة', 'Choose a city')}</option>
             {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
           </SelectField>
           {city?.areas?.length > 0 ? (
-            <SelectField label={tr('الحي', 'District')} value={f.values.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
+            <SelectField searchable label={tr('الحي', 'District')} value={f.values.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
               <option value="">{tr('اختر الحي', 'Choose a district')}</option>
               {city.areas.map((a) => <option key={a.id} value={a.id}>{L(a)}</option>)}
             </SelectField>

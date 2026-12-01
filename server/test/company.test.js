@@ -1,6 +1,6 @@
 // تسجيل الشركات ومسار التحقق: مسودة ← مرسلة ← قيد المراجعة ← موثقة / مرفوضة / معلقة + أمان رفع الملفات
 import { test, before, after } from 'node:test';
-import { setup, assert, registerVerified, createAdmin, makeImage, makePdf, uniqueCr, verifiedCompany } from './helpers.js';
+import { setup, assert, registerVerified, createAdmin, makeImage, makePdf, uniqueCr, verifiedCompany, fullCatalog } from './helpers.js';
 
 let ctx;
 let admin;
@@ -8,7 +8,7 @@ let catalog;
 before(async () => {
   ctx = await setup();
   admin = await createAdmin(ctx);
-  catalog = (await ctx.client().get('/api/catalog')).body;
+  catalog = await fullCatalog(ctx.client());
 });
 after(() => ctx.close());
 

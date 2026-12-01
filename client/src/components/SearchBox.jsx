@@ -242,7 +242,7 @@ export default function SearchBox({ initial = {}, variant = 'hero', slim = false
           }}
           allLabel={tr('كل المدن', 'All cities')}
           searchable
-          options={cities.map((c) => ({ value: c.slug, label: L(c), hint: c.areas?.length ? tr(`${c.areas.length} ${arCount(c.areas.length, 'حي', 'أحياء')}`, `${c.areas.length} districts`) : undefined }))}
+          options={cities.map((c) => ({ value: c.slug, label: L(c), hint: c.areaCount ? tr(`${c.areaCount} ${arCount(c.areaCount, 'حي', 'أحياء')}`, `${c.areaCount} districts`) : undefined }))}
           header={(close) => (
             <button
               type="button"

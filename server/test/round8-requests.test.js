@@ -5,7 +5,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
-import { setup, assert, createAdmin, verifiedCompany, registerVerified, makeImage } from './helpers.js';
+import { setup, assert, createAdmin, verifiedCompany, registerVerified, makeImage, fullCatalog } from './helpers.js';
 
 const require = createRequire(import.meta.url);
 const ece = require('http_ece');
@@ -19,7 +19,7 @@ before(async () => {
   ctx = await setup();
   admin = await createAdmin(ctx);
   company = await verifiedCompany(ctx, admin, { name: 'مؤسسة التذكير للتكييف' });
-  catalog = (await ctx.client().get('/api/catalog')).body;
+  catalog = await fullCatalog(ctx.client());
 });
 after(async () => {
   await ctx.close();

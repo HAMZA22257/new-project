@@ -40,7 +40,7 @@ async function load() {
     areasByCity.get(a.city_id).push({ id: a.id, slug: a.slug, nameAr: a.name_ar, nameEn: a.name_en, lat: a.lat, lng: a.lng });
   }
 
-  return {
+  const loaded = {
     loadedAt: Date.now(),
     data: {
       categories: categories
@@ -69,6 +69,9 @@ async function load() {
       })),
     },
   };
+  // نسخة الواجهة بدون الأحياء (آلاف) — تُجلب لكل مدينة عند الحاجة
+  loaded.publicData = { ...loaded.data, cities: loaded.data.cities.map(({ areas, ...c }) => ({ ...c, areaCount: areas.length })) };
+  return loaded;
 }
 
 export async function getCatalog() {
@@ -84,6 +87,11 @@ export async function getCatalog() {
       });
   }
   return (await loading).data;
+}
+
+export async function getPublicCatalog() {
+  await getCatalog();
+  return cache.publicData;
 }
 
 export async function findService(slugOrId) {

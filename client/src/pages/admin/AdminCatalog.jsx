@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import { get, post, patch, del } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { normalize } from '../../lib/catalog.js';
 
 function useAdminCatalog() {
   return useQuery({ queryKey: ['admin-catalog'], queryFn: () => get('/admin/catalog') });
@@ -286,14 +287,20 @@ export function AdminCities() {
   const [modal, setModal] = useState(null);
   const [areaModal, setAreaModal] = useState(null);
   const [openCity, setOpenCity] = useState(null);
+  const [q, setQ] = useState('');
+  const [areaQ, setAreaQ] = useState('');
   const [askDelete, deleteModal] = useDelete();
   if (isLoading) return <PageLoader />;
   if (error) return <ErrorAlert error={error} />;
   const city = data.cities.find((c) => c.id === openCity);
+  const matches = (x, term) => normalize(`${x.nameAr} ${x.nameEn} ${x.slug} ${x.regionAr || ''}`).includes(normalize(term));
+  const shownCities = data.cities.filter((c) => matches(c, q));
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <input type="search" className="input max-w-sm" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('ابحث عن مدينة أو منطقة…', 'Search cities or regions…')} aria-label={tr('ابحث في المدن', 'Search cities')} />
+        <span className="text-sm text-slate-500">{tr(`${shownCities.length} من ${data.cities.length}`, `${shownCities.length} of ${data.cities.length}`)}</span>
         <Button onClick={() => setModal({})}><Plus className="size-4.5" /> {tr('أضف مدينة', 'Add city')}</Button>
       </div>
       {city && (
@@ -308,8 +315,10 @@ export function AdminCities() {
           {city.areas.length === 0 ? (
             <p className="mt-3 text-slate-500">{tr('ما فيه أحياء لهذي المدينة للحين.', 'No districts for this city yet.')}</p>
           ) : (
+            <>
+            <input type="search" className="input mt-4 max-w-sm" value={areaQ} onChange={(e) => setAreaQ(e.target.value)} placeholder={tr('ابحث عن حي…', 'Search districts…')} aria-label={tr('ابحث عن حي', 'Search districts')} />
             <ul className="mt-4 flex flex-wrap gap-2">
-              {city.areas.map((a) => (
+              {city.areas.filter((a) => matches(a, areaQ)).map((a) => (
                 <li key={a.id} className={cx('chip gap-1 pe-1', !a.isActive && 'opacity-50')}>
                   {L(a)}
                   <button type="button" className="rounded p-0.5 hover:bg-slate-200" onClick={() => setAreaModal({ id: a.id, cityId: city.id, values: { slug: a.slug, nameAr: a.nameAr, nameEn: a.nameEn, lat: a.lat ?? '', lng: a.lng ?? '', sortOrder: a.sortOrder, isActive: a.isActive } })} aria-label={tr('عدّل', 'Edit')}><Pencil className="size-3.5" /></button>
@@ -317,6 +326,7 @@ export function AdminCities() {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </section>
       )}
@@ -333,13 +343,13 @@ export function AdminCities() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {data.cities.map((c) => (
+            {shownCities.map((c) => (
               <tr key={c.id}>
                 <td className="px-4 py-2.5 font-medium">{L(c)} <span className="text-sm text-slate-500" dir="ltr">({c.slug})</span></td>
                 <td className="px-4 py-2.5 text-slate-600">{L(c, 'region')}</td>
                 <td className="px-4 py-2.5 tabular-nums">{c.companies}</td>
                 <td className="px-4 py-2.5">
-                  <button type="button" className="link text-sm" onClick={() => setOpenCity(c.id)}>{tr(`${c.areas.length} حي`, `${c.areas.length} districts`)}</button>
+                  <button type="button" className="link text-sm" onClick={() => { setOpenCity(c.id); setAreaQ(''); }}>{tr(`${c.areas.length} حي`, `${c.areas.length} districts`)}</button>
                 </td>
                 <td className="px-4 py-2.5">{c.isActive ? <Badge tone="green">{tr('مفعّلة', 'Active')}</Badge> : <Badge>{tr('موقوفة', 'Inactive')}</Badge>}</td>
                 <td className="px-4 py-2.5 text-end">

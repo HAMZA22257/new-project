@@ -6,7 +6,7 @@ import { AiWriteButton } from '../../components/AiWrite.jsx';
 import { Picker } from '../../components/Picker.jsx';
 import PhoneField from '../../components/PhoneField.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
-import { useCatalog } from '../../lib/catalog.js';
+import { normalize, useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { get, patch, post, put, del, upload } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
@@ -375,6 +375,7 @@ export function HoursAreas({ company: c }) {
     return m;
   });
   const [openCity, setOpenCity] = useState(null);
+  const [areaQuery, setAreaQuery] = useState('');
   const [saving, setSaving] = useState(false);
 
   const toggleCity = (id) =>
@@ -444,15 +445,21 @@ export function HoursAreas({ company: c }) {
         <p className="text-sm text-slate-500">
           {tr('اختر المدن اللي تخدمها. لكل مدينة: خلّها "كل الأحياء" أو حدد أحياء معينة عشان تطلع بس للي يدوّر في هذي الأحياء.', 'Pick the cities you serve. For each city keep "all districts" or choose specific districts.')}
         </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {cities.map((ci) => {
-            const on = areas.has(ci.id);
-            return (
-              <button key={ci.id} type="button" onClick={() => toggleCity(ci.id)} className={cx('chip', on && 'chip-active')} aria-pressed={on}>
-                {L(ci)}
-              </button>
-            );
-          })}
+        <Picker
+          className="mt-4 max-w-sm"
+          label={tr('أضف مدينة تخدمها', 'Add a city you serve')}
+          placeholder={tr('أضف مدينة تخدمها', 'Add a city you serve')}
+          searchable
+          value=""
+          onChange={toggleCity}
+          options={cities.filter((c) => !areas.has(c.id)).map((c) => ({ value: c.id, label: L(c) }))}
+        />
+        <div className="mt-3 flex flex-wrap gap-2">
+          {cities.filter((c) => areas.has(c.id)).map((ci) => (
+            <button key={ci.id} type="button" onClick={() => toggleCity(ci.id)} className="chip chip-active" aria-pressed="true" title={tr('اضغط للإزالة', 'Tap to remove')}>
+              {L(ci)} ✕
+            </button>
+          ))}
         </div>
         {areas.size > 0 && (
           <ul className="mt-5 divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -467,15 +474,18 @@ export function HoursAreas({ company: c }) {
                     <span className="text-sm text-slate-500">
                       {set.size ? tr(`${set.size} حي محدد`, `${set.size} districts`) : tr('كل الأحياء', 'All districts')}
                     </span>
-                    {ci.areas?.length > 0 && (
-                      <Button variant="ghost" size="sm" onClick={() => setOpenCity(expanded ? null : cityId)} aria-expanded={expanded}>
+                    {ci.areaCount > 0 && (
+                      <Button variant="ghost" size="sm" onClick={() => { setOpenCity(expanded ? null : cityId); setAreaQuery(''); }} aria-expanded={expanded}>
                         {expanded ? tr('خبّ الأحياء', 'Hide districts') : tr('حدد أحياء', 'Choose districts')}
                       </Button>
                     )}
                   </div>
                   {expanded && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {ci.areas.map((a) => (
+                    <div className="mt-3 flex max-h-72 flex-wrap gap-2 overflow-y-auto">
+                      {ci.areas.length > 12 && (
+                        <input type="search" className="input" value={areaQuery} onChange={(e) => setAreaQuery(e.target.value)} placeholder={tr('ابحث عن حي…', 'Search districts…')} aria-label={tr('ابحث عن حي', 'Search districts')} />
+                      )}
+                      {ci.areas.filter((a) => normalize(`${a.nameAr} ${a.nameEn}`).includes(normalize(areaQuery))).map((a) => (
                         <button key={a.id} type="button" onClick={() => toggleArea(cityId, a.id)} className={cx('chip', set.has(a.id) && 'chip-active')} aria-pressed={set.has(a.id)}>
                           {L(a)}
                         </button>

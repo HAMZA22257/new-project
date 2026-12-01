@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { Search, SlidersHorizontal, SearchX, X, BadgeCheck, CreditCard, PackageCheck, Scale, ArrowLeft, ArrowRight, Factory, Percent, Boxes } from 'lucide-react';
 import Icon from '../../components/Icon.jsx';
+import { Picker } from '../../components/Picker.jsx';
 import { Button, Checkbox, EmptyState, ErrorAlert, Modal, Pagination, Spinner, cx } from '../../components/ui.jsx';
 import { ListingCard } from '../../components/market/MarketUI.jsx';
 import { AlertButton } from '../../components/market/MarketAlerts.jsx';
@@ -50,15 +51,7 @@ function MarketSearchBar({ initial = {}, compact }) {
           ))}
         </select>
       </label>
-      <label>
-        <span className="sr-only">{tr('المدينة', 'City')}</span>
-        <select className="input" value={city} onChange={(e) => setCity(e.target.value)}>
-          <option value="">{tr('كل المدن', 'All cities')}</option>
-          {cities.map((c) => (
-            <option key={c.id} value={c.slug}>{L(c)}</option>
-          ))}
-        </select>
-      </label>
+      <Picker label={tr('المدينة', 'City')} searchable value={city} onChange={setCity} allLabel={tr('كل المدن', 'All cities')} options={cities.map((c) => ({ value: c.slug, label: L(c) }))} />
       <Button type="submit" className="h-11">
         <Search className="size-4.5" /> {tr('دوّر', 'Search')}
       </Button>
@@ -302,11 +295,8 @@ function Filters({ params, update }) {
         </select>
       </div>
       <div>
-        <label htmlFor="mf-city" className="mb-2 block font-bold text-ink-700">{tr('المدينة', 'City')}</label>
-        <select id="mf-city" className="input" value={params.get('city') || ''} onChange={(e) => update({ city: e.target.value })}>
-          <option value="">{tr('كل المدن', 'All cities')}</option>
-          {cities.map((c) => <option key={c.id} value={c.slug}>{L(c)}</option>)}
-        </select>
+        <p className="mb-2 font-bold text-ink-700">{tr('المدينة', 'City')}</p>
+        <Picker label={tr('المدينة', 'City')} searchable value={params.get('city') || ''} onChange={(v) => update({ city: v })} allLabel={tr('كل المدن', 'All cities')} options={cities.map((c) => ({ value: c.slug, label: L(c) }))} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>

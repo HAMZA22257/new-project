@@ -222,7 +222,7 @@ function Onboarding() {
           </Alert>
           <ErrorAlert error={f.error} />
           <TextField label={tr('اسمك أو اسم شغلك مثل ما بيطلع للعملاء', 'Your name or trade name (shown to customers)')} required maxLength={100} value={f.values.name} onChange={f.set('name')} error={f.errors.name} hint={tr('مثال: أبو فهد للسباكة، أو محمد — فني تكييف.', 'e.g. Abu Fahd Plumbing, or Mohammed — AC technician.')} autoFocus />
-          <SelectField label={tr('مدينتك', 'Your city')} required value={f.values.cityId} onChange={f.set('cityId')} error={f.errors.cityId}>
+          <SelectField searchable label={tr('مدينتك', 'Your city')} required value={f.values.cityId} onChange={f.set('cityId')} error={f.errors.cityId}>
             <option value="">{tr('اختر المدينة', 'Choose a city')}</option>
             {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
           </SelectField>
@@ -276,7 +276,7 @@ function Onboarding() {
           )}
           <ErrorAlert error={f.error} />
           <TextField label={tr('اسم الشركة مثل ما بيطلع للعملاء', 'Company name (shown to customers)')} required maxLength={100} value={f.values.name} onChange={f.set('name')} error={f.errors.name} hint={tr('ممكن يكون اسمك التجاري المعروف عند العملاء.', 'Can be the brand name your customers know.')} />
-          <SelectField label={tr('المدينة الرئيسية', 'Main city')} required value={f.values.cityId} onChange={f.set('cityId')} error={f.errors.cityId}>
+          <SelectField searchable label={tr('المدينة الرئيسية', 'Main city')} required value={f.values.cityId} onChange={f.set('cityId')} error={f.errors.cityId}>
             <option value="">{tr('اختر المدينة', 'Choose a city')}</option>
             {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
           </SelectField>

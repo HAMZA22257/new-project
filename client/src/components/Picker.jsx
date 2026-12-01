@@ -44,7 +44,7 @@ function useDismiss(open, refs, onClose) {
 }
 
 /** هيكل مشترك: زر بشكل الحقل + قائمة بزوايا دائرية (أو لوحة من تحت في الجوال) */
-function PopoverShell({ id, icon: IconC, label, display, placeholder, disabled, open, setOpen, title, children, className, triggerClassName, wide = false }) {
+function PopoverShell({ id, icon: IconC, label, display, placeholder, disabled, open, setOpen, title, children, className, triggerClassName, wide = false, invalid }) {
   const { tr } = useI18n();
   const phone = useIsPhone();
   const wrap = useRef(null);
@@ -76,9 +76,11 @@ function PopoverShell({ id, icon: IconC, label, display, placeholder, disabled, 
         disabled={disabled}
         onClick={() => setOpen(!open)}
         aria-haspopup="dialog"
+        aria-invalid={invalid || undefined}
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         className={cx(
+          invalid && 'border-red-500!',
           'picker-trigger group flex h-13 w-full items-center gap-2.5 rounded-full border border-transparent bg-slate-50 ps-4 pe-3 text-start text-base transition hover:border-[var(--line)] disabled:cursor-not-allowed disabled:opacity-55',
           open && 'border-brand-300 bg-[var(--input-bg)] ring-4 ring-brand-100',
           triggerClassName
@@ -120,7 +122,7 @@ function PopoverShell({ id, icon: IconC, label, display, placeholder, disabled, 
  * قائمة اختيار بشكل الموقع (بدل قائمة المتصفح): بحث داخلها، أيقونة لكل خيار، وعلامة على المختار.
  * options: [{ value, label, hint?, icon? }] — value '' = "الكل"
  */
-export function Picker({ label, icon, value, onChange, options, allLabel, placeholder, searchable, disabled, title, className, triggerClassName, wide, header }) {
+export function Picker({ label, icon, value, onChange, options, allLabel, placeholder, searchable, disabled, title, className, triggerClassName, wide, header, invalid }) {
   const { tr } = useI18n();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -179,6 +181,7 @@ export function Picker({ label, icon, value, onChange, options, allLabel, placeh
       className={className}
       triggerClassName={triggerClassName}
       wide={wide}
+      invalid={invalid}
     >
       <div onKeyDown={onKey} className="flex min-h-0 flex-1 flex-col">
         {showSearch && (

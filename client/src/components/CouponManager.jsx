@@ -86,7 +86,7 @@ export default function CouponManager({ company = false }) {
           <TextField type="number" min="1" label={tr('عدد الاستخدام (اختياري)', 'Max uses (optional)')} value={f.values.maxUses} onChange={f.set('maxUses')} />
           <TextField type="date" label={tr('ينتهي (اختياري)', 'Expires (optional)')} value={f.values.expiresAt} onChange={f.set('expiresAt')} />
           {!company && (<>
-          <SelectField label={tr('المدينة', 'City')} value={f.values.cityId} onChange={f.set('cityId')}>
+          <SelectField searchable label={tr('المدينة', 'City')} value={f.values.cityId} onChange={f.set('cityId')}>
             <option value="">{tr('كل المدن', 'All cities')}</option>
             {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
           </SelectField>

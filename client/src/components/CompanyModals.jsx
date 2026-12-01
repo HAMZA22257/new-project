@@ -348,13 +348,13 @@ export function RequestModal({ open, onClose, company, offerings, initial, onSen
           />
           <ServiceQuestions service={service} value={answers} onChange={setAnswers} errors={f.errors} />
           <AddressChips selectedId={f.values.addressId} allowedCityIds={areaCities.map((c) => c.id)} onPick={(a) => pickAddress(f, a)} />
-          <SelectField label={tr('المدينة', 'City')} required value={f.values.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '', addressId: null }))} error={f.errors.cityId}>
+          <SelectField searchable label={tr('المدينة', 'City')} required value={f.values.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '', addressId: null }))} error={f.errors.cityId}>
             {areaCities.map((c) => (
               <option key={c.id} value={c.id}>{L(c)}</option>
             ))}
           </SelectField>
           {areaOptions.length > 0 ? (
-            <SelectField label={tr('الحي', 'District')} value={f.values.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
+            <SelectField searchable label={tr('الحي', 'District')} value={f.values.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
               <option value="">{tr('اختر الحي', 'Choose a district')}</option>
               {areaOptions.map((a) => (
                 <option key={a.id} value={a.id}>{L(a)}</option>

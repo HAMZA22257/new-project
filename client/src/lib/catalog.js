@@ -1,22 +1,62 @@
+import { useMemo, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { get } from './api.js';
 import { boot, bootAt } from './boot.js';
 
+// الأحياء ما تجي مع الكتالوج (آلاف): أول قراءة لـ city.areas تطلب أحياء هذي المدينة بس
+const AREAS_TTL = 5 * 60_000;
+const NONE = [];
+const areaLists = new Map(); // رقم المدينة → { at, areas }
+const pending = new Set();
+const listeners = new Set();
+let version = 0;
+const subscribe = (fn) => (listeners.add(fn), () => listeners.delete(fn));
+const getVersion = () => version;
+
+function areasOf(id) {
+  const hit = areaLists.get(id);
+  if (!pending.has(id) && (!hit || Date.now() - hit.at > AREAS_TTL)) {
+    pending.add(id);
+    get(`/cities/${id}/areas`)
+      .then((r) => {
+        areaLists.set(id, { at: Date.now(), areas: r.areas });
+        version += 1;
+        listeners.forEach((fn) => fn());
+      })
+      .catch(() => {})
+      .finally(() => pending.delete(id));
+  }
+  return hit?.areas || NONE;
+}
+
+let wrapped = {};
+function withAreas(list, v) {
+  if (wrapped.list !== list || wrapped.v !== v) {
+    const out = list.map((c) => Object.defineProperty({ ...c }, 'areas', { configurable: true, get: () => (c.areaCount === 0 ? NONE : areasOf(c.id)) }));
+    wrapped = { list, v, out };
+  }
+  return wrapped.out;
+}
+
+const EMPTY = { categories: [], cities: [] };
+
 export function useCatalog() {
   const q = useQuery({ queryKey: ['catalog'], queryFn: () => get('/catalog'), staleTime: 5 * 60_000, initialData: boot.catalog, initialDataUpdatedAt: bootAt });
-  const data = q.data || { categories: [], cities: [] };
+  const data = q.data || EMPTY;
+  const v = useSyncExternalStore(subscribe, getVersion);
+  const cities = useMemo(() => withAreas(data.cities, v), [data.cities, v]);
   const services = data.categories.flatMap((c) => c.services.map((s) => ({ ...s, category: c })));
   return {
     ...q,
     categories: data.categories,
-    cities: data.cities,
+    cities,
     services,
     serviceBySlug: (slug) => services.find((s) => s.slug === slug),
     serviceById: (id) => services.find((s) => s.id === Number(id)),
-    cityBySlug: (slug) => data.cities.find((c) => c.slug === slug),
-    cityById: (id) => data.cities.find((c) => c.id === Number(id)),
-    areaById: (cityId, areaId) => data.cities.find((c) => c.id === Number(cityId))?.areas?.find((a) => a.id === Number(areaId)),
-    areaBySlug: (citySlug, areaSlug) => data.cities.find((c) => c.slug === citySlug)?.areas?.find((a) => a.slug === areaSlug),
+    cityBySlug: (slug) => cities.find((c) => c.slug === slug),
+    cityById: (id) => cities.find((c) => c.id === Number(id)),
+    areaById: (cityId, areaId) => cities.find((c) => c.id === Number(cityId))?.areas.find((a) => a.id === Number(areaId)),
+    areaBySlug: (citySlug, areaSlug) => cities.find((c) => c.slug === citySlug)?.areas.find((a) => a.slug === areaSlug),
   };
 }
 

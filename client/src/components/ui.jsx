@@ -1,9 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Children, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, Star, X, ChevronLeft, ChevronRight, AlertTriangle, Info, CheckCircle2, XCircle } from 'lucide-react';
 import { useI18n } from '../lib/i18n.jsx';
 import { errorMessage, fieldMessage } from '../lib/messages.js';
+import { Picker } from './Picker.jsx';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 export { cx };
@@ -120,8 +121,17 @@ export function TextArea({ label, error, hint, required, className, rows = 4, ..
   );
 }
 
-export function SelectField({ label, error, hint, required, className, children, ...props }) {
+export function SelectField({ label, error, hint, required, className, children, searchable, ...props }) {
   const id = useId();
+  // القوائم الطويلة (مدن وأحياء): قائمة الموقع ببحث داخلها. onChange يوصله نفس شكل حدث <select>
+  if (searchable) {
+    const options = Children.toArray(children).map((o) => ({ value: String(o.props.value), label: [o.props.children].flat().join('') }));
+    return (
+      <Field label={label} error={error} hint={hint} required={required} className={className}>
+        <Picker label={label} searchable invalid={!!error} options={options} value={String(props.value ?? '')} onChange={(v) => props.onChange({ target: { value: v } })} />
+      </Field>
+    );
+  }
   return (
     <Field label={label} error={error} hint={hint} required={required} htmlFor={id} className={className}>
       <select id={id} required={required} aria-invalid={!!error || undefined} className={cx('input appearance-auto', error && 'input-error')} {...props}>

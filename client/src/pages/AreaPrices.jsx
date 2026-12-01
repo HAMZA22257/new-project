@@ -22,7 +22,8 @@ export default function AreaPrices() {
   const query = { service: params.service, city: params.city, area: params.area };
   const { data } = useQuery({ queryKey: ['landing', { ...query, page: 1 }], queryFn: () => get(`/search${toQuery(query)}`), enabled: !!area });
 
-  if (isLoading) return <PageLoader />;
+  // أحياء المدينة تجي بطلب منفصل
+  if (isLoading || (city?.areaCount && !city.areas.length)) return <PageLoader />;
   if (!service || !city || !area) return <NotFound />;
   const Sep = isRtl ? ChevronLeft : ChevronRight;
   const companies = (data?.results || []).slice(0, 6);

@@ -30,6 +30,7 @@ import { myEarnings } from './technicians.js';
 */
 
 const INDEX_TTL = 5 * 60_000;
+const MAIN_CITIES = 40; // أول المدن في الترتيب (الرئيسية قبل المستوردة)
 const AI_DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT) || 2000;
 // البديل المجاني (Groq) حدّه 1000 طلب في اليوم — نوقف قبله بدل ما ترجع أخطاء
 const FREE_DAILY_LIMIT = Number(process.env.FREE_AI_DAILY_LIMIT) || 1000;
@@ -62,9 +63,10 @@ async function serviceIndex() {
       opts: new Set(searchTokens(options.join(' '), 200)),
     };
   });
-  const cities = catalog.cities.map((c) => ({
+  const cities = catalog.cities.map((c, i) => ({
     ...c,
-    keys: [normalizeArabic(c.nameAr), normalizeArabic(c.nameAr).replace(/^ال/, ''), normalizeArabic(c.nameEn), c.slug.replace(/-/g, ' ')].filter((k) => k.length >= 3),
+    // بعد المدن الرئيسية: الاسم كامل بس، عشان «حريق» ما تنفهم محافظة «الحريق»
+    keys: [normalizeArabic(c.nameAr), i < MAIN_CITIES ? normalizeArabic(c.nameAr).replace(/^ال/, '') : '', normalizeArabic(c.nameEn), c.slug.replace(/-/g, ' ')].filter((k) => k.length >= 3),
   }));
   index = { at: Date.now(), services, cities, system: null };
   return index;
@@ -941,7 +943,8 @@ function popularChips(idx, t) {
 function systemPrompt(idx, topics, faqItems) {
   // ثابت (بدون تاريخ أو أرقام متغيرة) عشان ينحفظ في كاش Claude
   const services = idx.services.map((s) => `${s.slug}: ${s.nameAr} / ${s.nameEn}`).join('\n');
-  const cities = idx.cities.map((c) => `${c.slug}: ${c.nameAr} / ${c.nameEn}`).join('\n');
+  // المدن الرئيسية فقط عشان ما يكبر الطلب؛ أي مدينة ثانية يلقطها matchCity من نص العميل
+  const cities = idx.cities.slice(0, MAIN_CITIES).map((c) => `${c.slug}: ${c.nameAr} / ${c.nameEn}`).join('\n');
   const facts = [...faqItems.map((it) => `س: ${it.qAr}\nج: ${it.aAr}`), ...topics.map((tp) => `س: ${tp.q[0]}\nج: ${tp.a[0]}`)].join('\n\n');
   return `You are «مساعد فزعة», the assistant of Fazaa (فزعة), a Saudi marketplace that connects customers with verified service companies and independent technicians.
 

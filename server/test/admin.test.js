@@ -87,7 +87,7 @@ test('categories, services, cities and districts are editable and reflected in t
   const riyadh = catalog.cities.find((c) => c.slug === 'riyadh');
   const area = await admin.post(`/api/admin/cities/${riyadh.id}/areas`, { slug: 'qirawan', nameAr: 'القيروان', nameEn: 'Al Qirawan' });
   assert.equal(area.status, 200);
-  const updated = (await ctx.client().get('/api/catalog')).body.cities.find((c) => c.slug === 'riyadh');
+  const updated = (await ctx.client().get('/api/cities/riyadh/areas')).body;
   assert.ok(updated.areas.some((a) => a.slug === 'qirawan'));
 
   // لا يمكن حذف تصنيف به خدمات أو خدمة مستخدمة

@@ -161,10 +161,17 @@ export function uniqueCr() {
   return `70${String(Date.now() % 1e7).padStart(7, '0')}${crCounter % 10}`;
 }
 
+/** الكتالوج مع أحياء الرياض وجدة (الكتالوج العام بدون أحياء) */
+export async function fullCatalog(client) {
+  const body = (await client.get('/api/catalog')).body;
+  for (const c of body.cities.filter((x) => ['riyadh', 'jeddah'].includes(x.slug))) c.areas = (await client.get('/api/cities/' + c.slug + '/areas')).body.areas;
+  return body;
+}
+
 /** شركة كاملة وموثقة (تسجيل ← ملف كامل ← وثيقة ← إرسال ← قبول الإدارة) */
 export async function verifiedCompany(ctx, admin, { name = 'شركة الاختبار للتكييف', cityId, serviceSlug = 'ac', price = 150, lat = null, lng = null } = {}) {
   const owner = await registerVerified(ctx, { accountType: 'company', name: 'مالك شركة' });
-  const cities = (await owner.get('/api/catalog')).body.cities;
+  const cities = (await fullCatalog(owner)).cities;
   const city = cityId ? cities.find((c) => c.id === cityId) : cities.find((c) => c.slug === 'riyadh');
   const created = await owner.post('/api/company', { crNumber: uniqueCr(), name, cityId: city.id, phone: '0551234567' });
   assert.equal(created.status, 201, JSON.stringify(created.body));

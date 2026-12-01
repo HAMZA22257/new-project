@@ -2,6 +2,7 @@ import { sql } from './index.js';
 import { buildSearchText, normalizeArabic } from '../lib/text.js';
 import { STARTER_ARTICLES } from './articlesSeed.js';
 import { applyServiceDefaults } from './serviceDefaults.js';
+import { GEO_VERSION, importGeo } from './geoSeed.js';
 
 // البيانات المرجعية فقط (تصنيفات، خدمات، مدن، أحياء، باقات) — تُضاف مرة واحدة عند أول تشغيل،
 // وبعدها تُدار بالكامل من لوحة الإدارة. لا توجد هنا أي شركات أو مستخدمين أو تقييمات وهمية.
@@ -461,6 +462,14 @@ export async function seedReferenceData() {
           await tx`INSERT INTO areas (city_id, slug, name_ar, name_en, sort_order) VALUES (${city.id}, ${slug}, ${ar}, ${en}, ${i})`;
         }
       }
+    }
+
+    const [geoRow] = await tx`SELECT value FROM platform_settings WHERE key = 'geo.version'`;
+    if (Number(geoRow?.value ?? 0) < GEO_VERSION) {
+      await importGeo(tx);
+      await tx`
+        INSERT INTO platform_settings (key, value) VALUES ('geo.version', ${tx.json(GEO_VERSION)})
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
     }
 
     const [{ n: plans }] = await tx`SELECT COUNT(*)::int AS n FROM plans`;

@@ -134,7 +134,7 @@ export default function InstantBook({ company, offering, price, onClose, onSent,
             )}
             {date && time && (
               <div className="grid gap-4 sm:grid-cols-2">
-                <SelectField label={tr('المدينة', 'City')} value={f.values.cityId} onChange={f.set('cityId')} error={f.errors.cityId}>
+                <SelectField searchable label={tr('المدينة', 'City')} value={f.values.cityId} onChange={f.set('cityId')} error={f.errors.cityId}>
                   {areaCities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
                 </SelectField>
                 <TextField label={tr('الحي', 'District')} value={f.values.district} onChange={f.set('district')} error={f.errors.district} maxLength={80} />

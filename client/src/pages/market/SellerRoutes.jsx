@@ -555,12 +555,12 @@ function ListingForm({ initial, listingId, onSaved }) {
       <section className="panel space-y-4 p-5">
         <h2 className="font-sans text-lg font-bold">{tr('الموقع والاستلام', 'Location & fulfilment')}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label={tr('المدينة', 'City')} required value={v.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '' }))} error={f.errors.cityId}>
+          <SelectField searchable label={tr('المدينة', 'City')} required value={v.cityId} onChange={(e) => f.setValues((s) => ({ ...s, cityId: e.target.value, areaId: '' }))} error={f.errors.cityId}>
             <option value="">{tr('اختر...', 'Choose...')}</option>
             {cities.map((c) => <option key={c.id} value={c.id}>{L(c)}</option>)}
           </SelectField>
           {city?.areas?.length > 0 && (
-            <SelectField label={tr('الحي (اختياري)', 'District (optional)')} value={v.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
+            <SelectField searchable label={tr('الحي (اختياري)', 'District (optional)')} value={v.areaId} onChange={f.set('areaId')} error={f.errors.areaId}>
               <option value="">—</option>
               {city.areas.map((a) => <option key={a.id} value={a.id}>{L(a)}</option>)}
             </SelectField>
