@@ -1294,8 +1294,12 @@ r.get('/revenue', async (_req, res) => {
       (SELECT COALESCE(SUM(commission_halalas), 0) FROM request_payouts WHERE date_trunc('month', created_at) = m.month)::bigint AS services,
       (SELECT COALESCE(SUM(amount_halalas), 0) FROM market_transactions WHERE type = 'commission' AND date_trunc('month', created_at) = m.month)::bigint AS market,
       (SELECT COALESCE(SUM(amount_halalas), 0) FROM plus_payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at) = m.month)::bigint AS plus,
-      (SELECT COALESCE(SUM(cu.discount), 0) FROM customer_coupon_uses cu JOIN customer_coupons c ON c.id = cu.coupon_id AND c.company_id IS NULL
-        WHERE date_trunc('month', cu.created_at) = m.month)::bigint AS coupons
+      -- خصومات على حساب فزعة (أكواد الإدارة + بلس + النقاط) على الطلبات اللي تحولت للشركة: الشركة تاخذ السعر كامل وفزعة تدفع الفرق.
+      -- (خصم كود الشركة نفسها عليها هي، والرصيد مدفوع من قبل)
+      (SELECT COALESCE(SUM(sr.pay_discount_halalas - COALESCE(sr.pay_own_discount_halalas, 0) - COALESCE(p.wallet_used_halalas, 0)), 0)
+        FROM request_payouts po JOIN service_requests sr ON sr.id = po.request_id
+        LEFT JOIN request_payments p ON p.request_id = sr.id AND p.kind = 'charge' AND p.applied
+        WHERE date_trunc('month', po.created_at) = m.month)::bigint AS coupons
     FROM m ORDER BY m.month DESC`;
   const sar = (h) => Number(h) / 100;
   res.json({

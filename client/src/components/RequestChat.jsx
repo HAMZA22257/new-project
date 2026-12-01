@@ -527,7 +527,7 @@ export function appointmentText(a, tr, locale) {
 /** نموذج الموعد (للشركة): عند قبول الطلب أو تغيير الموعد لاحقًا */
 export function AppointmentFields({ value, onChange }) {
   const { tr } = useI18n();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <TextField type="date" label={tr('يوم الزيارة', 'Visit day')} min={today} value={value.date} onChange={(e) => onChange({ ...value, date: e.target.value })} />

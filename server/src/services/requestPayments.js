@@ -96,7 +96,8 @@ export function paymentView(row, side, issue = null, commissionPercent = null) {
 }
 
 /** العميل يبدأ الدفع: فاتورة ميسّر (مع خصم النقاط لو اختار) */
-export async function createRequestCheckout(user, requestId, { usePoints = false, useWallet = false, tipHalalas = 0, couponCode = null } = {}) {
+// preview: نفس الحساب بالضبط بدون ما ننشئ فاتورة — عشان المبلغ اللي يشوفه العميل هو اللي ينطلب منه
+export async function createRequestCheckout(user, requestId, { usePoints = false, useWallet = false, tipHalalas = 0, couponCode = null, preview = false } = {}) {
   if (!paymentsEnabled()) throw new HttpError(503, 'payments_not_configured');
   const testMode = !!gateway.moyasarStatus().testMode;
   const prep = await sql.begin(async (tx) => {
@@ -118,7 +119,7 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
         AND (points_used > 0) = ${!!usePoints} AND (wallet_used_halalas > 0) = ${!!useWallet} AND coupon_id IS NOT DISTINCT FROM ${wanted?.id ?? null}
         AND checkout_url IS NOT NULL AND created_at > now() - interval '30 minutes'
       ORDER BY id DESC LIMIT 1`);
-    if (recent) return { reused: recent };
+    if (recent && !preview) return { reused: recent };
     let points = 0;
     // قفل لكل عميل: ما تنصرف نفس النقاط على دفعتين بنفس اللحظة
     if (usePoints) await tx`SELECT pg_advisory_xact_lock(73215400, ${user.id})`;
@@ -129,16 +130,18 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     const own = ownCoupon ? Math.max(0, Math.min(checked.discount, gross - 100)) : 0;
     const price = gross - own;
     let discount = own;
+    let plusOff = 0;
+    let pointsOff = 0;
     // فزعة بلس: خصم إضافي (تتحمله فزعة)
     const [cu] = await tx`SELECT plus_until FROM users WHERE id = ${user.id}`;
     if (isPlus(cu)) {
       const plus = await plusSettings();
-      discount += Math.min(Math.floor((price * plus.payDiscountPercent) / 100), plus.payDiscountMaxSar * 100, Math.max(0, price - 100));
+      discount += plusOff = Math.min(Math.floor((price * plus.payDiscountPercent) / 100), plus.payDiscountMaxSar * 100, Math.max(0, price - 100));
     }
     if (usePoints) {
       const red = redeemable(await pointsBalance(user.id, tx), price);
       points = red.points;
-      discount += red.discountHalalas;
+      discount += pointsOff = red.discountHalalas;
     }
     // كود خصم من الإدارة (تتحمله فزعة): على الباقي بعد بلس والنقاط
     let coupon = null;
@@ -153,6 +156,10 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
       wallet = Math.max(0, Math.min(await walletBalance(user.id, tx), gross - discount - 100));
       discount += wallet;
     }
+    if (preview) {
+      const sar = (h) => h / 100;
+      return { preview: { total: sar(gross - discount + tip), amount: sar(gross), points, pointsOff: sar(pointsOff), plusOff: sar(plusOff), couponOff: sar(coupon?.discount ?? 0), wallet: sar(wallet), tip: sar(tip) } };
+    }
     const [p] = await tx`
       INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, gross_halalas, points_used, wallet_used_halalas, tip_halalas, coupon_id, status, test_mode)
       VALUES (${`RP-${randomRef(10)}`}, ${r.id}, ${user.id}, 'charge', ${gross - discount + tip}, ${gross}, ${points}, ${wallet}, ${tip}, ${coupon?.id ?? null}, 'pending', ${testMode})
@@ -165,6 +172,7 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     if (points) await tx`INSERT INTO loyalty_ledger (user_id, points, reason, request_id, payment_id) VALUES (${user.id}, ${-points}, 'redeem', ${r.id}, ${p.id})`;
     return { r, p };
   });
+  if (prep.preview) return prep.preview;
   if (prep.reused) return { ref: prep.reused.ref, url: prep.reused.checkout_url, reused: true };
 
   const { r, p } = prep;

@@ -128,3 +128,20 @@ test('a quote whose items add up past the limit is refused, not a server error',
   const res = await co.owner.post('/api/requests/' + ref + '/quote', { items: [{ label: 'بند', qty: 10000, price: 1000000 }] });
   assert.equal(res.status, 422);
 });
+
+test('the total shown before paying (preview) is exactly what the gateway charges: Plus + points included', async () => {
+  const customer = await registerVerified(ctx, { name: 'عميل بلس يدفع' });
+  const [u] = await ctx.sql`UPDATE users SET plus_until = now() + interval '30 days' WHERE name = 'عميل بلس يدفع' RETURNING id`;
+  await ctx.sql`INSERT INTO loyalty_ledger (user_id, points, reason) VALUES (${u.id}, 200, 'referral_invitee')`;
+  const ref = await newRequest(customer);
+  assert.equal((await co.owner.post('/api/requests/' + ref + '/status', { status: 'accepted' })).status, 200);
+  assert.equal((await co.owner.post('/api/requests/' + ref + '/quote', { amount: 100 })).status, 200);
+  const preview = (await customer.post('/api/requests/' + ref + '/pay/preview', { usePoints: true })).body;
+  assert.equal(preview.plusOff, 5, JSON.stringify(preview));
+  assert.equal(preview.pointsOff, 10);
+  assert.equal(preview.total, 85);
+  assert.equal((await ctx.sql`SELECT COUNT(*)::int AS n FROM request_payments p JOIN service_requests sr ON sr.id = p.request_id WHERE sr.ref = ${ref}`)[0].n, 0, 'preview creates no invoice');
+  assert.equal((await customer.post('/api/requests/' + ref + '/pay', { usePoints: true })).status, 200);
+  const [p] = await ctx.sql`SELECT p.provider_id FROM request_payments p JOIN service_requests sr ON sr.id = p.request_id WHERE sr.ref = ${ref}`;
+  assert.equal(invoices.get(p.provider_id).amount, preview.total * 100);
+});

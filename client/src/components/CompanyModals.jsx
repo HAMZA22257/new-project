@@ -53,7 +53,7 @@ export function CustomerGate({ onClose, reason }) {
 /** حقول الطلب المشتركة (طلب من شركة واحدة أو عروض أسعار من عدة شركات): العنوان والميزانية والموعد والجوال والصور */
 export function RequestContactFields({ f, photos, setPhotos, saveAddress, setSaveAddress, companySlug }) {
   const { tr } = useI18n();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
   const date = f.values.preferredDate;
   const { data: busy } = useQuery({ queryKey: ['company-busy', companySlug, date], queryFn: () => get(`/companies/${companySlug}/busy?date=${date}`), enabled: !!companySlug && !!date, staleTime: 60_000 });
   const slotName = { morning: tr('الصبح', 'Morning'), afternoon: tr('العصر', 'Afternoon'), evening: tr('المسا', 'Evening') };

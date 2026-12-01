@@ -387,7 +387,7 @@ r.get('/assets', async (req, res) => {
 });
 r.post('/assets', limits.write, validate({ body: assetSchema }), async (req, res) => {
   const b = req.v.body;
-  if (b.lastServiceOn && b.lastServiceOn > new Date().toISOString().slice(0, 10)) throw new HttpError(422, 'validation_failed', { fields: { lastServiceOn: 'future' } });
+  if (b.lastServiceOn && b.lastServiceOn > riyadhNow().date) throw new HttpError(422, 'validation_failed', { fields: { lastServiceOn: 'future' } });
   const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM home_assets WHERE user_id = ${req.user.id}`;
   if (n >= 30) throw new HttpError(409, 'too_many_assets');
   const [a] = await sql`

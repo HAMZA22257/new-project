@@ -115,7 +115,7 @@ function AssetModal({ onClose, onSaved }) {
           <TextField label={tr('الماركة (اختياري)', 'Brand (optional)')} value={f.values.brand} onChange={f.set('brand')} maxLength={60} />
           <TextField label={tr('الصيانة كل كم شهر؟', 'Service every how many months?')} type="number" inputMode="numeric" min="1" max="36" value={f.values.everyMonths} onChange={f.set('everyMonths')} />
         </div>
-        <TextField label={tr('تاريخ آخر صيانة (لو تذكره)', 'Last service date (if you know)')} type="date" value={f.values.lastServiceOn} onChange={f.set('lastServiceOn')} />
+        <TextField label={tr('تاريخ آخر صيانة (لو تذكره)', 'Last service date (if you know)')} type="date" max={new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)} value={f.values.lastServiceOn} onChange={f.set('lastServiceOn')} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
           <Button type="submit" loading={f.submitting} disabled={f.values.label.trim().length < 2}>{tr('احفظ', 'Save')}</Button>

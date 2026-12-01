@@ -288,7 +288,7 @@ export default function ListingPage() {
   const city = cityById(listing.cityId);
   const area = areaById(listing.cityId, listing.areaId);
   const cat = categoryById(listing.categoryId);
-  const notYet = listing.availableFrom && listing.availableFrom > new Date().toISOString().slice(0, 10);
+  const notYet = listing.availableFrom && listing.availableFrom > new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
 
   return (
     <div className="container-page py-6 sm:py-8">

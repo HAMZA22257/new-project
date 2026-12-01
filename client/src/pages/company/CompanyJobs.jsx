@@ -102,7 +102,7 @@ export function CompanyJobPage() {
           <h3 className="font-bold">{mine ? tr('عدّل عرضك', 'Update your offer') : tr('قدّم سعرك', 'Send your price')}</h3>
           <div className="grid gap-3 sm:grid-cols-3">
             <TextField label={tr('السعر (ريال)', 'Price (SAR)')} type="number" inputMode="numeric" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            <TextField label={tr('أقرب يوم تقدر تجي (اختياري)', 'Earliest day you can come (optional)')} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <TextField label={tr('أقرب يوم تقدر تجي (اختياري)', 'Earliest day you can come (optional)')} type="date" min={new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)} value={date} onChange={(e) => setDate(e.target.value)} />
             <TextField label={tr('ملاحظة (اختياري)', 'Note (optional)')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder={tr('مثلًا: يشمل الفريون وضمان شهر', 'e.g. Includes gas and 1-month warranty')} />
           </div>
           <p className="text-xs text-slate-500">{tr('بدون أرقام جوال أو روابط — لو اختارك العميل توصلك بياناته في الطلب.', 'No phone numbers or links — if chosen, you get the customer details in the request.')}</p>

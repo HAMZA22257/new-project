@@ -4,10 +4,11 @@ import { setup, assert, createAdmin, verifiedCompany, registerVerified } from '.
 
 let ctx;
 let co;
+let admin;
 let catalog;
 before(async () => {
   ctx = await setup();
-  const admin = await createAdmin(ctx);
+  admin = await createAdmin(ctx);
   co = await verifiedCompany(ctx, admin, { name: 'مؤسسة المنطق للتكييف' });
   catalog = (await ctx.client().get('/api/catalog')).body;
 });
@@ -81,4 +82,22 @@ test('a late recurring visit is booked for today, not a date that already passed
   assert.equal(visit.d, today);
   const [after] = await ctx.sql`SELECT (next_date - (now() AT TIME ZONE 'Asia/Riyadh')::date)::int AS gap FROM request_schedules WHERE id = ${s.id}`;
   assert.equal(after.gap, 14);
+});
+
+test('admin revenue: net subtracts every discount Fazaa pays (Plus + points), not the prepaid wallet', async () => {
+  const month = async () => (await admin.get('/api/admin/revenue')).body.months[0];
+  const before = await month();
+  const customer = await registerVerified(ctx, { name: 'عميل الأرباح' });
+  const ref = await acceptedRequest(customer);
+  for (const status of ['in_progress', 'completed']) assert.equal((await co.owner.post(`/api/requests/${ref}/status`, { status })).status, 200);
+  // 200 ريال: بلس 10 + نقاط 5 (على فزعة) + رصيد 20 (مدفوع من قبل) — العميل دفع 165
+  const [sr] = await ctx.sql`UPDATE service_requests SET pay_status = 'released', paid_halalas = 16500, pay_discount_halalas = 3500 WHERE ref = ${ref} RETURNING id, customer_id`;
+  await ctx.sql`INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, gross_halalas, points_used, wallet_used_halalas, tip_halalas, status, applied)
+    VALUES ('RP-23456789AB', ${sr.id}, ${sr.customer_id}, 'charge', 16500, 20000, 100, 2000, 0, 'paid', true)`;
+  await ctx.sql`INSERT INTO request_payouts (request_id, company_id, amount_halalas, fee_halalas, commission_halalas, commission_percent, tip_halalas, status)
+    VALUES (${sr.id}, ${co.companyId}, 18000, 0, 2000, 10, 0, 'pending')`;
+  const after = await month();
+  assert.equal(Math.round((after.services - before.services) * 100), 2000);
+  assert.equal(Math.round((after.coupons - before.coupons) * 100), 1500);
+  assert.equal(Math.round((after.net - before.net) * 100), 500);
 });

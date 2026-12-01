@@ -1754,7 +1754,14 @@ r.get('/:ref/invoice', requireAuth, validate({ params: z.object({ ref: zRef }) }
 });
 
 // ——— الدفع عن طريق فزعة ———
-r.post('/:ref/pay', requireAuth, limits.checkout, validate({ params: z.object({ ref: zRef }), body: z.object({ usePoints: z.boolean().default(false), useWallet: z.boolean().default(false), tip: z.coerce.number().min(0).max(500).default(0), couponCode: optional(z.string().trim().max(30)) }) }), async (req, res) => {
+const payBody = z.object({ usePoints: z.boolean().default(false), useWallet: z.boolean().default(false), tip: z.coerce.number().min(0).max(500).default(0), couponCode: optional(z.string().trim().max(30)) });
+// المبلغ النهائي قبل الدفع (نفس حساب /pay بدون فاتورة)
+r.post('/:ref/pay/preview', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: payBody }), async (req, res) => {
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
+  if (side !== 'customer') throw forbidden();
+  res.json(await createRequestCheckout(req.user, row.id, { usePoints: req.v.body.usePoints, useWallet: req.v.body.useWallet, tipHalalas: Math.round(req.v.body.tip * 100), couponCode: req.v.body.couponCode || null, preview: true }));
+});
+r.post('/:ref/pay', requireAuth, limits.checkout, validate({ params: z.object({ ref: zRef }), body: payBody }), async (req, res) => {
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side !== 'customer') throw forbidden();
   const out = await createRequestCheckout(req.user, row.id, { usePoints: req.v.body.usePoints, useWallet: req.v.body.useWallet, tipHalalas: Math.round(req.v.body.tip * 100), couponCode: req.v.body.couponCode || null });

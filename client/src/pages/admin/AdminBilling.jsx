@@ -516,7 +516,7 @@ function Revenue() {
     ['services', tr('عمولة الخدمات', 'Service fees')],
     ['market', tr('عمولة الماركت', 'Market fees')],
     ['plus', tr('فزعة بلس', 'Plus')],
-    ['coupons', tr('خصومات الأكواد', 'Code discounts')],
+    ['coupons', tr('خصومات على فزعة (أكواد، بلس، نقاط)', 'Discounts Fazaa pays (codes, Plus, points)')],
     ['net', tr('الصافي', 'Net')],
   ];
   return (

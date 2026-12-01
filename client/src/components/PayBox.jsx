@@ -28,6 +28,14 @@ export function PayBox({ r, side }) {
   const synced = useRef(false);
   const { data: loyalty } = useQuery({ queryKey: ['loyalty'], queryFn: () => get('/me/loyalty'), enabled: side === 'customer' && !!p?.canPay, staleTime: 60_000 });
   const { data: wallet } = useQuery({ queryKey: ['wallet'], queryFn: () => get('/me/wallet'), enabled: side === 'customer' && !!p?.canPay, staleTime: 60_000 });
+  // المبلغ النهائي من الخادم (نفس حساب الدفع: كود الشركة، بلس، النقاط، الكود، الرصيد) — الحساب تحت تقدير لين يوصل
+  const { data: quote } = useQuery({
+    queryKey: ['pay-preview', r.ref, usePoints, useWallet, tip, coupon?.code],
+    queryFn: () => post(`/requests/${r.ref}/pay/preview`, { usePoints, useWallet, tip, couponCode: coupon?.code }),
+    enabled: side === 'customer' && !!p?.canPay,
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  });
 
   // رجع من صفحة الدفع (?payment=RP-...): نتأكد من ميسّر ونحدّث الصفحة
   useEffect(() => {
@@ -72,7 +80,7 @@ export function PayBox({ r, side }) {
   // رصيد فزعة (الهدايا): ينخصم من الباقي، ويبقى ريال واحد بالبطاقة
   const afterPoints = Math.max(1, (usePoints && points > 0 ? p.amount - discount : p.amount) - (coupon?.discount || 0));
   const walletUse = Math.max(0, Math.min(wallet?.balance || 0, afterPoints - 1));
-  const total = afterPoints - (useWallet ? walletUse : 0) + tip;
+  const total = quote?.total ?? afterPoints - (useWallet ? walletUse : 0) + tip;
 
   if (side === 'customer' && p.canPay) {
     return (
@@ -126,6 +134,11 @@ export function PayBox({ r, side }) {
             <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} className="size-4.5 accent-brand-600" />
             <span>{tr(`استخدم رصيدك في فزعة — ${formatPrice(walletUse, locale)}`, `Use your Fazaa balance — ${formatPrice(walletUse, locale)}`)}</span>
           </label>
+        )}
+        {quote?.plusOff > 0 && (
+          <p className="mt-3 flex items-center gap-2 rounded-2xl bg-emerald-50 px-3 py-2.5 text-[0.9375rem] font-semibold text-emerald-800 ring-1 ring-emerald-100">
+            <BadgeCheck className="size-4" aria-hidden="true" /> {tr(`خصم فزعة بلس: ${formatPrice(quote.plusOff, locale)}`, `Fazaa Plus discount: ${formatPrice(quote.plusOff, locale)}`)}
+          </p>
         )}
         {!p.deposit && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">

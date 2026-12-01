@@ -82,7 +82,7 @@ function VacationCard({ company: c }) {
   const { tr, locale } = useI18n();
   const toast = useToast();
   const refresh = useRefreshCompany();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
   const active = c.vacationUntil && c.vacationUntil >= today;
   const [until, setUntil] = useState(c.vacationUntil || '');
   const [note, setNote] = useState(c.vacationNote || '');
