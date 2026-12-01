@@ -543,7 +543,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
     plans: maintenancePlans.map((p) => ({ id: p.id, serviceId: p.service_id, title: p.title, visits: p.visits, price: Number(p.price), notes: p.notes })),
     gallery: shownGallery.map((g) => ({ id: g.id, url: publicUrl(g.storage_key), thumb: thumbUrl(g.storage_key), caption: g.caption, kind: g.kind, width: g.width, height: g.height, pairOf: g.pair_of })),
     hours: hours.map((h) => ({ day: h.day, opens: h.opens, closes: h.closes, isClosed: h.is_closed })),
-    openNow: isOpenAt(hours, riyadhNow()),
+    openNow: !vacationUntil(c) && isOpenAt(hours, riyadhNow()),
     specialHours: activeSpecialHours(c.special_hours),
     isFavorite: fav.length > 0,
     isOwner,

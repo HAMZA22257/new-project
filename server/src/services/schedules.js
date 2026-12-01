@@ -93,6 +93,9 @@ async function makeVisit(tx, id) {
   // أول طلب أو الزيارة اللي قبلها لسا ما ردت عليها الشركة: ننتظر (ما نكدّس طلبات)
   if (src.status === 'new' || (await one(tx`SELECT 1 FROM service_requests WHERE schedule_id = ${s.id} AND status = 'new'`))) return null;
 
+  // الشركة تأخرت ترد على الزيارة اللي قبل: الموعد ما يرجع لتاريخ فات
+  const [{ today }] = await tx`SELECT (now() AT TIME ZONE 'Asia/Riyadh')::date::text AS today`;
+  const visitDate = dateStr(s.next_date) < today ? today : dateStr(s.next_date);
   const visitNo = s.visits_made + 1;
   const label = s.plan_label ? (s.visits_total ? `${s.plan_label} — زيارة ${visitNo} من ${s.visits_total}` : s.plan_label) : 'زيارة دورية';
   const ref = `SL-${randomRef(8)}`;
@@ -100,15 +103,15 @@ async function makeVisit(tx, id) {
     INSERT INTO service_requests (ref, customer_id, company_id, service_id, service_type_id, details, city_id, area_id, district, address, budget,
       preferred_date, preferred_time, contact_phone, answers, package_label, package_amount, schedule_id)
     VALUES (${ref}, ${src.customer_id}, ${src.company_id}, ${src.service_id}, ${src.service_type_id}, ${src.details}, ${src.city_id}, ${src.area_id},
-      ${src.district}, ${src.address}, ${src.budget}, ${s.next_date}, ${s.preferred_time}, ${src.contact_phone}, ${tx.json(src.answers || [])},
+      ${src.district}, ${src.address}, ${src.budget}, ${visitDate}, ${s.preferred_time}, ${src.contact_phone}, ${tx.json(src.answers || [])},
       ${label.slice(0, 200)}, ${s.visit_amount}, ${s.id})
     RETURNING id`;
   await tx`INSERT INTO request_events (request_id, actor_id, status) VALUES (${row.id}, ${null}, 'new')`;
   const done = s.visits_total != null && visitNo >= s.visits_total;
   await tx`
-    UPDATE request_schedules SET visits_made = ${visitNo}, next_date = next_date + every_days, status = ${done ? 'ended' : 'active'}, updated_at = now()
+    UPDATE request_schedules SET visits_made = ${visitNo}, next_date = ${visitDate}::date + every_days, status = ${done ? 'ended' : 'active'}, updated_at = now()
     WHERE id = ${s.id}`;
   await notify(company.owner_id, 'request_new', { ref, company: company.name, recurring: true }, `/company/requests/${ref}`, { email: true }, tx);
-  await notify(s.customer_id, 'schedule_visit_created', { ref, company: company.name, date: dateStr(s.next_date) }, `/account/requests/${ref}`, { email: true }, tx);
+  await notify(s.customer_id, 'schedule_visit_created', { ref, company: company.name, date: visitDate }, `/account/requests/${ref}`, { email: true }, tx);
   return 'created';
 }

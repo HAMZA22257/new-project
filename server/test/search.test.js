@@ -1,6 +1,6 @@
 // البحث من قاعدة البيانات: الفلاتر، الترتيب، المسافة، الأحياء، الترقيم، والحماية من الحقن
 import { test, before, after } from 'node:test';
-import { setup, assert, createAdmin, verifiedCompany, registerVerified } from './helpers.js';
+import { setup, assert, createAdmin, verifiedCompany, registerVerified, fullCatalog } from './helpers.js';
 
 let ctx;
 let admin;
@@ -9,7 +9,7 @@ const companies = {};
 before(async () => {
   ctx = await setup();
   admin = await createAdmin(ctx);
-  catalog = (await ctx.client().get('/api/catalog')).body;
+  catalog = await fullCatalog(ctx.client());
   const jeddah = catalog.cities.find((c) => c.slug === 'jeddah');
   companies.cheap = await verifiedCompany(ctx, admin, { name: 'تكييف الوفاء', price: 90, lat: 24.70, lng: 46.68 });
   companies.pricey = await verifiedCompany(ctx, admin, { name: 'تكييف النخبة', price: 400, lat: 24.95, lng: 46.70 });

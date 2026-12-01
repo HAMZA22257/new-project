@@ -2,7 +2,7 @@ import { sql } from '../db/index.js';
 import { searchTokens, escapeLike } from '../lib/text.js';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
 import { findService, findCategory, findCity, findArea } from './catalog.js';
-import { companyCard } from './companies.js';
+import { companyCard, vacationUntil } from './companies.js';
 import { features } from './settings.js';
 import { config } from '../config.js';
 
@@ -83,7 +83,8 @@ function buildWhere(q, p, f, tokens, mode, price) {
   if (p.openNow) {
     const now = riyadhNow();
     const prev = (now.day + 6) % 7;
-    where.push(q`EXISTS (SELECT 1 FROM company_hours h WHERE h.company_id = c.id AND NOT h.is_closed AND (
+    // الشركة في إجازة مو «مفتوحة الحين» حتى لو دوامها يقول فاتحة
+    where.push(q`(c.vacation_until IS NULL OR c.vacation_until < ${now.date}::date) AND EXISTS (SELECT 1 FROM company_hours h WHERE h.company_id = c.id AND NOT h.is_closed AND (
       (h.day = ${now.day} AND h.opens <= h.closes AND ${now.time} >= h.opens AND ${now.time} < h.closes) OR
       (h.day = ${now.day} AND h.opens > h.closes AND ${now.time} >= h.opens) OR
       (h.day = ${prev} AND h.opens > h.closes AND ${now.time} < h.closes)))`);
@@ -104,7 +105,7 @@ function orderBy(q, sort, f) {
     case 'score':
       return q`COALESCE(c.fazaa_score, 50) DESC, c.rating_avg DESC, c.rating_count DESC`;
     case 'rating':
-      return q`c.rating_avg DESC, c.rating_count DESC`;
+      return q`(c.rating_count > 0) DESC, ${bayes} DESC, c.rating_count DESC`;
     case 'price':
       return q`price_from ASC NULLS LAST`;
     case 'nearest':
@@ -270,7 +271,7 @@ async function runSearchCompanies(p, userId) {
     companyCard(row, {
       distanceKm: row.distance_km != null ? Math.round(row.distance_km * 10) / 10 : null,
       distanceApprox: row.distance_km != null ? row.distance_approx : undefined,
-      openNow: isOpenAt(hours.filter((h) => h.company_id === row.id), now),
+      openNow: !vacationUntil(row) && isOpenAt(hours.filter((h) => h.company_id === row.id), now),
       isFavorite: favs.has(row.id),
       services: servicesOf(row.id),
       // موقع الشركة على الخريطة: الموقع الذي حددته الشركة، أو مركز مدينتها (تقريبي) إن لم تحدده
