@@ -14,7 +14,7 @@ export async function customerSummary(customerId) {
       (SELECT ROUND(AVG(stars)::numeric, 1)::float8 FROM customer_ratings WHERE customer_id = ${customerId}) AS rating,
       (SELECT COUNT(*)::int FROM customer_ratings WHERE customer_id = ${customerId}) AS ratings,
       (SELECT COUNT(*)::int FROM service_requests WHERE customer_id = ${customerId} AND status = 'completed') AS completed,
-      (SELECT COUNT(*)::int FROM service_requests WHERE customer_id = ${customerId} AND status = 'cancelled' AND accepted_at IS NOT NULL AND updated_at > now() - interval '1 year') AS cancelled,
+      (SELECT COUNT(*)::int FROM service_requests WHERE customer_id = ${customerId} AND status = 'cancelled' AND cancel_reason IS NOT NULL AND accepted_at IS NOT NULL AND updated_at > now() - interval '1 year') AS cancelled,
       (SELECT COUNT(*)::int FROM service_requests WHERE customer_id = ${customerId} AND late_cancelled AND updated_at > now() - interval '1 year') AS late_cancelled`;
   const tags = await sql`
     SELECT t AS tag, COUNT(*)::int AS n FROM customer_ratings, unnest(tags) AS t

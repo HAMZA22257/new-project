@@ -62,9 +62,9 @@ export async function refreshFazaaScores() {
     SELECT c.id, c.owner_id, c.fazaa_score_baseline, c.kind, c.rating_avg, c.rating_count, c.response_minutes, c.cr_verified_at, c.phone_verified_at, c.freelance_doc,
            c.completed_count, c.logo, c.description,
            (SELECT COUNT(*) FROM portfolio_images p WHERE p.company_id = c.id)::int AS photos,
-           (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.status = 'completed' AND sr.updated_at > now() - interval '180 days')::int AS done,
+           (SELECT COUNT(*) FROM service_requests sr WHERE sr.company_id = c.id AND sr.status = 'completed' AND sr.completed_at > now() - interval '180 days')::int AS done,
            (SELECT COUNT(*) FROM service_requests sr
-             WHERE sr.company_id = c.id AND sr.status = 'cancelled' AND sr.updated_at > now() - interval '180 days'
+             WHERE sr.company_id = c.id AND sr.status = 'cancelled' AND sr.cancel_reason IS NULL AND sr.updated_at > now() - interval '180 days'
                AND EXISTS (SELECT 1 FROM request_events e WHERE e.request_id = sr.id AND e.status = 'accepted')
                AND EXISTS (SELECT 1 FROM request_events e WHERE e.request_id = sr.id AND e.status = 'cancelled' AND e.actor_id IS DISTINCT FROM sr.customer_id))::int AS dropped,
            (SELECT COUNT(*) FROM warranty_claims w JOIN service_requests sr ON sr.id = w.request_id

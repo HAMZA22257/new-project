@@ -1291,7 +1291,7 @@ r.put('/auto-reply', limits.write, validate({ body: z.object({ replyId: zId.null
 async function performanceOf(companyIds) {
   const [row] = await sql`
     WITH reqs AS (
-      SELECT sr.status,
+      SELECT sr.status, sr.accepted_at,
              extract(epoch FROM (LEAST(
                (SELECT min(e.created_at) FROM request_events e WHERE e.request_id = sr.id AND e.status IN ('accepted', 'rejected')),
                sr.quoted_at,
@@ -1301,7 +1301,7 @@ async function performanceOf(companyIds) {
       WHERE sr.company_id IN ${sql(companyIds)} AND sr.created_at > now() - interval '90 days'
     )
     SELECT COUNT(*)::int AS total,
-           COUNT(*) FILTER (WHERE status IN ('accepted', 'in_progress', 'completed'))::int AS accepted,
+           COUNT(*) FILTER (WHERE accepted_at IS NOT NULL)::int AS accepted,
            COUNT(*) FILTER (WHERE status = 'rejected')::int AS rejected,
            COUNT(*) FILTER (WHERE status = 'completed')::int AS completed,
            COUNT(*) FILTER (WHERE status = 'cancelled')::int AS cancelled,
