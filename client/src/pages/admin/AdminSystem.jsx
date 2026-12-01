@@ -82,7 +82,7 @@ function Integrations() {
           {i.google?.configured ? (
             <p>{tr('الحسابات الجديدة تتسجل بحساب جوجل بس (ضغطة وحدة تسوي الحساب وتدخّلك). الحسابات القديمة وحساب الإدارة يدخلون بالإيميل وكلمة المرور مثل العادة.', 'New accounts sign up with Google only (one tap creates the account and signs in). Older accounts and the admin still sign in with email and password.')}</p>
           ) : (
-            <p>{tr('التسجيل بجوجل بس جاهز، ناقصه مفتاح من جوجل (مجاني، مرة وحدة): افتح SETUP-SALLAH.bat واختر 4، وامشِ على الخطوات. أول ما تحفظه يتسكّر التسجيل بالإيميل ويصير بجوجل بس. لين تسويها، التسجيل شغّال بالإيميل عشان الموقع ما يوقف.', 'Google-only sign-up is ready — it just needs a free, one-time key from Google: run SETUP-SALLAH.bat, choose 4 and follow the steps. Once saved, email sign-up closes and only Google remains. Until then, sign-up keeps working with email so the site never stops.')}</p>
+            <p>{tr('التسجيل بجوجل بس جاهز، ناقصه مفتاح من جوجل (مجاني، مرة وحدة): افتح SETUP-FAZAA.bat واختر 4، وامشِ على الخطوات. أول ما تحفظه يتسكّر التسجيل بالإيميل ويصير بجوجل بس. لين تسويها، التسجيل شغّال بالإيميل عشان الموقع ما يوقف.', 'Google-only sign-up is ready — it just needs a free, one-time key from Google: run SETUP-FAZAA.bat, choose 4 and follow the steps. Once saved, email sign-up closes and only Google remains. Until then, sign-up keeps working with email so the site never stops.')}</p>
           )}
           {i.google?.redirectUri && (
             <p className="mt-2 text-sm text-slate-600">

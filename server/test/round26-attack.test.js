@@ -149,7 +149,7 @@ test('every role attacks every route with another account’s data: no leak, no 
 
   // جلسة مزوّرة أو معدّلة ما تفتح شي
   const forged = ctx.client();
-  forged.cookies.set('sallah_sid', 'A'.repeat(43));
+  forged.cookies.set('fazaa_sid', 'A'.repeat(43));
   assert.equal((await forged.get('/api/me/addresses')).status, 401);
   assert.equal((await forged.get('/api/admin/stats')).status, 401);
 

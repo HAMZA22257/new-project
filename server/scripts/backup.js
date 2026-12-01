@@ -25,7 +25,7 @@ try {
   if (pgDump && !process.argv.includes('--logical')) {
     const dir = backupDir();
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-    const output = path.join(dir, `sallah-${stamp}.dump`);
+    const output = path.join(dir, `fazaa-${stamp}.dump`);
     const res = spawnSync(pgDump, ['--format=custom', '--no-owner', '--no-privileges', `--file=${output}`, '--dbname', config.database.url], { stdio: 'inherit' });
     if (res.status !== 0) throw new Error('pg_dump failed');
     if (config.storage.driver === 'local' && fs.existsSync(config.storage.localDir)) fs.cpSync(config.storage.localDir, `${output}.storage`, { recursive: true });

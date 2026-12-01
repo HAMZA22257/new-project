@@ -85,5 +85,5 @@ test('built site files are sent pre-compressed (Brotli first, then gzip)', async
 
   // ما يطلع برا مجلد الملفات
   res = await fetch(`${ctx.base}/assets/..%2f..%2f..%2fserver%2fpackage.json`, { headers: { 'accept-encoding': 'br' } });
-  assert.doesNotMatch(await res.text(), /"name":\s*"sallah/);
+  assert.doesNotMatch(await res.text(), /"name":\s*"fazaa/);
 });

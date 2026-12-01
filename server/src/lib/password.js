@@ -45,7 +45,7 @@ const COMMON = new Set([
   'password', 'password1', 'password123', 'passw0rd', 'qwertyui', 'qwerty123', 'qwertyuiop', 'abcd1234', 'abc12345',
   'iloveyou', 'admin123', 'administrator', 'welcome1', 'letmein1', 'football', 'baseball', 'sunshine', 'princess',
   'superman', 'trustno1', '1q2w3e4r', '1qaz2wsx', 'zaq12wsx', 'asdfghjk', 'aa123456', 'a1234567', 'q1w2e3r4',
-  'sallah123', 'sallah1234', 'salah123', 'salah1234', 'saudi123', 'riyadh123', 'mohammed', 'mohammad', 'abdullah',
+  'fazaa123', 'fazaa1234', 'salah123', 'salah1234', 'saudi123', 'riyadh123', 'mohammed', 'mohammad', 'abdullah',
   '0500000000', '0555555555',
 ]);
 

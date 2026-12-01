@@ -799,8 +799,8 @@ export function Verification({ data }) {
               {data.integrations?.phoneChannel === 'console' && (
                 <Alert tone="warning" title={tr('إرسال رموز الواتساب مو مفعّل على هذا الجهاز للحين', 'WhatsApp codes are not set up on this computer yet')}>
                   {tr(
-                    'الرمز ما بيوصل للجوال. مؤقتًا ينكتب في نافذة فزعة السوداء (دوّر على dev-sms). عشان تفعّل الإرسال على الواتساب: افتح SETUP-SALLAH.bat واختر 5. أو الإدارة تقدر توثّق الرقم بعد ما تتصل بالشركة.',
-                    'The code will not reach the phone. For now it is printed in the black Fazaa window (look for dev-sms). To send it on WhatsApp, run SETUP-SALLAH.bat and choose 5 — or an admin can verify the number after calling the company.'
+                    'الرمز ما بيوصل للجوال. مؤقتًا ينكتب في نافذة فزعة السوداء (دوّر على dev-sms). عشان تفعّل الإرسال على الواتساب: افتح SETUP-FAZAA.bat واختر 5. أو الإدارة تقدر توثّق الرقم بعد ما تتصل بالشركة.',
+                    'The code will not reach the phone. For now it is printed in the black Fazaa window (look for dev-sms). To send it on WhatsApp, run SETUP-FAZAA.bat and choose 5 — or an admin can verify the number after calling the company.'
                   )}
                 </Alert>
               )}

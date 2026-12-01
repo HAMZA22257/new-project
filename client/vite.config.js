@@ -94,7 +94,7 @@ export default defineConfig({
       '/sitemap.xml': { ...toApi },
     },
   },
-  // START-SALLAH.bat يفتح النسخة المبنية (vite preview) على نفس الرابط، وطلبات /api تروح للخادم بنفس الطريقة
+  // START-FAZAA.bat يفتح النسخة المبنية (vite preview) على نفس الرابط، وطلبات /api تروح للخادم بنفس الطريقة
   preview: {
     port: 5173,
     strictPort: true,

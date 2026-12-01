@@ -115,7 +115,7 @@ test('cloud copies are encrypted: no readable content in the bucket, and the sam
   for (const [key, body] of objects) {
     if (!key.includes(`/${local.name}/`)) continue;
     assert.ok(body.subarray(0, 5).toString() === 'FZBK1', `${key} is encrypted`);
-    assert.ok(!body.includes('sallah-logical-v1'), 'the manifest text is not readable in the bucket');
+    assert.ok(!body.includes('fazaa-logical-v1'), 'the manifest text is not readable in the bucket');
   }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-restore-test-'));
   try {

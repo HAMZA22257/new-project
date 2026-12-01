@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useCallback } 
 // isAr = النص العربي، isRtl = اتجاه الصفحة (العربي والأردو من اليمين لليسار).
 
 const I18nContext = createContext(null);
-const STORAGE_KEY = 'salah_locale';
+const STORAGE_KEY = 'fazaa_locale';
 export const LOCALES = ['ar', 'en', 'ur'];
 
 function initialLocale() {

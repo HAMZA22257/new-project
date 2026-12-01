@@ -1013,7 +1013,7 @@ r.get('/backups', async (_req, res) => {
 // فحص نسخة يدويًا (نفس الفحص الأسبوعي التلقائي)
 r.post(
   '/backups/:name/verify',
-  validate({ params: z.object({ name: z.string().regex(/^sallah-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/) }) }),
+  validate({ params: z.object({ name: z.string().regex(/^fazaa-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/) }) }),
   async (req, res) => {
     if (!listBackups().some((b) => b.name === req.v.params.name)) throw notFound();
     res.json({ check: await verifyBackup(req.v.params.name) });
@@ -1058,7 +1058,7 @@ r.post('/backups', requireRecentMfa, limits.backup, async (req, res) => {
 r.post(
   '/backups/:name/restore',
   requireRecentMfa,
-  validate({ params: z.object({ name: z.string().regex(/^sallah-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/) }), body: z.object({ confirm: z.literal('استرجاع') }) }),
+  validate({ params: z.object({ name: z.string().regex(/^fazaa-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/) }), body: z.object({ confirm: z.literal('استرجاع') }) }),
   async (req, res) => {
     // نسجل العملية قبل (الاسترجاع يستبدل سجل العمليات بنسخة النسخة الاحتياطية)
     await audit(req, 'admin.backup_restore_started', { meta: { name: req.v.params.name } });

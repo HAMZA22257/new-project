@@ -4,7 +4,7 @@
 # الشرح الكامل: deploy/DEPLOY-AR.md (قسم "بيئة تجريبية")
 services:
   - type: web
-    name: sallah-staging
+    name: fazaa-staging
     runtime: docker
     dockerfilePath: ./Dockerfile
     region: frankfurt
@@ -13,7 +13,7 @@ services:
     branch: staging
     autoDeployTrigger: commit
     disk:
-      name: sallah-staging-data
+      name: fazaa-staging-data
       mountPath: /app/server/data
       sizeGB: 1
     envVars:
@@ -27,7 +27,7 @@ services:
         generateValue: true
       - key: DATABASE_URL
         fromDatabase:
-          name: sallah-staging-db
+          name: fazaa-staging-db
           property: connectionString
       - key: RUN_JOBS
         value: "true"
@@ -54,8 +54,8 @@ services:
         sync: false
 
 databases:
-  - name: sallah-staging-db
-    databaseName: sallah_staging
-    user: sallah
+  - name: fazaa-staging-db
+    databaseName: fazaa_staging
+    user: fazaa
     region: frankfurt
     postgresMajorVersion: "17"

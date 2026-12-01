@@ -67,7 +67,7 @@ r.use(async (req, _res, next) => {
 });
 
 export const PAYMENT_METHODS = ['cash', 'mada', 'card', 'apple_pay', 'stc_pay', 'bank_transfer', 'tabby', 'tamara'];
-const RESERVED_SLUGS = new Set(['admin', 'api', 'company', 'companies', 'search', 'login', 'register', 'account', 'uploads', 'new', 'edit', 'sallah', 'salah', 'fazaa', 'faq', 'market', 'services']);
+const RESERVED_SLUGS = new Set(['admin', 'api', 'company', 'companies', 'search', 'login', 'register', 'account', 'uploads', 'new', 'edit', 'fazaa', 'faq', 'market', 'services']);
 
 /** شركة المستخدم الحالي فقط — كل عمليات هذا الملف مقيدة بها (لا يُقبل معرّف شركة من الواجهة) */
 async function getOwnCompany(req, { required = true, q = sql, lock = false } = {}) {

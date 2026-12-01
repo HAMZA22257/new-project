@@ -10,7 +10,7 @@
 |---|---|---|
 | حساب GitHub (خاص/Private) | Render بياخد الكود منه | مجاني |
 | حساب Render | تشغيل الموقع + قاعدة البيانات + القرص | حوالي 15 دولار/شهر (خدمة مدفوعة صغيرة + قاعدة بيانات صغيرة + قرص 5 جيجا) — راجع الأسعار الحالية في render.com/pricing |
-| دومين (مثل sallah.com) | عنوان الموقع | حوالي 10–15 دولار/سنة للـ ‎.com — دومين ‎.sa يحتاج سجل تجاري |
+| دومين (مثل fazaaapp.com) | عنوان الموقع | حوالي 10–15 دولار/سنة للـ ‎.com — دومين ‎.sa يحتاج سجل تجاري |
 | Gmail بكلمة مرور تطبيقات (أو بريد الدومين) | رسائل التأكيد واستعادة كلمة المرور | مجاني |
 | حساب ميسّر (Moyasar) | الدفع الإلكتروني | الاختبار مجاني — الدفع الحقيقي بعد تفعيل حسابك بسجل تجاري وحساب بنكي |
 
@@ -23,7 +23,7 @@
 1. اعمل حساب على https://github.com/signup
 2. نزّل **GitHub Desktop**: https://desktop.github.com ← Download for Windows ← ثبّته وسجّل دخول بحسابك.
 3. من GitHub Desktop: **File ← Add local repository** ← اختار فولدر `C:\new project`.
-4. هيقولك إن الفولدر مش repository ← دوس **create a repository** ← الاسم: `sallah` ← سيب الباقي زي ما هو ← **Create repository**.
+4. هيقولك إن الفولدر مش repository ← دوس **create a repository** ← الاسم: `fazaa` ← سيب الباقي زي ما هو ← **Create repository**.
 5. قبل الرفع، بص على قائمة الملفات في **Changes** واتأكد إن مفيش فيها: `server/.env` أو `server/data` أو `.backups` أو `profile` (ملف `.gitignore` بيمنعهم تلقائيًا — لو ظهر أي واحد منهم متكملش وابعتلي).
 6. اكتب في خانة Summary تحت: `first version` ← **Commit to main**.
 7. دوس **Publish repository** ← **اتأكد إن "Keep this code private" متعلّم عليها** ← **Publish repository**.
@@ -33,19 +33,19 @@
 1. ادخل https://dashboard.render.com/register ← **GitHub** (سجّل بحساب GitHub) ← وافق على ربط الحساب.
 2. أضف وسيلة دفع: **Account Settings ← Billing**.
 3. من فوق: **New + ← Blueprint**.
-4. اختار الـ repository اسمه `sallah` (لو مش ظاهر: **Configure account** واسمح لـ Render يشوفه).
-5. Render هيقرأ `render.yaml` ويعرض: خدمة `sallah` + قاعدة بيانات `sallah-db`. هيطلب منك تكتب:
+4. اختار الـ repository اسمه `fazaa` (لو مش ظاهر: **Configure account** واسمح لـ Render يشوفه).
+5. Render هيقرأ `render.yaml` ويعرض: خدمة `fazaa` + قاعدة بيانات `fazaa-db`. هيطلب منك تكتب:
    - `SMTP_USER` ← إيميل Gmail اللي الموقع هيبعت منه
-   - `SMTP_PASS` ← **كلمة مرور التطبيقات** (16 حرف، نفس اللي استخدمتها في SETUP-SALLAH — مش باسورد Gmail العادي). لعمل واحدة جديدة: https://myaccount.google.com/apppasswords
+   - `SMTP_PASS` ← **كلمة مرور التطبيقات** (16 حرف، نفس اللي استخدمتها في SETUP-FAZAA — مش باسورد Gmail العادي). لعمل واحدة جديدة: https://myaccount.google.com/apppasswords
    - `SMTP_FROM` ← اكتب مثلًا: `فزعة <your@gmail.com>`
    - `MOYASAR_SECRET_KEY` ← مفتاح ميسّر `sk_test_...` (ممكن تسيبه فاضي دلوقتي وتضيفه بعدين)
-6. دوس **Apply** واستنى البناء (حوالي 5–10 دقائق). لما يخلص هتلاقي رابط زي `https://sallah-xxxx.onrender.com` — افتحه، ده موقعك على الإنترنت.
+6. دوس **Apply** واستنى البناء (حوالي 5–10 دقائق). لما يخلص هتلاقي رابط زي `https://fazaa-xxxx.onrender.com` — افتحه، ده موقعك على الإنترنت.
 
 > كل مرة تعدّل الكود: من GitHub Desktop اعمل **Commit** ثم **Push origin**، وRender يحدّث الموقع لوحده.
 
 ## 3) حساب الأدمن على الموقع الحقيقي
 
-1. في Render افتح خدمة **sallah** ← تبويب **Shell**.
+1. في Render افتح خدمة **fazaa** ← تبويب **Shell**.
 2. اكتب الأمر ده ودوس Enter (بإيميلك):
    ```
    cd server && node scripts/owner.js --email radwanhamza454@gmail.com --print
@@ -67,7 +67,7 @@
 ## 4) ربط الدومين
 
 1. اشتري الدومين (مثلًا من Namecheap أو GoDaddy).
-2. في Render: خدمة **sallah ← Settings ← Custom Domains ← Add Custom Domain** ← اكتب `yourdomain.com` ثم أضف `www.yourdomain.com`.
+2. في Render: خدمة **fazaa ← Settings ← Custom Domains ← Add Custom Domain** ← اكتب `yourdomain.com` ثم أضف `www.yourdomain.com`.
 3. Render هيعرضلك سجلات DNS (CNAME / A) ← حطها في صفحة إدارة الدومين عند الشركة اللي اشتريت منها ← استنى لحد ما يظهر **Verified** وشهادة HTTPS (دقائق لساعات).
 4. في Render: **Environment ← Add Environment Variable**:
    - `APP_URL` = `https://yourdomain.com`
@@ -107,7 +107,7 @@
 
 ## النسخ الاحتياطي
 
-- قاعدة البيانات المدفوعة في Render عليها نسخ احتياطي تلقائي — راجع تبويب **Backups** في صفحة `sallah-db`.
+- قاعدة البيانات المدفوعة في Render عليها نسخ احتياطي تلقائي — راجع تبويب **Backups** في صفحة `fazaa-db`.
 - نسخة كاملة يدويًا (قاعدة البيانات + الملفات): من **Shell** نفّذ `cd server && node scripts/backup.js` — تُحفظ في القرص الدائم.
 - **نسخة خارج Render (مهم):** لو القرص نفسه ضاع، النسخ اللي عليه تروح معه. أنشئ حاوية خاصة في Cloudflare R2 (مجانية لحد 10 جيجا)، وحط في Render ← Environment:
   - `BACKUP_S3_BUCKET` = اسم الحاوية (ومفاتيح R2 في `S3_ENDPOINT` و`S3_ACCESS_KEY_ID` و`S3_SECRET_ACCESS_KEY` لو مو موجودة).
@@ -115,7 +115,7 @@
   - **احفظ المفتاح في مكان ثاني** (مدير كلمات المرور أو ورقة في مكان آمن): بدونه ما في أي طريقة تقرا النسخ السحابية.
   - بعدها لوحة الإدارة ← النسخ الاحتياطي تبيّن «آخر نسخة ارتفعت» أو سبب الفشل.
 - **استرجاع من السحابة على سيرفر جديد:** بعد ما تضبط نفس المتغيرات (الحاوية والمفتاح وقاعدة بيانات فاضية)، من **Shell**:
-  `cd server && npm run restore -- --from-cloud --yes` (أحدث نسخة)، أو `npm run restore -- --from-cloud sallah-2026-11-16-03-00-00 --yes` لنسخة معيّنة.
+  `cd server && npm run restore -- --from-cloud --yes` (أحدث نسخة)، أو `npm run restore -- --from-cloud fazaa-2026-11-16-03-00-00 --yes` لنسخة معيّنة.
   الاسترجاع يستبدل كل البيانات الحالية، وكل المستخدمين يسجلون دخول من جديد.
 
 ## وضع الصيانة
@@ -128,7 +128,7 @@
 ## الرجوع لنسخة سابقة (لو التحديث خرّب شي)
 
 1. **شغّل وضع الصيانة** (فوق) عشان ما يدخل أحد على نسخة خربانة.
-2. Render ← خدمة `sallah` ← **Events** ← اختار آخر نشر كان سليم ← **Rollback**. الكود يرجع خلال دقايق.
+2. Render ← خدمة `fazaa` ← **Events** ← اختار آخر نشر كان سليم ← **Rollback**. الكود يرجع خلال دقايق.
 3. **قاعدة البيانات:** أغلب التحديثات تضيف أعمدة أو جداول بس، والكود القديم يشتغل معها عادي، فغالبًا ما تحتاج شي. لو التحديث غيّر بيانات وتبي ترجّعها: استرجع آخر نسخة قبل النشر (`npm run restore -- <مسار-النسخة> --yes` من القرص، أو `--from-cloud <اسم-النسخة>`). انتبه: أي شي انضاف بعد وقت النسخة يضيع، فلا تسويها إلا لو الضرر أكبر.
 4. جرّب الموقع وأنت مسجّل كمدير، وبعدها **أطفي وضع الصيانة**.
 
@@ -136,7 +136,7 @@
 
 نسخة ثانية من الموقع بقاعدة بيانات منفصلة، تجرّب فيها كل تحديث قبل الموقع الحقيقي:
 1. أنشئ فرع اسمه `staging` في GitHub.
-2. Render ← **New** ← **Blueprint** ← نفس المستودع، وفي **Blueprint file path** اكتب `render.staging.yaml`. ينشئ خدمة `sallah-staging` وقاعدة `sallah-staging-db` منفصلة (تكلفة إضافية صغيرة، راجع صفحة الأسعار في Render قبل الموافقة).
+2. Render ← **New** ← **Blueprint** ← نفس المستودع، وفي **Blueprint file path** اكتب `render.staging.yaml`. ينشئ خدمة `fazaa-staging` وقاعدة `fazaa-staging-db` منفصلة (تكلفة إضافية صغيرة، راجع صفحة الأسعار في Render قبل الموافقة).
 3. في Environment للخدمة التجريبية حط `APP_URL` (رابطها في Render) ونفس إعدادات البريد، ومفتاح ميسّر **التجريبي فقط** (`sk_test_...`). لو تبي الدخول بجوجل فيها، أضف رابطها في Google Cloud Console كـ redirect ثاني.
 4. محركات البحث ما تفهرسها (`SITE_NOINDEX=1` جاهز في الملف)، فما تنافس موقعك الحقيقي في جوجل.
 5. طريقة الشغل: ارفع التحديث على فرع `staging` ← يتحدث تلقائيًا ← جرّبه ← لو تمام ادمجه في `main` وانشر الموقع الحقيقي.
@@ -149,9 +149,9 @@
 | "انتهت صلاحية الصفحة" عند تسجيل الدخول بعد ربط الدومين | تأكد إن `APP_URL` هو نفس العنوان اللي فاتح منه بالظبط (https) وإن `www` مضاف في `EXTRA_ORIGINS`. |
 | الدفع "قيد الإعداد" | `MOYASAR_SECRET_KEY` مش متضاف في Render Environment. |
 | رقم واتساب "غير مربوط" فجأة | اتشال من "الأجهزة المرتبطة" على الجوال أو الجوال ما فتحش واتساب من أسبوعين — اربطه تاني من لوحة الإدارة (بيوصلك إشعار وإيميل لما ده يحصل). |
-| الموقع وقف | Render ← خدمة sallah ← **Logs** — وابعتلي آخر سطور فيها. |
+| الموقع وقف | Render ← خدمة fazaa ← **Logs** — وابعتلي آخر سطور فيها. |
 
 ## بدائل
 
 - **Netlify:** في المشروع ملف `netlify.toml` لو حبيت الواجهة تكون على Netlify — بس ده **مش ضروري**؛ Render لوحده بيشغّل الموقع كله. Netlify بيحتاج الخادم يكون شغّال في مكان تاني برضه (Render).
-- **سيرفر خاص (VPS):** استخدم `Dockerfile` (أو `deploy/nginx.conf.example` و`deploy/salah.service`) مع PostgreSQL، واضبط `TRUST_PROXY=1`.
+- **سيرفر خاص (VPS):** استخدم `Dockerfile` (أو `deploy/nginx.conf.example` و`deploy/fazaa.service`) مع PostgreSQL، واضبط `TRUST_PROXY=1`.

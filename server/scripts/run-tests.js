@@ -27,11 +27,11 @@ let url = process.env.TEST_DATABASE_URL;
 
 if (!url) {
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sallah-testdb-'));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fazaa-testdb-'));
   const port = await freePort();
   pg = new EmbeddedPostgres({
     databaseDir: path.join(tmp, 'pg'),
-    user: 'sallah_test',
+    user: 'fazaa_test',
     password: 'test-only-password',
     port,
     persistent: false,
@@ -40,11 +40,11 @@ if (!url) {
   });
   await pg.initialise();
   await pg.start();
-  await pg.createDatabase('sallah_test');
-  url = `postgres://sallah_test:test-only-password@127.0.0.1:${port}/sallah_test`;
+  await pg.createDatabase('fazaa_test');
+  url = `postgres://fazaa_test:test-only-password@127.0.0.1:${port}/fazaa_test`;
 }
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sallah-testdata-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fazaa-testdata-'));
 const files = extra.length ? extra : fs.readdirSync(path.join(ROOT, 'test')).filter((f) => f.endsWith('.test.js')).sort().map((f) => path.join('test', f));
 
 const child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...files], {
@@ -53,7 +53,7 @@ const child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...file
   env: {
     ...process.env,
     NODE_ENV: 'test',
-    SALLAH_SKIP_ENV_FILE: '1',
+    FAZAA_SKIP_ENV_FILE: '1',
     DATABASE_URL: url,
     DATA_DIR: dataDir,
     APP_URL: 'http://localhost:5173',

@@ -1,14 +1,14 @@
 // يُشغَّل بعد "vite build" على Netlify: يكتب dist/_redirects حتى تمر طلبات /api و /uploads
-// إلى خادم صلّح (Express) عبر Proxy بنفس النطاق — فتعمل الكوكيز وحماية CSRF وتسجيل الدخول كما هي.
+// إلى خادم فزعة (Express) عبر Proxy بنفس النطاق — فتعمل الكوكيز وحماية CSRF وتسجيل الدخول كما هي.
 //
 // المطلوب في Netlify (Site configuration → Environment variables):
-//   SALLAH_API_URL = https://عنوان-خادم-صلّح   (مثال: https://sallah-api.onrender.com) — بدون / في النهاية
+//   FAZAA_API_URL = https://عنوان-خادم-فزعة   (مثال: https://fazaa-api.onrender.com) — بدون / في النهاية
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'dist');
-const raw = String(process.env.SALLAH_API_URL || '').trim().replace(/\/+$/, '');
+const raw = String(process.env.FAZAA_API_URL || '').trim().replace(/\/+$/, '');
 
 let api;
 try {
@@ -18,9 +18,9 @@ try {
 }
 if (!api || api.protocol !== 'https:' || api.pathname !== '/' || api.search || api.hash) {
   console.error(
-    '\n[netlify] SALLAH_API_URL is missing or invalid.\n' +
-      '  Set it in Netlify → Site configuration → Environment variables to your Sallah API server,\n' +
-      '  e.g. https://sallah-api.onrender.com  (https, no path, no trailing slash), then redeploy.\n' +
+    '\n[netlify] FAZAA_API_URL is missing or invalid.\n' +
+      '  Set it in Netlify → Site configuration → Environment variables to your Fazaa API server,\n' +
+      '  e.g. https://fazaa-api.onrender.com  (https, no path, no trailing slash), then redeploy.\n' +
       '  The build stops here on purpose: without it, sign-in, search and payments would not work.\n'
   );
   process.exit(1);

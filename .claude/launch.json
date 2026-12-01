@@ -18,7 +18,7 @@
       "port": 5173
     },
     {
-      "name": "sallah-dev",
+      "name": "fazaa-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",
@@ -27,7 +27,7 @@
       "port": 5173
     },
     {
-      "name": "sallah-db",
+      "name": "fazaa-db",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",
@@ -38,7 +38,7 @@
       "port": 54329
     },
     {
-      "name": "sallah-api",
+      "name": "fazaa-api",
       "runtimeExecutable": "node",
       "runtimeArgs": [
         "--watch",
@@ -47,7 +47,7 @@
       "port": 4000
     },
     {
-      "name": "sallah-web",
+      "name": "fazaa-web",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",

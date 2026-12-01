@@ -17,10 +17,10 @@ import { offsiteConfigured, offsiteKeyReady, uploadBackupOffsite, listOffsiteBac
   كل الجداول تنحفظ تلقائيًا (ما نحتاج نحدث قائمة كل ما انضاف جدول)، ما عدا الجداول المؤقتة والأسرار.
 */
 
-export const FORMAT = 'sallah-logical-v1';
+export const FORMAT = 'fazaa-logical-v1';
 // جداول مؤقتة أو فيها أسرار جلسات — ما تنحفظ أبدًا (المستخدمين يسجلون دخول من جديد بعد الاسترجاع)
 export const EPHEMERAL = ['sessions', 'mfa_challenges', 'auth_tokens', 'email_codes', 'phone_otps', 'rate_limits', 'job_runs', 'whatsapp_link_state', 'schema_migrations'];
-const NAME_RE = /^sallah-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/;
+const NAME_RE = /^fazaa-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}$/;
 
 export function backupDir() {
   const dir = path.resolve(process.env.BACKUP_DIR || path.join(config.dataDir, 'backups'));
@@ -84,7 +84,7 @@ export async function createBackup({ keep = Number(process.env.BACKUP_KEEP || 14
   let name;
   let target;
   for (let t = Date.now(); ; t += 1000) {
-    name = `sallah-${new Date(t).toISOString().replace(/[:T]/g, '-').slice(0, 19)}`;
+    name = `fazaa-${new Date(t).toISOString().replace(/[:T]/g, '-').slice(0, 19)}`;
     target = path.join(dir, name);
     try {
       fs.mkdirSync(target);

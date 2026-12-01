@@ -50,10 +50,10 @@ export class Client {
     }
   }
   async request(method, url, { body, form, headers = {}, csrf = true, origin = 'http://localhost:5173' } = {}) {
-    if (method !== 'GET' && !this.cookies.has('sallah_csrf')) await this.request('GET', '/api/auth/csrf');
+    if (method !== 'GET' && !this.cookies.has('fazaa_csrf')) await this.request('GET', '/api/auth/csrf');
     const h = { ...headers, cookie: this.cookieHeader() };
     if (origin && method !== 'GET') h.origin = origin;
-    if (csrf && method !== 'GET' && this.cookies.get('sallah_csrf')) h['x-csrf-token'] = this.cookies.get('sallah_csrf');
+    if (csrf && method !== 'GET' && this.cookies.get('fazaa_csrf')) h['x-csrf-token'] = this.cookies.get('fazaa_csrf');
     let payload;
     if (form) payload = form;
     else if (body !== undefined) {

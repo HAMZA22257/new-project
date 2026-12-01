@@ -1,6 +1,6 @@
-# صلّح — صورة الإنتاج (الواجهة المبنية + الخادم في خدمة واحدة)
-# البناء:   docker build -t sallah .
-# التشغيل:  docker run -p 4000:4000 --env-file server/.env -v sallah-data:/app/server/data sallah
+# فزعة — صورة الإنتاج (الواجهة المبنية + الخادم في خدمة واحدة)
+# البناء:   docker build -t fazaa .
+# التشغيل:  docker run -p 4000:4000 --env-file server/.env -v fazaa-data:/app/server/data fazaa
 
 # ——— 1) بناء الواجهة (React + Vite) ———
 FROM node:22-bookworm-slim AS web
@@ -26,10 +26,10 @@ COPY server/package.json server/package-lock.json ./server/
 RUN npm ci --omit=dev --prefix server --no-audit --no-fund && npm cache clean --force
 COPY server ./server
 COPY --from=web /app/client/dist ./client/dist
-COPY deploy/docker-entrypoint.sh /usr/local/bin/sallah-entrypoint
-RUN chmod +x /usr/local/bin/sallah-entrypoint && mkdir -p /app/server/data && chown -R node:node /app/server/data
+COPY deploy/docker-entrypoint.sh /usr/local/bin/fazaa-entrypoint
+RUN chmod +x /usr/local/bin/fazaa-entrypoint && mkdir -p /app/server/data && chown -R node:node /app/server/data
 
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-ENTRYPOINT ["sallah-entrypoint"]
+ENTRYPOINT ["fazaa-entrypoint"]
 CMD ["node", "server/src/index.js"]

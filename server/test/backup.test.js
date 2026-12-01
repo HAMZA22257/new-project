@@ -13,7 +13,7 @@ before(async () => {
   const admin = await createAdmin(ctx);
   await verifiedCompany(ctx, admin, { name: 'شركة النسخ الاحتياطي' });
   await registerVerified(ctx);
-  backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sallah-backup-test-'));
+  backupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fazaa-backup-test-'));
 });
 after(async () => {
   await ctx.close();
@@ -37,9 +37,9 @@ test('logical backup → data loss → restore brings everything back (with uplo
 
   const backup = run('scripts/backup.js', ['--logical']);
   assert.equal(backup.status, 0, backup.stderr || backup.stdout);
-  const folder = fs.readdirSync(backupDir).find((f) => f.startsWith('sallah-'));
+  const folder = fs.readdirSync(backupDir).find((f) => f.startsWith('fazaa-'));
   const manifest = JSON.parse(fs.readFileSync(path.join(backupDir, folder, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.format, 'sallah-logical-v1');
+  assert.equal(manifest.format, 'fazaa-logical-v1');
   assert.ok(!manifest.tables.some((t) => t.name === 'sessions'), 'sessions are never backed up');
   assert.ok(fs.existsSync(path.join(backupDir, folder, 'storage')), 'uploaded files included');
 

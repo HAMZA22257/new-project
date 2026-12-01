@@ -1,10 +1,10 @@
-# صلّح على Render — ملف "Blueprint" ينشئ كل شيء مرة واحدة:
+# فزعة على Render — ملف "Blueprint" ينشئ كل شيء مرة واحدة:
 #   خدمة الموقع (الواجهة + الخادم) + قاعدة PostgreSQL + قرص دائم للملفات المرفوعة.
 # الخطط المدفوعة الافتراضية مقصودة: الخطة المجانية تمنع إرسال البريد (SMTP) وتحذف الملفات
 # وقاعدة البيانات المجانية تنتهي بعد 30 يومًا. الدليل الكامل: deploy/DEPLOY-AR.md
 services:
   - type: web
-    name: sallah
+    name: fazaa
     runtime: docker
     dockerfilePath: ./Dockerfile
     region: frankfurt
@@ -13,7 +13,7 @@ services:
     # لما تبي ترفعه: غيّرها إلى commit، أو انشر يدويًا من لوحة Render (Manual Deploy).
     autoDeployTrigger: "off"
     disk:
-      name: sallah-data
+      name: fazaa-data
       mountPath: /app/server/data
       sizeGB: 5
     envVars:
@@ -27,7 +27,7 @@ services:
         generateValue: true
       - key: DATABASE_URL
         fromDatabase:
-          name: sallah-db
+          name: fazaa-db
           property: connectionString
       - key: RUN_JOBS
         value: "true"
@@ -72,9 +72,9 @@ services:
         value: fazaa_code
 
 databases:
-  - name: sallah-db
-    databaseName: sallah
-    user: sallah
+  - name: fazaa-db
+    databaseName: fazaa
+    user: fazaa
     region: frankfurt
     postgresMajorVersion: "17"
     # القاعدة مقفولة على الإنترنت: يوصلها خادم الموقع بس من شبكة Render الداخلية

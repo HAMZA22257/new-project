@@ -36,7 +36,7 @@ const password = fs.readFileSync(passFile, 'utf8').trim();
 
 const pg = new EmbeddedPostgres({
   databaseDir: pgDir,
-  user: 'sallah',
+  user: 'fazaa',
   password,
   port,
   persistent: true,
@@ -108,11 +108,11 @@ try {
   await pg.start();
 } catch (err) {
   console.error(`[local-db] the database could not start${err?.message ? `: ${err.message}` : ''}.`);
-  console.error('[local-db] close any other Fazaa window and run START-SALLAH again. If it keeps happening, restart the PC.');
+  console.error('[local-db] close any other Fazaa window and run START-FAZAA again. If it keeps happening, restart the PC.');
   process.exit(1);
 }
 
-for (const name of ['sallah', 'sallah_test']) {
+for (const name of ['fazaa', 'fazaa_test']) {
   try {
     await pg.createDatabase(name);
     console.log(`[local-db] created database ${name}`);
@@ -121,9 +121,9 @@ for (const name of ['sallah', 'sallah_test']) {
   }
 }
 
-const url = `postgres://sallah:${encodeURIComponent(password)}@127.0.0.1:${port}/sallah`;
+const url = `postgres://fazaa:${encodeURIComponent(password)}@127.0.0.1:${port}/fazaa`;
 fs.writeFileSync(urlFile, url, { mode: 0o600 });
-console.log(`[local-db] PostgreSQL is running on 127.0.0.1:${port} (databases: sallah, sallah_test)`);
+console.log(`[local-db] PostgreSQL is running on 127.0.0.1:${port} (databases: fazaa, fazaa_test)`);
 console.log('[local-db] READY');
 
 let stopping = false;

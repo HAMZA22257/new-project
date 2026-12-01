@@ -11,13 +11,13 @@ import { log } from '../lib/logger.js';
 
 const prefix = config.isProd ? '__Host-' : '';
 export const COOKIE = {
-  session: `${prefix}sallah_sid`,
-  csrf: `${prefix}sallah_csrf`,
-  mfa: `${prefix}sallah_mfa`,
+  session: `${prefix}fazaa_sid`,
+  csrf: `${prefix}fazaa_csrf`,
+  mfa: `${prefix}fazaa_mfa`,
   // حالة الدخول بجوجل (state + nonce + PKCE) مشفرة، لمدة 10 دقائق
-  oauth: `${prefix}sallah_oauth`,
+  oauth: `${prefix}fazaa_oauth`,
   // رقم المتصفح (سنتين) — لتنبيه "دخول من جهاز جديد" فقط
-  device: `${prefix}sallah_device`,
+  device: `${prefix}fazaa_device`,
 };
 
 const ROTATION_GRACE_MS = 2 * MINUTE;

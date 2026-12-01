@@ -1,8 +1,8 @@
 {
-  "name": "sallah",
+  "name": "fazaa",
   "private": true,
   "version": "2.0.0",
-  "description": "صلّح (Sallah) — Saudi service marketplace: verified companies, search, requests, reviews and subscriptions",
+  "description": "فزعة (Fazaa) — Saudi service marketplace: verified companies, search, requests, reviews and subscriptions",
   "scripts": {
     "setup": "npm install --prefix server && npm install --prefix client",
     "dev": "node scripts/dev.mjs",

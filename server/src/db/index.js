@@ -24,7 +24,7 @@ export const sql = postgres(config.database.url, {
   ssl: sslOption(config.database.ssl),
   onnotice: () => {},
   connection: {
-    application_name: 'sallah-api',
+    application_name: 'fazaa-api',
     TimeZone: 'UTC',
     statement_timeout: config.database.statementTimeoutMs,
     idle_in_transaction_session_timeout: config.database.idleTxTimeoutMs,

@@ -12,7 +12,7 @@
     root.setAttribute('data-theme', 'light');
   }
   try {
-    if (localStorage.getItem('salah_locale') === 'en') {
+    if (localStorage.getItem('fazaa_locale') === 'en') {
       root.lang = 'en';
       root.dir = 'ltr';
     }

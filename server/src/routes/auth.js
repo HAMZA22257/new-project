@@ -133,7 +133,7 @@ r.post(
   limits.register,
   requireHuman,
   // التسجيل بحساب جوجل فقط (طلب المالك): متى كان الدخول بجوجل مُعدًّا يُغلق إنشاء الحسابات بالبريد وكلمة المرور.
-  // بدون إعداد جوجل (مثل جهاز جديد قبل SETUP-SALLAH) يبقى التسجيل بالبريد متاحًا حتى لا يتوقف التسجيل تمامًا.
+  // بدون إعداد جوجل (مثل جهاز جديد قبل SETUP-FAZAA) يبقى التسجيل بالبريد متاحًا حتى لا يتوقف التسجيل تمامًا.
   (_req, _res, next) => next(googleStatus().configured ? new HttpError(403, 'google_only') : undefined),
   validate({
     body: z.object({

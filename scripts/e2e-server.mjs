@@ -39,7 +39,7 @@ const child = spawn(process.execPath, [path.join(ROOT, 'scripts/e2e-app.mjs')], 
   env: {
     ...process.env,
     NODE_ENV: 'test',
-    SALLAH_SKIP_ENV_FILE: '1',
+    FAZAA_SKIP_ENV_FILE: '1',
     DATABASE_URL: url,
     DATA_DIR: path.join(tmp, 'data'),
     APP_URL: `http://127.0.0.1:${PORT}`,

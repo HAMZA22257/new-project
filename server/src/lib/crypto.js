@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 
 // مفاتيح منفصلة لكل غرض مشتقة من SECRET_KEY عبر HKDF
+// الملح 'salah' (الاسم القديم) لا يتغيّر: تغييره يمنع فك تشفير البيانات المخزنة
 const master = config.secretKey || 'unset-secret';
 const ENC_KEY = Buffer.from(crypto.hkdfSync('sha256', master, 'salah', 'encryption-v1', 32));
 const MAC_KEY = Buffer.from(crypto.hkdfSync('sha256', master, 'salah', 'mac-v1', 32));

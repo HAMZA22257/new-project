@@ -334,7 +334,7 @@ function GoogleButton({ type, next, label }) {
         <p className="text-center text-xs leading-6 text-slate-500">
           {tr('الدخول بحساب جوجل مو متاح حاليًا.', 'Google sign-in isn’t available yet.')}
           {/* على جهاز المالك فقط (بيئة التطوير): كيف يفعّله */}
-          {import.meta.env.DEV && ` ${tr('للمالك: شغّل SETUP-SALLAH.bat واختر 4 لتفعيله.', 'Owner: run SETUP-SALLAH.bat and choose 4 to turn it on.')}`}
+          {import.meta.env.DEV && ` ${tr('للمالك: شغّل SETUP-FAZAA.bat واختر 4 لتفعيله.', 'Owner: run SETUP-FAZAA.bat and choose 4 to turn it on.')}`}
         </p>
       </div>
     );
@@ -781,8 +781,8 @@ function VerifyByCode({ pendingEmail }) {
       {devMail && (
         <Alert tone="warning" className="mb-4" title={tr('إرسال الإيميل مو مفعّل على هذا الجهاز للحين', 'Email sending is not set up on this computer yet')}>
           {tr(
-            'الرسالة ما انرسلت على Gmail. عشان تفعّل الإرسال الحقيقي: افتح مجلد المشروع واضغط دبل كليك على SETUP-SALLAH.bat واختر 1 (البريد). مؤقتًا: الرمز مكتوب في النافذة السوداء حقت فزعة (دوّر على dev-mail).',
-            'The message was not sent to your inbox. To enable real sending, double-click SETUP-SALLAH.bat in the project folder and choose 1 (Email). For now, the code is printed in the black Fazaa window (look for dev-mail).'
+            'الرسالة ما انرسلت على Gmail. عشان تفعّل الإرسال الحقيقي: افتح مجلد المشروع واضغط دبل كليك على SETUP-FAZAA.bat واختر 1 (البريد). مؤقتًا: الرمز مكتوب في النافذة السوداء حقت فزعة (دوّر على dev-mail).',
+            'The message was not sent to your inbox. To enable real sending, double-click SETUP-FAZAA.bat in the project folder and choose 1 (Email). For now, the code is printed in the black Fazaa window (look for dev-mail).'
           )}
         </Alert>
       )}

@@ -169,7 +169,7 @@ test('backups: create from the admin panel, list them, and restore (with a safet
   let res = await admin.post('/api/admin/backups');
   assert.equal(res.status, 201, JSON.stringify(res.body));
   const name = res.body.backup.name;
-  assert.match(name, /^sallah-\d{4}-/);
+  assert.match(name, /^fazaa-\d{4}-/);
   const manifest = JSON.parse(fs.readFileSync(path.join(backupDir, name, 'manifest.json'), 'utf8'));
   const tables = manifest.tables.map((t) => t.name);
   // كل الجداول الجديدة داخل النسخة تلقائيًا، والجلسات لا
@@ -186,5 +186,5 @@ test('backups: create from the admin panel, list them, and restore (with a safet
   const [c] = await ctx.sql`SELECT description FROM companies WHERE id = ${company.companyId}`;
   assert.notEqual(c.description, 'نص بعد النسخة');
   assert.equal((await admin.get('/api/admin/backups')).status, 401, 'everyone signs in again');
-  assert.ok(fs.readdirSync(backupDir).filter((f) => f.startsWith('sallah-')).length >= 2, 'safety copy taken before restoring');
+  assert.ok(fs.readdirSync(backupDir).filter((f) => f.startsWith('fazaa-')).length >= 2, 'safety copy taken before restoring');
 });

@@ -1,4 +1,4 @@
-// تشغيل بيئة التطوير كاملة: npm run dev (أو دبل كليك على START-SALLAH.bat)
+// تشغيل بيئة التطوير كاملة: npm run dev (أو دبل كليك على START-FAZAA.bat)
 //   1) قاعدة PostgreSQL محلية (إن لم يُحدد DATABASE_URL في server/.env)
 //   2) الخادم على 4000
 //   3) الواجهة على 5173
@@ -25,7 +25,7 @@ for (const [dir, probe] of [[SERVER, 'express'], [CLIENT, path.join('vite', 'bin
   const r = fs.existsSync(NPM)
     ? spawnSync(process.execPath, [NPM, 'install', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit' })
     : spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', shell: true });
-  if (r.status !== 0) console.log('Could not download them — check the internet connection and run START-SALLAH again.');
+  if (r.status !== 0) console.log('Could not download them — check the internet connection and run START-FAZAA again.');
 }
 
 function start(name, args, cwd, env = {}) {
@@ -139,7 +139,7 @@ function restartApi(why) {
   }, 1000);
 }
 
-// عند تعديل server/.env (مثل إعداد البريد أو الدفع من SETUP-SALLAH.bat) يُعاد تشغيل الخادم تلقائيًا
+// عند تعديل server/.env (مثل إعداد البريد أو الدفع من SETUP-FAZAA.bat) يُعاد تشغيل الخادم تلقائيًا
 fs.watchFile(path.join(SERVER, '.env'), { interval: 2000 }, (cur, prev) => {
   if (cur.mtimeMs !== prev.mtimeMs) restartApi('settings changed (server/.env)');
 });
@@ -181,8 +181,8 @@ start('WEB', viteArgs, CLIENT);
 // رسالة واضحة عندما يصبح الموقع جاهزًا فعلًا (الواجهة + الخادم + قاعدة البيانات)
 for (let i = 0; i < 180 && !stopping; i++) {
   if (await ping(`${WEB_URL}/api/settings`)) {
-    // المتصفح ينفتح من هنا (كان من PowerShell في START-SALLAH.bat وبعض الأجهزة ترفضه: «Access is denied»)
-    if (!process.env.SALLAH_NO_BROWSER && process.platform === 'win32') spawn('explorer.exe', [WEB_URL], { stdio: 'ignore', detached: true }).unref();
+    // المتصفح ينفتح من هنا (كان من PowerShell في START-FAZAA.bat وبعض الأجهزة ترفضه: «Access is denied»)
+    if (!process.env.FAZAA_NO_BROWSER && process.platform === 'win32') spawn('explorer.exe', [WEB_URL], { stdio: 'ignore', detached: true }).unref();
     const line = '='.repeat(56);
     console.log(`\n${line}\n  Fazaa is READY:    ${WEB_URL}\n  Fazaa Market:      ${WEB_URL}/market\n  Keep this window OPEN while you use the site.\n${lanOrigins.length ? `  On your phone (same Wi-Fi / hotspot):\n${lanOrigins.map((o) => `      ${o}`).join('\n')}\n` : ''}${line}\n`);
     break;

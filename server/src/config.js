@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const SERVER_ROOT = path.resolve(__dirname, '..');
 
 const envFile = path.join(SERVER_ROOT, '.env');
-if (fs.existsSync(envFile) && !process.env.SALLAH_SKIP_ENV_FILE) {
+if (fs.existsSync(envFile) && !process.env.FAZAA_SKIP_ENV_FILE) {
   process.loadEnvFile(envFile);
 }
 
@@ -284,14 +284,14 @@ export function assertProductionConfig() {
   if (config.originSecret && config.originSecret.length < 24) problems.push('ORIGIN_SECRET must be at least 24 characters');
   if (!config.trustProxy) {
     // تحذير فقط: خلف Render/Railway/Nginx بدون TRUST_PROXY يرى الخادم عنوان الوسيط لكل الزوار فتشترك حدود المحاولات بينهم
-    console.warn('[sallah] TRUST_PROXY is 0 — behind a hosting proxy (Render, Railway, Nginx) set TRUST_PROXY=1 so rate limits use the real visitor IP.');
+    console.warn('[fazaa] TRUST_PROXY is 0 — behind a hosting proxy (Render, Railway, Nginx) set TRUST_PROXY=1 so rate limits use the real visitor IP.');
   }
   if (!config.turnstile.siteKey || !config.turnstile.secretKey) {
     // تحذير: بدون مفاتيح Turnstile التسجيل والدخول واسترجاع كلمة المرور محمية بحدود العنوان بس (السكربتات تقدر تكثّر العناوين)
-    console.warn('[sallah] Turnstile is off — set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY so sign-up, login and password reset are protected from bots.');
+    console.warn('[fazaa] Turnstile is off — set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY so sign-up, login and password reset are protected from bots.');
   }
   if (problems.length) {
-    console.error('\n[sallah] Production configuration is incomplete:\n - ' + problems.join('\n - ') + '\n');
+    console.error('\n[fazaa] Production configuration is incomplete:\n - ' + problems.join('\n - ') + '\n');
     process.exit(1);
   }
 }

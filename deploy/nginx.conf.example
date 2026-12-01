@@ -1,28 +1,28 @@
-# إعداد Nginx أمام صلّح (Ubuntu): /etc/nginx/sites-available/salah
-# شهادة HTTPS مجانية: sudo certbot --nginx -d salah.sa -d www.salah.sa
+# إعداد Nginx أمام فزعة (Ubuntu): /etc/nginx/sites-available/fazaa
+# شهادة HTTPS مجانية: sudo certbot --nginx -d fazaaapp.com -d www.fazaaapp.com
 
-limit_req_zone $binary_remote_addr zone=salah_api:10m rate=20r/s;
+limit_req_zone $binary_remote_addr zone=fazaa_api:10m rate=20r/s;
 
 server {
     listen 80;
-    server_name salah.sa www.salah.sa;
-    return 301 https://salah.sa$request_uri;
+    server_name fazaaapp.com www.fazaaapp.com;
+    return 301 https://fazaaapp.com$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name www.salah.sa;
-    ssl_certificate     /etc/letsencrypt/live/salah.sa/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/salah.sa/privkey.pem;
-    return 301 https://salah.sa$request_uri;
+    server_name www.fazaaapp.com;
+    ssl_certificate     /etc/letsencrypt/live/fazaaapp.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/fazaaapp.com/privkey.pem;
+    return 301 https://fazaaapp.com$request_uri;
 }
 
 server {
     listen 443 ssl http2;
-    server_name salah.sa;
+    server_name fazaaapp.com;
 
-    ssl_certificate     /etc/letsencrypt/live/salah.sa/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/salah.sa/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/fazaaapp.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/fazaaapp.com/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
 
@@ -35,7 +35,7 @@ server {
     gzip_types text/css application/javascript application/json image/svg+xml;
 
     location /api/ {
-        limit_req zone=salah_api burst=40 nodelay;
+        limit_req zone=fazaa_api burst=40 nodelay;
         proxy_pass http://127.0.0.1:4000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

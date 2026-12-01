@@ -23,15 +23,15 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: sallah_test
+          POSTGRES_USER: fazaa_test
           POSTGRES_PASSWORD: test-only-password
-          POSTGRES_DB: sallah_test
+          POSTGRES_DB: fazaa_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U sallah_test"
+          --health-cmd "pg_isready -U fazaa_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://sallah_test:test-only-password@localhost:5432/sallah_test
+      TEST_DATABASE_URL: postgres://fazaa_test:test-only-password@localhost:5432/fazaa_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,7 +69,7 @@ jobs:
       - name: اختبارات المتصفح الحقيقي وسهولة الاستخدام
         working-directory: client
         env:
-          E2E_DATABASE_URL: postgres://sallah_test:test-only-password@localhost:5432/sallah_test
+          E2E_DATABASE_URL: postgres://fazaa_test:test-only-password@localhost:5432/fazaa_test
         run: npx playwright test
       - name: صور الأخطاء (لو فشل اختبار متصفح)
         if: failure()

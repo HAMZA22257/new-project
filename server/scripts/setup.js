@@ -1,4 +1,4 @@
-// معالج إعداد فزعة على هذا الجهاز (يُشغّل بدبل كليك على SETUP-SALLAH.bat):
+// معالج إعداد فزعة على هذا الجهاز (يُشغّل بدبل كليك على SETUP-FAZAA.bat):
 //   1) البريد الإلكتروني الحقيقي (Gmail أو أي SMTP) — حتى تصل رموز التأكيد للبريد فعلًا
 //   2) حساب المالك (الأدمن)
 //   3) الدفع الإلكتروني (ميسّر)
@@ -188,11 +188,11 @@ async function setupEmail() {
 
   writeEnv(
     { SMTP_HOST: host, SMTP_PORT: String(port), SMTP_SECURE: secure ? 'true' : 'false', SMTP_USER: user, SMTP_PASS: pass, SMTP_FROM: `فزعة <${user}>` },
-    'Email (SMTP) — added by SETUP-SALLAH'
+    'Email (SMTP) — added by SETUP-FAZAA'
   );
   console.log('\n OK! A test email was sent to', user, '— check the inbox (and Spam).');
   console.log(' Saved in server/.env. The running site picks this up automatically within a few seconds');
-  console.log(' (if it does not, close the black Fazaa window and open START-SALLAH.bat again).');
+  console.log(' (if it does not, close the black Fazaa window and open START-FAZAA.bat again).');
   console.log(' Then on the verification page click "Resend code".');
 }
 
@@ -213,7 +213,7 @@ async function setupOwner() {
   const res = spawnSync(process.execPath, ['scripts/owner.js', '--email', email], { cwd: SERVER_ROOT, stdio: 'inherit' });
   if (res.status !== 0) {
     console.log(' x The owner account could not be prepared (see the message above).');
-    console.log('   Make sure the site is running (START-SALLAH.bat) and try again.');
+    console.log('   Make sure the site is running (START-FAZAA.bat) and try again.');
     return;
   }
   const file = path.join(SERVER_ROOT, 'data', 'OWNER-SETUP.txt');
@@ -262,7 +262,7 @@ async function setupPayments() {
   }
   const existing = readEnv().match(/^\s*MOYASAR_WEBHOOK_SECRET\s*=\s*(\S+)/m);
   const webhookSecret = existing ? existing[1].replace(/^"|"$/g, '') : crypto.randomBytes(24).toString('base64url');
-  writeEnv({ MOYASAR_SECRET_KEY: key, MOYASAR_WEBHOOK_SECRET: webhookSecret }, 'Payments (Moyasar) — added by SETUP-SALLAH');
+  writeEnv({ MOYASAR_SECRET_KEY: key, MOYASAR_WEBHOOK_SECRET: webhookSecret }, 'Payments (Moyasar) — added by SETUP-FAZAA');
   console.log(`\n OK! Moyasar ${key.startsWith('sk_test_') ? 'TEST mode (no real money)' : 'LIVE mode'} is connected and saved in server/.env.`);
   console.log(' On this laptop, payments are confirmed when the buyer returns from the Moyasar page.');
   console.log(' When the site is published on a real https domain, add a webhook in the Moyasar dashboard:');
@@ -302,7 +302,7 @@ async function setupGoogle() {
     console.log(' x That does not look like a Google Client secret. Nothing was saved.');
     return;
   }
-  writeEnv({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: secret }, 'Sign in with Google — added by SETUP-SALLAH');
+  writeEnv({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: secret }, 'Sign in with Google — added by SETUP-FAZAA');
   console.log('\n OK! Google sign-in is saved in server/.env. The running site picks it up within a few seconds.');
   console.log(' The "Continue with Google" button now appears on the sign-in page, and new accounts');
   console.log(' sign up with Google only (older accounts and the admin still use email + password).');
@@ -380,7 +380,7 @@ async function setupWhatsapp() {
 
   console.log('\n Sending a test code on WhatsApp to', to, '...');
   // نفس كود الإرسال الذي يستخدمه الموقع، بالبيانات الجديدة (تُضبط مباشرة حتى تعمل إعادة المحاولة بدون إعادة تشغيل)
-  process.env.SALLAH_SKIP_ENV_FILE = '1';
+  process.env.FAZAA_SKIP_ENV_FILE = '1';
   const { config } = await import('../src/config.js');
   Object.assign(config.whatsapp, { token, phoneNumberId, template, language });
   const { sendWhatsappCode } = await import('../src/integrations/whatsapp.js');
@@ -394,7 +394,7 @@ async function setupWhatsapp() {
   }
   writeEnv(
     { WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_TOKEN: token, WHATSAPP_TEMPLATE: template, WHATSAPP_TEMPLATE_LANG: language },
-    'WhatsApp verification codes — added by SETUP-SALLAH'
+    'WhatsApp verification codes — added by SETUP-FAZAA'
   );
   console.log(`\n OK! Meta accepted the message — you should get the code ${code} on WhatsApp. Saved in server/.env.`);
   console.log(' The running site picks this up within a few seconds; company phone codes now go out on WhatsApp.');

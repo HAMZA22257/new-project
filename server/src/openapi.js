@@ -113,10 +113,10 @@ export function openApiDocument() {
       version: '2.0.0',
       description:
         'REST API for the Fazaa service marketplace. Errors are returned as { error: { code, ...details } } with stable codes the client translates. ' +
-        'Authentication uses an HttpOnly session cookie; state-changing requests also need the X-CSRF-Token header (value of the sallah_csrf cookie).',
+        'Authentication uses an HttpOnly session cookie; state-changing requests also need the X-CSRF-Token header (value of the fazaa_csrf cookie).',
     },
     servers: [{ url: '/' }],
-    components: { securitySchemes: { sessionCookie: { type: 'apiKey', in: 'cookie', name: 'sallah_sid' } } },
+    components: { securitySchemes: { sessionCookie: { type: 'apiKey', in: 'cookie', name: 'fazaa_sid' } } },
     paths,
   };
   return cached;

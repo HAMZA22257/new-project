@@ -27,7 +27,7 @@ test('register does not sign in; the code confirms the email and signs in with a
   });
   assert.equal(res.status, 201);
   assert.deepEqual(Object.keys(res.body).sort(), ['email', 'emailSent', 'pending']);
-  assert.ok(!res.headers.getSetCookie().some((x) => x.startsWith('sallah_sid=')), 'no session before the email is confirmed');
+  assert.ok(!res.headers.getSetCookie().some((x) => x.startsWith('fazaa_sid=')), 'no session before the email is confirmed');
   assert.equal((await c.get('/api/auth/me')).body.user, null);
 
   // كلمة المرور الصحيحة تدخّل الحساب غير المؤكد، بس ما يقدر يسوي إجراءات محمية
@@ -45,7 +45,7 @@ test('register does not sign in; the code confirms the email and signs in with a
   const ok = await c.post('/api/auth/verify-email-code', { email, code });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.emailVerified, true);
-  const setCookie = ok.headers.getSetCookie().find((x) => x.startsWith('sallah_sid='));
+  const setCookie = ok.headers.getSetCookie().find((x) => x.startsWith('fazaa_sid='));
   assert.match(setCookie, /HttpOnly/i);
   assert.match(setCookie, /SameSite=Lax/i);
   assert.equal((await c.get('/api/auth/me')).body.user.email, email);
@@ -140,25 +140,25 @@ test('login: more than 10 failures within 7 days locks the account itself; an ol
 test('logout destroys the server-side session', async () => {
   const c = await registerVerified(ctx);
   assert.ok((await c.get('/api/auth/me')).body.user);
-  const sid = c.cookies.get('sallah_sid');
+  const sid = c.cookies.get('fazaa_sid');
   assert.equal((await c.post('/api/auth/logout')).status, 204);
   assert.equal((await c.get('/api/auth/me')).body.user, null);
   // إعادة استخدام الرمز القديم لا تعمل (حُذف من قاعدة البيانات)
   const replay = ctx.client();
-  replay.cookies.set('sallah_sid', sid);
+  replay.cookies.set('fazaa_sid', sid);
   assert.equal((await replay.get('/api/auth/me')).body.user, null);
 });
 
 test('session token is stored hashed and rotated after the rotation window', async () => {
   const c = await registerVerified(ctx);
-  const before = c.cookies.get('sallah_sid');
+  const before = c.cookies.get('fazaa_sid');
   const [row] = await ctx.sql`SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1`;
   assert.notEqual(row.id, before, 'raw token must never be stored');
   // نقدّم وقت آخر تدوير لنحاكي مرور المدة
   await ctx.sql`UPDATE sessions SET rotated_at = now() - interval '2 hours'`;
   const me = await c.get('/api/auth/me');
   assert.ok(me.body.user);
-  const after = c.cookies.get('sallah_sid');
+  const after = c.cookies.get('fazaa_sid');
   assert.notEqual(after, before, 'cookie rotated');
   assert.ok((await c.get('/api/auth/me')).body.user, 'new token works');
 });

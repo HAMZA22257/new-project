@@ -78,7 +78,7 @@ test('start: redirects to Google with state, nonce and PKCE (S256) and an encryp
   assert.equal(url.searchParams.get('redirect_uri'), 'http://localhost:5173/api/auth/google/callback');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   assert.ok(state && nonce && url.searchParams.get('code_challenge'));
-  const cookie = c.cookies.get('sallah_oauth');
+  const cookie = c.cookies.get('fazaa_oauth');
   assert.ok(cookie && !cookie.includes(state), 'state is stored encrypted');
 });
 

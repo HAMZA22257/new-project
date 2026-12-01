@@ -43,7 +43,7 @@ const stats = new Map(ROUTES.map(([name]) => [name, { times: [], errors: 0 }]));
 async function csrf() {
   const res = await fetch(`${base}/api/auth/csrf`);
   const cookie = (res.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
-  const token = /sallah_csrf=([^;]+)/.exec(cookie)?.[1] || '';
+  const token = /fazaa_csrf=([^;]+)/.exec(cookie)?.[1] || '';
   return { cookie, token };
 }
 

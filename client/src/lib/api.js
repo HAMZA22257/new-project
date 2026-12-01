@@ -1,6 +1,6 @@
 // عميل API: يرسل الكوكيز تلقائيًا ورمز CSRF مع كل طلب يغيّر البيانات
 
-const CSRF_COOKIES = ['__Host-sallah_csrf', 'sallah_csrf'];
+const CSRF_COOKIES = ['__Host-fazaa_csrf', 'fazaa_csrf'];
 
 function readCookie(name) {
   const match = document.cookie.split('; ').find((c) => c.startsWith(`${name}=`));

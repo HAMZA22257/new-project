@@ -31,7 +31,7 @@ function write(level, msg, meta) {
     stream.write(`${JSON.stringify(entry)}\n`);
   } else {
     const extra = meta ? ` ${JSON.stringify(redact(meta))}` : '';
-    stream.write(`[sallah:${level}] ${msg}${extra}\n`);
+    stream.write(`[fazaa:${level}] ${msg}${extra}\n`);
   }
 }
 
