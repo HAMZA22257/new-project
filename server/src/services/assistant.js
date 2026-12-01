@@ -1418,11 +1418,11 @@ async function replyInner({ message, context = {}, history = [], user = null, on
     if (!aiStatus().configured || !(await aiAllowed(aiShare(user)))) return null;
   if (!idx.system) idx.system = systemPrompt(idx, kbase.topics, faqItems);
   // البديل المجاني حدّه ~7000 كلمة في الدقيقة: نرسل له أقرب المواضيع للسؤال بس، مو المعرفة كلها
-  const system = aiStatus().provider === 'free' ? systemPrompt(idx, km.ranked.filter((r) => r.score > 0).slice(0, 6).map((r) => r.topic), relevantFaq(tokens, faqMine)) : idx.system;
+  const system = aiStatus().small ? systemPrompt(idx, km.ranked.filter((r) => r.score > 0).slice(0, 6).map((r) => r.topic), relevantFaq(tokens, faqMine)) : idx.system;
   const turns =[...history, { role: 'user', text }]
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
     // المجاني حده بالدقيقة صغير: محادثة أقصر شوي
-    .slice(aiStatus().provider === 'free' ? -10 : -14)
+    .slice(aiStatus().small ? -10 : -14)
     .map((m) => ({ role: m.role, content: m.text.slice(0, 400) }));
   while (turns.length && turns[0].role !== 'user') turns.shift();
   // "وين وصل طلبي؟" بأي صيغة: نعطيه طلبات العميل الشغالة (في رسالة المستخدم، عشان كاش التعليمات يبقى ثابت)

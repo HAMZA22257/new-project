@@ -12,9 +12,11 @@ const getClient = () => (client ??= new Anthropic({ apiKey: config.ai.apiKey, ti
 const provider = () => (config.ai.apiKey ? 'claude' : config.ai.free.apiKey ? 'free' : null);
 
 /** provider: 'claude' أو 'free' (البديل المجاني) أو null */
+// Gemini المجاني ذاكرته كبيرة (مليون توكن): ياخذ معرفة الموقع كاملة زي Claude، مو المختصرة اللي نرسلها لـ Groq
+const roomy = () => /generativelanguage\.googleapis\.com/.test(config.ai.free.baseUrl);
 export const aiStatus = () => {
   const p = provider();
-  return { configured: !!p, provider: p, model: p === 'free' ? config.ai.free.model : config.ai.model };
+  return { configured: !!p, provider: p, model: p === 'free' ? config.ai.free.model : config.ai.model, small: p === 'free' && !roomy() };
 };
 
 /** المهام في الخلفية (ترجمة، ملخص التقييمات): البديل المجاني حدّه بالدقيقة صغير — دفعة صغيرة ووقفة بين الطلبات عشان ما ياخذون من المساعد */
@@ -49,7 +51,7 @@ async function freeJson({ system, messages, schema, maxTokens }) {
   const body = {
     model: used,
     // Groq المجاني يرفض أي طلب max_tokens فيه فوق حد الدقيقة (1000) حتى لو الرد قصير — كان يكسر الصور وأغلب أسئلة الذكاء الاصطناعي
-    max_tokens: Math.min(maxTokens, Number(process.env.FREE_AI_MAX_TOKENS) || 700),
+    max_tokens: Math.min(maxTokens, Number(process.env.FREE_AI_MAX_TOKENS) || (roomy() ? 2048 : 700)),
     // حرارة منخفضة: ردود ثابتة ومنطقية بدل جمل غريبة
     temperature: 0.3,
     // qwen يفكّر قبل الرد (<think>) ويصرف التوكنز والوقت — الرد قصير وما يحتاج تفكير، فيطلع أسرع وما ينقطع
