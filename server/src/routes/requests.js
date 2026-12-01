@@ -1347,9 +1347,16 @@ r.post('/:ref/arrive', requireAuth, limits.write, validate({ params: z.object({ 
 });
 
 // ——— المحادثة لحظيًا: الرسايل الجديدة و"يكتب..." وتحديثات الطلب توصل على طول (Server-Sent Events) ———
+// كل اتصال مباشر يبقى مفتوح ١٠ دقايق: حد لكل مستخدم عشان ما يفتح مئات الاتصالات ويستهلك الخادم
+const LIVE_PER_USER = 8;
+const liveOpen = new Map();
 r.get('/:ref/live', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
   const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (side === 'admin') throw forbidden();
+  const uid = req.user.id;
+  if ((liveOpen.get(uid) || 0) >= LIVE_PER_USER) throw new HttpError(429, 'too_many_requests');
+  liveOpen.set(uid, (liveOpen.get(uid) || 0) + 1);
+  req.on('close', () => (liveOpen.get(uid) > 1 ? liveOpen.set(uid, liveOpen.get(uid) - 1) : liveOpen.delete(uid)));
   const send = (e) => {
     if (e.from === req.user.id) return;
     res.write(`event: ${e.type}\ndata: ${JSON.stringify({ side: e.side || null })}\n\n`);

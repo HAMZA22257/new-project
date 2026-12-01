@@ -214,6 +214,11 @@ export function createApp() {
   api.use(requestLog);
   api.use(noStore);
   api.use(express.json({ limit: '64kb', strict: true }));
+  // جسم بنوع غير JSON (نموذج، XML) يخلي req.body فاضي ويطيّح بعض المسارات بخطأ 500 — نعتبره جسم فاضي (ورفع الملفات يعبّيه بعدين)
+  api.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
   api.use(cookieParser());
   api.use(csrfProtection);
   api.use(loadSession);
@@ -239,7 +244,7 @@ export function createApp() {
 
   // وصف كل نقاط الـ API (ومنها الإدارة): للإدارة بس — ما نعطي أي أحد خريطة جاهزة للموقع
   api.get('/docs/openapi.json', requireAdmin, (_req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'private, max-age=300');
     res.json(openApiDocument());
   });
   api.use('/auth', authRoutes);

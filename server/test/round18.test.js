@@ -191,6 +191,30 @@ test('live chat: the other side gets "typing" and the new message right away', a
   ctrl.abort();
 });
 
+test('live stream: one user cannot hold more than 8 open connections', async () => {
+  const customer = await registerVerified(ctx);
+  const ref = await newRequest(customer);
+  const ctrl = new AbortController();
+  const open = (signal) => fetch(`${ctx.base}/api/requests/${ref}/live`, { headers: { cookie: customer.cookieHeader() }, signal });
+  const first = await Promise.all(Array.from({ length: 8 }, () => open(ctrl.signal)));
+  assert.deepEqual(first.map((r) => r.status), Array(8).fill(200));
+  const ninth = await open();
+  assert.equal(ninth.status, 429);
+  await ninth.text();
+  ctrl.abort();
+  // بعد ما تتقفل ترجع تنفتح
+  const until = Date.now() + 5000;
+  let again;
+  while (Date.now() < until) {
+    const c2 = new AbortController();
+    again = await open(c2.signal);
+    c2.abort();
+    if (again.status === 200) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.equal(again.status, 200);
+});
+
 test('company mini-site: the subdomain sends visitors to /s/slug; search engines see the main page as canonical', async () => {
   const status = await new Promise((resolve, reject) => {
     const url = new URL(ctx.base);
