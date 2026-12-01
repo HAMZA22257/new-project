@@ -1,5 +1,6 @@
 import { emailsFor } from '../integrations/email.js';
 import { Router } from 'express';
+import QRCode from 'qrcode';
 import { aiUsageToday, topMisses } from '../services/assistant.js';
 import { aiStatus } from '../integrations/claude.js';
 import { sql, one } from '../db/index.js';
@@ -1380,6 +1381,17 @@ r.post(
 );
 
 // ——— إعدادات الموقع (CMS): المظهر، الهوية، المحتوى، الرئيسية، التواصل، الإعلان، المزايا، SEO ———
+// روابط الشركات والفنيين (ما تظهر للزوار): الإدارة تنسخها أو ترسل رمز QR
+r.get('/site/business-links', async (_req, res) => {
+  const links = await Promise.all(
+    ['company-register', 'company-login', 'tech-register', 'tech-login'].map(async (key) => {
+      const url = `${config.appUrl}/${key}`;
+      return { key, url, qr: await QRCode.toDataURL(url, { margin: 1, width: 320 }) };
+    })
+  );
+  res.json({ links });
+});
+
 r.get('/site', async (_req, res) => {
   res.json({ ...(await allSiteSettings()), presets: THEME_PRESETS, fonts: FONTS, latinFonts: LATIN_FONTS, homeSections: HOME_SECTIONS });
 });

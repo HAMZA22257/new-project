@@ -524,7 +524,7 @@ export function knowledge(f = {}) {
       qEn: ['independent technician', 'no commercial registration', 'freelancer'],
       keys: ['مستقل', 'كفني', 'سجل', 'freelancer', 'independent'],
       a: ['🔧 تقدر تسجّل كفني مستقل بدون سجل تجاري — توثّق جوالك (وهويتك لشارة إضافية)، وتطلع للعملاء مع درجة فزعة وتستقبل طلبات مثل الشركات.', '🔧 Join as an independent technician without a CR — verify your phone (and ID for a badge) and receive requests like companies.'],
-      links: [{ l: ['سجّل كفني', 'Join as a technician'], to: '/register?type=technician' }],
+      links: [{ l: ['سجّل كفني', 'Join as a technician'], to: '/tech-register' }],
       rel: ['company_register'],
     },
     {

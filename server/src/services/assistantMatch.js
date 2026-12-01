@@ -101,8 +101,8 @@ export function matchTopic(prepared, text, { role = null } = {}) {
   if (!msg.length) return { best: null, ranked: [], tokens: msg };
   const msgTri = trigrams(msg.join(' '));
   const ranked = prepared
-    // العميل ما يطلع له مواضيع الشركات والفنيين (العمولة، الباقات، المستحقات…)
-    .filter((p) => ['company', 'staff', 'admin'].includes(role) || (p.topic.aud !== 'company' && p.topic.aud !== 'staff'))
+    // العميل والزائر ما يطلع لهم شي يخص الشركات والفنيين (التسجيل، العمولة، الباقات، المستحقات…)
+    .filter((p) => ['company', 'staff', 'admin'].includes(role) || (p.topic.cat !== 'business' && p.topic.aud !== 'company' && p.topic.aud !== 'staff'))
     .map((p) => {
       const s = scoreTopic(p, msg, msgTri);
       const aud = p.topic.aud;

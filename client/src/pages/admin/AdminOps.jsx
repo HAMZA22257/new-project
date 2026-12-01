@@ -104,7 +104,7 @@ function WeekBars({ weeks, k, money }) {
     <div>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-2xl font-extrabold tabular-nums text-ink-700">{show(last)}</span>
-        <span className={cx('rounded-full px-2 py-0.5 text-xs font-bold', delta > 0 ? 'bg-emerald-50 text-emerald-700' : delta < 0 ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-500')} title={tr('مقارنة بالأسبوع اللي قبله', 'vs previous week')}>
+        <span className={cx('rounded-full px-2 py-0.5 text-xs font-bold', delta > 0 ? 'bg-emerald-50 text-emerald-700' : delta < 0 ? 'bg-rose-50 text-rose-700' : 'bg-slate-100 text-slate-600')} title={tr('مقارنة بالأسبوع اللي قبله', 'vs previous week')}>
           {delta > 0 ? '▲' : delta < 0 ? '▼' : '•'} {formatNumber(Math.abs(delta), locale)}%
         </span>
       </div>

@@ -176,7 +176,7 @@ function Pulse() {
               ))}
               <tr>
                 <th />
-                {Array.from({ length: 24 }, (_, h) => <td key={h} className="text-center text-slate-400">{h % 6 === 0 ? h : ''}</td>)}
+                {Array.from({ length: 24 }, (_, h) => <td key={h} className="text-center text-slate-500">{h % 6 === 0 ? h : ''}</td>)}
               </tr>
             </tbody>
           </table>

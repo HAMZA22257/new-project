@@ -30,7 +30,7 @@ test('knowledge: every topic finds itself, links and related questions are valid
     assert.equal(t.a.length, 2, `${t.id}: ar + en answer`);
     for (const r of t.rel || []) assert.ok(ids.has(r), `${t.id}: related ${r}`);
     for (const l of t.links || []) assert.match(l.to, /^(\/|https:)/, `${t.id}: link`);
-    const role = t.aud === 'company' || t.aud === 'staff' ? t.aud : null;
+    const role = t.aud === 'company' || t.aud === 'staff' ? t.aud : t.cat === 'business' ? 'company' : null;
     const { best } = matchTopic(prepared, t.q[0], { role });
     assert.equal(best?.topic.id, t.id, `"${t.q[0]}"`);
     assert.ok(best.score >= CONFIDENT, `"${t.q[0]}" score`);
@@ -47,13 +47,18 @@ test('assistant: platform questions in any dialect get the right answer', async 
     ['نسيت الباسورد', 'account_login'],
     ['فيه خصم لاول طلب', 'coupon'],
     ['تطبيقكم موجود في الايفون؟', 'app'],
-    ['ابغى اشتغل معكم كفني', 'technician'],
     ['how do i cancel', 'cancel'],
   ];
   for (const [q, want] of cases) {
     const reply = await ask(c, q);
     assert.equal(reply.topic, want, `"${q}" → ${reply.topic} ${reply.text?.slice(0, 40)}`);
     assert.ok(reply.text.length > 20, q);
+  }
+  // الزائر ما يطلع له تسجيل الشركات والفنيين، لا من المساعد ولا من بحث المساعدة
+  for (const q of ['ابغى اشتغل معكم كفني', 'ابي اسجل شركتي']) {
+    assert.ok(!['technician', 'company_register'].includes((await ask(c, q)).topic), q);
+    const found = (await c.get(`/api/assistant/search?q=${encodeURIComponent(q)}`)).body.results.map((r) => r.id);
+    assert.ok(!found.includes('technician') && !found.includes('company_register'), `${q} → ${found}`);
   }
   // الأسعار من الإعدادات (مو مكتوبة ثابتة)
   assert.match((await ask(c, 'كم سعر اشتراك بلس')).text, /19/);

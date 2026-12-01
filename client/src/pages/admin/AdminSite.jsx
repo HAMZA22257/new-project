@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, MessageCircle, Wrench } from 'lucide-react';
+import { ArrowUp, ArrowDown, Palette, Type, Home, Phone, Megaphone, ToggleRight, Search as SearchIcon, BadgeInfo, Upload, HelpCircle, Plus, Trash2, MessageCircle, Wrench, Link2, Copy } from 'lucide-react';
 import { Alert, Button, Checkbox, ErrorAlert, PageLoader, SelectField, Stars, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { formatNumber } from '../../lib/format.js';
 import { LogoImage } from '../../components/Logo.jsx';
@@ -11,6 +11,7 @@ import { useCatalog } from '../../lib/catalog.js';
 import { useToast } from '../../lib/toast.jsx';
 import { get, put, del, patch, post, upload } from '../../lib/api.js';
 import { errorMessage } from '../../lib/messages.js';
+import { copyText } from '../../lib/share.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 
 function Section({ icon: IconC, title, description, children }) {
@@ -154,8 +155,8 @@ function ThemeEditor({ data, presets, fonts, latinFonts }) {
         <div className="theme-scope mt-5 overflow-hidden rounded-xl border border-[var(--line)]" style={preview}>
           <div className="h-1 bg-brand-600" />
           <div className="space-y-3 p-4" style={{ background: v.canvas }}>
-            <p className="text-xl font-bold text-ink-700">{tr('معاينة: محتاج خدمة؟', 'Preview: Need something done?')}</p>
-            <p className="text-slate-600">{tr('دوّر على الشركات ومقدمي الخدمات في مدينتك وقارن الأسعار والتقييمات.', 'Find companies in your city and compare prices and reviews.')}</p>
+            <p className="text-xl font-bold text-[#1f2a24]">{tr('معاينة: محتاج خدمة؟', 'Preview: Need something done?')}</p>
+            <p className="text-[#47524b]">{tr('دوّر على الشركات ومقدمي الخدمات في مدينتك وقارن الأسعار والتقييمات.', 'Find companies in your city and compare prices and reviews.')}</p>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white">{tr('زر أساسي', 'Primary button')}</span>
               <span className="rounded-lg bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-800">{tr('زر ثانوي', 'Soft button')}</span>
@@ -353,6 +354,44 @@ function ContactEditor({ data }) {
         ))}
         <div className="sm:col-span-2"><SaveBar f={f} /></div>
       </form>
+    </Section>
+  );
+}
+
+/** روابط الشركات والفنيين: ما تظهر في الموقع، الإدارة ترسلها بنفسها */
+function BusinessLinks() {
+  const { tr } = useI18n();
+  const toast = useToast();
+  const { data, error } = useQuery({ queryKey: ['admin-business-links'], queryFn: () => get('/admin/site/business-links') });
+  const names = {
+    'company-register': tr('تسجيل شركة', 'Company sign-up'),
+    'company-login': tr('دخول الشركات', 'Company sign-in'),
+    'tech-register': tr('تسجيل فني', 'Technician sign-up'),
+    'tech-login': tr('دخول الفنيين', 'Technician sign-in'),
+  };
+  async function copy(url) {
+    try {
+      await copyText(url);
+      toast.success(tr('انتسخ الرابط', 'Link copied'));
+    } catch {
+      toast.error(tr('ما قدرنا ننسخ، انسخه بيدك', 'Could not copy, copy it manually'));
+    }
+  }
+  return (
+    <Section icon={Link2} title={tr('روابط الشركات والفنيين', 'Company & technician links')} description={tr('ما تظهر للزوار. انسخ الرابط وأرسله، أو خلّهم يمسحون الرمز بالجوال.', 'Hidden from visitors. Copy a link and send it, or let them scan the code.')}>
+      <ErrorAlert error={error} />
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {data?.links.map((l) => (
+          <li key={l.key} className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 p-4 text-center">
+            <h3 className="font-sans font-bold">{names[l.key]}</h3>
+            <img src={l.qr} alt={tr(`رمز QR: ${names[l.key]}`, `QR code: ${names[l.key]}`)} width="160" height="160" className="rounded-lg bg-white" />
+            <span dir="ltr" className="break-all text-xs text-slate-500">{l.url}</span>
+            <Button size="sm" variant="secondary" className="mt-auto" onClick={() => copy(l.url)}>
+              <Copy className="size-4" aria-hidden="true" /> {tr('انسخ الرابط', 'Copy link')}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -641,6 +680,7 @@ export default function AdminSite() {
   return (
     <div className="space-y-6">
       <Alert tone="info">{tr('كل التغييرات هنا تنحفظ في قاعدة البيانات وتطلع للزوار على طول، وتنسجّل في سجل العمليات.', 'Changes are saved to the database, go live immediately, and are recorded in the audit log.')}</Alert>
+      <BusinessLinks />
       <ThemeEditor data={data.theme} presets={data.presets} fonts={data.fonts || {}} latinFonts={data.latinFonts || {}} />
       <BrandingEditor data={data.branding} />
       <HomeEditor data={data.home} />

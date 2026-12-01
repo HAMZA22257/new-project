@@ -1149,7 +1149,8 @@ html:not(.intro-done) .line-mask > span {
   --color-slate-600: var(--color-slate-800);
   --color-brand-700: #0f2a1d;
 }
-/* الطبقات الغامقة: النص فاتح، والبطاقات الفاتحة جواها ترجع لألوانها */
+/* الطبقات الغامقة: النص فاتح، والبطاقات الفاتحة جواها ترجع لألوانها
+   (قسم الطبقة نفسه شفاف حتى لو مكتوب عليه خلفية فاتحة، فما ينحسب بطاقة) */
 :root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 5 of .slide:not(:empty)) {
   --ink: #f4f8ee;
   --heading: #f4f8ee;
@@ -1162,7 +1163,7 @@ html:not(.intro-done) .line-mask > span {
   --color-brand-800: #f4f8ee;
   color: #f4f8ee;
 }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 5 of .slide:not(:empty)) :is([class*="bg-[var(--surface)]"], .panel, .bg-white) {
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 5 of .slide:not(:empty)) :is([class*="bg-[var(--surface)]"], .panel, .bg-white):not(.slide > section) {
   --ink: #0f2a1d;
   --heading: #0f2a1d;
   --color-slate-900: oklch(0.212 0.013 162);

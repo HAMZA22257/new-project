@@ -40,6 +40,14 @@ function preloadFonts() {
   };
 }
 
+// ملف من ملفات أول فتح؟ (البداية تستورده مباشرة أو عن طريق غيره، مو عند الحاجة)
+function inFirstLoad(id, ctx, seen = new Set()) {
+  if (seen.has(id)) return false;
+  seen.add(id);
+  const m = ctx.getModuleInfo(id);
+  return !!m && (m.isEntry || m.importers.some((p) => inFirstLoad(p, ctx, seen)));
+}
+
 // FAZAA_API_TARGET: لتوجيه نسخة تطوير ثانية لخادم آخر (مثل بيئة عرض مؤقتة) — الافتراضي خادم المشروع على 4000
 const API = process.env.FAZAA_API_TARGET || 'http://127.0.0.1:4000';
 
@@ -109,6 +117,8 @@ export default defineConfig({
           groups: [
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser)[\\/]/, priority: 2 },
             { name: 'query', test: /node_modules[\\/]@tanstack[\\/]/, priority: 1 },
+            // باقي أول فتح (الأيقونات والأدوات الصغيرة) في ملف واحد: عشرات الملفات الصغيرة تنضغط أسوأ وتزيد الطلبات
+            { name: (id, ctx) => (/\.(jsx?|mjs)$/.test(id) && inFirstLoad(id, ctx) ? 'core' : null), priority: 0 },
           ],
         },
       },
