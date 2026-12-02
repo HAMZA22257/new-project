@@ -76,7 +76,7 @@ export async function trackDevice(req, res, userId) {
   const label = deviceLabel(req.get('user-agent'));
   let id = String(req.cookies?.[COOKIE.device] || '');
   if (!ID_RE.test(id)) id = randomToken(24);
-  res.cookie(COOKIE.device, id, { ...baseCookie(), maxAge: 2 * 365 * DAY });
+  res.cookie(COOKIE.device, id, { ...baseCookie(req), maxAge: 2 * 365 * DAY });
   const device = sha256(`device:${id}`);
 
   const known = await sql`SELECT device, label FROM user_devices WHERE user_id = ${userId}`;

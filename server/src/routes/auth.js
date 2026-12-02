@@ -317,7 +317,7 @@ async function startMfaChallenge(res, user, remember) {
     await tx`INSERT INTO mfa_challenges (id, user_id, remember, expires_at) VALUES (${challengeId}, ${user.id}, ${remember}, ${addMs(MFA_TTL)})`;
     await tx`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ${user.id}`;
   });
-  res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });
+  res.cookie(COOKIE.mfa, token, { ...baseCookie(res.req), sameSite: 'strict', maxAge: MFA_TTL });
   return sendLoginCode(challengeId, user);
 }
 
@@ -340,7 +340,7 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
     : [];
   if (!challenge) {
     if (token) await sql`DELETE FROM mfa_challenges WHERE id = ${sha256(token)}`;
-    res.clearCookie(COOKIE.mfa, { ...baseCookie(), sameSite: 'strict' });
+    res.clearCookie(COOKIE.mfa, { ...baseCookie(res.req), sameSite: 'strict' });
     throw new HttpError(401, 'mfa_expired');
   }
 
@@ -388,7 +388,7 @@ r.post('/login/mfa', limits.mfa, validate({ body: z.object({ code: z.string().tr
   }
 
   await sql`DELETE FROM mfa_challenges WHERE id = ${challenge.id}`;
-  res.clearCookie(COOKIE.mfa, { ...baseCookie(), sameSite: 'strict' });
+  res.clearCookie(COOKIE.mfa, { ...baseCookie(res.req), sameSite: 'strict' });
   await audit(req, 'auth.mfa_passed', { actorId: user.id, meta: { method } });
   res.json(await completeLogin(req, res, user, challenge.remember, { mfa: true }));
 });
@@ -466,7 +466,7 @@ r.post('/login/mfa/email', limits.emailResend, async (req, res) => {
   if (user.role === 'admin') throw new HttpError(403, 'admin_app_only');
   // نمد صلاحية المحاولة حتى يتسع الوقت لاستخدام الرمز الجديد
   await sql`UPDATE mfa_challenges SET expires_at = ${addMs(MFA_TTL)} WHERE id = ${challenge.id}`;
-  res.cookie(COOKIE.mfa, token, { ...baseCookie(), sameSite: 'strict', maxAge: MFA_TTL });
+  res.cookie(COOKIE.mfa, token, { ...baseCookie(res.req), sameSite: 'strict', maxAge: MFA_TTL });
   const emailSent = await sendLoginCode(challenge.id, user);
   if (!emailSent) throw new HttpError(503, 'email_unavailable');
   res.json({ emailSent: true, emailHint: maskEmail(user.email) });
@@ -480,7 +480,7 @@ r.post('/logout', async (req, res) => {
 
 r.post('/logout-all', requireAuth, async (req, res) => {
   await destroyAllSessions(req.user.id);
-  res.clearCookie(COOKIE.session, baseCookie());
+  res.clearCookie(COOKIE.session, baseCookie(res.req));
   await audit(req, 'auth.logout_all');
   res.status(204).end();
 });
@@ -723,7 +723,7 @@ const OAUTH_TTL = 10 * MINUTE;
 const safePath = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') && !/[\x00-\x1f\\]/.test(p) && p.length <= 300 ? p : null);
 
 function googleFail(res, reason) {
-  res.clearCookie(COOKIE.oauth, baseCookie());
+  res.clearCookie(COOKIE.oauth, baseCookie(res.req));
   res.redirect(302, `/login?google=${encodeURIComponent(reason)}`);
 }
 
@@ -736,7 +736,7 @@ r.get(
     const { url, state, nonce, verifier } = buildAuthRequest();
     const payload = { state, nonce, verifier, type: req.v.query.type || 'customer', next: safePath(req.v.query.next), exp: Date.now() + OAUTH_TTL };
     // Lax (وليس Strict) حتى يُرسل الكوكي عند رجوع المتصفح من جوجل إلى موقعنا
-    res.cookie(COOKIE.oauth, encrypt(JSON.stringify(payload)), { ...baseCookie(), sameSite: 'lax', maxAge: OAUTH_TTL });
+    res.cookie(COOKIE.oauth, encrypt(JSON.stringify(payload)), { ...baseCookie(res.req), sameSite: 'lax', maxAge: OAUTH_TTL });
     res.redirect(302, url);
   }
 );
@@ -752,7 +752,7 @@ r.get('/google/callback', limits.login, async (req, res) => {
   const code = typeof req.query.code === 'string' ? req.query.code : '';
   if (!saved || !(saved.exp > Date.now()) || !safeEqual(saved.state, state)) return googleFail(res, 'expired');
   if (req.query.error || !code) return googleFail(res, 'cancelled');
-  res.clearCookie(COOKIE.oauth, baseCookie());
+  res.clearCookie(COOKIE.oauth, baseCookie(res.req));
 
   let identity;
   try {

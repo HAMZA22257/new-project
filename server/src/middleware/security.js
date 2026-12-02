@@ -79,7 +79,7 @@ export function csrfProtection(req, res, next) {
   let token = req.cookies?.[COOKIE.csrf];
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     token = randomToken(32);
-    res.cookie(COOKIE.csrf, token, { httpOnly: false, secure: config.isProd, sameSite: 'strict', path: '/' });
+    res.cookie(COOKIE.csrf, token, { httpOnly: false, secure: config.isProd || req.secure, sameSite: 'strict', path: '/' });
     if (SAFE_METHODS.has(req.method)) req.cookies[COOKIE.csrf] = token;
     else return next(new HttpError(403, 'csrf_failed'));
   }

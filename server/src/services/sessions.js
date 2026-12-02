@@ -22,8 +22,8 @@ export const COOKIE = {
 
 const ROTATION_GRACE_MS = 2 * MINUTE;
 
-export function baseCookie() {
-  return { httpOnly: true, secure: config.isProd, sameSite: 'lax', path: '/' };
+export function baseCookie(req) {
+  return { httpOnly: true, secure: config.isProd || !!req?.secure, sameSite: 'lax', path: '/' };
 }
 
 function sessionTtl(role, remember) {
@@ -31,8 +31,8 @@ function sessionTtl(role, remember) {
   return remember ? config.session.rememberDays * DAY : config.session.shortHours * HOUR;
 }
 
-function setSessionCookie(res, token, { remember, role, expiresAt }) {
-  const cookie = baseCookie();
+function setSessionCookie(req, res, token, { remember, role, expiresAt }) {
+  const cookie = baseCookie(req);
   if (remember || role === 'admin') cookie.maxAge = Math.max(0, expiresAt.getTime() - Date.now());
   res.cookie(COOKIE.session, token, cookie);
 }
@@ -51,14 +51,14 @@ export async function createSession(req, res, user, { remember = false, mfa = fa
     INSERT INTO sessions (id, user_id, remember, expires_at, ip, user_agent, mfa_at)
     VALUES (${sha256(token)}, ${user.id}, ${remember}, ${expiresAt}, ${req.ip ?? null}, ${String(req.get('user-agent') || '').slice(0, 300)},
             ${mfa ? new Date() : null})`;
-  setSessionCookie(res, token, { remember, role: user.role, expiresAt });
+  setSessionCookie(req, res, token, { remember, role: user.role, expiresAt });
 }
 
 export async function destroySession(req, res) {
   const token = req.cookies?.[COOKIE.session];
   // الرمز القديم (خلال دقيقتين بعد التدوير) يقفل نفس الجلسة: وإلا الخروج يترك الجلسة الجديدة شغّالة
   if (token) await sql`DELETE FROM sessions WHERE id = ${sha256(token)} OR prev_id = ${sha256(token)}`;
-  res.clearCookie(COOKIE.session, baseCookie());
+  res.clearCookie(COOKIE.session, baseCookie(req));
 }
 
 export async function destroyAllSessions(userId, { exceptId = null } = {}, q = sql) {
@@ -90,7 +90,7 @@ export async function loadSession(req, res, next) {
 
   if (expired) {
     if (row) await sql`DELETE FROM sessions WHERE id = ${row.sid}`;
-    res.clearCookie(COOKIE.session, baseCookie());
+    res.clearCookie(COOKIE.session, baseCookie(req));
     return next();
   }
 
@@ -107,7 +107,7 @@ export async function loadSession(req, res, next) {
         WHERE id = ${hash} RETURNING id`;
       if (updated.count) {
         sessionId = freshHash;
-        setSessionCookie(res, fresh, { remember: row.remember, role: row.role, expiresAt: row.expires_at });
+        setSessionCookie(req, res, fresh, { remember: row.remember, role: row.role, expiresAt: row.expires_at });
       }
     } catch (err) {
       log.warn('session rotation skipped', { message: err.message });

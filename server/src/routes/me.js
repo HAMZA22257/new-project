@@ -101,8 +101,8 @@ r.delete('/', limits.passwordReset, validate({ body: z.object({ password: option
   await deleteAccount(user, {
     audit: (tx, meta) => audit(req, 'user.deleted', { actorId: user.id, targetType: 'user', targetId: user.id, meta }, tx),
   });
-  res.clearCookie(COOKIE.session, baseCookie());
-  res.clearCookie(COOKIE.device, baseCookie());
+  res.clearCookie(COOKIE.session, baseCookie(req));
+  res.clearCookie(COOKIE.device, baseCookie(req));
   res.status(204).end();
 });
 
