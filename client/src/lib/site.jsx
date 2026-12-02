@@ -9,7 +9,7 @@ import { boot, bootAt } from './boot.js';
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f3fcf5', font: 'rubik', latinFont: 'rubik' },
+  theme: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f0f5ee', font: 'rubik', latinFont: 'rubik' },
   branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },
@@ -46,7 +46,9 @@ export const LATIN_FONT_FAMILIES = {
 function applyTheme(theme) {
   const root = document.documentElement.style;
   for (const key of ['brand', 'pop', 'sun', 'canvas']) {
-    if (HEX.test(theme?.[key] || '')) root.setProperty(`--${key}`, theme[key]);
+    // اللون الافتراضي يسيبه للـ CSS عشان النهاري ياخد درجته الهادية والليلي يفضل زي ما هو
+    if (HEX.test(theme?.[key] || '') && theme[key].toLowerCase() !== FALLBACK.theme[key]) root.setProperty(`--${key}`, theme[key]);
+    else root.removeProperty(`--${key}`);
   }
   if (FONT_FAMILIES[theme?.font]) {
     loadFont(theme.font);

@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: center;
   gap: 22px;
-  background: #f3fcf5;
+  background: #f0f5ee;
   transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 [data-theme="dark"] #splash {
