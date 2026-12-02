@@ -9,7 +9,7 @@ import { boot, bootAt } from './boot.js';
 const SiteContext = createContext(null);
 
 const FALLBACK = {
-  theme: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f0f5ee', font: 'rubik', latinFont: 'rubik' },
+  theme: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#e2efe5', font: 'rubik', latinFont: 'rubik' },
   branding: { nameAr: 'فزعة', nameEn: 'Fazaa', taglineAr: '', taglineEn: '' },
   content: {},
   home: { sections: [], quickServices: [] },
@@ -43,12 +43,12 @@ export const LATIN_FONT_FAMILIES = {
   plex: '"IBM Plex Sans"',
 };
 
+// لون تصميم «الأخضر بالطبقات» (CSS بتاعه شغال بس لما يكون هو اللون)؛ الموقع رجع للكلاسيكي النعناعي 2026-12-02
+const LAYERED_GREEN = '#12a150';
 function applyTheme(theme) {
   const root = document.documentElement.style;
   for (const key of ['brand', 'pop', 'sun', 'canvas']) {
-    // اللون الافتراضي يسيبه للـ CSS عشان النهاري ياخد درجته الهادية والليلي يفضل زي ما هو
-    if (HEX.test(theme?.[key] || '') && theme[key].toLowerCase() !== FALLBACK.theme[key]) root.setProperty(`--${key}`, theme[key]);
-    else root.removeProperty(`--${key}`);
+    if (HEX.test(theme?.[key] || '')) root.setProperty(`--${key}`, theme[key]);
   }
   if (FONT_FAMILIES[theme?.font]) {
     loadFont(theme.font);
@@ -58,13 +58,13 @@ function applyTheme(theme) {
     loadLatinFont(theme.latinFont);
     root.setProperty('--latin-font', LATIN_FONT_FAMILIES[theme.latinFont]);
   }
-  document.documentElement.toggleAttribute('data-custom-brand', HEX.test(theme?.brand || '') && theme.brand.toLowerCase() !== FALLBACK.theme.brand);
+  document.documentElement.toggleAttribute('data-custom-brand', HEX.test(theme?.brand || '') && theme.brand.toLowerCase() !== LAYERED_GREEN);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && HEX.test(theme?.brand || '')) meta.setAttribute('content', theme.brand);
 }
 
 // ألوان وخط الموقع من بيانات أول فتح قبل أول رسم (بدل ما تتغير بعد ما يوصل طلب الإعدادات)
-if (boot.settings?.theme) applyTheme(boot.settings.theme);
+applyTheme(boot.settings?.theme || FALLBACK.theme);
 
 export function SiteProvider({ children }) {
   // أول فتح: الإعدادات جاية داخل الصفحة (lib/boot.js) فالصفحة ترتسم مرة وحدة بألوانها الصح

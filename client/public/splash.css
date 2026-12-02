@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: center;
   gap: 22px;
-  background: #f0f5ee;
+  background: #e2efe5;
   transition: opacity 0.3s ease, visibility 0.3s ease;
 }
 [data-theme="dark"] #splash {
@@ -43,7 +43,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: #12a150;
+  background: #12b76a;
   transform-origin: left;
   animation: splash-bar 0.75s cubic-bezier(0.4, 0, 0.2, 1) 0.1s both;
 }
@@ -111,7 +111,7 @@ html.no-splash #splash {
   padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  background: #12a150;
+  background: #12b76a;
   color: #fff;
   font: inherit;
   font-weight: 700;

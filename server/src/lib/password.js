@@ -50,7 +50,7 @@ const COMMON = new Set([
 ]);
 
 /** يعيد رمز الخطأ إن كانت كلمة المرور ضعيفة، أو null إن كانت مقبولة */
-export function passwordProblem(password, { email, name } = {}) {
+export function passwordProblem(password, { email } = {}) {
   const pw = String(password ?? '');
   if (pw.length < 8) return 'password_too_short';
   if (pw.length > 128) return 'password_too_long';
@@ -60,7 +60,6 @@ export function passwordProblem(password, { email, name } = {}) {
   if (/^\d+$/.test(pw) && pw.length < 12) return 'password_only_digits';
   const local = String(email ?? '').split('@')[0].toLowerCase();
   if (local.length >= 4 && lower.includes(local)) return 'password_contains_email';
-  const first = String(name ?? '').trim().split(/\s+/)[0]?.toLowerCase();
-  if (first && first.length >= 4 && lower.includes(first)) return 'password_contains_name';
+  // الاسم داخل كلمة المرور مسموح (طلب المالك 2026-12-02)
   return null;
 }

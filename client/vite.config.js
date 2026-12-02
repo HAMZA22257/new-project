@@ -106,6 +106,8 @@ export default defineConfig({
   preview: {
     port: 5173,
     strictPort: true,
+    // رابط التجربة المؤقت من SHARE-FAZAA.bat (Cloudflare Tunnel)
+    allowedHosts: ['.trycloudflare.com'],
   },
   build: {
     sourcemap: false,

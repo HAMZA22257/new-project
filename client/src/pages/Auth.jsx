@@ -393,7 +393,7 @@ export function Register({ kind = 'customer' }) {
   const [params] = useSearchParams();
   usePageTitle(tr('إنشاء حساب', 'Create account'));
   // التسجيل بجوجل فقط متى كان مُعدًّا (الخادم يرفض التسجيل بالبريد حينها)؛ وإلا يبقى نموذج البريد حتى لا يتوقف التسجيل
-  const googleOnly = !!auth?.google;
+  const googleOnly = !!auth?.google && !auth?.emailSignup;
 
   const f = useForm({
     accountType: kind,

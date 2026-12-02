@@ -28,7 +28,7 @@ async function load() {
   for (const s of services) {
     if (!svcByCat.has(s.category_id)) svcByCat.set(s.category_id, []);
     svcByCat.get(s.category_id).push({
-      id: s.id, slug: s.slug, nameAr: s.name_ar, nameEn: s.name_en, icon: s.icon, urgent: s.is_urgent, types: typesBySvc.get(s.id) || [],
+      id: s.id, categoryId: s.category_id, slug: s.slug, nameAr: s.name_ar, nameEn: s.name_en, icon: s.icon, urgent: s.is_urgent, types: typesBySvc.get(s.id) || [],
       // أسئلة الطلب الجاهزة (نوع المكيف، عدد الوحدات...) وتذكير الصيانة الدورية
       questions: Array.isArray(s.questions) ? s.questions : [],
       reminderMonths: s.reminder_months ?? null,

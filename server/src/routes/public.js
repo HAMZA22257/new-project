@@ -10,6 +10,7 @@ import { hmac } from '../lib/crypto.js';
 import { ipKeyGenerator } from 'express-rate-limit';
 import { riyadhNow, isOpenAt } from '../lib/time.js';
 import { getCatalog, getPublicCatalog, findService, findCity, findArea } from '../services/catalog.js';
+import { config } from '../config.js';
 import { priceGuide, cityOverview, bestList, areasWithPrices } from '../services/discovery.js';
 import { serviceFaq } from '../services/serviceFaq.js';
 import { searchCompanies, SORTS } from '../services/search.js';
@@ -70,7 +71,7 @@ export async function publicSettings() {
     // طرق دفع الاشتراكات المتاحة الآن (بدون أي تفاصيل حساب — تظهر لصاحب الشركة فقط في صفحة الاشتراك)
     payments: { enabled: gateway.configured && site.features.subscriptions, testMode: !!gateway.testMode, bank: bankReady(await bankSettings()) && site.features.subscriptions },
     // turnstileSiteKey: المفتاح العام فقط (يظهر في المتصفح عادي)؛ فاضي = الحماية مطفية
-    auth: { google: googleStatus().configured, turnstileSiteKey: turnstileStatus().siteKey },
+    auth: { google: googleStatus().configured, emailSignup: config.google.trialEmailSignup, turnstileSiteKey: turnstileStatus().siteKey },
   };
 }
 r.get('/settings', async (_req, res) => {

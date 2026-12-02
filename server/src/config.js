@@ -216,6 +216,8 @@ export const config = {
   // تسجيل الدخول بحساب جوجل (OpenID Connect). المفاتيح من Google Cloud Console فقط في متغيرات البيئة.
   google: {
     clientId: env.GOOGLE_CLIENT_ID || '',
+    // رابط التجربة (SHARE-FAZAA): التسجيل بالإيميل يفضل مفتوح جنب جوجل عشان الجربين ما يقفوش لو اللينك مش متسجل عند جوجل
+    trialEmailSignup: !!env.FAZAA_EMAIL_SIGNUP,
     clientSecret: env.GOOGLE_CLIENT_SECRET || '',
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     // في الاختبارات فقط يمكن توجيهه لخادم وهمي محلي

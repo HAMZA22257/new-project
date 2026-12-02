@@ -28,14 +28,13 @@
   --brand: #12a150;
   --pop: #ff5a3c;
   --sun: #ffc53d;
-  /* خلفية الصفحات: أخضر رمادي هادئ (مو نعناعي لامع) عشان ما يتعب العين، والبطاقات أفتح منها بدرجة */
+  /* خلفية الصفحات: مريمي فاتح بدل الأبيض الصريح (طلب المالك)، والبطاقات أفتح منها بدرجات */
   --canvas: #f3fcf5;
   --ink: #1f2a24;
   --heading: var(--ink);
   --sand: #8a8173;
-  /* البطاقات: أبيض مطفي (مو أبيض صريح) — طلب المالك 2026-12-01: الفاتح كان يتعب العين */
-  --surface: color-mix(in oklab, var(--canvas) 30%, #fbfcf9);
-  --input-bg: #fbfcf9;
+  --surface: color-mix(in oklab, var(--canvas) 22%, white);
+  --input-bg: #ffffff;
   --app-font: "Rubik Variable";
   --latin-font: "Rubik Variable";
   --deep: color-mix(in oklab, var(--brand) 42%, #04120c);
@@ -47,14 +46,6 @@
   /* هوية فزعة ماركت (تجارة بين المنشآت): فحمي + كهرماني */
   --market: #9a5b12;
   --market-glow: #e3a63c;
-}
-/* الوضع النهاري: نفس ألوان فزعة بدرجة أهدى عشان ما تتعب العين (طلب المالك) — الليلي يفضل على الألوان الأصلية،
-   واللون المخصص من لوحة الإدارة يتحط inline فيغلب هنا */
-:root:not([data-theme="dark"]) {
-  --brand: #1f9358;
-  --pop: #e8614a;
-  --sun: #f2c04a;
-  --canvas: #f0f5ee;
 }
 
 @theme {
@@ -115,7 +106,7 @@
   --color-slate-300: oklch(0.852 0.012 145);
   --color-slate-400: oklch(0.705 0.015 148);
   /* أغمق بدرجة بسيطة: النص الثانوي يقرا بوضوح حتى على خلفية النعناع الفاتحة (تباين 4.5+) */
-  --color-slate-500: oklch(0.515 0.016 152);
+  --color-slate-500: oklch(0.535 0.016 152);
   --color-slate-600: oklch(0.462 0.017 155);
   --color-slate-700: oklch(0.372 0.017 158);
   --color-slate-800: oklch(0.282 0.015 160);
@@ -1136,14 +1127,14 @@ html:not(.intro-done) .line-mask > span {
   display: none;
 }
 /* النزول لطبقة أعمق (طلب المالك): كل سلايد أغمق من اللي فوقه بدرجات التدريجة لين الفوتر */
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(1 of .slide:not(:empty)) { background: #f0f5ee; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(2 of .slide:not(:empty)) { background: #dbf0e1; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(3 of .slide:not(:empty)) { background: #bfe4ca; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(4 of .slide:not(:empty)) { background: #add6ba; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(5 of .slide:not(:empty)) { background: #216740; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(6 of .slide:not(:empty)) { background: #1b5b37; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(7 of .slide:not(:empty)) { background: #184e2f; }
-:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 8 of .slide:not(:empty)) { background: #144228; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(1 of .slide:not(:empty)) { background: #f3fcf5; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(2 of .slide:not(:empty)) { background: #cdf6da; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(3 of .slide:not(:empty)) { background: #9eebb8; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(4 of .slide:not(:empty)) { background: #6fdc97; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(5 of .slide:not(:empty)) { background: #087a3b; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(6 of .slide:not(:empty)) { background: #08753a; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(7 of .slide:not(:empty)) { background: #06602f; }
+:root:not([data-custom-brand]):not([data-theme="dark"]) .slide:nth-child(n + 8 of .slide:not(:empty)) { background: #054a27; }
 :root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(1 of .slide:not(:empty)) { background: #0a3f21; }
 :root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(2 of .slide:not(:empty)) { background: #08371c; }
 :root:not([data-custom-brand])[data-theme="dark"] .slide:nth-child(3 of .slide:not(:empty)) { background: #072b17; }
@@ -1179,7 +1170,7 @@ html:not(.intro-done) .line-mask > span {
   --color-slate-800: oklch(0.282 0.015 160);
   --color-slate-700: oklch(0.372 0.017 158);
   --color-slate-600: oklch(0.462 0.017 155);
-  --color-slate-500: oklch(0.515 0.016 152);
+  --color-slate-500: oklch(0.535 0.016 152);
   --color-brand-700: #066132;
   --color-brand-800: #064d29;
   color: #052e16;
@@ -1535,18 +1526,18 @@ html[data-big-text] .hero .relative.z-10 {
 :root:not([data-custom-brand]):not([data-theme="dark"]) {
   --ink: #052e16;
   --deep: #052e16;
-  --mist: color-mix(in oklab, #dbf0e1 60%, var(--surface));
-  --line: #d6e6d8;
-  --color-brand-50: #eef8f1;
-  --color-brand-100: #dbf0e1;
-  --color-brand-200: #bfe4ca;
-  --color-brand-300: #9ad2ad;
-  --color-brand-400: #61b782;
-  --color-brand-600: #247448;
-  --color-brand-700: #1c5e39;
-  --color-brand-800: #164b2d;
-  --color-brand-900: #0f3620;
-  --color-brand-950: #082615;
+  --mist: color-mix(in oklab, #cdf6da 60%, var(--surface));
+  --line: #cdeed8;
+  --color-brand-50: #e9fbef;
+  --color-brand-100: #cdf6da;
+  --color-brand-200: #9eebb8;
+  --color-brand-300: #6fdc97;
+  --color-brand-400: #2cc267;
+  --color-brand-600: #08753a;
+  --color-brand-700: #066132;
+  --color-brand-800: #064d29;
+  --color-brand-900: #052e16;
+  --color-brand-950: #032412;
 }
 :root:not([data-custom-brand])[data-theme="dark"] {
   --color-canvas: #04170c;
@@ -1585,25 +1576,11 @@ html[data-big-text] .hero .relative.z-10 {
     radial-gradient(60% 90% at var(--glow-x, 0%) 0%, rgb(34 197 94 / 0.5), transparent 65%),
     linear-gradient(160deg, #0f9447, #066b34 40%, #043d1f 85%);
 }
-/* الوضع الفاتح: نفس الأخضر بدرجات غابة هادئة وتوهج خفيف — طلب المالك 2026-12-01: الأخضر الفاقع والنعناعي اللامع كانوا يتعبون العين */
-:root:not([data-custom-brand]):not([data-theme="dark"]) .hero {
-  background-image:
-    radial-gradient(48% 70% at var(--hero-x, 20%) 30%, rgb(110 195 140 / 0.3), transparent 72%),
-    linear-gradient(165deg, #144228 10%, #1b5b37 50%, #247448);
-}
-:root:not([data-custom-brand]):not([data-theme="dark"]) :is(.deep, .night):not(.market-scope *) {
-  background:
-    radial-gradient(60% 90% at var(--glow-x, 0%) 0%, rgb(110 195 140 / 0.28), transparent 65%),
-    linear-gradient(160deg, #247448, #1b5b37 40%, #144228 85%);
-}
-:root:not([data-custom-brand]):not([data-theme="dark"]) .hero .lede {
-  color: #dde9de;
-}
 :root:not([data-custom-brand]):not([data-theme="dark"]) .page-top:not(.market-scope *) {
-  background-image: linear-gradient(180deg, #dbf0e1, var(--color-canvas));
+  background-image: linear-gradient(180deg, #c3f2d2, var(--color-canvas));
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .routemap {
-  background: radial-gradient(60% 55% at 50% 52%, rgb(120 175 135 / 0.2), transparent 70%), var(--surface);
+  background: radial-gradient(60% 55% at 50% 52%, rgb(111 220 151 / 0.35), transparent 70%), var(--surface);
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .ember {
   background: color-mix(in oklab, var(--pop) 7%, var(--surface));
@@ -1613,16 +1590,16 @@ html[data-big-text] .hero .relative.z-10 {
 }
 /* أيقونات الخدمات بدرجات التدريجة بدل الباستيل الملون */
 :root:not([data-custom-brand]):not([data-theme="dark"]) :is(.tone-0, .tone-3):not(.market-scope *) {
-  --tone-bg: #dbf0e1;
-  --tone-fg: #247448;
+  --tone-bg: #cdf6da;
+  --tone-fg: #08753a;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) :is(.tone-1, .tone-4):not(.market-scope *) {
-  --tone-bg: #bfe4ca;
+  --tone-bg: #9eebb8;
   --tone-fg: #052e16;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .tone-2:not(.market-scope *) {
-  --tone-bg: #247448;
-  --tone-fg: #e3eed4;
+  --tone-bg: #08753a;
+  --tone-fg: #cdf6da;
 }
 :root:not([data-custom-brand]):not([data-theme="dark"]) .service-tile:is(:hover, :focus-visible) .service-icon:not(.market-scope *) {
   background: #052e16;
@@ -2602,4 +2579,9 @@ html[lang="ur"] body {
   .market-pill > span:not(.market-pill-icon) {
     display: none;
   }
+}
+
+/* الكلاسيكي النعناعي (المالك 2026-12-02): أعلى الصفحات أخضر هادي بدل الأبيض */
+:root[data-custom-brand]:not([data-theme="dark"]) {
+  --mist: color-mix(in oklab, var(--brand) 12%, var(--canvas));
 }

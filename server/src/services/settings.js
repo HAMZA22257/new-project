@@ -27,8 +27,8 @@ export async function setSetting(key, value, userId = null, q = sql) {
 // ——— الألوان الجاهزة: هادئة ورسمية (لون أساسي داكن + لون ثانوي خافت + خلفية محايدة) ———
 // fazaa (الافتراضي) = ألوان الشعار بروح شبابية: أزرق مخضر أنصع من لون الشعار + برتقالي دافئ + أصفر مشمس + خلفية فاتحة نظيفة
 export const THEME_PRESETS = {
-  fazaa: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f0f5ee' },
-  mint: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f5fbf8' },
+  fazaa: { brand: '#12a150', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#f3fcf5' },
+  mint: { brand: '#12b76a', pop: '#ff5a3c', sun: '#ffc53d', canvas: '#e2efe5' },
   // ألوان سابقة متاحة للاختيار من لوحة الإدارة
   palm: { brand: '#0f6a4c', pop: '#c0432a', sun: '#e0a43a', canvas: '#ecefe8' },
   teal: { brand: '#0e7f8f', pop: '#c4561e', sun: '#ffc23d', canvas: '#eaf1f2' },
@@ -62,7 +62,7 @@ export const LATIN_FONTS = {
 export const HOME_SECTIONS = ['trust', 'categories', 'urgent', 'featured', 'how', 'cities', 'tips', 'companiesCta'];
 
 const DEFAULTS = {
-  theme: { preset: 'fazaa', ...THEME_PRESETS.fazaa, font: 'rubik', latinFont: 'rubik' },
+  theme: { preset: 'mint', ...THEME_PRESETS.mint, font: 'rubik', latinFont: 'rubik' },
   branding: {
     nameAr: 'فزعة',
     nameEn: 'Fazaa',

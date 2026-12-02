@@ -9,7 +9,7 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f0f5ee",
+  "background_color": "#f3fcf5",
   "theme_color": "#12a150",
   "categories": [
     "business",
