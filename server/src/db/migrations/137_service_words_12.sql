@@ -9,3 +9,5 @@ UPDATE services SET keywords = trim(regexp_replace(' ' || keywords || ' ', ' ط�
 UPDATE services SET keywords = keywords || ' يعتني', search_text = search_text || ' يعتني' WHERE slug = 'home-nursing' AND ' ' || keywords || ' ' NOT LIKE '% يعتني %';
 UPDATE services SET keywords = keywords || ' يتابعه', search_text = search_text || ' يتابعه' WHERE slug = 'home-nursing' AND ' ' || keywords || ' ' NOT LIKE '% يتابعه %';
 UPDATE services SET keywords = keywords || ' يعتني', search_text = search_text || ' يعتني' WHERE slug = 'pet-care' AND ' ' || keywords || ' ' NOT LIKE '% يعتني %';
+UPDATE services SET keywords = keywords || ' بطريه', search_text = search_text || ' بطريه' WHERE slug = 'car-electric' AND ' ' || keywords || ' ' NOT LIKE '% بطريه %';
+UPDATE services SET keywords = keywords || ' صدام', search_text = search_text || ' صدام' WHERE slug = 'body-paint' AND ' ' || keywords || ' ' NOT LIKE '% صدام %';

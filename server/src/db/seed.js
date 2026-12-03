@@ -52,7 +52,7 @@ const CATALOG = [
     services: [
       { slug: 'car-maintenance', name_ar: 'صيانة سيارات', name_en: 'Car maintenance', icon: 'wrench', keywords: 'ميكانيكي ورشه زيت فرامل محرك مكينه سياره سيارات وزيت زيوت فلتر شكمان اكزوز عادم ماكينه طبلون فحمات فحمه فرامل دركسون',
         types: [['صيانة دورية', 'Periodic service'], ['تغيير زيت', 'Oil change'], ['فرامل', 'Brakes'], ['ميكانيكا', 'Mechanical']] },
-      { slug: 'car-electric', name_ar: 'كهرباء سيارات', name_en: 'Car electrical', icon: 'battery-charging', keywords: 'بطاريه كهربائي سيارات برمجه سياره تطقطق battery',
+      { slug: 'car-electric', name_ar: 'كهرباء سيارات', name_en: 'Car electrical', icon: 'battery-charging', keywords: 'بطاريه بطريه كهربائي سيارات برمجه سياره تطقطق battery',
         types: [['بطاريات', 'Batteries'], ['برمجة', 'Programming'], ['أعطال كهربائية', 'Electrical faults']] },
       { slug: 'car-ac', name_ar: 'تكييف سيارات', name_en: 'Car A/C', icon: 'fan', keywords: 'مكيف سياره سيارات فريون',
         types: [['تعبئة فريون', 'Freon refill'], ['صيانة كمبروسر', 'Compressor repair']] },
@@ -64,7 +64,7 @@ const CATALOG = [
         types: [['اشتراك بطارية', 'Jump start'], ['توصيل وقود', 'Fuel delivery'], ['فتح سيارة', 'Car unlocking'], ['تبديل إطار', 'Spare tire change']] },
       { since: 2, urgent: true, slug: 'tires', name_ar: 'بنشر وإطارات', name_en: 'Tires', icon: 'disc', keywords: 'بنشر كفر كفرات اطار اطارات ترصيص ميزان كفر كفري نايم بنشرت بنشر flat tire tyre puncture',
         types: [['تغيير إطارات', 'Tire change'], ['ترصيص وميزان', 'Balancing & alignment'], ['بنشر متنقل', 'Mobile tire service']] },
-      { since: 2, slug: 'body-paint', name_ar: 'سمكرة ودهان', name_en: 'Body & paint', icon: 'paintbrush', keywords: 'سمكره دهان رش سياره صدمه حادث خدوش سمكري سمكريه',
+      { since: 2, slug: 'body-paint', name_ar: 'سمكرة ودهان', name_en: 'Body & paint', icon: 'paintbrush', keywords: 'سمكره دهان رش سياره صدمه حادث خدوش سمكري سمكريه صدام',
         types: [['سمكرة', 'Body repair'], ['دهان', 'Paint'], ['إزالة خدوش', 'Scratch removal']] },
       { since: 2, slug: 'car-tint', name_ar: 'تظليل وحماية', name_en: 'Tint & protection', icon: 'shield-check', keywords: 'تظليل عازل حراري نانو سيراميك حمايه طلاء',
         types: [['تظليل', 'Window tint'], ['نانو سيراميك', 'Ceramic coating'], ['حماية الطلاء', 'Paint protection film']] },

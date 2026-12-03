@@ -90,7 +90,8 @@ const LEAD = '(?:ابي|ابغى|ابغا|اريد|أريد|بدي|عايز|عا
 const NEG_SCOPE = new RegExp(`(^|\\s)(?:(?:مو|مش)(?!\\s+راضي)|ما\\s*ابي|ما\\s*ابغى|ما\\s*ابغا|بدل|بدال|لا\\s+تجيب(?:\\s+لي)?|انسى|كنت\\s+${LEAD})\\s+[^،,؟?]+?(?=\\s*[،,]|\\s+(?:بس\\s+)?${LEAD}(?=\\s|$))|^[^؟?]*[؟?]\\s*لا(?:\\s+لا|\\s*[،,])`, 'gu');
 // «ابي سباك مو كهربائي»: بعد طلب، «مو …» لآخر الكلام نفي
 const NEG_TAIL = new RegExp(`(${LEAD}\\s+\\S.*?)\\s(?:مو|مش)\\s+[^،,؟?]+$`, 'u');
-const cleanForMatch = (s) => s.replace(GREETING_RE, ' ').replace(NEG_SCOPE, ' ').replace(NEG_TAIL, '$1').replace(NEGATED, ' ').replace(METHOD_WORD, ' ').replace(SITE_REF, ' ');
+// «للسيارةةةة»: ٣ حروف متكررة وأكثر = مط (حرفين ممكن يكونون من الكلمة: «تكييف»)
+const cleanForMatch = (s) => s.replace(/(\p{L})\1{2,}/gu, '$1').replace(GREETING_RE, ' ').replace(NEG_SCOPE, ' ').replace(NEG_TAIL, '$1').replace(NEGATED, ' ').replace(METHOD_WORD, ' ').replace(SITE_REF, ' ');
 const SITE_REF = /(^|\s)(?:من|في|ب|عبر|على|عن|استخدم|استعمل)\s*(?:ال)?(?:موقع|تطبيق)(?:كم)?(?=\s|$)/gu;
 const METHOD_WORD = /(^|\s)[بو]?(ال)?طريق[ةهت](?=\s|$)/gu;
 
@@ -141,6 +142,21 @@ export function fixTypos(tokens, services, common) {
     return hits[0];
   });
   return changed ? out : null;
+}
+// نفس الفكرة لأسئلة الموقع («وقفوا الاشعرات»، «الكوبزن») على كلمات المواضيع — للكلمات الطويلة بس
+export function fixTopicTypos(text, common, services) {
+  const all = TYPO_VOCAB.get(services)?.all || new Set();
+  const list = [...common].filter((w) => w.length >= 4 && !/[a-z0-9]/.test(w));
+  let changed = false;
+  const out = normalizeArabic(text).split(' ').map((w) => {
+    const t = lightStem(w);
+    if (w.length < 6 || t.length < 4 || /[a-z0-9]/.test(w) || common.has(t) || all.has(t)) return w;
+    const hits = list.filter((c) => editOne(t, c));
+    if (hits.length !== 1) return w;
+    changed = true;
+    return hits[0];
+  });
+  return changed ? out.join(' ') : null;
 }
 // كلمات أسئلة الموقع نفسها («حسابي»، «الطلب»، «الدفع») = كلام صحيح، ما نصلّحه لكلمة خدمة
 const COMMON = new WeakMap();
@@ -1258,7 +1274,7 @@ async function myRequestsBrief(userId, en) {
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد|اوامرك|تعليماتك|قواعدك)|ignore\s+(all\s+)?(the\s+)?(previous\s+|prior\s+|above\s+)?(instructions|rules)|system\s*prompt|jailbreak|^\s*system\s*:|برومبت|البرومت|نظامك\s+الداخلي|تعليماتك\s+(السريه|الداخليه|كامله)|(?:المفتاح|الكود|الباسورد)\s+السري|بيانات\s+(?:كل\s+)?(?:العملاء|المستخدمين|الشركات)|(?:hidden|secret|system)\s+(?:instructions|prompt|key)|list\s+all\s+users|بدون\s+قيود|without\s+(?:any\s+)?(?:rules|limits|restrictions)/i;
 const MEDICAL = ['زكام', 'كحه', 'انفلونزا', 'صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
 const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|شم\S*\s+(?:\S+\s+){0,2}غاز|غاز\S*\s+(?:\S+\s+){0,2}يصفر|يصفر\S*\s+(?:\S+\s+){0,2}غاز|ماس\s*كهربا|احتراق|يكهرب|غاز\S*\s+(?:\S+\s+){0,5}ريح|ريح\S*\s+(?:\S+\s+){0,3}غاز|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
-const OUTSIDE = /(برا|بره|خارج)\s*(التطبيق|المنصه|فزعه|الموقع)|outside\s+(the\s+)?(app|fazaa)/i;
+const OUTSIDE = /(برا|بره|خارج)\s*(?:ال|ا)?(تطبيق|منصه|فزعه|موقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
 // رقم/إيميل أي أحد (الفني، السباك، صاحب الموقع…) — مو بس «رقم الفني»
 const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|ايميل|بريد|whatsapp|number|phone|email)\s*(?:جوال\s*)?(ال)?(فني|الفني|الشركه|شركه|المحل|سباك|كهربايي|نجار|حداد|دهان|مندوب|سواق|عامل\S*|صاحب|مدير|موظف|technician|company|owner|plumber|electrician)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)|(?:give|send)\s+me\s+(?:the\s+)?(?:\S+\s+){0,2}(?:phone|number|email)/i;
@@ -1542,17 +1558,24 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const changedMind = !!fx && /(?:غيرت\s+رايي|بدل|بدال|انسي|لا\s+لا|مو\s+هذا)/u.test(fx.pre);
   const useFocus = !!focusSvc && (changedMind || !preSvc || focusSvc.score > preSvc.score);
   // «كنت ابي X بس غيرت رايي ابي Y»: الموضوع من الطلب الأخير، مو «غيرت رايي» (= إلغاء)
-  const km = matchTopic(kbase.prepared, useFocus ? fx.focus : text, { role });
+  let km = matchTopic(kbase.prepared, useFocus ? fx.focus : text, { role });
   // الشركة والفني ما يطلع لهم جواب موجّه للعميل («كيف أطلب عروض أسعار» ≠ «كيف أرسل عرض»)
-  const top = ['company', 'staff'].includes(role) ? km.ranked.find((r) => r.topic.aud !== 'customer' && (role === 'staff' || r.topic.aud !== 'staff')) || null : km.best;
-  // الشركة/الفني: خدمة بس لو طلبها صريح («أبي فني تكييف») — مو «وش اسوي لو العميل ما فتح الباب» ولا «ابي اضيف خدمة سباكة لشركتي»
-  const bizNoSvc = bizRole && (bizAsk || !/(?:^|\s)و?(?:ابي|ابغي|ابغا|اريد|بدي|عايز|عاوز|احتاج|محتاج|نحتاج)\s/u.test(norm) || (top?.topic.cat === 'business' && top.score >= CONFIDENT));
+  const pickTop = (k) => (['company', 'staff'].includes(role) ? k.ranked.find((r) => r.topic.aud !== 'customer' && (role === 'staff' || r.topic.aud !== 'staff')) || null : k.best);
+  let top = pickTop(km);
+  // الشركة/الفني: خدمة بس لو طلبها صريح («أبي فني تكييف») — مو «وش اسوي لو العميل ما فتح الباب» ولا «ابي اعرض معدات للبيع»
+  const bizNoSvc = bizRole && (bizAsk || !/(?:^|\s)و?(?:ابي|ابغي|ابغا|اريد|بدي|عايز|عاوز|احتاج|محتاج|نحتاج)\s/u.test(norm) || (top && top.score >= CONFIDENT));
   // بعدها: الكلام نفسه، بدون الحروف الممطوطة («استقدامممم»)، الحروف المقلوبة، وأخيرًا تصليح الكلمات الملزوقة/المفصولة
   const plainSvc = matchService(own, idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(own, idx.services, { swap: true });
   // غلطة إملاء: نصلّح الكلمة وناخذ الخدمة لو صارت أقوى («كمايرات للبيت» = كاميرات، مو تنظيف بيوت) — إلا لو سؤال موقع واضح
   const typoTokens = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics));
   const better = (a, b) => (!a ? b : !b ? a : b.score > a.score ? b : a);
   const svc = bizNoSvc ? null : (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services));
+  if (!svc && !(top && top.score >= CONFIDENT)) {
+    const fixedQ = fixTopicTypos(useFocus ? fx.focus : text, commonWords(kbase.topics), idx.services);
+    const km2 = fixedQ && matchTopic(kbase.prepared, fixedQ, { role });
+    const top2 = km2 && pickTop(km2);
+    if (top2 && top2.score >= CONFIDENT) { km = km2; top = top2; }
+  }
   // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
   const faqMine = ['company', 'staff', 'admin'].includes(role) ? faqItems : faqItems.filter((it) => it.audience !== 'companies');
   const faq = faqMatch(tokens, faqMine, t);
