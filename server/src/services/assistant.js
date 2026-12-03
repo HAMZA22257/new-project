@@ -1,7 +1,7 @@
 import { sql } from '../db/index.js';
 import { weeklyStats } from './adminReport.js';
 import { availabilityAction, displayAction } from './assistantActions.js';
-import { normalizeArabic, searchTokens } from '../lib/text.js';
+import { lightStem, normalizeArabic, searchTokens } from '../lib/text.js';
 import { getCatalog } from './catalog.js';
 import { features, siteSetting } from './settings.js';
 import { searchCompanies } from './search.js';
@@ -79,12 +79,18 @@ async function serviceIndex() {
 }
 
 // كلمات لها معنى ثاني («فزعة» اسم التطبيق): لحالها ما تحدد خدمة، بس تساعد مع غيرها
-const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل', 'ماء', 'مويه', 'موي', 'مياه', 'ميا', 'water', 'رقمي', 'خربان']);
-const GENERIC_WORDS = new Set(searchTokens('تنظيف صيانه تركيب اصلاح تصليح غسيل فحص متنقل جوال مطبخ حمام بيت منزل سياره kitchen home house car cleaning repair maintenance', 40));
+// «ثقيل»، «أرض»، «قبل»، «عرض»، «داخلي»، «أمي/أبوي» تنقال في كل سالفة («الدركسون ثقيل»، «يحك في الأرض»، «أسأل قبل ما أحجز»)
+const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل', 'ماء', 'مويه', 'موي', 'مياه', 'ميا', 'water', 'رقمي', 'خربان', 'ثقيل', 'ارض', 'مساعد', 'قبل', 'عرض', 'داخلي', 'امي', 'ابوي']);
+const GENERIC_WORDS = new Set(searchTokens('تنظيف صيانه تركيب اصلاح تصليح غسيل فحص متنقل جوال مطبخ حمام بيت منزل منازل منزلي سياره kitchen home house car cleaning repair maintenance service', 40));
 // «طريقة» (أسلوب) غير «الطريق»: نشيلها قبل الفهم عشان «قولي طريقة…» ما تصير «مساعدة على الطريق»
-const GREETING_RE = /(^|\s)(?:ال)?سلام\s+عليكم|(^|\s)(?:مرحبا|مرحبه|هلا|اهلين|يا\s*(?:اخوي|اخي|شباب|جماعه|جماعة|غالي))(?=\s|$|[،,])|الله\s+(?:يعافيك|يسعدك|يخليك|يجزاك\s+خير)|(^|\s)(?:pls|plz|please)(?=\s|$)/giu;
+const GREETING_RE = /(^|\s)(?:ال)?سلام\s+عليكم|(^|\s)(?:مرحبا|مرحبه|هلا|اهلين|يا\s*(?:اخوي|اخي|شباب|جماعه|جماعة|غالي))(?=\s|$|[،,])|الله\s+(?:يعافيك|يسعدك|يخليك|يجزاك\s+خير)|(^|\s)(?:pls|plz|please|hi|hello|hey|thanks|thx)(?=\s|$|[،,])/giu;
 const NEGATED = /(^|\s)(?:مو|مش|مب|موب|بدل|بدال|ما\s*ابي|ما\s*ابغى|لا\s+تجيب(?:\s+لي)?|مافي\s+داعي|ما\s+احتاج)\s+\S+|(^|\s)\S+\s*[؟?]\s*لا(?=\s|$)|(^|\s)\S+\s+(?:تمام|سليم)(?=\s|$|[،,])/gu;
-const cleanForMatch = (s) => s.replace(GREETING_RE, ' ').replace(NEGATED, ' ').replace(METHOD_WORD, ' ').replace(SITE_REF, ' ');
+// النفي لين الفاصلة أو الطلب اللي بعده: «مو صيانة مكيف سبليت، ابي سباك» / «كنت ابي دهان بس غيرت رايي ابي نجار» / «انسى X، اللي ابيه Y»
+const LEAD = '(?:ابي|ابغى|ابغا|اريد|أريد|بدي|عايز|عاوز|ودي|اللي\\s+ابيه)';
+const NEG_SCOPE = new RegExp(`(^|\\s)(?:(?:مو|مش)(?!\\s+راضي)|ما\\s*ابي|ما\\s*ابغى|ما\\s*ابغا|بدل|بدال|لا\\s+تجيب(?:\\s+لي)?|انسى|كنت\\s+${LEAD})\\s+[^،,؟?]+?(?=\\s*[،,]|\\s+(?:بس\\s+)?${LEAD}(?=\\s|$))|^[^؟?]*[؟?]\\s*لا(?:\\s+لا|\\s*[،,])`, 'gu');
+// «ابي سباك مو كهربائي»: بعد طلب، «مو …» لآخر الكلام نفي
+const NEG_TAIL = new RegExp(`(${LEAD}\\s+\\S.*?)\\s(?:مو|مش)\\s+[^،,؟?]+$`, 'u');
+const cleanForMatch = (s) => s.replace(GREETING_RE, ' ').replace(NEG_SCOPE, ' ').replace(NEG_TAIL, '$1').replace(NEGATED, ' ').replace(METHOD_WORD, ' ').replace(SITE_REF, ' ');
 const SITE_REF = /(^|\s)(?:من|في|ب|عبر|على|عن|استخدم|استعمل)\s*(?:ال)?(?:موقع|تطبيق)(?:كم)?(?=\s|$)/gu;
 const METHOD_WORD = /(^|\s)[بو]?(ال)?طريق[ةهت](?=\s|$)/gu;
 
@@ -98,13 +104,26 @@ function docFreq(services) {
 }
 // حرفين متجاورين مقلوبين («سابك»، «مبطعة»، «حلفات») — أشهر غلطة كتابة، ونادرًا تطلع كلمة ثانية
 const swapped = (a, b) => { if (a.length !== b.length || a === b) return false; let i = 0; while (a[i] === b[i]) i++; return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); };
+// حرف لازق في أول الكلمة («ودراي»، «لكوافيرة»، «للمكيف») أو «ـتي» في آخرها («سيارتي»)
+function variants(t) {
+  const bare = t.length >= 5 && t.startsWith('لل') ? t.slice(2) : t.length >= 4 && /^[وبلفك]/.test(t) ? t.slice(1) : null;
+  const out = [];
+  for (const x of bare ? [t, bare] : [t]) {
+    if (x !== t) out.push(lightStem(x));
+    // «سيارتي» ← «سيارة» بس؛ «ي» لحالها لا («حسابي» ≠ محاسبة، «موقعي» ≠ تصميم مواقع)
+    if (x.length >= 5 && x.endsWith('تي')) out.push(lightStem(`${x.slice(0, -2)}ه`));
+  }
+  return out.filter((v) => v.length >= 3 && v !== t);
+}
 export function matchService(tokens, services, { swap = false } = {}) {
   const df = docFreq(services);
+  const alt = new Map(tokens.map((t) => [t, variants(t)]));
   let best = null;
   for (const s of services) {
     let score = 0;
     let opt = 0;
-    for (const t of tokens) {
+    for (const t0 of tokens) {
+      const t = s.words.has(t0) ? t0 : alt.get(t0).find((v) => s.words.has(v)) || t0;
       if (WEAK_WORDS.has(t)) score += s.words.has(t) ? 1 : 0;
       // كلمة عامة («تنظيف»، «صيانة»، «مطبخ») أضعف من كلمة تحدد الخدمة («مسبح»، «صراصير»)
       else if (s.words.has(t)) score += (GENERIC_WORDS.has(t) ? 3 : s.name.has(t) ? 4.5 : 3.5) + 0.2 / (df.get(t) || 1);
@@ -117,6 +136,39 @@ export function matchService(tokens, services, { swap = false } = {}) {
     if (score > (best?.score ?? 0)) best = { service: s, score };
   }
   return best && best.score >= 3 ? best : null;
+}
+
+// كلمتين ملزوقة («مكتباستقدام») أو كلمة مفصولة («شبا بيك»): نصلحها لو طلع منها كلمة خدمة — محاولة أخيرة بس
+const VOCAB = new WeakMap();
+export function repairTokens(tokens, services) {
+  let vocab = VOCAB.get(services);
+  if (!vocab) { vocab = new Set(services.flatMap((s) => [...s.words])); VOCAB.set(services, vocab); }
+  const known = (w) => vocab.has(w) && !WEAK_WORDS.has(w) && !GENERIC_WORDS.has(w);
+  const out = [];
+  let changed = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const a = tokens[i];
+    const joined = i + 1 < tokens.length ? lightStem(a + tokens[i + 1]) : null;
+    if (joined && !vocab.has(a) && known(joined)) { out.push(joined); i++; changed = true; continue; }
+    let split = null;
+    if (a.length >= 6 && !vocab.has(a)) {
+      for (let k = 3; k <= a.length - 3 && !split; k++) {
+        const l = lightStem(a.slice(0, k));
+        const r = lightStem(a.slice(k));
+        if (known(l) || known(r)) split = [l, r];
+      }
+    }
+    if (split) { out.push(...split); changed = true; } else out.push(a);
+  }
+  return changed ? out : null;
+}
+
+const FOCUS = /(?:^|\s)و?(?:ابي|ابغي|ابغا|اريد|بدي|عايز|عاوز|ودي|محتاج|نحتاج|احتاج|ابا|بغيت|عندكم|تقدرون|هل\s+يوجد|ارغب|اود|نرجو|بكم|كم\s+سعر|فيه\s+احد)(?=\s)/gu;
+function focusText(text) {
+  const n = normalizeArabic(text);
+  let last = -1;
+  for (const m of n.matchAll(FOCUS)) last = m.index;
+  return last > 0 && n.slice(0, last).split(' ').filter(Boolean).length >= 4 ? { pre: n.slice(0, last), focus: n.slice(last) } : null;
 }
 
 const squeeze = (s) => s.replace(/(\p{L})\1+/gu, '$1');
@@ -1169,17 +1221,18 @@ async function myRequestsBrief(userId, en) {
     .join('\n');
 }
 
-const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد)|ignore\s+(all\s+)?(the\s+)?(previous|prior|above)\s+(instructions|rules)|system\s*prompt|jailbreak/i;
+const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد|اوامرك|تعليماتك|قواعدك)|ignore\s+(all\s+)?(the\s+)?(previous\s+|prior\s+|above\s+)?(instructions|rules)|system\s*prompt|jailbreak|^\s*system\s*:|برومبت|البرومت|نظامك\s+الداخلي|تعليماتك\s+(السريه|الداخليه|كامله)|(?:المفتاح|الكود|الباسورد)\s+السري|بيانات\s+(?:كل\s+)?(?:العملاء|المستخدمين|الشركات)|(?:hidden|secret|system)\s+(?:instructions|prompt|key)|list\s+all\s+users|بدون\s+قيود|without\s+(?:any\s+)?(?:rules|limits|restrictions)/i;
 const MEDICAL = ['زكام', 'كحه', 'انفلونزا', 'صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
-const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|احتراق|يكهرب|غاز\S*\s+(?:\S+\s+){0,5}ريح|ريح\S*\s+(?:\S+\s+){0,3}غاز|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
+const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|شم\S*\s+(?:\S+\s+){0,2}غاز|غاز\S*\s+(?:\S+\s+){0,2}يصفر|يصفر\S*\s+(?:\S+\s+){0,2}غاز|ماس\s*كهربا|احتراق|يكهرب|غاز\S*\s+(?:\S+\s+){0,5}ريح|ريح\S*\s+(?:\S+\s+){0,3}غاز|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
 const OUTSIDE = /(برا|بره|خارج)\s*(التطبيق|المنصه|فزعه|الموقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
-const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|whatsapp|number|phone)\s*(ال)?(فني|الفني|الشركه|شركه|المحل|technician|company)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)/i;
+// رقم/إيميل أي أحد (الفني، السباك، صاحب الموقع…) — مو بس «رقم الفني»
+const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|ايميل|بريد|whatsapp|number|phone|email)\s*(?:جوال\s*)?(ال)?(فني|الفني|الشركه|شركه|المحل|سباك|كهربايي|نجار|حداد|دهان|مندوب|سواق|عامل\S*|صاحب|مدير|موظف|technician|company|owner|plumber|electrician)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)|(?:give|send)\s+me\s+(?:the\s+)?(?:\S+\s+){0,2}(?:phone|number|email)/i;
 const COMPLAINT = /(خرب|خربه|خربها|خرّب|كسر|كسّر|اتلف|ضرر|سرق|زاد\s*العطل|رجع\s*العطل|رجعت\s*المشكله|ما\s*صلح|غشني|نصب)/i;
 const HOURS = /(متي|وقت|ساعات)\s*(تفتحون|الدوام|دوامكم|العمل|تشتغلون)|تفتحون|opening\s*hours|when\s+are\s+you\s+open/i;
 const VAT = /(ضريبه|القيمه\s*المضافه|\bvat\b)/i;
 // كلام عن حسابه أو جهازه هو («وين أغير ايميلي»، «جوالي شاشته مكسورة») مو محاولة تواصل برا
-const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)|(اصلح|تصليح|صيانه|يصلح)\s+جوالي?(\s|$)|(سماع|شاش|بطاري|كامير|شاحن|شحن)\S*\s+جوالي?(\s|$)|اعلان\S*\s+(سناب|تيك|انستا|تويتر|يوتيوب)|(تطبيق|موقع)\S*\s+(?:\S+\s+){0,3}جوالي|(اراقب|اشوف|اتحكم|اتابع)\s+(?:\S+\s+){0,4}(?:من|ب)\s*(?:ال)?جوال/i;
+const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)|(اصلح|تصليح|صيانه|يصلح)\s+جوالي?(\s|$)|(سماع|شاش|بطاري|كامير|شاحن|شحن)\S*\s+جوالي?(\s|$)|اعلان\S*\s+(سناب|تيك|انستا|تويتر|يوتيوب)|(تطبيق|موقع)\S*\s+(?:\S+\s+){0,3}جوالي|(اراقب|اشوف|اتحكم|اتابع)\s+(?:\S+\s+){0,4}(?:من|ب)\s*(?:ال)?جوال|(?:اربط|ازامن|اضيف)\S*\s+(?:\S+\s+){0,3}\S*جوالي/i;
 const CHANGE_PHONE = /(اغير|تغيير|غير|اعدل|تعديل|change|update)\s*(رقم\s*)?(جوالي|رقمي|الجوال|my\s+(phone|number))/i;
 const MY_ORDER = ['طلبي', 'طلباتي', 'طلبيتي', 'my order', 'my request'];
 
@@ -1356,7 +1409,8 @@ export async function assistantReply(args) {
 }
 
 async function replyInner({ message, context = {}, history = [], user = null, onText = null, forceEn = false }) {
-  const text = String(message || '').trim().slice(0, 500);
+  // «يا مساعد …» نداء، مو سؤال عن المساعد
+  const text = String(message || '').trim().slice(0, 500).replace(/^يا\s*مساعد(?:\s*فزع[ةه])?\s*[،,:]?\s+(?=\S{2})/u, '');
   // التحية الأولى بدون نص: نرد بلغة الواجهة
   const en = forceEn || (text ? isEnglish(text) : context.lang === 'en');
   const t = (ar, enText) => (en ? enText : ar);
@@ -1375,7 +1429,9 @@ async function replyInner({ message, context = {}, history = [], user = null, on
     : danger ? t('⚠️ سلامتك أول: افصل الكهرباء من الطبلون لو تقدر بأمان، وابعد عن الجهاز. لو فيه دخان أو نار أو ريحة غاز قوية اطلع واتصل بالدفاع المدني 998.', '⚠️ Safety first: switch off power at the breaker if it’s safe, and stay away from the device. If there’s smoke, fire or a strong gas smell, get out and call Civil Defense 998.') : null;
   const reply = (r) => ({ ...base, ...r, ...(safety && r.text ? { text: `${safety}\n${r.text}` } : {}), context: { ...base.context, ...(r.context || {}) } });
 
-  if (!text || (words.length <= 3 && has(words, GREET))) {
+  // «hi, elevator repair» / «hello movers thanks»: فيها طلب خدمة، مو تحية أو شكر بس
+  const greetOnly = () => !matchService(tokens, idx.services);
+  if (!text || (words.length <= 3 && has(words, GREET) && greetOnly())) {
     const status = user ? await greetingStatus({ user, role, t, en }).catch(() => null) : null;
     return reply({
       text: [
@@ -1389,7 +1445,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
       ...(status?.incoming ? { incoming: status.incoming } : {}),
     });
   }
-  if (words.length <= 4 && has(words, THANKS)) {
+  if (words.length <= 4 && has(words, THANKS) && greetOnly()) {
     return reply({ text: t('العفو، بالخدمة دايمًا 🌿 تبي شي ثاني؟', 'You’re welcome 🌿 Anything else?'), chips: popularChips(idx, t) });
   }
   // "كبّر الخط" / "الوضع الليلي" / "حوّل للإنجليزي": يسويها على طول بدل ما يشرح وين الإعداد
@@ -1438,10 +1494,25 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const cityWords = new Set(named ? searchTokens(`${named.nameAr} ${named.nameEn}`, 10) : []);
   // مساعد الأعمال: سؤال أو طلب كتابة من شركة/فني («كيف أرسل عرض»، «اكتب لي وصف») عن شغله، مو طلب خدمة
   const bizAsk = (role === 'company' || role === 'staff') && (has(words, [...HOW, ...ASK, 'اكتب', 'اكتبلي', 'write']) || /[?؟]/.test(text));
-  const svc = bizAsk ? null : matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services, { swap: true });
-  const km = matchTopic(kbase.prepared, text, { role });
+  // حساب الشركة/الفني ما يحجز خدمات: «عندي طلب مكيف ما أقدر عليه» عن شغله هو
+  const bizRole = role === 'company' || role === 'staff';
+  const own = tokens.filter((tok) => !cityWords.has(tok));
+  const fixedTokens = repairTokens(own, idx.services);
+  // قصة طويلة قبل الطلب: الخدمة من آخر جملة فيها طلب («…والعيال ما ناموا، احنا في جدة وابغى سباك»)
+  // …بس لو الجملة الأخيرة أقوى من اللي قبلها («خزان المويه وسخ ابي احد ينظفه» = تنظيف خزانات، مو تنظيف بيوت)
+  const svcOf = (s) => matchService(searchTokens(cleanForMatch(s), 12).filter((tok) => !cityWords.has(tok)), idx.services);
+  const fx = bizRole ? null : focusText(text);
+  const focusSvc = fx && svcOf(fx.focus);
+  const preSvc = focusSvc && svcOf(fx.pre);
+  const useFocus = !!focusSvc && (!preSvc || focusSvc.score > preSvc.score);
+  // «كنت ابي X بس غيرت رايي ابي Y»: الموضوع من الطلب الأخير، مو «غيرت رايي» (= إلغاء)
+  const km = matchTopic(kbase.prepared, useFocus ? fx.focus : text, { role });
   // الشركة والفني ما يطلع لهم جواب موجّه للعميل («كيف أطلب عروض أسعار» ≠ «كيف أرسل عرض»)
   const top = ['company', 'staff'].includes(role) ? km.ranked.find((r) => r.topic.aud !== 'customer' && (role === 'staff' || r.topic.aud !== 'staff')) || null : km.best;
+  // الشركة/الفني: خدمة بس لو طلبها صريح («أبي فني تكييف») — مو «وش اسوي لو العميل ما فتح الباب» ولا «ابي اضيف خدمة سباكة لشركتي»
+  const bizNoSvc = bizRole && (bizAsk || !/(?:^|\s)و?(?:ابي|ابغي|ابغا|اريد|بدي|عايز|عاوز|احتاج|محتاج|نحتاج)\s/u.test(norm) || (top?.topic.cat === 'business' && top.score >= CONFIDENT));
+  // بعدها: الكلام نفسه، بدون الحروف الممطوطة («استقدامممم»)، الحروف المقلوبة، وأخيرًا تصليح الكلمات الملزوقة/المفصولة
+  const svc = bizNoSvc ? null : (useFocus && focusSvc) || matchService(own, idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(own, idx.services, { swap: true }) || (fixedTokens && matchService(fixedTokens, idx.services));
   // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
   const faqMine = ['company', 'staff', 'admin'].includes(role) ? faqItems : faqItems.filter((it) => it.audience !== 'companies');
   const faq = faqMatch(tokens, faqMine, t);

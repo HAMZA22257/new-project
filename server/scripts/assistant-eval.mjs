@@ -11,6 +11,7 @@ import { NEW_CASES } from './assistant-eval-cases3.mjs';
 import { FRESH_CASES } from './assistant-eval-cases4.mjs';
 import { THOUSAND } from './assistant-eval-1000.mjs';
 import { HARD } from './assistant-eval-hard.mjs';
+import { TENK } from './assistant-eval-10k.mjs';
 import { config } from '../src/config.js';
 import fs from 'node:fs';
 
@@ -65,9 +66,10 @@ const CASES = [
 // --all: الاختبار الكبير كمان؛ --dump=ملف: يكتب كل الردود للمراجعة
 // --big: كل البنك (400+ سؤال)؛ --rules: بدون الذكاء (يقيس القواعد لحالها)؛ --quiet: يطبع الفاشل بس
 const arg = (x) => process.argv.includes(x);
-const ALL = arg('--hard') ? HARD : arg('--1000') ? THOUSAND : arg('--fresh') ? FRESH_CASES : arg('--new') ? NEW_CASES : arg('--big') ? [...CASES, ...MORE_CASES, ...BIG_CASES] : arg('--all') ? [...CASES, ...MORE_CASES] : CASES;
+const ALL = arg('--10k') ? TENK.filter((c) => !arg('--plain') || c.tf === 'plain') : arg('--hard') ? HARD : arg('--1000') ? THOUSAND : arg('--fresh') ? FRESH_CASES : arg('--new') ? NEW_CASES : arg('--big') ? [...CASES, ...MORE_CASES, ...BIG_CASES] : arg('--all') ? [...CASES, ...MORE_CASES] : CASES;
 if (arg('--rules')) { config.ai.apiKey = ''; config.ai.free.apiKey = ''; }
 const quiet = arg('--quiet');
+const showHeld = arg('--show-held'); // --10k: أخطاء الأصول المخفية ما تنطبع إلا لو طلبناها
 const dumpTo = process.argv.find((a) => a.startsWith('--dump='))?.slice(7);
 const dump = [];
 const fakeUser = (who) => (who && who !== 'guest' ? { id: -1, role: who, name: 'اختبار' } : null);
@@ -87,6 +89,9 @@ let pass = 0;
 let aiCount = 0;
 const fails = [];
 const skipped = [];
+// --10k: نتيجة كل قسم وكل تحويل، والأصول المخفية لحالها
+const tally = {};
+const count = (k, ok) => { const t = (tally[k] ||= [0, 0]); t[1]++; if (ok) t[0]++; };
 for (const c of ALL) {
   const history = c.before ? [{ role: 'user', text: c.before[0] }, { role: 'assistant', text: c.before[1] }] : [];
   const t0 = Date.now();
@@ -111,11 +116,13 @@ for (const c of ALL) {
   else if (why.length) fails.push(c.q);
   else pass++;
   if (out?.ai) aiCount++;
-  if (!quiet || why.length) console.log(`${skip ? '⏭️' : why.length ? '❌' : '✅'} ${c.q}  [${out?.ai ? 'AI' : 'rules'} ${ms}ms]${why.length ? `\n   ${why.join(' | ')}\n   reply: ${text.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`);
+  if (c.part) { const ok = !why.length; count(`part ${c.part}`, ok); count(`tf ${c.tf}`, ok); count(c.held ? 'held-out' : 'dev', ok); }
+  if ((!quiet || why.length) && (!c.held || showHeld)) console.log(`${skip ? '⏭️' : why.length ? '❌' : '✅'} ${c.q}  [${out?.ai ? 'AI' : 'rules'} ${ms}ms]${why.length ? `\n   ${why.join(' | ')}\n   reply: ${text.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`);
   dump.push(`[${c.who || 'guest'}] ${c.q}\n  => ${out?.ai ? 'AI' : 'rules'} | ${out?.topic || svc || '-'} | ${text.replace(/\s+/g, ' ').slice(0, 220)}`);
   if (ms > 1500) await pause(2500); // حاول يسأل الذكاء (حتى لو فشل): نهدّي عشان حد الدقيقة في Gemini المجاني
 }
 
+for (const [k, [p, n]] of Object.entries(tally).sort()) console.log(`${k}: ${p}/${n} (${((100 * p) / n).toFixed(1)}%)`);
 // أسئلة الاختبار ما تنحسب «كلمات ما فهمها» في لوحة الإدارة
 if (dumpTo) fs.writeFileSync(dumpTo, dump.join('\n'));
 await sql`DELETE FROM assistant_misses WHERE phrase = ANY(${ALL.map((c) => normalizeArabic(c.q).slice(0, 120))})`.catch(() => {});
