@@ -82,6 +82,13 @@ test('assistant: a service request still finds companies, nonsense gets the help
   assert.equal((await ask(c, 'خزان المويه فوق السطح وسخ')).context?.city ?? null, null);
   assert.notEqual((await ask(c, 'وين اغير ايميلي')).topic, 'outside');
   assert.equal((await ask(c, 'كلمني على ايميلي test@example.com')).topic, 'outside');
+  // أسئلة برا الموقع: اعتذار مؤدب بدل خدمة مخمّنة؛ وطلب خدمة فيه نفس الكلمات يبقى خدمة
+  for (const q of ['كيف طريقت عمل الاندومي', 'قولي على طريقه اعمل بيها الانومي', 'مين فاز بكاس العالم', 'اشرح لي نظرية فيثاغورس']) {
+    const r = await ask(c, q);
+    assert.equal(r.topic, 'off_topic', q);
+    assert.match(r.text, /ما أعرف/, q);
+  }
+  for (const q of ['ابي مدرس رياضيات', 'ابي طباخ للعزيمة', 'صيانة بلايستيشن']) assert.notEqual((await ask(c, q)).topic, 'off_topic', q);
 });
 
 test('assistant: signed-in customers get their own numbers', async () => {

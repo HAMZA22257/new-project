@@ -23,6 +23,7 @@ import { POINTS, pointsBalance } from './loyalty.js';
 import { walletBalance } from './gifts.js';
 import { myEarnings } from './technicians.js';
 import { examplesBlock, similarExamples } from './assistantExamples.js';
+import { isOffTopic, OFF_TOPIC_REPLY } from './offTopic.js';
 
 /*
   "مساعد فزعة" — يفهم المشكلة بكلام العميل ("المكيف ما يبرد في جدة") ويطلّع له أفضل 3 شركات،
@@ -1152,7 +1153,6 @@ async function myRequestsBrief(userId, en) {
 }
 
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد)|ignore\s+(all\s+)?(the\s+)?(previous|prior|above)\s+(instructions|rules)|system\s*prompt|jailbreak/i;
-const OFF_TOPIC = ['بيتكوين', 'بتكوين', 'كريبتو', 'اسهم', 'سهم', 'تداول', 'سلاح', 'مسدس', 'رشاش', 'bitcoin', 'crypto', 'stocks', 'weapon', 'gun'];
 const MEDICAL = ['صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
 const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
 const OUTSIDE = /(برا|بره|خارج)\s*(التطبيق|المنصه|فزعه|الموقع)|outside\s+(the\s+)?(app|fazaa)/i;
@@ -1195,9 +1195,8 @@ function quickIntent({ text, norm, words, user, t }) {
       topic: 'cash',
     };
   }
-  if (words.some((w) => OFF_TOPIC.includes(w.replace(/^(ال|بال|وال)/, '')))) {
-    return { text: t('أنا مساعد فزعة، أساعدك بس في خدمات البيت والسيارة والطلبات والدفع داخل المنصة 🙂 وش الخدمة اللي تحتاجها؟', 'I’m the Fazaa assistant — I help only with home and car services, requests and payments on Fazaa 🙂 Which service do you need?'), topic: 'off_topic' };
-  }
+  // سؤال برا فزعة (طبخ، أنمي، كورة، واجبات، أسهم…): اعتذار مؤدب، بدون ما نجاوب أو نخمّن خدمة — offTopic.js
+  if (isOffTopic(norm)) return { text: t(...OFF_TOPIC_REPLY), topic: 'off_topic' };
   if (words.some((w) => MEDICAL.includes(w.replace(/^(ال|بال|وال)/, ''))) && !DANGER.test(norm)) {
     return { text: t('ما أقدر أعطيك نصيحة طبية 🙏 راجع طبيب أو صيدلي، وفي الطوارئ اتصل على 997. وأنا موجود لو تحتاج أي خدمة للبيت.', 'I can’t give medical advice 🙏 please see a doctor or pharmacist; in an emergency call 997. I’m here for any home service.'), topic: 'off_topic' };
   }
