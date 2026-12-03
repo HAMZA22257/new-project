@@ -77,6 +77,11 @@ test('assistant: a service request still finds companies, nonsense gets the help
   assert.ok(miss.links.some((l) => l.to === '/help'), JSON.stringify(miss.links));
   const hi = await ask(c, 'هلا');
   assert.ok(hi.menu?.length >= 5, 'greeting shows the menu');
+  // «مكة» بدون «المكرمة» مدينة، و«المويه» (اسم محافظة) كلمة عادية؛ «ايميلي» عن حسابه مو تواصل برا
+  assert.equal((await ask(c, 'تنظيف شقق في مكة')).context?.city, 'makkah');
+  assert.equal((await ask(c, 'خزان المويه فوق السطح وسخ')).context?.city ?? null, null);
+  assert.notEqual((await ask(c, 'وين اغير ايميلي')).topic, 'outside');
+  assert.equal((await ask(c, 'كلمني على ايميلي test@example.com')).topic, 'outside');
 });
 
 test('assistant: signed-in customers get their own numbers', async () => {
