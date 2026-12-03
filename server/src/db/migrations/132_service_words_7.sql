@@ -1,0 +1,27 @@
+-- من 112 سؤال جديد ما اتدرّب عليها: كلمات يومية ناقصة (افرنجي، ميكرويف، عفشي، كفر نايم، طباخ، لوقو)
+UPDATE services SET keywords = keywords || ' افرنجي', search_text = search_text || ' افرنجي' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% افرنجي %';
+UPDATE services SET keywords = keywords || ' كرسي', search_text = search_text || ' كرسي' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% كرسي %';
+UPDATE services SET keywords = keywords || ' يهرب', search_text = search_text || ' يهرب' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% يهرب %';
+UPDATE services SET keywords = keywords || ' يخر', search_text = search_text || ' يخر' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% يخر %';
+UPDATE services SET keywords = keywords || ' تهريب', search_text = search_text || ' تهريب' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% تهريب %';
+UPDATE services SET keywords = keywords || ' ميكرويف', search_text = search_text || ' ميكرويف' WHERE slug = 'appliances' AND ' ' || keywords || ' ' NOT LIKE '% ميكرويف %';
+UPDATE services SET keywords = keywords || ' مايكرويف', search_text = search_text || ' مايكرويف' WHERE slug = 'appliances' AND ' ' || keywords || ' ' NOT LIKE '% مايكرويف %';
+UPDATE services SET keywords = keywords || ' نشافه', search_text = search_text || ' نشافه' WHERE slug = 'appliances' AND ' ' || keywords || ' ' NOT LIKE '% نشافه %';
+UPDATE services SET keywords = keywords || ' صحون', search_text = search_text || ' صحون' WHERE slug = 'appliances' AND ' ' || keywords || ' ' NOT LIKE '% صحون %';
+UPDATE services SET keywords = keywords || ' عفشي', search_text = search_text || ' عفشي' WHERE slug = 'moving' AND ' ' || keywords || ' ' NOT LIKE '% عفشي %';
+UPDATE services SET keywords = keywords || ' اغراضي', search_text = search_text || ' اغراضي' WHERE slug = 'moving' AND ' ' || keywords || ' ' NOT LIKE '% اغراضي %';
+UPDATE services SET keywords = keywords || ' اشيل', search_text = search_text || ' اشيل' WHERE slug = 'moving' AND ' ' || keywords || ' ' NOT LIKE '% اشيل %';
+UPDATE services SET keywords = keywords || ' كفر', search_text = search_text || ' كفر' WHERE slug = 'tires' AND ' ' || keywords || ' ' NOT LIKE '% كفر %';
+UPDATE services SET keywords = keywords || ' كفري', search_text = search_text || ' كفري' WHERE slug = 'tires' AND ' ' || keywords || ' ' NOT LIKE '% كفري %';
+UPDATE services SET keywords = keywords || ' نايم', search_text = search_text || ' نايم' WHERE slug = 'tires' AND ' ' || keywords || ' ' NOT LIKE '% نايم %';
+UPDATE services SET keywords = keywords || ' بنشرت', search_text = search_text || ' بنشرت' WHERE slug = 'tires' AND ' ' || keywords || ' ' NOT LIKE '% بنشرت %';
+UPDATE services SET keywords = keywords || ' بنشر', search_text = search_text || ' بنشر' WHERE slug = 'tires' AND ' ' || keywords || ' ' NOT LIKE '% بنشر %';
+UPDATE services SET keywords = keywords || ' يغسل', search_text = search_text || ' يغسل' WHERE slug = 'car-wash' AND ' ' || keywords || ' ' NOT LIKE '% يغسل %';
+UPDATE services SET keywords = keywords || ' يغسلها', search_text = search_text || ' يغسلها' WHERE slug = 'car-wash' AND ' ' || keywords || ' ' NOT LIKE '% يغسلها %';
+UPDATE services SET keywords = keywords || ' طباخ', search_text = search_text || ' طباخ' WHERE slug = 'catering' AND ' ' || keywords || ' ' NOT LIKE '% طباخ %';
+UPDATE services SET keywords = keywords || ' طباخه', search_text = search_text || ' طباخه' WHERE slug = 'catering' AND ' ' || keywords || ' ' NOT LIKE '% طباخه %';
+UPDATE services SET keywords = keywords || ' عزيمه', search_text = search_text || ' عزيمه' WHERE slug = 'catering' AND ' ' || keywords || ' ' NOT LIKE '% عزيمه %';
+UPDATE services SET keywords = keywords || ' لوقو', search_text = search_text || ' لوقو' WHERE slug = 'graphic-design' AND ' ' || keywords || ' ' NOT LIKE '% لوقو %';
+UPDATE services SET keywords = keywords || ' لوجو', search_text = search_text || ' لوجو' WHERE slug = 'graphic-design' AND ' ' || keywords || ' ' NOT LIKE '% لوجو %';
+UPDATE services SET keywords = keywords || ' logo', search_text = search_text || ' logo' WHERE slug = 'graphic-design' AND ' ' || keywords || ' ' NOT LIKE '% logo %';
+UPDATE services SET keywords = keywords || ' شعار', search_text = search_text || ' شعار' WHERE slug = 'graphic-design' AND ' ' || keywords || ' ' NOT LIKE '% شعار %';

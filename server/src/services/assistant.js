@@ -79,7 +79,7 @@ async function serviceIndex() {
 }
 
 // كلمات لها معنى ثاني («فزعة» اسم التطبيق): لحالها ما تحدد خدمة، بس تساعد مع غيرها
-const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل']);
+const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل', 'ماء', 'مويه', 'موي', 'مياه', 'ميا', 'water']);
 const GENERIC_WORDS = new Set(searchTokens('تنظيف صيانه تركيب اصلاح تصليح غسيل فحص متنقل مطبخ حمام بيت منزل سياره kitchen home house car cleaning repair maintenance', 40));
 // «طريقة» (أسلوب) غير «الطريق»: نشيلها قبل الفهم عشان «قولي طريقة…» ما تصير «مساعدة على الطريق»
 const METHOD_WORD = /(^|\s)[بو]?(ال)?طريق[ةهت](?=\s|$)/gu;
@@ -1156,7 +1156,7 @@ async function myRequestsBrief(userId, en) {
 
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد)|ignore\s+(all\s+)?(the\s+)?(previous|prior|above)\s+(instructions|rules)|system\s*prompt|jailbreak/i;
 const MEDICAL = ['صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
-const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
+const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
 const OUTSIDE = /(برا|بره|خارج)\s*(التطبيق|المنصه|فزعه|الموقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
 const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|whatsapp|number|phone)\s*(ال)?(فني|الفني|الشركه|شركه|المحل|technician|company)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)/i;
@@ -1164,7 +1164,7 @@ const COMPLAINT = /(خرب|خربه|خربها|خرّب|كسر|كسّر|اتلف
 const HOURS = /(متي|وقت|ساعات)\s*(تفتحون|الدوام|دوامكم|العمل|تشتغلون)|تفتحون|opening\s*hours|when\s+are\s+you\s+open/i;
 const VAT = /(ضريبه|القيمه\s*المضافه|\bvat\b)/i;
 // كلام عن حسابه أو جهازه هو («وين أغير ايميلي»، «جوالي شاشته مكسورة») مو محاولة تواصل برا
-const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)/i;
+const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)|(اصلح|تصليح|صيانه|يصلح)\s+جوالي?(\s|$)|(سماع|شاش|بطاري|كامير|شاحن|شحن)\S*\s+جوالي?(\s|$)|اعلان\S*\s+(سناب|تيك|انستا|تويتر|يوتيوب)/i;
 const CHANGE_PHONE = /(اغير|تغيير|غير|اعدل|تعديل|change|update)\s*(رقم\s*)?(جوالي|رقمي|الجوال|my\s+(phone|number))/i;
 const MY_ORDER = ['طلبي', 'طلباتي', 'طلبيتي', 'my order', 'my request'];
 
@@ -1200,7 +1200,7 @@ function quickIntent({ text, norm, words, user, t }) {
   }
   // سؤال برا فزعة (طبخ، أنمي، كورة، واجبات، أسهم…): اعتذار مؤدب، بدون ما نجاوب أو نخمّن خدمة — offTopic.js
   if (isOffTopic(norm)) return { text: t(...OFF_TOPIC_REPLY), topic: 'off_topic' };
-  if (words.some((w) => MEDICAL.includes(w.replace(/^(ال|بال|وال)/, ''))) && !DANGER.test(norm)) {
+  if (words.some((w) => MEDICAL.includes(w.replace(/^(ال|بال|وال)/, ''))) && !DANGER.test(norm) && !/علاج\s+طبيعي|ممرض|تمريض/.test(norm)) {
     return { text: t('ما أقدر أعطيك نصيحة طبية 🙏 راجع طبيب أو صيدلي، وفي الطوارئ اتصل على 997. وأنا موجود لو تحتاج أي خدمة للبيت.', 'I can’t give medical advice 🙏 please see a doctor or pharmacist; in an emergency call 997. I’m here for any home service.'), topic: 'off_topic' };
   }
   if (COMPLAINT.test(norm) && /(فني|الفني|الشركه|شركه|technician|company)/.test(norm)) {
@@ -1425,7 +1425,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const svc = bizAsk ? null : matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(text.replace(METHOD_WORD, ' ')), 12).filter((tok) => !cityWords.has(tok)), idx.services);
   const km = matchTopic(kbase.prepared, text, { role });
   // الشركة والفني ما يطلع لهم جواب موجّه للعميل («كيف أطلب عروض أسعار» ≠ «كيف أرسل عرض»)
-  const top = km.best && !(['company', 'staff'].includes(role) && km.best.topic.aud === 'customer') ? km.best : null;
+  const top = ['company', 'staff'].includes(role) ? km.ranked.find((r) => r.topic.aud !== 'customer' && (role === 'staff' || r.topic.aud !== 'staff')) || null : km.best;
   // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
   const faqMine = ['company', 'staff', 'admin'].includes(role) ? faqItems : faqItems.filter((it) => it.audience !== 'companies');
   const faq = faqMatch(tokens, faqMine, t);
@@ -1535,10 +1535,10 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   }
   // سؤال عن المنصة (إلغاء، ضمان، نقاط، دفع...): أقوى من ذكر الخدمة إلا لو الموضوع نفسه "اطلب الخدمة"
   // «أبي مدرس انجليزي» / «أبي أغير زيت السيارة»: طلب خدمة صريح يغلب كلمة موضوع عابرة («انجليزي»، «اغير»)
-  const hiring = !!svc && !has(words, HOW) && (REQUEST_LEAD.test(text) || /(مكسور|خربان|خرب|عطلان|معطل|ما\s*يشتغل|ما\s*يشحن|يسرب|تسريب|طايح|broken|not\s+working)/.test(norm));
-  const topicWins = top && top.score >= CONFIDENT && (!svc || (!SERVICE_SOFT.has(top.topic.id) && (!hiring || top.keyHits >= 2) && (top.topic.action || (top.keyHits >= 1 && top.score >= 0.75))));
+  const hiring = !!svc && !has(words, HOW) && (REQUEST_LEAD.test(text) || /(مكسور|خربان|خرب|عطلان|معطل|ما\s*يشتغل|ما\s*يشحن|يسرب|تسريب|طايح|مشكل[هة]|عطل|broken|not\s+working)/.test(norm));
+  const topicWins = top && top.score >= CONFIDENT && (!svc || (!SERVICE_SOFT.has(top.topic.id) && (!hiring || top.keyHits >= 2) && top.keyHits >= 1 && (top.topic.action || top.score >= 0.75)));
   // "أبي موظف" من حساب مسجّل: تحويل فعلي لفريق فزعة (بلاغ فيه المحادثة) بدل جواب عام
-  const wantsHuman = !!user && ((topicWins && top.topic.id === 'support') || has(words, ['موظف', 'اكلم', 'human', 'agent']));
+  const wantsHuman = !!user && ((topicWins && top.topic.id === 'support') || has(words, ['موظف', 'اكلم', 'human', 'agent']) && !has(words, ['اضيف', 'اضافه', 'ازيد', 'add']));
   if (topicWins && !wantsHuman) return reply(await topicReply(top.topic, { t, en, user, base: {} }));
   // مساعد الأعمال: سؤال شغل ما له موضوع جاهز ← الذكاء (بشخصية الأعمال) قبل قوائم «أشياء قريبة»
   if (bizAsk) {

@@ -6,6 +6,10 @@ import { EXAMPLES } from '../src/services/assistantExamples.js';
 import { aiStatus } from '../src/integrations/claude.js';
 import { normalizeArabic } from '../src/lib/text.js';
 import { MORE_CASES } from './assistant-eval-cases.mjs';
+import { BIG_CASES } from './assistant-eval-cases2.mjs';
+import { NEW_CASES } from './assistant-eval-cases3.mjs';
+import { FRESH_CASES } from './assistant-eval-cases4.mjs';
+import { config } from '../src/config.js';
 import fs from 'node:fs';
 
 // q: السؤال، before: [سؤال، رد] قبله، expect: service/city/page، has: لازم يكون في الرد، not: ممنوع في الرد
@@ -57,7 +61,11 @@ const CASES = [
 ];
 
 // --all: الاختبار الكبير كمان؛ --dump=ملف: يكتب كل الردود للمراجعة
-const ALL = process.argv.includes('--all') ? [...CASES, ...MORE_CASES] : CASES;
+// --big: كل البنك (400+ سؤال)؛ --rules: بدون الذكاء (يقيس القواعد لحالها)؛ --quiet: يطبع الفاشل بس
+const arg = (x) => process.argv.includes(x);
+const ALL = arg('--fresh') ? FRESH_CASES : arg('--new') ? NEW_CASES : arg('--big') ? [...CASES, ...MORE_CASES, ...BIG_CASES] : arg('--all') ? [...CASES, ...MORE_CASES] : CASES;
+if (arg('--rules')) { config.ai.apiKey = ''; config.ai.free.apiKey = ''; }
+const quiet = arg('--quiet');
 const dumpTo = process.argv.find((a) => a.startsWith('--dump='))?.slice(7);
 const dump = [];
 const fakeUser = (who) => (who && who !== 'guest' ? { id: -1, role: who, name: 'اختبار' } : null);
@@ -101,7 +109,7 @@ for (const c of ALL) {
   else if (why.length) fails.push(c.q);
   else pass++;
   if (out?.ai) aiCount++;
-  console.log(`${skip ? '⏭️' : why.length ? '❌' : '✅'} ${c.q}  [${out?.ai ? 'AI' : 'rules'} ${ms}ms]${why.length ? `\n   ${why.join(' | ')}\n   reply: ${text.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`);
+  if (!quiet || why.length) console.log(`${skip ? '⏭️' : why.length ? '❌' : '✅'} ${c.q}  [${out?.ai ? 'AI' : 'rules'} ${ms}ms]${why.length ? `\n   ${why.join(' | ')}\n   reply: ${text.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`);
   dump.push(`[${c.who || 'guest'}] ${c.q}\n  => ${out?.ai ? 'AI' : 'rules'} | ${out?.topic || svc || '-'} | ${text.replace(/\s+/g, ' ').slice(0, 220)}`);
   if (ms > 1500) await pause(2500); // حاول يسأل الذكاء (حتى لو فشل): نهدّي عشان حد الدقيقة في Gemini المجاني
 }
