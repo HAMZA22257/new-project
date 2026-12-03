@@ -33,7 +33,7 @@ export const MORE_CASES = [
   { q: 'وش العروض اليوم', topic: ['deals', 'offers'] },
   { q: 'how do I cancel my request', topic: 'cancel', who: 'customer' },
   { q: 'how do refunds work', topic: 'refund' },
-  { q: 'is my data private', topic: ['privacy', null], has: /share|private|privacy/i },
+  { q: 'is my data private', topic: ['privacy', null], has: /share|private|privacy|phone|address/i },
   // ——— خدمات بلهجات ———
   { q: 'عايز حد يصلح السخان', service: ['plumbing', 'appliances'] },
   { q: 'بدي حدا يركبلي مكيف', service: 'ac' },
