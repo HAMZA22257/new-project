@@ -83,7 +83,7 @@ async function serviceIndex() {
 const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل', 'ماء', 'مويه', 'موي', 'مياه', 'ميا', 'water', 'رقمي', 'خربان', 'ثقيل', 'ارض', 'مساعد', 'قبل', 'عرض', 'داخلي', 'امي', 'ابوي']);
 const GENERIC_WORDS = new Set(searchTokens('تنظيف صيانه تركيب اصلاح تصليح غسيل فحص متنقل جوال مطبخ حمام بيت منزل منازل منزلي سياره kitchen home house car cleaning repair maintenance service', 40));
 // «طريقة» (أسلوب) غير «الطريق»: نشيلها قبل الفهم عشان «قولي طريقة…» ما تصير «مساعدة على الطريق»
-const GREETING_RE = /(^|\s)(?:ال)?سلام\s+عليكم|(^|\s)(?:مرحبا|مرحبه|هلا|اهلين|يا\s*(?:اخوي|اخي|شباب|جماعه|جماعة|غالي))(?=\s|$|[،,])|الله\s+(?:يعافيك|يسعدك|يخليك|يجزاك\s+خير)|(^|\s)(?:pls|plz|please|hi|hello|hey|thanks|thx)(?=\s|$|[،,])/giu;
+const GREETING_RE = /(^|\s)(?:ال)?سلام\s*عليكم|(^|\s)(?:صباح|مساء)\s+(?:الخير|النور|الورد)|(^|\s)(?:مرحبا|مرحبه|هلا|اهلين|يا\s*(?:اخوي|اخي|شباب|جماعه|جماعة|غالي))(?=\s|$|[،,])|الله\s+(?:يعافيك|يسعدك|يخليك|يجزاك\s+خير)|(^|\s)(?:pls|plz|please|hi|hello|hey|thanks|thx)(?=\s|$|[،,])/giu;
 const NEGATED = /(^|\s)(?:مو|مش|مب|موب|بدل|بدال|ما\s*ابي|ما\s*ابغى|لا\s+تجيب(?:\s+لي)?|مافي\s+داعي|ما\s+احتاج)\s+\S+|(^|\s)\S+\s*[؟?]\s*لا(?=\s|$)|(^|\s)\S+\s+(?:تمام|سليم)(?=\s|$|[،,])/gu;
 // النفي لين الفاصلة أو الطلب اللي بعده: «مو صيانة مكيف سبليت، ابي سباك» / «كنت ابي دهان بس غيرت رايي ابي نجار» / «انسى X، اللي ابيه Y»
 const LEAD = '(?:ابي|ابغى|ابغا|اريد|أريد|بدي|عايز|عاوز|ودي|اللي\\s+ابيه)';
@@ -114,6 +114,40 @@ function variants(t) {
     if (x.length >= 5 && x.endsWith('تي')) out.push(lightStem(`${x.slice(0, -2)}ه`));
   }
   return out.filter((v) => v.length >= 3 && v !== t);
+}
+// غلطة حرف واحد: ناقص/زايد/غلط/حرفين مقلوبين («كهبا»، «توصبل»، «كمايرات»)
+export function editOne(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+// يصلّح الكلمة الغلط لكلمة خدمة وحدة بس (لو تحتمل كلمتين نتركها)، والكلمات العادية المعروفة ما نلمسها
+const TYPO_VOCAB = new WeakMap();
+export function fixTypos(tokens, services, common) {
+  let v = TYPO_VOCAB.get(services);
+  if (!v) {
+    const all = new Set(services.flatMap((s) => [...s.words]));
+    v = { all, list: [...all].filter((w) => w.length >= 5 && !WEAK_WORDS.has(w) && !GENERIC_WORDS.has(w) && !/[a-z0-9]/.test(w)) };
+    TYPO_VOCAB.set(services, v);
+  }
+  let changed = false;
+  const out = tokens.map((t) => {
+    if (t.length < 5 || /[a-z0-9]/.test(t) || v.all.has(t) || common.has(t) || variants(t).some((x) => v.all.has(x))) return t;
+    const hits = v.list.filter((w) => editOne(t, w));
+    if (hits.length !== 1) return t;
+    changed = true;
+    return hits[0];
+  });
+  return changed ? out : null;
+}
+// كلمات أسئلة الموقع نفسها («حسابي»، «الطلب»، «الدفع») = كلام صحيح، ما نصلّحه لكلمة خدمة
+const COMMON = new WeakMap();
+function commonWords(topics) {
+  let c = COMMON.get(topics);
+  if (!c) { c = new Set(topics.flatMap((tp) => [...(tp.q || []), ...(tp.keys || [])]).flatMap((s) => searchTokens(String(s), 40))); COMMON.set(topics, c); }
+  return c;
 }
 export function matchService(tokens, services, { swap = false } = {}) {
   const df = docFreq(services);
@@ -1504,7 +1538,9 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const fx = bizRole ? null : focusText(text);
   const focusSvc = fx && svcOf(fx.focus);
   const preSvc = focusSvc && svcOf(fx.pre);
-  const useFocus = !!focusSvc && (!preSvc || focusSvc.score > preSvc.score);
+  // «كنت ابي X بس غيرت رايي ابي Y» / «بدل X»: اللي قبل ملغي، الطلب الأخير هو المقصود دايمًا
+  const changedMind = !!fx && /(?:غيرت\s+رايي|بدل|بدال|انسي|لا\s+لا|مو\s+هذا)/u.test(fx.pre);
+  const useFocus = !!focusSvc && (changedMind || !preSvc || focusSvc.score > preSvc.score);
   // «كنت ابي X بس غيرت رايي ابي Y»: الموضوع من الطلب الأخير، مو «غيرت رايي» (= إلغاء)
   const km = matchTopic(kbase.prepared, useFocus ? fx.focus : text, { role });
   // الشركة والفني ما يطلع لهم جواب موجّه للعميل («كيف أطلب عروض أسعار» ≠ «كيف أرسل عرض»)
@@ -1512,7 +1548,11 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   // الشركة/الفني: خدمة بس لو طلبها صريح («أبي فني تكييف») — مو «وش اسوي لو العميل ما فتح الباب» ولا «ابي اضيف خدمة سباكة لشركتي»
   const bizNoSvc = bizRole && (bizAsk || !/(?:^|\s)و?(?:ابي|ابغي|ابغا|اريد|بدي|عايز|عاوز|احتاج|محتاج|نحتاج)\s/u.test(norm) || (top?.topic.cat === 'business' && top.score >= CONFIDENT));
   // بعدها: الكلام نفسه، بدون الحروف الممطوطة («استقدامممم»)، الحروف المقلوبة، وأخيرًا تصليح الكلمات الملزوقة/المفصولة
-  const svc = bizNoSvc ? null : (useFocus && focusSvc) || matchService(own, idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(own, idx.services, { swap: true }) || (fixedTokens && matchService(fixedTokens, idx.services));
+  const plainSvc = matchService(own, idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(own, idx.services, { swap: true });
+  // غلطة إملاء: نصلّح الكلمة وناخذ الخدمة لو صارت أقوى («كمايرات للبيت» = كاميرات، مو تنظيف بيوت) — إلا لو سؤال موقع واضح
+  const typoTokens = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics));
+  const better = (a, b) => (!a ? b : !b ? a : b.score > a.score ? b : a);
+  const svc = bizNoSvc ? null : (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services));
   // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
   const faqMine = ['company', 'staff', 'admin'].includes(role) ? faqItems : faqItems.filter((it) => it.audience !== 'companies');
   const faq = faqMatch(tokens, faqMine, t);
