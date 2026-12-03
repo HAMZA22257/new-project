@@ -79,14 +79,27 @@ async function serviceIndex() {
 }
 
 // كلمات لها معنى ثاني («فزعة» اسم التطبيق): لحالها ما تحدد خدمة، بس تساعد مع غيرها
-const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل', 'ماء', 'مويه', 'موي', 'مياه', 'ميا', 'water', 'رقمي']);
+const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل', 'ماء', 'مويه', 'موي', 'مياه', 'ميا', 'water', 'رقمي', 'خربان']);
 const GENERIC_WORDS = new Set(searchTokens('تنظيف صيانه تركيب اصلاح تصليح غسيل فحص متنقل جوال مطبخ حمام بيت منزل سياره kitchen home house car cleaning repair maintenance', 40));
 // «طريقة» (أسلوب) غير «الطريق»: نشيلها قبل الفهم عشان «قولي طريقة…» ما تصير «مساعدة على الطريق»
-const SITE_REF = /(^|\s)(?:من|في|ب|عبر|على|عن)\s*(?:ال)?(?:موقع|تطبيق)(?:كم)?(?=\s|$)/gu;
+const GREETING_RE = /(^|\s)(?:ال)?سلام\s+عليكم|(^|\s)(?:مرحبا|مرحبه|هلا|اهلين|يا\s*(?:اخوي|اخي|شباب|جماعه|جماعة|غالي))(?=\s|$|[،,])|الله\s+(?:يعافيك|يسعدك|يخليك|يجزاك\s+خير)|(^|\s)(?:pls|plz|please)(?=\s|$)/giu;
+const NEGATED = /(^|\s)(?:مو|مش|مب|موب|بدل|بدال|ما\s*ابي|ما\s*ابغى|لا\s+تجيب(?:\s+لي)?|مافي\s+داعي|ما\s+احتاج)\s+\S+|(^|\s)\S+\s*[؟?]\s*لا(?=\s|$)|(^|\s)\S+\s+(?:تمام|سليم)(?=\s|$|[،,])/gu;
+const cleanForMatch = (s) => s.replace(GREETING_RE, ' ').replace(NEGATED, ' ').replace(METHOD_WORD, ' ').replace(SITE_REF, ' ');
+const SITE_REF = /(^|\s)(?:من|في|ب|عبر|على|عن|استخدم|استعمل)\s*(?:ال)?(?:موقع|تطبيق)(?:كم)?(?=\s|$)/gu;
 const METHOD_WORD = /(^|\s)[بو]?(ال)?طريق[ةهت](?=\s|$)/gu;
 
 /** أقرب خدمة للرسالة: كلمة مطابقة = 3، بداية كلمة = 1، واسم الخدمة نفسه يزيد */
-export function matchService(tokens, services) {
+// كم خدمة فيها الكلمة: الكلمة النادرة («يكهرب») أدق من المشتركة («مفتاح» للأقفال والطريق) عند التعادل
+const DF = new WeakMap();
+function docFreq(services) {
+  let m = DF.get(services);
+  if (!m) { m = new Map(); for (const s of services) for (const w of s.words) m.set(w, (m.get(w) || 0) + 1); DF.set(services, m); }
+  return m;
+}
+// حرفين متجاورين مقلوبين («سابك»، «مبطعة»، «حلفات») — أشهر غلطة كتابة، ونادرًا تطلع كلمة ثانية
+const swapped = (a, b) => { if (a.length !== b.length || a === b) return false; let i = 0; while (a[i] === b[i]) i++; return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); };
+export function matchService(tokens, services, { swap = false } = {}) {
+  const df = docFreq(services);
   let best = null;
   for (const s of services) {
     let score = 0;
@@ -94,8 +107,9 @@ export function matchService(tokens, services) {
     for (const t of tokens) {
       if (WEAK_WORDS.has(t)) score += s.words.has(t) ? 1 : 0;
       // كلمة عامة («تنظيف»، «صيانة»، «مطبخ») أضعف من كلمة تحدد الخدمة («مسبح»، «صراصير»)
-      else if (s.words.has(t)) score += GENERIC_WORDS.has(t) ? 3 : s.name.has(t) ? 4.5 : 3.5;
+      else if (s.words.has(t)) score += (GENERIC_WORDS.has(t) ? 3 : s.name.has(t) ? 4.5 : 3.5) + 0.2 / (df.get(t) || 1);
       else if (s.opts?.has(t)) opt += 2;
+      else if (swap && t.length >= 4 && [...s.words].some((w) => swapped(t, w))) score += 3;
       else if (t.length >= 3 && [...s.words].some((w) => w.length >= 3 && (w.startsWith(t) || t.startsWith(w)))) score += 1;
     }
     // كلمات أسئلة النموذج («المطبخ»، «not cooling») تساعد بس ما تغلب كلمة الخدمة نفسها
@@ -1156,8 +1170,8 @@ async function myRequestsBrief(userId, en) {
 }
 
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد)|ignore\s+(all\s+)?(the\s+)?(previous|prior|above)\s+(instructions|rules)|system\s*prompt|jailbreak/i;
-const MEDICAL = ['صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
-const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|احتراق|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
+const MEDICAL = ['زكام', 'كحه', 'انفلونزا', 'صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
+const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|احتراق|يكهرب|غاز\S*\s+(?:\S+\s+){0,5}ريح|ريح\S*\s+(?:\S+\s+){0,3}غاز|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
 const OUTSIDE = /(برا|بره|خارج)\s*(التطبيق|المنصه|فزعه|الموقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
 const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|whatsapp|number|phone)\s*(ال)?(فني|الفني|الشركه|شركه|المحل|technician|company)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)/i;
@@ -1165,7 +1179,7 @@ const COMPLAINT = /(خرب|خربه|خربها|خرّب|كسر|كسّر|اتلف
 const HOURS = /(متي|وقت|ساعات)\s*(تفتحون|الدوام|دوامكم|العمل|تشتغلون)|تفتحون|opening\s*hours|when\s+are\s+you\s+open/i;
 const VAT = /(ضريبه|القيمه\s*المضافه|\bvat\b)/i;
 // كلام عن حسابه أو جهازه هو («وين أغير ايميلي»، «جوالي شاشته مكسورة») مو محاولة تواصل برا
-const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)|(اصلح|تصليح|صيانه|يصلح)\s+جوالي?(\s|$)|(سماع|شاش|بطاري|كامير|شاحن|شحن)\S*\s+جوالي?(\s|$)|اعلان\S*\s+(سناب|تيك|انستا|تويتر|يوتيوب)/i;
+const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)|(اصلح|تصليح|صيانه|يصلح)\s+جوالي?(\s|$)|(سماع|شاش|بطاري|كامير|شاحن|شحن)\S*\s+جوالي?(\s|$)|اعلان\S*\s+(سناب|تيك|انستا|تويتر|يوتيوب)|(تطبيق|موقع)\S*\s+(?:\S+\s+){0,3}جوالي|(اراقب|اشوف|اتحكم|اتابع)\s+(?:\S+\s+){0,4}(?:من|ب)\s*(?:ال)?جوال/i;
 const CHANGE_PHONE = /(اغير|تغيير|غير|اعدل|تعديل|change|update)\s*(رقم\s*)?(جوالي|رقمي|الجوال|my\s+(phone|number))/i;
 const MY_ORDER = ['طلبي', 'طلباتي', 'طلبيتي', 'my order', 'my request'];
 
@@ -1182,6 +1196,7 @@ function quickIntent({ text, norm, words, user, t }) {
     return { text: t('رقم الجوال ينضاف مرة وحدة في حسابك، وبعدها يتغير عن طريق الدعم بس (عشان أمان حسابك) — افتح بلاغ ونغيّره لك بعد التحقق.', 'Your mobile number is added once; after that only support can change it (for account security) — open a ticket and we’ll change it after verifying you.'), links: [support], topic: 'change_phone' };
   }
   // «وين أغير ايميلي» عن حسابه هو، مو محاولة تواصل برا
+  if (isOffTopic(norm) && !OUTSIDE.test(norm) && !ASK_NUMBER.test(norm) && detectContactInfo(text).kinds.every((k) => k === 'external_channel')) return { text: t(...OFF_TOPIC_REPLY), topic: 'off_topic' };
   if (OUTSIDE.test(norm) || ASK_NUMBER.test(norm) || (detectContactInfo(text).found && !(MY_EMAIL.test(norm) && detectContactInfo(text).kinds.join() === 'external_channel'))) {
     return {
       text: t(
@@ -1201,7 +1216,7 @@ function quickIntent({ text, norm, words, user, t }) {
   }
   // سؤال برا فزعة (طبخ، أنمي، كورة، واجبات، أسهم…): اعتذار مؤدب، بدون ما نجاوب أو نخمّن خدمة — offTopic.js
   if (isOffTopic(norm)) return { text: t(...OFF_TOPIC_REPLY), topic: 'off_topic' };
-  if (words.some((w) => MEDICAL.includes(w.replace(/^(ال|بال|وال)/, ''))) && !DANGER.test(norm) && !/علاج\s+طبيعي|ممرض|تمريض/.test(norm)) {
+  if (words.some((w) => MEDICAL.includes(w.replace(/^(ال|بال|وال)/, ''))) && !DANGER.test(norm) && !/علاج\s+طبيعي|ممرض|تمريض|يتابعه|رعايه|يعتني/.test(norm)) {
     return { text: t('ما أقدر أعطيك نصيحة طبية 🙏 راجع طبيب أو صيدلي، وفي الطوارئ اتصل على 997. وأنا موجود لو تحتاج أي خدمة للبيت.', 'I can’t give medical advice 🙏 please see a doctor or pharmacist; in an emergency call 997. I’m here for any home service.'), topic: 'off_topic' };
   }
   if (COMPLAINT.test(norm) && /(فني|الفني|الشركه|شركه|technician|company)/.test(norm)) {
@@ -1218,7 +1233,7 @@ function quickIntent({ text, norm, words, user, t }) {
   if (VAT.test(norm)) {
     return { text: t('عرض السعر من الشركة يوضح لك: شامل ضريبة 15% أو تنضاف عليه أو بدون ضريبة، والمجموع النهائي مكتوب قبل ما تدفع. والفاتورة تطلع لك من صفحة الطلب.', 'Each quote states whether 15% VAT is included, added, or not applicable, and shows the final total before you pay. The invoice is on the request page.'), topic: 'vat' };
   }
-  if (!user && has(words, MY_ORDER) && !has(words, ['انشر', 'ينشر'])) {
+  if (!user && has(words, MY_ORDER) && !has(words, ['انشر', 'ينشر', 'تتنافس'])) {
     return { text: t('سجّل دخولك وأطلّع لك طلباتك وحالة كل واحد (الشركة، الموعد، الدفع) هنا مباشرة 👇', 'Sign in and I’ll show your requests and their status right here 👇'), links: [{ label: t('الدخول', 'Sign in'), to: '/login' }], topic: 'my_requests' };
   }
   return null;
@@ -1350,10 +1365,10 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const faqItems = ((await siteSetting('faq')).items || []).filter((it) => it.qAr && it.aAr);
   const norm = unDialect(normalizeArabic(text));
   const words = norm.split(' ').filter(Boolean);
-  const tokens = searchTokens(text.replace(METHOD_WORD, ' ').replace(SITE_REF, ' '), 12);
+  const tokens = searchTokens(cleanForMatch(text), 12);
   const role = user?.role || null;
   const base = { chips: [], links: [], companies: [], context: { service: context.service || null, city: context.city || null }, ai: false };
-  const danger = DANGER.test(norm) || DANGER.test(text);
+  const danger = (DANGER.test(norm) || DANGER.test(text)) && !/شكمان|اكزوز|عادم|exhaust/.test(norm); // دخان الشكمان عطل سيارة، مو حريق
   const gas = /(غاز|gas)/i.test(norm) && danger;
   const safety = gas
     ? t('⚠️ سلامتك أول: لا تشغّل ولا تطفّي أي مفتاح كهربا ولا ولّاعة، سكّر محبس الغاز، افتح الشبابيك، واطلع من المكان. لو الريحة قوية اتصل بالدفاع المدني 998.', '⚠️ Safety first: don’t touch any light switch or flame, close the gas valve, open the windows and leave. If the smell is strong, call Civil Defense 998.')
@@ -1423,7 +1438,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const cityWords = new Set(named ? searchTokens(`${named.nameAr} ${named.nameEn}`, 10) : []);
   // مساعد الأعمال: سؤال أو طلب كتابة من شركة/فني («كيف أرسل عرض»، «اكتب لي وصف») عن شغله، مو طلب خدمة
   const bizAsk = (role === 'company' || role === 'staff') && (has(words, [...HOW, ...ASK, 'اكتب', 'اكتبلي', 'write']) || /[?؟]/.test(text));
-  const svc = bizAsk ? null : matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(text.replace(METHOD_WORD, ' ').replace(SITE_REF, ' ')), 12).filter((tok) => !cityWords.has(tok)), idx.services);
+  const svc = bizAsk ? null : matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services, { swap: true });
   const km = matchTopic(kbase.prepared, text, { role });
   // الشركة والفني ما يطلع لهم جواب موجّه للعميل («كيف أطلب عروض أسعار» ≠ «كيف أرسل عرض»)
   const top = ['company', 'staff'].includes(role) ? km.ranked.find((r) => r.topic.aud !== 'customer' && (role === 'staff' || r.topic.aud !== 'staff')) || null : km.best;
