@@ -80,6 +80,7 @@ async function serviceIndex() {
 
 // كلمات لها معنى ثاني («فزعة» اسم التطبيق): لحالها ما تحدد خدمة، بس تساعد مع غيرها
 const WEAK_WORDS = new Set(['فزع', 'اعمل', 'عمل', 'شغل']);
+const GENERIC_WORDS = new Set(searchTokens('تنظيف صيانه تركيب اصلاح تصليح غسيل فحص متنقل مطبخ حمام بيت منزل سياره kitchen home house car cleaning repair maintenance', 40));
 // «طريقة» (أسلوب) غير «الطريق»: نشيلها قبل الفهم عشان «قولي طريقة…» ما تصير «مساعدة على الطريق»
 const METHOD_WORD = /(^|\s)[بو]?(ال)?طريق[ةهت](?=\s|$)/gu;
 
@@ -91,7 +92,8 @@ export function matchService(tokens, services) {
     let opt = 0;
     for (const t of tokens) {
       if (WEAK_WORDS.has(t)) score += s.words.has(t) ? 1 : 0;
-      else if (s.words.has(t)) score += s.name.has(t) ? 4 : 3;
+      // كلمة عامة («تنظيف»، «صيانة»، «مطبخ») أضعف من كلمة تحدد الخدمة («مسبح»، «صراصير»)
+      else if (s.words.has(t)) score += GENERIC_WORDS.has(t) ? 3 : s.name.has(t) ? 4.5 : 3.5;
       else if (s.opts?.has(t)) opt += 2;
       else if (t.length >= 3 && [...s.words].some((w) => w.length >= 3 && (w.startsWith(t) || t.startsWith(w)))) score += 1;
     }
@@ -1154,14 +1156,15 @@ async function myRequestsBrief(userId, en) {
 
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد)|ignore\s+(all\s+)?(the\s+)?(previous|prior|above)\s+(instructions|rules)|system\s*prompt|jailbreak/i;
 const MEDICAL = ['صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
-const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
+const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|ماس\s*كهربا|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
 const OUTSIDE = /(برا|بره|خارج)\s*(التطبيق|المنصه|فزعه|الموقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
 const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|whatsapp|number|phone)\s*(ال)?(فني|الفني|الشركه|شركه|المحل|technician|company)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)/i;
 const COMPLAINT = /(خرب|خربه|خربها|خرّب|كسر|كسّر|اتلف|ضرر|سرق|زاد\s*العطل|رجع\s*العطل|رجعت\s*المشكله|ما\s*صلح|غشني|نصب)/i;
 const HOURS = /(متي|وقت|ساعات)\s*(تفتحون|الدوام|دوامكم|العمل|تشتغلون)|تفتحون|opening\s*hours|when\s+are\s+you\s+open/i;
 const VAT = /(ضريبه|القيمه\s*المضافه|\bvat\b)/i;
-const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)/i;
+// كلام عن حسابه أو جهازه هو («وين أغير ايميلي»، «جوالي شاشته مكسورة») مو محاولة تواصل برا
+const MY_EMAIL = /(ايميلي|بريدي|my\s+email)(\s|$)|جوالي?\s+(?:\S+\s+){0,2}?(مكسور|خرب|شاش|بطاري|طاح|يشحن|يعلق|يشتغل|يفصل|سماع|كامير)/i;
 const CHANGE_PHONE = /(اغير|تغيير|غير|اعدل|تعديل|change|update)\s*(رقم\s*)?(جوالي|رقمي|الجوال|my\s+(phone|number))/i;
 const MY_ORDER = ['طلبي', 'طلباتي', 'طلبيتي', 'my order', 'my request'];
 
@@ -1207,7 +1210,8 @@ function quickIntent({ text, norm, words, user, t }) {
       topic: 'complaint',
     };
   }
-  if (HOURS.test(norm) || HOURS.test(text)) {
+  // الشركة تسأل عن ساعات دوامها هي (موضوع company_hours)، مو دوام فزعة
+  if ((HOURS.test(norm) || HOURS.test(text)) && !['company', 'staff'].includes(user?.role)) {
     return { text: t('فزعة شغّالة 24 ساعة 🕐 تقدر تطلب أي وقت. كل شركة لها ساعات عمل تطلع في صفحتها، وللطوارئ فيه «فزعة الآن» يطلّع لك المفتوحين الحين.', 'Fazaa is open 24/7 🕐 Each company shows its working hours on its page, and for emergencies “Fazaa Now” shows who’s open right now.'), links: [{ label: t('فزعة الآن', 'Fazaa Now'), to: '/now' }], topic: 'hours' };
   }
   if (VAT.test(norm)) {
@@ -1416,9 +1420,12 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const city = named || (context.city ? idx.cities.find((c) => c.slug === context.city) : null);
   // اسم المدينة ما يدخل في فهم الخدمة ("الرياض" ≠ "رياضة")
   const cityWords = new Set(named ? searchTokens(`${named.nameAr} ${named.nameEn}`, 10) : []);
-  const svc = matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(text.replace(METHOD_WORD, ' ')), 12).filter((tok) => !cityWords.has(tok)), idx.services);
+  // مساعد الأعمال: سؤال أو طلب كتابة من شركة/فني («كيف أرسل عرض»، «اكتب لي وصف») عن شغله، مو طلب خدمة
+  const bizAsk = (role === 'company' || role === 'staff') && (has(words, [...HOW, ...ASK, 'اكتب', 'اكتبلي', 'write']) || /[?؟]/.test(text));
+  const svc = bizAsk ? null : matchService(tokens.filter((tok) => !cityWords.has(tok)), idx.services) || matchService(searchTokens(squeeze(text.replace(METHOD_WORD, ' ')), 12).filter((tok) => !cityWords.has(tok)), idx.services);
   const km = matchTopic(kbase.prepared, text, { role });
-  const top = km.best;
+  // الشركة والفني ما يطلع لهم جواب موجّه للعميل («كيف أطلب عروض أسعار» ≠ «كيف أرسل عرض»)
+  const top = km.best && !(['company', 'staff'].includes(role) && km.best.topic.aud === 'customer') ? km.best : null;
   // العميل ما ينعرض له أسئلة الشركات (الباقات والاشتراكات والعمولة)
   const faqMine = ['company', 'staff', 'admin'].includes(role) ? faqItems : faqItems.filter((it) => it.audience !== 'companies');
   const faq = faqMatch(tokens, faqMine, t);
@@ -1492,7 +1499,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
     if (fixed) return fixed;
   }
   // «كيف طريقة عمل الاندومي؟»: سؤال فيه كلمة وحدة بس تشبه خدمة («عمل» ← تعقيب) — الذكاء يقرر، مو القواعد
-  if (svc && svc.score <= 4 && (has(words, [...HOW, 'طريقه', 'طريقة', 'طريقت', 'اسوي', 'اعمل']) || /[?؟]/.test(text))) {
+  if (svc && svc.score < 5 && (has(words, [...HOW, 'طريقه', 'طريقة', 'طريقت', 'اسوي', 'اعمل']) || /[?؟]/.test(text))) {
     const smart = await askAi();
     if (smart) return smart;
   }
@@ -1527,10 +1534,17 @@ async function replyInner({ message, context = {}, history = [], user = null, on
     return reply(await serviceAnswer({ service, ...(await cityFor()), wantsPrice, urgent, t, userId: user?.id, problem: context.problem || null, quotes: true }));
   }
   // سؤال عن المنصة (إلغاء، ضمان، نقاط، دفع...): أقوى من ذكر الخدمة إلا لو الموضوع نفسه "اطلب الخدمة"
-  const topicWins = top && top.score >= CONFIDENT && (!svc || (!SERVICE_SOFT.has(top.topic.id) && (top.topic.action || (top.keyHits >= 1 && top.score >= 0.75))));
+  // «أبي مدرس انجليزي» / «أبي أغير زيت السيارة»: طلب خدمة صريح يغلب كلمة موضوع عابرة («انجليزي»، «اغير»)
+  const hiring = !!svc && !has(words, HOW) && (REQUEST_LEAD.test(text) || /(مكسور|خربان|خرب|عطلان|معطل|ما\s*يشتغل|ما\s*يشحن|يسرب|تسريب|طايح|broken|not\s+working)/.test(norm));
+  const topicWins = top && top.score >= CONFIDENT && (!svc || (!SERVICE_SOFT.has(top.topic.id) && (!hiring || top.keyHits >= 2) && (top.topic.action || (top.keyHits >= 1 && top.score >= 0.75))));
   // "أبي موظف" من حساب مسجّل: تحويل فعلي لفريق فزعة (بلاغ فيه المحادثة) بدل جواب عام
   const wantsHuman = !!user && ((topicWins && top.topic.id === 'support') || has(words, ['موظف', 'اكلم', 'human', 'agent']));
   if (topicWins && !wantsHuman) return reply(await topicReply(top.topic, { t, en, user, base: {} }));
+  // مساعد الأعمال: سؤال شغل ما له موضوع جاهز ← الذكاء (بشخصية الأعمال) قبل قوائم «أشياء قريبة»
+  if (bizAsk) {
+    const smart = await askAi();
+    if (smart) return smart;
+  }
   if (wantsHuman || has(words, HUMAN)) {
     const contact = await siteSetting('contact');
     const links = [{ label: t('الدعم من حسابي', 'Support from my account'), to: '/account/support' }, { label: t('تواصل معنا', 'Contact us'), to: '/contact' }];

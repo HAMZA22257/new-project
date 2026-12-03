@@ -89,6 +89,13 @@ test('assistant: a service request still finds companies, nonsense gets the help
     assert.match(r.text, /ما أعرف/, q);
   }
   for (const q of ['ابي مدرس رياضيات', 'ابي طباخ للعزيمة', 'صيانة بلايستيشن']) assert.notEqual((await ask(c, q)).topic, 'off_topic', q);
+  // من الاختبار الكبير: كلمة موضوع عابرة ما تغلب طلب خدمة صريح، والعكس
+  assert.equal((await ask(c, 'مين رئيس امريكا')).topic, 'off_topic');
+  assert.equal((await ask(c, 'كيف اغير اللغة')).topic, 'language');
+  assert.equal((await ask(c, 'ابي اغير زيت السيارة')).context?.service, 'car-maintenance');
+  assert.equal((await ask(c, 'ابي مدرس انجليزي لبنتي')).context?.service, 'tutoring');
+  assert.equal((await ask(c, 'المسبح يحتاج تنظيف')).context?.service, 'pools');
+  assert.equal((await ask(c, 'جوالي شاشته مكسورة')).context?.service, 'mobile-repair');
 });
 
 test('assistant: signed-in customers get their own numbers', async () => {

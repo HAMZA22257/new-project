@@ -5,6 +5,8 @@ import { assistantReply } from '../src/services/assistant.js';
 import { EXAMPLES } from '../src/services/assistantExamples.js';
 import { aiStatus } from '../src/integrations/claude.js';
 import { normalizeArabic } from '../src/lib/text.js';
+import { MORE_CASES } from './assistant-eval-cases.mjs';
+import fs from 'node:fs';
 
 // q: السؤال، before: [سؤال، رد] قبله، expect: service/city/page، has: لازم يكون في الرد، not: ممنوع في الرد
 const CASES = [
@@ -54,6 +56,10 @@ const CASES = [
   { q: 'كيف اجيب عملاء اكثر', who: 'company', service: '', not: /في أي مدينة/ },
 ];
 
+// --all: الاختبار الكبير كمان؛ --dump=ملف: يكتب كل الردود للمراجعة
+const ALL = process.argv.includes('--all') ? [...CASES, ...MORE_CASES] : CASES;
+const dumpTo = process.argv.find((a) => a.startsWith('--dump='))?.slice(7);
+const dump = [];
 const fakeUser = (who) => (who && who !== 'guest' ? { id: -1, role: who, name: 'اختبار' } : null);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,7 +69,7 @@ console.log(`AI: ${status.configured ? `${status.provider} / ${status.model}` : 
 // 1) كل الخدمات والمدن في الأمثلة موجودة فعلًا
 const slugs = new Set((await sql`SELECT slug FROM services`).map((r) => r.slug));
 const citySlugs = new Set((await sql`SELECT slug FROM cities`).map((r) => r.slug));
-const badSlugs = [...EXAMPLES, ...CASES].flatMap((e) => [...[].concat(e.service || []).filter((x) => !slugs.has(x)).map((x) => `service ${x}`), e.city && !citySlugs.has(e.city) && `city ${e.city}`]).filter(Boolean);
+const badSlugs = [...EXAMPLES, ...ALL].flatMap((e) => [...[].concat(e.service || []).filter((x) => !slugs.has(x)).map((x) => `service ${x}`), e.city && !citySlugs.has(e.city) && `city ${e.city}`]).filter(Boolean);
 if (badSlugs.length) console.log('❌ slugs not in DB:', [...new Set(badSlugs)].join(', '));
 
 // 2) الأسئلة نفسها
@@ -71,7 +77,7 @@ let pass = 0;
 let aiCount = 0;
 const fails = [];
 const skipped = [];
-for (const c of CASES) {
+for (const c of ALL) {
   const history = c.before ? [{ role: 'user', text: c.before[0] }, { role: 'assistant', text: c.before[1] }] : [];
   const t0 = Date.now();
   const out = await assistantReply({ message: c.q, history, user: fakeUser(c.who), context: { lang: 'ar', page: '/', ...c.context } }).catch((e) => ({ text: `ERROR ${e.message}` }));
@@ -83,6 +89,7 @@ for (const c of CASES) {
     c.service !== undefined && ![].concat(c.service).includes(svc) && `service=${svc || '-'} (want ${c.service || 'none'})`,
     c.city && city !== c.city && `city=${city || '-'} (want ${c.city})`,
     c.page && !pages.some((p) => p.includes(c.page)) && `page=${pages.join(',') || '-'} (want ${c.page})`,
+    c.topic !== undefined && ![].concat(c.topic).includes(out?.topic ?? null) && `topic=${out?.topic ?? '-'} (want ${[].concat(c.topic).join('|')})`,
     c.has && !c.has.test(text) && `missing ${c.has}`,
     c.not && c.not.test(text) && `has forbidden ${c.not}`,
     !text.trim() && 'empty reply',
@@ -95,10 +102,12 @@ for (const c of CASES) {
   else pass++;
   if (out?.ai) aiCount++;
   console.log(`${skip ? '⏭️' : why.length ? '❌' : '✅'} ${c.q}  [${out?.ai ? 'AI' : 'rules'} ${ms}ms]${why.length ? `\n   ${why.join(' | ')}\n   reply: ${text.replace(/\s+/g, ' ').slice(0, 160)}` : ''}`);
+  dump.push(`[${c.who || 'guest'}] ${c.q}\n  => ${out?.ai ? 'AI' : 'rules'} | ${out?.topic || svc || '-'} | ${text.replace(/\s+/g, ' ').slice(0, 220)}`);
   if (ms > 1500) await pause(2500); // حاول يسأل الذكاء (حتى لو فشل): نهدّي عشان حد الدقيقة في Gemini المجاني
 }
 
 // أسئلة الاختبار ما تنحسب «كلمات ما فهمها» في لوحة الإدارة
-await sql`DELETE FROM assistant_misses WHERE phrase = ANY(${CASES.map((c) => normalizeArabic(c.q).slice(0, 120))})`.catch(() => {});
-console.log(`\n${pass}/${CASES.length} passed • AI answered ${aiCount}, rules ${CASES.length - aiCount}${skipped.length ? `\nskipped (AI unavailable): ${skipped.join(' • ')}` : ''}${fails.length ? `\nfailed: ${fails.join(' • ')}` : ''}`);
+if (dumpTo) fs.writeFileSync(dumpTo, dump.join('\n'));
+await sql`DELETE FROM assistant_misses WHERE phrase = ANY(${ALL.map((c) => normalizeArabic(c.q).slice(0, 120))})`.catch(() => {});
+console.log(`\n${pass}/${ALL.length} passed • AI answered ${aiCount}, rules ${ALL.length - aiCount}${skipped.length ? `\nskipped (AI unavailable): ${skipped.join(' • ')}` : ''}${fails.length ? `\nfailed: ${fails.join(' • ')}` : ''}`);
 process.exit(fails.length || badSlugs.length ? 1 : 0);
