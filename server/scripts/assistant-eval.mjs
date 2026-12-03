@@ -9,6 +9,7 @@ import { MORE_CASES } from './assistant-eval-cases.mjs';
 import { BIG_CASES } from './assistant-eval-cases2.mjs';
 import { NEW_CASES } from './assistant-eval-cases3.mjs';
 import { FRESH_CASES } from './assistant-eval-cases4.mjs';
+import { THOUSAND } from './assistant-eval-1000.mjs';
 import { config } from '../src/config.js';
 import fs from 'node:fs';
 
@@ -63,7 +64,7 @@ const CASES = [
 // --all: الاختبار الكبير كمان؛ --dump=ملف: يكتب كل الردود للمراجعة
 // --big: كل البنك (400+ سؤال)؛ --rules: بدون الذكاء (يقيس القواعد لحالها)؛ --quiet: يطبع الفاشل بس
 const arg = (x) => process.argv.includes(x);
-const ALL = arg('--fresh') ? FRESH_CASES : arg('--new') ? NEW_CASES : arg('--big') ? [...CASES, ...MORE_CASES, ...BIG_CASES] : arg('--all') ? [...CASES, ...MORE_CASES] : CASES;
+const ALL = arg('--1000') ? THOUSAND : arg('--fresh') ? FRESH_CASES : arg('--new') ? NEW_CASES : arg('--big') ? [...CASES, ...MORE_CASES, ...BIG_CASES] : arg('--all') ? [...CASES, ...MORE_CASES] : CASES;
 if (arg('--rules')) { config.ai.apiKey = ''; config.ai.free.apiKey = ''; }
 const quiet = arg('--quiet');
 const dumpTo = process.argv.find((a) => a.startsWith('--dump='))?.slice(7);
