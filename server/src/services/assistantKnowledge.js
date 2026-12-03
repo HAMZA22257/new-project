@@ -503,7 +503,7 @@ export function knowledge(f = {}) {
       id: 'support', cat: 'account', aud: 'all', action: true,
       q: ['ابي ابلغ عن فني', 'ما احد يرد علي', 'ابي اكلم احد من فزعة', 'ابي اتواصل معكم', 'كيف اتواصل مع فزعة', 'ابي اشتكي على فني', 'ابي اقدم شكوى', 'ابي اكلم الدعم', 'خدمة العملاء', 'ابي موظف', 'تواصل معكم', 'رقم فزعة'],
       qEn: ['contact support', 'talk to a human', 'customer service'],
-      keys: ['ابلغ عن', 'يرد علي', 'اكلم احد', 'اتواصل معكم', 'اشتكي', 'شكوي', 'الدعم', 'دعم', 'موظف', 'خدمه العملاء', 'support', 'human', 'agent'],
+      keys: ['ابلغ عن', 'يرد علي', 'اكلم احد', 'اكلم خدمه', 'اتواصل معكم', 'اشتكي', 'شكوي', 'الدعم', 'دعم', 'موظف', 'خدمه العملاء', 'support', 'human', 'agent'],
       a: ['أكيد 🙋 اكتب لنا من «الدعم» في حسابك ونرد عليك في نفس المكان وبالإيميل — أو من صفحة «تواصل معنا».', 'Sure 🙋 Write to us from Support in your account and we reply there and by email — or use the contact page.'],
       links: [{ l: ['الدعم', 'Support'], to: '/account/support' }, { l: ['تواصل معنا', 'Contact us'], to: '/contact' }],
       rel: ['pay_issue'],

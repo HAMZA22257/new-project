@@ -11,3 +11,12 @@ UPDATE services SET keywords = keywords || ' يتابعه', search_text = search
 UPDATE services SET keywords = keywords || ' يعتني', search_text = search_text || ' يعتني' WHERE slug = 'pet-care' AND ' ' || keywords || ' ' NOT LIKE '% يعتني %';
 UPDATE services SET keywords = keywords || ' بطريه', search_text = search_text || ' بطريه' WHERE slug = 'car-electric' AND ' ' || keywords || ' ' NOT LIKE '% بطريه %';
 UPDATE services SET keywords = keywords || ' صدام', search_text = search_text || ' صدام' WHERE slug = 'body-paint' AND ' ' || keywords || ' ' NOT LIKE '% صدام %';
+
+-- جولة التصليح سؤال سؤال: كلمات ناقصة («خلاط»، «ترمش»، «ترسبات»…) و«طرد» للتوصيل مو للحشرات
+UPDATE services SET keywords = keywords || ' ترمش', search_text = search_text || ' ترمش' WHERE slug = 'electricity' AND ' ' || keywords || ' ' NOT LIKE '% ترمش %';
+UPDATE services SET keywords = keywords || ' تعبئه', search_text = search_text || ' تعبئه' WHERE slug = 'car-ac' AND ' ' || keywords || ' ' NOT LIKE '% تعبئه %';
+UPDATE services SET keywords = keywords || ' ترسبات', search_text = search_text || ' ترسبات' WHERE slug = 'tank-cleaning' AND ' ' || keywords || ' ' NOT LIKE '% ترسبات %';
+UPDATE services SET keywords = keywords || ' خلاط', search_text = search_text || ' خلاط' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% خلاط %';
+UPDATE services SET keywords = keywords || ' طرد', search_text = search_text || ' طرد' WHERE slug = 'courier' AND ' ' || keywords || ' ' NOT LIKE '% طرد %';
+UPDATE services SET keywords = keywords || ' تركيب', search_text = search_text || ' تركيب' WHERE slug = 'aluminum-glass' AND ' ' || keywords || ' ' NOT LIKE '% تركيب %';
+UPDATE services SET keywords = trim(regexp_replace(' ' || keywords || ' ', ' طرد ', ' ', 'g')), search_text = trim(regexp_replace(' ' || search_text || ' ', ' طرد ', ' ', 'g')) WHERE slug = 'pest-control';

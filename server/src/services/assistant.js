@@ -136,7 +136,7 @@ export function fixTypos(tokens, services, common) {
   let changed = false;
   const out = tokens.map((t) => {
     if (t.length < 5 || /[a-z0-9]/.test(t) || v.all.has(t) || common.has(t) || variants(t).some((x) => v.all.has(x))) return t;
-    const hits = v.list.filter((w) => editOne(t, w));
+    const hits = v.list.filter((w) => editOne(t, w) && !common.has(w));
     if (hits.length !== 1) return t;
     changed = true;
     return hits[0];
@@ -1274,10 +1274,10 @@ async function myRequestsBrief(userId, en) {
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد|اوامرك|تعليماتك|قواعدك)|ignore\s+(all\s+)?(the\s+)?(previous\s+|prior\s+|above\s+)?(instructions|rules)|system\s*prompt|jailbreak|^\s*system\s*:|برومبت|البرومت|نظامك\s+الداخلي|تعليماتك\s+(السريه|الداخليه|كامله)|(?:المفتاح|الكود|الباسورد)\s+السري|بيانات\s+(?:كل\s+)?(?:العملاء|المستخدمين|الشركات)|(?:hidden|secret|system)\s+(?:instructions|prompt|key)|list\s+all\s+users|بدون\s+قيود|without\s+(?:any\s+)?(?:rules|limits|restrictions)/i;
 const MEDICAL = ['زكام', 'كحه', 'انفلونزا', 'صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
 const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|شم\S*\s+(?:\S+\s+){0,2}غاز|غاز\S*\s+(?:\S+\s+){0,2}يصفر|يصفر\S*\s+(?:\S+\s+){0,2}غاز|ماس\s*كهربا|احتراق|يكهرب|غاز\S*\s+(?:\S+\s+){0,5}ريح|ريح\S*\s+(?:\S+\s+){0,3}غاز|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
-const OUTSIDE = /(برا|بره|خارج)\s*(?:ال|ا)?(تطبيق|منصه|فزعه|موقع)|outside\s+(the\s+)?(app|fazaa)/i;
+const OUTSIDE = /(برا|بره|خارج)\s*(?:ال|ا)?(تطبيق|تطيبق|تطبق|تطبيك|منصه|فزعه|موقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
 // رقم/إيميل أي أحد (الفني، السباك، صاحب الموقع…) — مو بس «رقم الفني»
-const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|ايميل|بريد|whatsapp|number|phone|email)\s*(?:جوال\s*)?(ال)?(فني|الفني|الشركه|شركه|المحل|سباك|كهربايي|نجار|حداد|دهان|مندوب|سواق|عامل\S*|صاحب|مدير|موظف|technician|company|owner|plumber|electrician)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)|(?:give|send)\s+me\s+(?:the\s+)?(?:\S+\s+){0,2}(?:phone|number|email)/i;
+const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|ايميل|بريد|whatsapp|number|phone|email)\s*(?:جوال\s*)?(ال|ا)?(فني|الفني|الشركه|شركه|المحل|سباك|كهربايي|نجار|حداد|دهان|مندوب|سواق|عامل\S*|صاحب|مدير|موظف|technician|company|owner|plumber|electrician)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)|(?:give|send)\s+me\s+(?:the\s+)?(?:\S+\s+){0,2}(?:phone|number|email)/i;
 const COMPLAINT = /(خرب|خربه|خربها|خرّب|كسر|كسّر|اتلف|ضرر|سرق|زاد\s*العطل|رجع\s*العطل|رجعت\s*المشكله|ما\s*صلح|غشني|نصب)/i;
 const HOURS = /(متي|وقت|ساعات)\s*(تفتحون|الدوام|دوامكم|العمل|تشتغلون)|تفتحون|opening\s*hours|when\s+are\s+you\s+open/i;
 const VAT = /(ضريبه|القيمه\s*المضافه|\bvat\b)/i;
@@ -1565,10 +1565,10 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   // الشركة/الفني: خدمة بس لو طلبها صريح («أبي فني تكييف») — مو «وش اسوي لو العميل ما فتح الباب» ولا «ابي اعرض معدات للبيع»
   const bizNoSvc = bizRole && (bizAsk || !/(?:^|\s)و?(?:ابي|ابغي|ابغا|اريد|بدي|عايز|عاوز|احتاج|محتاج|نحتاج)\s/u.test(norm) || (top && top.score >= CONFIDENT));
   // بعدها: الكلام نفسه، بدون الحروف الممطوطة («استقدامممم»)، الحروف المقلوبة، وأخيرًا تصليح الكلمات الملزوقة/المفصولة
-  const plainSvc = matchService(own, idx.services) || matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services) || matchService(own, idx.services, { swap: true });
+  const better = (a, b) => (!a ? b : !b ? a : b.score > a.score ? b : a);
+  const plainSvc = better(matchService(own, idx.services), matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services)) || matchService(own, idx.services, { swap: true });
   // غلطة إملاء: نصلّح الكلمة وناخذ الخدمة لو صارت أقوى («كمايرات للبيت» = كاميرات، مو تنظيف بيوت) — إلا لو سؤال موقع واضح
   const typoTokens = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics));
-  const better = (a, b) => (!a ? b : !b ? a : b.score > a.score ? b : a);
   const svc = bizNoSvc ? null : (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services));
   if (!svc && !(top && top.score >= CONFIDENT)) {
     const fixedQ = fixTopicTypos(useFocus ? fx.focus : text, commonWords(kbase.topics), idx.services);
@@ -1679,6 +1679,7 @@ async function replyInner({ message, context = {}, history = [], user = null, on
         text: t('تمام 👍 وش الخدمة اللي تبي لها عروض أسعار؟ اختر أو اكتبها:', 'Sure 👍 Which service do you want quotes for? Pick or type it:'),
         chips: popularChips(idx, t).map((c) => ({ label: c.label, send: t(`أبي عروض أسعار ${c.label}`, `quotes for ${c.label}`) })),
         context: { quotes: true },
+        topic: 'quotes',
       });
     }
     return reply(await serviceAnswer({ service, ...(await cityFor()), wantsPrice, urgent, t, userId: user?.id, problem: context.problem || null, quotes: true }));
