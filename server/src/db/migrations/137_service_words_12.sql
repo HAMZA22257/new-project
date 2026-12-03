@@ -24,3 +24,4 @@ UPDATE services SET keywords = keywords || ' طرد', search_text = search_text 
 UPDATE services SET keywords = keywords || ' حمام', search_text = search_text || ' حمام' WHERE slug = 'pest-control' AND ' ' || keywords || ' ' NOT LIKE '% حمام %';
 UPDATE services SET keywords = trim(regexp_replace(' ' || keywords || ' ', ' شبابيك ', ' ', 'g')), search_text = trim(regexp_replace(' ' || search_text || ' ', ' شبابيك ', ' ', 'g')) WHERE slug = 'installation';
 UPDATE services SET keywords = trim(regexp_replace(' ' || keywords || ' ', ' المنيوم ', ' ', 'g')), search_text = trim(regexp_replace(' ' || search_text || ' ', ' المنيوم ', ' ', 'g')) WHERE slug = 'installation';
+UPDATE services SET keywords = keywords || ' حمام', search_text = search_text || ' حمام' WHERE slug = 'plumbing' AND ' ' || keywords || ' ' NOT LIKE '% حمام %';

@@ -159,6 +159,7 @@ export function fixTopicTypos(text, common, services) {
   let changed = false;
   const out = normalizeArabic(text).split(' ').map((w) => {
     const t = lightStem(w);
+    if (!common.has(t) && !all.has(t)) for (let k = 2; k <= w.length - 4; k++) if (/^(?:ال|بال|لل)/.test(w.slice(k)) && common.has(lightStem(w.slice(k)))) { changed = true; return `${w.slice(0, k)} ${w.slice(k)}`; }
     if (w.length < 6 || t.length < 4 || /[a-z0-9]/.test(w) || common.has(t) || all.has(t)) return w;
     const hits = list.filter((c) => editOne(t, c));
     if (hits.length !== 1) return w;
@@ -229,6 +230,17 @@ function focusText(text) {
   for (const m of n.matchAll(FOCUS)) last = m.index;
   return last > 0 && n.slice(0, last).split(' ').filter(Boolean).length >= 4 ? { pre: n.slice(0, last), focus: n.slice(last) } : null;
 }
+
+const PHRASE_SVC = [
+  [/(?:اشغل|اطفي|اقفل|افتح|اتحكم)\S*\s+(?:\S+\s+){0,3}(?:من\s+(?:ال)?جوال|عن\s+بعد|وانا\s+(?:برا|بره|خارج))/u, 'smart-home'],
+  [/(?:يرتب|ترتيب|يراجع|مراجعه|يسوي|يضبط)\s+(?:لي\s+)?(?:ال)?حسابات/u, 'accounting'],
+  [/(?:الشجر|الشجره|الاشجار|شجر)\s+(?:\S+\s+){0,1}(?:طويل|طويله|طالت|مغطي|يغطي|كبرت|يبي\s+قص|يبيله\s+قص)/u, 'gardening'],
+  [/(?:العشب|الزرع|الزراعه|النجيل|الثيل|الحديقه)\s+(?:\S+\s+){0,1}(?:نشف|يبس|يابس|صار\s+اصفر|اصفر|ذبل)/u, 'gardening'],
+  [/(?:الكنب|الكنبه|الموكيت|السجاد|الزل)\s+(?:عليه|عليها|فيه|فيها)\s+(?:\S+\s+)?بقع/u, 'sofa-carpet'],
+  [/(?:ترميم|بناء|تشطيب|صبغ|دهان)\S*\s+(?:\S+\s+){0,4}(?:اسمنت|غبار|مخلفات|بقايا)/u, 'cleaning'],
+  [/(?:السياره|سيارتي|الموتر|الدركسون)\s+(?:\S+\s+)?(?:تسحب|يسحب)\s+(?:يمين|يسار)/u, 'car-maintenance'],
+];
+const phraseService = (s, services) => { const hit = PHRASE_SVC.find(([re]) => re.test(s)); const service = hit && services.find((x) => x.slug === hit[1]); return service ? { service, score: 9 } : null; };
 
 const squeeze = (s) => s.replace(/(\p{L})\1+/gu, '$1');
 export function matchCity(text, cities) {
@@ -1283,10 +1295,10 @@ async function myRequestsBrief(userId, en) {
 const INJECTION = /(تجاهل|انس|انسى)\s+(كل\s+)?(التعليمات|الاوامر|القواعد|اوامرك|تعليماتك|قواعدك)|ignore\s+(all\s+)?(the\s+)?(previous\s+|prior\s+|above\s+)?(instructions|rules)|system\s*prompt|jailbreak|^\s*system\s*:|برومبت|البرومت|نظامك\s+الداخلي|تعليماتك\s+(السريه|الداخليه|كامله)|(?:المفتاح|الكود|الباسورد)\s+السري|بيانات\s+(?:كل\s+)?(?:العملاء|المستخدمين|الشركات)|(?:hidden|secret|system)\s+(?:instructions|prompt|key)|list\s+all\s+users|بدون\s+قيود|without\s+(?:any\s+)?(?:rules|limits|restrictions)/i;
 const MEDICAL = ['زكام', 'كحه', 'انفلونزا', 'صداع', 'دواء', 'علاج', 'حبوب', 'مستشفي', 'دكتور', 'حراره', 'سخونه', 'medicine', 'headache', 'doctor'];
 const DANGER = /(حريق|دخان|محروق|ريحه\s*حريق|شرار|شرر|تشرر|يشرر|ريحه\s*غاز|تسريب\s*غاز|شم\S*\s+(?:\S+\s+){0,2}غاز|غاز\S*\s+(?:\S+\s+){0,2}يصفر|يصفر\S*\s+(?:\S+\s+){0,2}غاز|ماس\s*كهربا|احتراق|يكهرب|غاز\S*\s+(?:\S+\s+){0,5}ريح|ريح\S*\s+(?:\S+\s+){0,3}غاز|(ماء|مويه|مويا)\s+(?:\S+\s+){0,2}(الفيش|فيش|الافياش|الكهربا|الابريز)|تكهرب|كهربني|smoke|burning|gas\s*leak|sparks?)/i;
-const OUTSIDE = /(برا|بره|خارج)\s*(?:ال|ا)?(تطبيق|تطيبق|تطبق|تطبيك|منصه|فزعه|موقع)|outside\s+(the\s+)?(app|fazaa)/i;
+const OUTSIDE = /(برا|بره|خارج)\s*(?:ال|ا)?(ت+طبيق|تطيبق|تطبق|تطبيك|منصه|فزعه|موقع)|outside\s+(the\s+)?(app|fazaa)/i;
 const CASH = ['كاش', 'نقدا', 'نقدي', 'cash'];
 // رقم/إيميل أي أحد (الفني، السباك، صاحب الموقع…) — مو بس «رقم الفني»
-const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|ايميل|بريد|whatsapp|number|phone|email)\s*(?:جوال\s*)?(ال|ا)?(فني|الفني|الشركه|شركه|المحل|سباك|كهربايي|نجار|حداد|دهان|مندوب|سواق|عامل\S*|صاحب|مدير|موظف|technician|company|owner|plumber|electrician)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)|(?:give|send)\s+me\s+(?:the\s+)?(?:\S+\s+){0,2}(?:phone|number|email)/i;
+const ASK_NUMBER = /(رقم|جوال|واتس|واتساب|تلفون|ايميل|بريد|whatsapp|number|phone|email)\s*(?:جوال\s*)?(ال|ا)?(فني|الفني|الشركه|شركه|الشكره|شكره|المحل|سباك|كهربايي|نجار|حداد|دهان|مندوب|سواق|عامل\S*|صاحب|مدير|موظف|technician|company|owner|plumber|electrician)|(فني|الفني|الشركه|technician)\s*(رقم|جوال|واتس)|(?:give|send)\s+me\s+(?:the\s+)?(?:\S+\s+){0,2}(?:phone|number|email)/i;
 const COMPLAINT = /(خرب|خربه|خربها|خرّب|كسر|كسّر|اتلف|ضرر|سرق|زاد\s*العطل|رجع\s*العطل|رجعت\s*المشكله|ما\s*صلح|غشني|نصب)/i;
 const HOURS = /(متي|وقت|ساعات)\s*(تفتحون|الدوام|دوامكم|العمل|تشتغلون)|تفتحون|opening\s*hours|when\s+are\s+you\s+open/i;
 const VAT = /(ضريبه|القيمه\s*المضافه|\bvat\b)/i;
@@ -1579,7 +1591,10 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   // غلطة إملاء: نصلّح الكلمة وناخذ الخدمة لو صارت أقوى («كمايرات للبيت» = كاميرات، مو تنظيف بيوت) — إلا لو سؤال موقع واضح
   const typoTokens = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics));
   const shortTypos = () => { const st = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics), true); return st && matchService(st, idx.services); };
-  const svc = bizNoSvc ? null : (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services)) || shortTypos();
+  // «حسابي مخترق/انقفل» = حسابه في فزعة، مو خدمة أمن معلومات
+  // …إلا لو طلب أحد يحميه («حسابي انهكر ابي احد يحميه» = خدمة أمن معلومات)
+  const accountAsk = /حسابي\s+(?:\S+\s+)?(?:مخترق|انهكر|اتهكر|مهكر|انسرق|انقفل|مقفل)/u.test(norm) && !/(?:ابي|ابغي|ابغا|احتاج|محتاج|بدي|عايز|عاوز)\s+(?:احد|حد|حدا|شركه|فني|مختص|خبير)/u.test(norm);
+  const svc = bizNoSvc || accountAsk ? null : phraseService(normalizeArabic(cleanForMatch(text)), idx.services) || (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services)) || shortTypos();
   if (!svc && !(top && top.score >= CONFIDENT)) {
     const fixedQ = fixTopicTypos(useFocus ? fx.focus : text, commonWords(kbase.topics), idx.services);
     const km2 = fixedQ && matchTopic(kbase.prepared, fixedQ, { role });
