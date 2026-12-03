@@ -116,27 +116,36 @@ function variants(t) {
   }
   return out.filter((v) => v.length >= 3 && v !== t);
 }
+// حروف جنب بعض في كيبورد الجوال العربي، أو بنفس الصوت («مكيغات» = مكيفات، «حلافة» = حلاقة)
+const KB = ['ضصثقفغعهخحجد', 'شسيبلاتنمكط', 'ئءؤرىةوزظ'];
+const NEAR = new Map();
+const link = (x, y) => { for (const [p, q] of [[x, y], [y, x]]) NEAR.set(p, (NEAR.get(p) || new Set()).add(q)); };
+KB.forEach((row, r) => [...row].forEach((ch, i) => { for (const n of [row[i + 1], KB[r + 1]?.[i]]) if (n) link(ch, n); }));
+for (const [x, y] of [['ذ', 'ز'], ['ث', 'س'], ['ص', 'س'], ['ض', 'ظ'], ['ط', 'ت'], ['ه', 'ح'], ['ق', 'ك'], ['ز', 'ظ'], ['د', 'ض']]) link(x, y);
 // غلطة حرف واحد: ناقص/زايد/غلط/حرفين مقلوبين («كهبا»، «توصبل»، «كمايرات»)
-export function editOne(a, b) {
+// strict (للكلمات القصيرة): الحرف الأول صح، والحرف الغلط جنب الصح في الكيبورد — «المغرب» ≠ «مدرب»، «رخيص» ≠ «ترخيص»
+export function editOne(a, b, strict = false) {
   if (a === b || Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  if (strict && i === 0) return false;
+  if (a.length === b.length) return (a.slice(i + 1) === b.slice(i + 1) && (!strict || !!NEAR.get(a[i])?.has(b[i]))) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 // يصلّح الكلمة الغلط لكلمة خدمة وحدة بس (لو تحتمل كلمتين نتركها)، والكلمات العادية المعروفة ما نلمسها
 const TYPO_VOCAB = new WeakMap();
-export function fixTypos(tokens, services, common) {
+// short: كمان الكلمات القصيرة (٤ حروف) — بس لو ما فهمنا أي خدمة غيرها («تبرد»، «رخيص» كلام صحيح)
+export function fixTypos(tokens, services, common, short = false) {
   let v = TYPO_VOCAB.get(services);
   if (!v) {
     const all = new Set(services.flatMap((s) => [...s.words]));
-    v = { all, list: [...all].filter((w) => w.length >= 5 && !WEAK_WORDS.has(w) && !GENERIC_WORDS.has(w) && !/[a-z0-9]/.test(w)) };
+    v = { all, list: [...all].filter((w) => w.length >= 4 && !WEAK_WORDS.has(w) && !GENERIC_WORDS.has(w) && !/[a-z0-9]/.test(w)) };
     TYPO_VOCAB.set(services, v);
   }
   let changed = false;
   const out = tokens.map((t) => {
-    if (t.length < 5 || /[a-z0-9]/.test(t) || v.all.has(t) || common.has(t) || variants(t).some((x) => v.all.has(x))) return t;
-    const hits = v.list.filter((w) => editOne(t, w) && !common.has(w));
+    if (t.length < (short ? 4 : 5) || /[a-z0-9]/.test(t) || v.all.has(t) || common.has(t) || variants(t).some((x) => v.all.has(x))) return t;
+    const hits = v.list.filter((w) => (short || w.length >= 5) && editOne(t, w, t.length < 5 || w.length < 5) && !common.has(w));
     if (hits.length !== 1) return t;
     changed = true;
     return hits[0];
@@ -1569,7 +1578,8 @@ async function replyInner({ message, context = {}, history = [], user = null, on
   const plainSvc = better(matchService(own, idx.services), matchService(searchTokens(squeeze(cleanForMatch(text)), 12).filter((tok) => !cityWords.has(tok)), idx.services)) || matchService(own, idx.services, { swap: true });
   // غلطة إملاء: نصلّح الكلمة وناخذ الخدمة لو صارت أقوى («كمايرات للبيت» = كاميرات، مو تنظيف بيوت) — إلا لو سؤال موقع واضح
   const typoTokens = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics));
-  const svc = bizNoSvc ? null : (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services));
+  const shortTypos = () => { const st = !(top && top.score >= CONFIDENT) && fixTypos(fixedTokens || own, idx.services, commonWords(kbase.topics), true); return st && matchService(st, idx.services); };
+  const svc = bizNoSvc ? null : (useFocus && focusSvc) || better(better(plainSvc, fixedTokens && matchService(fixedTokens, idx.services)), typoTokens && matchService(typoTokens, idx.services)) || shortTypos();
   if (!svc && !(top && top.score >= CONFIDENT)) {
     const fixedQ = fixTopicTypos(useFocus ? fx.focus : text, commonWords(kbase.topics), idx.services);
     const km2 = fixedQ && matchTopic(kbase.prepared, fixedQ, { role });
