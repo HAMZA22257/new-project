@@ -17,7 +17,7 @@ const CATALOG = [
     services: [
       { slug: 'electricity', name_ar: 'كهرباء', name_en: 'Electrical', icon: 'zap', keywords: 'كهربائي كهربا فيش افياش اناره لمبات قاطع تمديدات electrician',
         types: [['تمديدات كهربائية', 'Wiring'], ['إصلاح أعطال', 'Fault repair'], ['تركيب إنارة', 'Lighting installation'], ['لوحات وقواطع', 'Panels & breakers']] },
-      { slug: 'plumbing', name_ar: 'سباكة', name_en: 'Plumbing', icon: 'droplets', keywords: 'سباك تسريب تسرب مويه ماء مواسير حنفيه سخان مجاري plumber',
+      { slug: 'plumbing', name_ar: 'سباكة', name_en: 'Plumbing', icon: 'droplets', keywords: 'سباك تسريب تسرب مويه ماء مواسير حنفيه سخان مجاري plumber sink clogged clog drain blocked toilet pipe leak leaking faucet tap مغسله مسدود مسدوده انسداد سيفون شطاف بلاعه',
         types: [['كشف تسربات', 'Leak detection'], ['صيانة سباكة', 'Plumbing repair'], ['تركيب أدوات صحية', 'Fixture installation'], ['تسليك مجاري', 'Drain cleaning'], ['سخانات', 'Water heaters']] },
       { slug: 'ac', name_ar: 'تكييف', name_en: 'Air conditioning', icon: 'snowflake', keywords: 'مكيف مكيفات تكييف سبليت شباك مركزي مخفي فريون تبريد يبرد ac',
         types: [['صيانة', 'Maintenance'], ['تنظيف', 'Cleaning'], ['تركيب', 'Installation'], ['فك وتركيب', 'Removal & reinstall'], ['تعبئة فريون', 'Freon refill'], ['إصلاح عطل', 'Fault repair']] },
@@ -85,7 +85,7 @@ const CATALOG = [
     services: [
       { slug: 'contracting', name_ar: 'مقاولات', name_en: 'Contracting', icon: 'hard-hat', keywords: 'مقاول بناء ترميم عظم ملحق',
         types: [['بناء', 'Building'], ['ترميم', 'Renovation'], ['ملاحق', 'Annexes']] },
-      { slug: 'painting', name_ar: 'دهانات', name_en: 'Painting', icon: 'paint-roller', keywords: 'دهان صباغ بويه ورق جدران',
+      { slug: 'painting', name_ar: 'دهانات', name_en: 'Painting', icon: 'paint-roller', keywords: 'دهان صباغ بويه ورق جدران ادهن ادهنها دهن اصبغ صبغ',
         types: [['دهان داخلي', 'Interior'], ['دهان خارجي', 'Exterior'], ['ورق جدران', 'Wallpaper']] },
       { slug: 'finishing', name_ar: 'تشطيبات', name_en: 'Finishing', icon: 'layers', keywords: 'جبس بلاط سيراميك رخام ديكور تشطيب',
         types: [['جبس', 'Gypsum'], ['بلاط وسيراميك', 'Tiles'], ['أرضيات', 'Flooring']] },
@@ -168,7 +168,7 @@ const CATALOG = [
         types: [['تنظيف عام', 'General cleaning'], ['تنظيف بعد الترميم', 'Post-renovation'], ['تنظيف عميق', 'Deep cleaning']] },
       { slug: 'sofa-carpet', name_ar: 'تنظيف كنب وسجاد', name_en: 'Sofa & carpet cleaning', icon: 'sofa', keywords: 'كنب سجاد موكيت مجالس غسيل',
         types: [['كنب', 'Sofas'], ['سجاد وموكيت', 'Carpets'], ['مجالس', 'Majlis']] },
-      { slug: 'tank-cleaning', name_ar: 'تنظيف خزانات', name_en: 'Water tank cleaning', icon: 'container', keywords: 'خزان خزانات تعقيم مياه',
+      { slug: 'tank-cleaning', name_ar: 'تنظيف خزانات', name_en: 'Water tank cleaning', icon: 'container', keywords: 'خزان خزانات تعقيم مياه تانكي ينظفه ينظفها تنظيفه',
         types: [['خزانات علوية', 'Rooftop tanks'], ['خزانات أرضية', 'Underground tanks'], ['تعقيم', 'Sterilization']] },
       { slug: 'facade-cleaning', name_ar: 'تنظيف واجهات', name_en: 'Facade cleaning', icon: 'building', keywords: 'واجهات زجاج مباني شركات',
         types: [['واجهات زجاجية', 'Glass facades'], ['واجهات حجر', 'Stone facades']] },

@@ -177,6 +177,8 @@ export default function Assistant({ open, onClose, initialMessage }) {
   });
   // وش يقدر المساعد يسوي على السيرفر: يفهم الصور / البصمات (لو المفاتيح مضافة)
   const [abilities, setAbilities] = useState({ photo: false, voice: false });
+  // الشركة والفني: «مساعد الأعمال» (تعليمات ومحادثات خاصة بشغلهم في الخادم)
+  const title = user?.role === 'company' || user?.role === 'staff' ? tr('مساعد الأعمال', 'Business assistant') : tr('مساعد فزعة', 'Fazaa assistant');
   const botSays = (msg) => setMessages((list) => [...list, { id: Date.now(), role: 'bot', text: msg, error: true }]);
   // البصمة (مثل الواتساب): تسجّل براحتك ← أرسل ← المساعد يفهمها ويرد. بدونها: المتصفح يكتب كلامك (كروم/سفاري)
   const recorder = useVoiceRecorder({ onError: () => botSays(tr('ما قدرت أفتح المايك 🎤 اسمح للموقع يستخدم المايك من إعدادات المتصفح وجرّب مرة ثانية.', 'I couldn’t open the mic 🎤 Allow microphone access in your browser settings and try again.')) });
@@ -341,7 +343,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
     <div
       role="dialog"
       aria-modal="false"
-      aria-label={tr('مساعد فزعة', 'Fazaa assistant')}
+      aria-label={title}
       // سحب صورة وإفلاتها على المحادثة
       onDragOver={(e) => abilities.photo && e.dataTransfer.types.includes('Files') && e.preventDefault()}
       onDrop={(e) => {
@@ -361,7 +363,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
           <span className="absolute -bottom-0.5 -end-0.5 size-3 rounded-full bg-emerald-400 ring-2 ring-white" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-bold">{tr('مساعد فزعة', 'Fazaa assistant')}</p>
+          <p className="font-bold">{title}</p>
           <p className="truncate text-xs text-slate-600">{tr('اسألني عن أي شي في المنصة — أرد على طول', 'Ask me anything about Fazaa — instant answers')}</p>
         </div>
         <Link to="/help" onClick={closeOnMobile} className="hidden rounded-full p-2 text-slate-500 hover:bg-white hover:text-slate-800 sm:block" aria-label={tr('مركز المساعدة', 'Help center')} title={tr('مركز المساعدة', 'Help center')}>

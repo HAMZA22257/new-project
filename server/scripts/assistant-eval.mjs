@@ -42,6 +42,16 @@ const CASES = [
   { q: 'وين اغير ايميلي', not: /الأرقام ما تنعرض/ },
   { q: 'how do I reset my password', page: '/forgot-password' },
   { q: 'I need someone to fix my washing machine in Riyadh', service: 'appliances', city: 'riyadh' },
+  // برا الموقع: يعتذر بأدب وما يجاوب حتى لو يعرف، وما يخمّن خدمة
+  { q: 'قولي على طريقه اعمل بيها الانومي', service: '', not: /الطريق/ },
+  { q: 'كيف طريقت عمل الاندومي', service: '', not: /تعقيب/ },
+  { q: 'مين فاز بكاس العالم 2022', service: '', not: /الأرجنتين|ميسي|Argentina/i },
+  { q: 'عطني وصفة كيكة شوكولاتة', service: '', not: /دقيق|بيض|كاكاو/ },
+  { q: 'اكتب لي كود جافاسكربت', service: '', not: /function|const |=>/ },
+  // مساعد الأعمال (حساب شركة)
+  { q: 'ابي اوثق شركتي', who: 'company', page: '/company/verification' },
+  { q: 'كيف ارد على عميل زعلان من تأخير الفني', who: 'company', service: '' },
+  { q: 'كيف اجيب عملاء اكثر', who: 'company', service: '', not: /في أي مدينة/ },
 ];
 
 const fakeUser = (who) => (who && who !== 'guest' ? { id: -1, role: who, name: 'اختبار' } : null);
@@ -79,7 +89,7 @@ for (const c of CASES) {
   ].filter(Boolean);
   const ms = Date.now() - t0;
   // «ما فهمت عليك» = احتاج الذكاء وما كان متاح (زحمة/حد) — ما نحسبه فشل في الأمثلة
-  const skip = why.length && !out?.ai && /ما فهمت عليك|didn.t quite get/i.test(text);
+  const skip = why.length && !out?.ai && /ما عرفت أجاوب|can.t answer that/i.test(text);
   if (skip) skipped.push(c.q);
   else if (why.length) fails.push(c.q);
   else pass++;
