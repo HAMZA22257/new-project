@@ -15,13 +15,13 @@ const CATALOG = [
   {
     slug: 'home', name_ar: 'خدمات المنزل', name_en: 'Home', icon: 'home',
     services: [
-      { slug: 'electricity', name_ar: 'كهرباء', name_en: 'Electrical', icon: 'zap', keywords: 'كهربائي كهربا فيش افياش اناره لمبات قاطع تمديدات electrician ثريا ثريات نجف سبوت مروحه مراوح انوار يكهرب يكهربني kahraba2y kahrabai جرس انتركوم ترمش',
+      { slug: 'electricity', name_ar: 'كهرباء', name_en: 'Electrical', icon: 'zap', keywords: 'كهربائي كهربا فيش افياش اناره لمبات قاطع تمديدات electrician ثريا ثريات نجف سبوت مروحه مراوح انوار يكهرب يكهربني kahraba2y kahrabai جرس انتركوم ترمش طبلون',
         types: [['تمديدات كهربائية', 'Wiring'], ['إصلاح أعطال', 'Fault repair'], ['تركيب إنارة', 'Lighting installation'], ['لوحات وقواطع', 'Panels & breakers']] },
       { slug: 'plumbing', name_ar: 'سباكة', name_en: 'Plumbing', icon: 'droplets', keywords: 'سباك تسريب تسرب مويه ماء مواسير حنفيه سخان مجاري plumber sink clogged clog drain blocked toilet pipe leak leaking faucet tap مغسله مسدود مسدوده انسداد سيفون شطاف بلاعه sabbak sabak افرنجي كرسي يهرب يخر تهريب ماسوره مواسير انفجرت انفجر مصرفه دش ضغط يسلك تسليك يسرب خلاط',
         types: [['كشف تسربات', 'Leak detection'], ['صيانة سباكة', 'Plumbing repair'], ['تركيب أدوات صحية', 'Fixture installation'], ['تسليك مجاري', 'Drain cleaning'], ['سخانات', 'Water heaters']] },
       { slug: 'ac', name_ar: 'تكييف', name_en: 'Air conditioning', icon: 'snowflake', keywords: 'مكيف مكيفات تكييف سبليت شباك مركزي مخفي فريون تبريد يبرد ac يقطر تقطير leaking dripping كمبروسر كمبرسور mukayyaf mukayef takyeef takyif ينظف تعبئه ريموت فك',
         types: [['صيانة', 'Maintenance'], ['تنظيف', 'Cleaning'], ['تركيب', 'Installation'], ['فك وتركيب', 'Removal & reinstall'], ['تعبئة فريون', 'Freon refill'], ['إصلاح عطل', 'Fault repair']] },
-      { slug: 'pest-control', name_ar: 'مكافحة حشرات', name_en: 'Pest control', icon: 'bug', keywords: 'حشرات صراصير صرصور حشره بق نمل ابيض فيران فئران رش مبيد cockroach cockroaches roaches pests termites bed bugs كنب سرير فراش وزغ وزغه برص سحالي فار بلاعه sarasir بعوض ناموس معشش 7asharat hasharat',
+      { slug: 'pest-control', name_ar: 'مكافحة حشرات', name_en: 'Pest control', icon: 'bug', keywords: 'حشرات صراصير صرصور حشره بق نمل ابيض فيران فئران رش مبيد cockroach cockroaches roaches pests termites bed bugs كنب سرير فراش وزغ وزغه برص سحالي فار بلاعه sarasir بعوض ناموس معشش 7asharat hasharat طرد حمام',
         types: [['رش مبيدات', 'Spraying'], ['مكافحة النمل الأبيض', 'Termites'], ['مكافحة القوارض', 'Rodents']] },
       { slug: 'moving', name_ar: 'نقل أثاث', name_en: 'Furniture moving', icon: 'truck', keywords: 'نقل عفش اثاث تغليف دينا انقل انتقل اغراض اغراضي فك انقلها وانقلها عفشي اغراضي اشيل movers mover moving naql afsh',
         types: [['نقل داخل المدينة', 'Within city'], ['نقل بين المدن', 'Between cities'], ['فك وتركيب أثاث', 'Disassembly & assembly'], ['تغليف', 'Packing']] },
@@ -50,7 +50,7 @@ const CATALOG = [
   {
     slug: 'cars', name_ar: 'السيارات', name_en: 'Cars', icon: 'car',
     services: [
-      { slug: 'car-maintenance', name_ar: 'صيانة سيارات', name_en: 'Car maintenance', icon: 'wrench', keywords: 'ميكانيكي ورشه زيت فرامل محرك مكينه سياره سيارات وزيت زيوت فلتر شكمان اكزوز عادم ماكينه طبلون فحمات فحمه فرامل دركسون',
+      { slug: 'car-maintenance', name_ar: 'صيانة سيارات', name_en: 'Car maintenance', icon: 'wrench', keywords: 'ميكانيكي ورشه زيت فرامل محرك مكينه سياره سيارات وزيت زيوت فلتر شكمان اكزوز عادم ماكينه طبلون فحمات فحمه فرامل دركسون لمبه',
         types: [['صيانة دورية', 'Periodic service'], ['تغيير زيت', 'Oil change'], ['فرامل', 'Brakes'], ['ميكانيكا', 'Mechanical']] },
       { slug: 'car-electric', name_ar: 'كهرباء سيارات', name_en: 'Car electrical', icon: 'battery-charging', keywords: 'بطاريه بطريه كهربائي سيارات برمجه سياره تطقطق battery',
         types: [['بطاريات', 'Batteries'], ['برمجة', 'Programming'], ['أعطال كهربائية', 'Electrical faults']] },
@@ -91,7 +91,7 @@ const CATALOG = [
         types: [['جبس', 'Gypsum'], ['بلاط وسيراميك', 'Tiles'], ['أرضيات', 'Flooring']] },
       { slug: 'insulation', name_ar: 'عزل', name_en: 'Insulation', icon: 'shield', keywords: 'عزل اسطح تسربات مائي حراري مطر تمطر سقف waterproofing roof',
         types: [['عزل أسطح', 'Roof'], ['عزل مائي', 'Waterproofing'], ['عزل حراري', 'Thermal']] },
-      { slug: 'installation', name_ar: 'تركيب', name_en: 'Installation', icon: 'drill', keywords: 'تركيب مطابخ ابواب شبابيك المنيوم ستائر ستاره طاحت',
+      { slug: 'installation', name_ar: 'تركيب', name_en: 'Installation', icon: 'drill', keywords: 'تركيب مطابخ ابواب ستائر ستاره طاحت',
         types: [['أبواب ونوافذ', 'Doors & windows'], ['مطابخ', 'Kitchens'], ['ستائر', 'Curtains']] },
       { since: 2, slug: 'aluminum-glass', name_ar: 'ألمنيوم وزجاج', name_en: 'Aluminum & glass', icon: 'app-window', keywords: 'المنيوم زجاج شبابيك واجهات سكريت مرايا شبابيك تركيب',
         types: [['نوافذ وأبواب', 'Windows & doors'], ['واجهات زجاجية', 'Glass facades'], ['مرايا وسكريت', 'Mirrors & shower screens']] },
