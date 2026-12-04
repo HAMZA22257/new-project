@@ -545,3 +545,10 @@ test('customers see only their own side: no company topics (plans, commission, p
   const plans = await ask(customer, 'كم سعر باقة برو للشركات');
   assert.ok(!companyOnly.has(plans.topic), `customer got company topic ${plans.topic}`);
 });
+
+test('assistant languages: Urdu, Hindi, Bengali, Malayalam, Filipino, Indonesian, Turkish, French are spotted — Arabic, English, Arabizi and Gulf letters are not', async () => {
+  const { otherLanguage } = await import('../src/services/assistant.js');
+  const spotted = { 'میرا اے سی ٹھیک نہیں': 'Urdu', 'मेरा एसी खराब है': 'Hindi', 'আমার এসি নষ্ট': 'Bengali', 'എന്റെ എസി കേടായി': 'Malayalam', 'Kailangan ko po ng tubero': 'Filipino', 'Saya butuh tukang ledeng untuk rumah': 'Indonesian', 'Klimam bozuk, usta lazım': 'Turkish', "Bonjour, j'ai besoin d'un plombier": 'French' };
+  for (const [q, lang] of Object.entries(spotted)) assert.match(String(otherLanguage(q)), new RegExp(lang), q);
+  for (const q of ['I need a plumber in Riyadh', 'ابي سباك في الرياض', 'ana 3ayez sabbak ma3lesh ma fi', 'چذي زين وگلت لهم']) assert.equal(otherLanguage(q), null, q);
+});

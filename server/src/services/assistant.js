@@ -1447,11 +1447,27 @@ async function noteTurn(user, history, text) {
 const MEMORY_SHOW = /(وش|ايش|ماذا)\s*(تعرف|تذكر|حافظ)\s*عني|فاكرني|متذكرني|تتذكرني|تذكرني|عارفني|تعرفني|do\s+you\s+remember\s+me|what\s+do\s+you\s+(know|remember)\s+about\s+me/i;
 const MEMORY_FORGET = /(انس|انسي|انسى|امسح|احذف)\s*(كل\s*)?(اللي|الي|شي|ذاكرتك|ذاكره|معلوماتي)?.*(عني|ذاكر)|forget\s+(everything\s+)?(about\s+)?me/i;
 
-// الأردو: حروف ما تجي في العربي (ے ں ٹ ڈ ڑ ھ ۓ)
-const URDU = /[ےںٹڈڑھۓ]/;
+// لغات المساعد غير العربي والإنجليزي (لغات العمالة والمقيمين في السعودية): نعرفها من الحروف أو من كلمات شائعة،
+// نترجم كلام العميل للإنجليزي (القواعد تفهمه)، ونرد بلغته. الأردو: حروف ما تجي في العربي (ے ں ٹ ڈ ڑ ھ ۓ)
+const words2 = (re) => (s) => (s.match(re) || []).length >= 2;
+const LANGS = [
+  [(s) => /[ےںٹڈڑھۓ]/.test(s), 'simple Urdu (Urdu script)'],
+  [(s) => /[ऀ-ॿ]/.test(s), 'simple Hindi (Devanagari script; use Nepali instead if the customer wrote Nepali)'],
+  [(s) => /[ঀ-৿]/.test(s), 'simple Bengali (Bangla script)'],
+  [(s) => /[ഀ-ൿ]/.test(s), 'simple Malayalam'],
+  [(s) => /[஀-௿]/.test(s), 'simple Tamil'],
+  [(s) => /[ఀ-౿]/.test(s), 'simple Telugu'],
+  [(s) => /[඀-෿]/.test(s), 'simple Sinhala'],
+  [(s) => /[ሀ-፿]/.test(s), 'simple Amharic (Ethiopic script)'],
+  [(s) => /[ğış]/i.test(s) || words2(/\b(?:merhaba|lütfen|ustası?|tamir|bozuk|lazım|istiyorum|teşekkür|nasıl|kaç)\b/gi)(s), 'Turkish'],
+  [words2(/\b(?:po|ang|mga|ako|kailangan|paano|magkano|salamat|naman|sira|pwede|ba|ko|sa)\b/gi), 'Filipino (Tagalog)'],
+  [words2(/\b(?:saya|tidak|bisa|butuh|tolong|berapa|rumah|yang|mau|perbaiki|rusak|terima|kasih|untuk|bagaimana)\b/gi), 'Indonesian'],
+  [words2(/\b(?:je|j'ai|besoin|bonjour|merci|comment|vous|svp|réparer|combien|plombier|électricien|climatisation)\b/gi), 'French'],
+];
+/** لغة الرسالة لو مو عربي ولا إنجليزي (اسمها للمترجم)، وإلا null */
+export const otherLanguage = (message) => LANGS.find(([test]) => test(String(message || '')))?.[1] || null;
 const urduCache = new Map();
-/** يترجم نص الرد للأردو (مع حفظ الترجمة) — لو الذكاء مو متاح يبقى الإنجليزي */
-const toUrdu = (text) => translateText(text, 'simple Urdu (Urdu script)');
+/** يترجم النص (مع حفظ الترجمة) — لو الذكاء مو متاح يبقى زي ما هو (إنجليزي) */
 async function translateText(text, lang) {
   if (!text) return text;
   const key = `${lang}:${text}`;
@@ -1470,11 +1486,11 @@ async function translateText(text, lang) {
 }
 
 export async function assistantReply(args) {
-  const urdu = URDU.test(String(args.message || ''));
-  // الأردو: نترجم رسالة العميل للإنجليزي (القواعد تفهمه زين)، ونترجم الرد للأردو
-  const message = urdu ? await translateText(String(args.message), 'English') : args.message;
-  const out = await replyInner({ ...args, message, forceEn: urdu });
-  if (urdu && out?.text) out.text = await toUrdu(out.text);
+  const lang = otherLanguage(args.message);
+  // أردو/هندي/بنغالي/فلبيني…: نترجم رسالة العميل للإنجليزي (القواعد تفهمه زين)، ونترجم الرد للغته
+  const message = lang ? await translateText(String(args.message), 'English') : args.message;
+  const out = await replyInner({ ...args, message, forceEn: !!lang });
+  if (lang && out?.text) out.text = await translateText(out.text, lang);
   if (args.user) noteTurn(args.user, args.history || [], String(args.message || '').trim().slice(0, 500)).catch(() => {});
   return out;
 }
