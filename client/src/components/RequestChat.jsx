@@ -13,7 +13,6 @@ import { errorMessage } from '../lib/messages.js';
 import { formatDate, intl, hijriDate } from '../lib/format.js';
 import { UserAvatar } from './ProfileCard.jsx';
 import { VoiceNote, VOICE_MAX_SECONDS, canRecordVoice, formatSeconds, useVoiceRecorder } from './VoiceNote.jsx';
-import { videoProblem } from '../lib/video.js';
 
 /** المحادثة داخل الطلب: العميل والشركة يتراسلون هنا بدل ما يطلعون برا المنصة */
 /** نغمة قصيرة هادية (0.15 ثانية) — المتصفح يمنعها لو المستخدم ما تفاعل مع الصفحة، فنتجاهل الخطأ */
@@ -442,23 +441,21 @@ export function RequestChat({ r, side }) {
             <input
               ref={fileRef}
               type="file"
-              accept="image/*,video/mp4,video/webm,video/quicktime"
-              aria-label={tr('أرفق صورة أو فيديو', 'Attach a photo or video')}
+              accept="image/*"
+              aria-label={tr('أرفق صورة', 'Attach a photo')}
               className="sr-only"
               tabIndex={-1}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 e.target.value = '';
                 if (!file) return;
-                if (file.type.startsWith('video/')) {
-                  const problem = await videoProblem(file, tr);
-                  if (problem) return toast.error(problem);
-                } else if (file.size > 8 * 1024 * 1024) return toast.error(tr('الصورة كبيرة — الحد 8 ميجا', 'Photo too large — max 8 MB'));
+                if (file.type.startsWith('video/')) return toast.error(tr('الفيديو ممنوع في المحادثة لأنه ما ينفحص — أرسل صور', 'Videos aren’t allowed in chat because they can’t be checked — send photos'));
+                if (file.size > 8 * 1024 * 1024) return toast.error(tr('الصورة كبيرة — الحد 8 ميجا', 'Photo too large — max 8 MB'));
                 setPhoto(file);
               }}
             />
             {!admin && (
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة أو فيديو', 'Attach a photo or video')}>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!voice.clip || voice.recording} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[var(--mist)] text-slate-600 ring-1 ring-[var(--line)] transition hover:text-brand-700 hover:ring-brand-300" aria-label={tr('أرفق صورة', 'Attach a photo')}>
               <Camera className="size-5" />
             </button>
             )}

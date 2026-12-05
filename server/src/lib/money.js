@@ -31,15 +31,17 @@ export function commissionFor(baseHalalas, bp) {
 }
 
 /**
- * التسوية: العمولة تُحسب على قيمة البضاعة فقط (بدون رسوم التوصيل)،
+ * التسوية: العمولة تُحسب على قيمة البضاعة، ورسوم التوصيل معفاة لحد FREE_DELIVERY_HALALAS والزيادة تنحسب عليها العمولة
+ * (وإلا البائع يحط السعر كله "رسوم توصيل" وسعر البضاعة هللة، فيهرب من العمولة)،
  * وأي مبلغ مسترد يُخصم من قيمة البضاعة أولًا. مبلغ البائع = المدفوع − المسترد − العمولة.
  * مثال: بضاعة 1000 ريال، عمولة 10% ← العمولة 100 ريال ومبلغ البائع 900 ريال.
  */
+export const FREE_DELIVERY_HALALAS = 50_000; // 500 ريال
 export function settlement({ subtotal, deliveryFee = 0, refunded = 0, bp }) {
   const total = subtotal + deliveryFee;
   const net = total - refunded;
   if (net < 0) throw new Error('refund exceeds total');
-  const goodsNet = Math.max(0, subtotal - refunded);
+  const goodsNet = Math.max(0, subtotal + Math.max(0, deliveryFee - FREE_DELIVERY_HALALAS) - refunded);
   const commission = Math.min(net, commissionFor(goodsNet, bp));
   return { total, net, commission, sellerAmount: net - commission };
 }

@@ -13,9 +13,10 @@ import { moyasarConfigured } from '../integrations/moyasar.js';
 import { saveCompanyDocument, sendPrivateFile, saveImage } from '../services/media.js';
 import { findCity, findArea } from '../services/catalog.js';
 import { notifyAdmins } from '../services/notifications.js';
+import { screenChatPhoto } from '../services/chatGuard.js';
 import { marketSettings } from '../services/marketSettings.js';
 import {
-  UNITS, CONDITIONS, MARKET_SORTS, categoryTree, findMarketCategory, searchListings, listingCard, listingSelect, publicListingWhere, assertNoContactInfo, assertCanBuy,
+  UNITS, CONDITIONS, MARKET_SORTS, categoryTree, findMarketCategory, searchListings, listingCard, listingSelect, publicListingWhere, assertNoContactInfo, assertCanBuy, raiseFlag,
 } from '../services/market.js';
 import {
   loadOrderFor, orderView, orderListItem, orderListSelect, createInquiry, performAction, createOrderCheckout, verifyMarketPayment, OPEN_STATUSES,
@@ -413,9 +414,10 @@ r.post(
 );
 
 r.get('/disputes/:ref/entries/:id/file', requireAuth, validate({ params: z.object({ ref: zDisputeRef, id: zId }) }), async (req, res) => {
-  const { dispute } = await loadDisputeFor(req.user, req.v.params.ref);
+  const { dispute, side } = await loadDisputeFor(req.user, req.v.params.ref);
   const entry = await one(sql`SELECT * FROM market_dispute_entries WHERE id = ${req.v.params.id} AND dispute_id = ${dispute.id} AND storage_key IS NOT NULL`);
-  if (!entry) throw notFound();
+  // ملف الدليل لصاحبه وللإدارة بس (الطرف الثاني ما يفتحه)
+  if (!entry || (side !== 'admin' && entry.author_side !== side)) throw notFound();
   await sendPrivateFile(res, entry.storage_key, { mime: entry.mime, downloadName: `${dispute.ref}-evidence-${entry.id}` });
 });
 
@@ -455,6 +457,12 @@ r.post(
     const body = parseOrThrow(z.object({ body: zOptText(2000) }), req.body || {}).body || '';
     if (!body && !req.file) throw new HttpError(422, 'validation_failed', { fields: { body: 'required' } });
     const { thread, side } = await loadThreadFor(req.user, req.v.params.id);
+    if (req.file) {
+      await screenChatPhoto(req.file.buffer, {
+        user: req.user.id,
+        onBlocked: (found) => raiseFlag({ userId: req.user.id, companyId: side === 'seller' ? thread.company_id : null, kind: 'contact_info_attempt', severity: 'high', threadId: thread.id, listingId: thread.listing_id, data: { side, kinds: ['photo'], excerpt: `[صورة] ${found}`.slice(0, 160) } }),
+      });
+    }
     const image = req.file ? await saveImage(req.file.buffer, 'market-messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
     try {
       const message = await postMessage({ user: req.user, thread, side, body, imageKey: image?.key ?? null });

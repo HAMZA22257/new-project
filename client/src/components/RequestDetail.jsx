@@ -534,7 +534,7 @@ export default function RequestDetail({ side }) {
                 <dd className="font-semibold text-slate-800">{[L(city), area ? L(area) : r.district].filter(Boolean).join(' — ')}</dd>
                 {r.address && <dd className="text-slate-600">{r.address}</dd>}
                 {r.contactHidden && <dd className="text-sm text-slate-500">{tr('العنوان التفصيلي يطلع بعد قبول الطلب', 'Full address shown after acceptance')}</dd>}
-                {r.phoneAfterPayment && <dd className="text-sm text-slate-500">{tr('جوال العميل يطلع بعد ما يدفع داخل فزعة أو يبدأ الشغل — تواصل معه من المحادثة', 'The customer’s phone shows after they pay in Fazaa or work starts — use the chat meanwhile')}</dd>}
+                {r.phoneAfterPayment && <dd className="text-sm text-slate-500">{tr('جوال العميل يطلع بس بعد ما يدفع داخل فزعة — تواصل معه من المحادثة', 'The customer’s phone shows only after they pay in Fazaa — use the chat meanwhile')}</dd>}
               </dl>
             </div>
             {/* الوقت اللي اختاره العميل وهو يطلب — بعنوان واضح عشان ما يلخبط مع موعد الزيارة المحدد */}

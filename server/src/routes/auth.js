@@ -4,7 +4,11 @@ import { sql, one } from '../db/index.js';
 import { config } from '../config.js';
 import { log } from '../lib/logger.js';
 import { HttpError, badRequest } from '../lib/errors.js';
-import { validate, z, zText, zEmail, zPassword, zMobile, optional, zBool } from '../lib/validation.js';
+import { validate, z, zEmail, zPassword, zMobile, optional, zBool } from '../lib/validation.js';
+import { zPublicName } from '../lib/reservedNames.js';
+
+// اسم حساب قوقل يدخل بدون نموذج: لو ينتحل فزعة أو فيه رقم/تواصل ناخذ اسم محايد (يغيّره من حسابه)
+const googleName = (identity) => zPublicName(2, 80).safeParse(identity.name || '').data || 'مستخدم جديد';
 import { hashPassword, verifyPassword, verifyDummy, needsRehash, passwordProblem } from '../lib/password.js';
 import { isLeakedPassword } from '../integrations/pwned.js';
 import { requireHuman } from '../integrations/turnstile.js';
@@ -137,7 +141,7 @@ r.post(
   (_req, _res, next) => next(googleStatus().configured && !config.google.trialEmailSignup ? new HttpError(403, 'google_only') : undefined),
   validate({
     body: z.object({
-      name: zText(2, 80),
+      name: zPublicName(2, 80),
       email: zEmail,
       password: zPassword,
       phone: optional(zMobile),
@@ -803,7 +807,7 @@ r.get('/google/callback', limits.login, async (req, res) => {
     try {
       [user] = await sql`
         INSERT INTO users (name, email, password_hash, role, business_kind, email_verified_at, google_sub, password_changed_at)
-        VALUES (${identity.name || identity.email.split('@')[0]}, ${identity.email}, ${hash}, ${type}, ${businessKind}, now(), ${identity.sub}, now())
+        VALUES (${googleName(identity)}, ${identity.email}, ${hash}, ${type}, ${businessKind}, now(), ${identity.sub}, now())
         RETURNING *`;
     } catch (err) {
       if (err.code === '23505') return googleFail(res, 'failed');

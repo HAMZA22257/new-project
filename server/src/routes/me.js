@@ -3,6 +3,7 @@ import { customerMemory } from '../services/assistant.js';
 import { sql, one } from '../db/index.js';
 import { HttpError, notFound, forbidden } from '../lib/errors.js';
 import { validate, z, zText, zOptText, zMobile, optional, zId, zPage } from '../lib/validation.js';
+import { zPublicName } from '../lib/reservedNames.js';
 import { verifyPassword } from '../lib/password.js';
 import { hmac } from '../lib/crypto.js';
 import { riyadhNow } from '../lib/time.js';
@@ -14,6 +15,7 @@ import { deleteAccount, deletionBlocker } from '../services/accounts.js';
 import { exportUserData } from '../services/dataExport.js';
 import { imageUpload } from '../middleware/upload.js';
 import { saveImage } from '../services/media.js';
+import { screenChatPhoto } from '../services/chatGuard.js';
 import { storage } from '../integrations/storage.js';
 import { getPushPrefs, setPushPrefs, PUSH_PREF_KEYS, notify, notifyAdmins } from '../services/notifications.js';
 import { limits } from '../middleware/security.js';
@@ -38,7 +40,7 @@ r.use(requireAuth);
 r.patch(
   '/',
   limits.write,
-  validate({ body: z.object({ name: zText(2, 80).optional(), phone: optional(zMobile), locale: z.enum(['ar', 'en', 'ur']).optional() }) }),
+  validate({ body: z.object({ name: zPublicName(2, 80).optional(), phone: optional(zMobile), locale: z.enum(['ar', 'en', 'ur']).optional() }) }),
   async (req, res) => {
     const b = req.v.body;
     const current = await one(sql`SELECT name, phone, locale FROM users WHERE id = ${req.user.id}`);
@@ -60,6 +62,7 @@ r.patch(
 // صورة الحساب (بدل أول حرف من الاسم)
 r.post('/avatar', limits.upload, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 6 }), async (req, res) => {
   if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
+  await screenChatPhoto(req.file.buffer, { user: req.user.id }); // الصورة الشخصية يشوفها الطرف الثاني
   const img = await saveImage(req.file.buffer, 'avatars', { maxSize: 512 });
   const [old] = await sql`SELECT avatar FROM users WHERE id = ${req.user.id}`;
   await sql`UPDATE users SET avatar = ${img.key}, updated_at = now() WHERE id = ${req.user.id}`;
@@ -126,7 +129,7 @@ r.get('/service-alerts', async (req, res) => {
 });
 // إقرار شروط المحادثة قبل كل محادثة — يتسجل في سجل العمليات كإثبات إن المستخدم قرأها ووافق
 r.post('/chat-terms', limits.write, validate({ body: z.object({ chat: z.enum(['request', 'market']), id: optional(z.string().max(40)) }) }), async (req, res) => {
-  await audit(req, 'chat.terms_accepted', { meta: { chat: req.body.chat, id: req.body.id ?? null, version: 1 } });
+  await audit(req, 'chat.terms_accepted', { meta: { chat: req.v.body.chat, id: req.v.body.id ?? null, version: 1 } });
   res.json({ ok: true });
 });
 

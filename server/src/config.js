@@ -128,6 +128,8 @@ export const config = {
   emailDomainCheck: isTest ? false : bool(env.EMAIL_DOMAIN_CHECK, true),
   // كشف التقييمات الوهمية (في الاختبارات كل الحسابات جديدة، فنطفيه إلا لو طلبه الاختبار)
   fakeReviewChecks: bool(env.FAKE_REVIEW_CHECKS, !isTest),
+  // فيديو تعريف الشركة ينشر للزوار بدون فحص آلي — موقوف افتراضيًا (شغّال في الاختبارات)
+  companyIntroVideo: bool(env.COMPANY_INTRO_VIDEO, isTest),
   runJobs: bool(env.RUN_JOBS, !isTest),
 
   smtp: {

@@ -72,8 +72,8 @@ function SellerOverview() {
         <h2 className="font-sans text-lg font-bold">{tr('كيف تنحسب مستحقاتك؟', 'How payouts are calculated')}</h2>
         <p className="mt-2 text-[0.9375rem] text-slate-700">
           {tr(
-            `المشتري يدفع لفزعة، وبعد ما يكتمل الطلب نخصم ${data.commissionPercent}% من قيمة البضاعة كعمولة ونحوّل الباقي (مع رسوم التوصيل إذا فيه) لحساب الآيبان المعتمد. مثلًا: بيع بقيمة 1,000 ريال ← تستلم ${formatNumber(1000 - data.commissionPercent * 10, locale)} ريال.`,
-            `The buyer pays Fazaa. When the order completes, ${data.commissionPercent}% of the goods value is deducted as commission and the rest (plus any delivery fee) is transferred to your verified IBAN. Example: a SAR 1,000 sale → you receive SAR ${1000 - data.commissionPercent * 10}.`
+            `المشتري يدفع لفزعة، وبعد ما يكتمل الطلب نخصم ${data.commissionPercent}% من قيمة البضاعة كعمولة ونحوّل الباقي (مع رسوم التوصيل إذا فيه — والتوصيل فوق 500 ريال تنحسب العمولة على زيادته) لحساب الآيبان المعتمد. مثلًا: بيع بقيمة 1,000 ريال ← تستلم ${formatNumber(1000 - data.commissionPercent * 10, locale)} ريال.`,
+            `The buyer pays Fazaa. When the order completes, ${data.commissionPercent}% of the goods value is deducted as commission and the rest (plus any delivery fee; commission applies to delivery above SAR 500) is transferred to your verified IBAN. Example: a SAR 1,000 sale → you receive SAR ${1000 - data.commissionPercent * 10}.`
           )}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">

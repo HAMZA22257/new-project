@@ -4,6 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { I18nProvider } from '../lib/i18n.jsx';
 import { ToastProvider } from '../lib/toast.jsx';
 import { get, post, upload } from '../lib/api.js';
@@ -15,13 +16,20 @@ import { srcSet } from '../lib/images.js';
 
 vi.mock('../lib/api.js', async (orig) => ({ ...(await orig()), get: vi.fn(), post: vi.fn(), upload: vi.fn() }));
 
+// المحادثة ما تنفتح إلا بعد الموافقة على شروطها (تتسجل في الخادم)
+const agree = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: 'قرأت وأوافق، ابدأ المحادثة' }));
+  expect(post).toHaveBeenCalledWith('/me/chat-terms', { chat: 'request', id: expect.any(String) });
+  vi.mocked(post).mockClear();
+};
+
 function renderChat(props) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <I18nProvider>
         <ToastProvider>
-          <RequestChat {...props} />
+          <MemoryRouter><RequestChat {...props} /></MemoryRouter>
         </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>
@@ -43,6 +51,7 @@ describe('chat inside a request', () => {
     vi.mocked(get).mockResolvedValue({ canSend: true, messages: [{ id: 1, mine: false, body: 'هلا، متى يناسبك نجي؟', createdAt: new Date().toISOString() }] });
     renderChat({ r: { ref: 'R100', company: { name: 'مؤسسة البرودة' } }, side: 'customer' });
     expect(await screen.findByText('هلا، متى يناسبك نجي؟')).toBeInTheDocument();
+    await agree();
     const box = screen.getByPlaceholderText('اكتب رسالتك…');
     await userEvent.type(box, 'بكرة العصر');
     await userEvent.click(screen.getByRole('button', { name: 'أرسل' }));
@@ -54,6 +63,7 @@ describe('chat inside a request', () => {
     vi.mocked(get).mockResolvedValue({ canSend: true, messages: [] });
     const { container } = renderChat({ r: { ref: 'R200', company: { name: 'شركة' } }, side: 'customer' });
     expect(screen.getByText('ما فيه رسايل للحين. اكتب أول رسالة تحت')).toBeInTheDocument();
+    await agree();
     await screen.findByPlaceholderText('اكتب رسالتك…');
     const file = new File(['x'], 'leak.jpg', { type: 'image/jpeg' });
     await userEvent.upload(container.querySelector('input[type="file"]'), file);

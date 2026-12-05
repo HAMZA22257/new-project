@@ -110,7 +110,8 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     const gross = payableHalalas(r);
     if (gross < 100) throw new HttpError(409, 'nothing_to_pay');
     // إكرامية للفني (اختيارية، لين 500 ريال وما تزيد على سعر الطلب)
-    const tip = Math.max(0, Math.min(Math.round(tipHalalas) || 0, 50000, gross));
+    // الإكرامية بدون عمولة، فحدها 50 ريال (نفس خيارات الواجهة) — وإلا الشركة تسعّر بريال والباقي "إكرامية" وتهرب من العمولة
+    const tip = Math.max(0, Math.min(Math.round(tipHalalas) || 0, 5000, gross));
     // فاتورة معلقة حديثة بنفس الاختيارات: نرجّعها بدل ما ننشئ ثانية (ولو غيّر النقاط أو الرصيد أو الكود، فاتورة جديدة تطبّقها)
     const wanted = couponCode ? await one(tx`SELECT id FROM customer_coupons WHERE code = ${String(couponCode).trim().toUpperCase()}`) : null;
     const recent = await one(tx`

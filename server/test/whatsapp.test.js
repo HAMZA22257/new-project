@@ -39,7 +39,7 @@ async function companyOwner() {
   const owner = await registerVerified(ctx, { accountType: 'company' });
   const catalog = (await owner.get('/api/catalog')).body;
   const riyadh = catalog.cities.find((c) => c.slug === 'riyadh');
-  const res = await owner.post('/api/company', { crNumber: uniqueCr(), name: 'شركة واتساب', cityId: riyadh.id, phone: '0551239876' });
+  const res = await owner.post('/api/company', { crNumber: uniqueCr(), name: 'شركة الرسائل', cityId: riyadh.id, phone: '0551239876' });
   assert.equal(res.status, 201, JSON.stringify(res.body));
   return owner;
 }

@@ -133,7 +133,7 @@ function ThreadView({ id }) {
           <ShieldCheck className="size-4 shrink-0 text-brand-600" />
           {t.unlocked
             ? tr('اكتملت صفقة في هذي المحادثة، وتقدرون الحين تتبادلون بيانات التواصل.', 'A deal in this conversation completed; contact details can now be shared.')
-            : tr('للحماية: أرقام الجوال والإيميل والروابط وحسابات التواصل ممنوعة لين تكتمل الصفقة. كل شي تتفقون عليه هنا موثّق.', 'For your protection, phone numbers, emails, links and social handles are blocked until the deal completes. Everything agreed here is on record.')}
+            : tr('للحماية: أرقام الجوال والإيميل والروابط والحسابات البنكية وحسابات التواصل ممنوعة في المحادثة، والصور تنفحص قبل ما توصل. كل التواصل والدفع داخل فزعة، وكل شي تتفقون عليه هنا موثّق.', 'For your protection, phone numbers, emails, links, bank accounts and social handles are blocked, and photos are checked before delivery. All contact and payment stay on Fazaa, and everything agreed here is on record.')}
         </p>
         {t.messages.map((m) =>
           m.side === 'system' ? (

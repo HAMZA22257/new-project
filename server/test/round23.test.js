@@ -54,7 +54,7 @@ async function newRequest(customer) {
   const fields = {
     companyId: co.companyId,
     serviceId: co.service.id,
-    details: `المكيف ما يبرد ويطلع صوت غريب ${crypto.randomUUID()}`,
+    details: `المكيف ما يبرد ويطلع صوت غريب ${crypto.randomUUID().replace(/[^a-f]/g, "")}`,
     cityId: catalog.cities.find((c) => c.slug === 'riyadh').id,
     contactPhone: '0551234567',
   };

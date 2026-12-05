@@ -240,7 +240,7 @@ function MessageModal({ listing, open, onClose }) {
       {agreed && <>
       <ErrorAlert error={f.error} className="mb-3" />
       <TextArea rows={4} label={tr('رسالتك', 'Your message')} value={f.values.body} onChange={f.set('body')} error={f.errors.body} maxLength={2000} />
-      <p className="mt-2 text-xs text-slate-500">{tr('المحادثة تبقى داخل فزعة عشان تحمي الطرفين. أرقام الجوال والإيميل والروابط ما تنرسل قبل ما تكتمل الصفقة.', 'Conversations stay on Fazaa to protect both sides. Phone numbers, emails and links are blocked until the deal completes.')}</p>
+      <p className="mt-2 text-xs text-slate-500">{tr('المحادثة تبقى داخل فزعة عشان تحمي الطرفين. أرقام الجوال والإيميل والروابط والحسابات البنكية ممنوعة في المحادثة.', 'Conversations stay on Fazaa to protect both sides. Phone numbers, emails, links and bank accounts are blocked.')}</p>
       </>}
     </Modal>
   );

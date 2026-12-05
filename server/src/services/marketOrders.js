@@ -345,6 +345,10 @@ export async function performAction({ user, ref, action, body = {}, ip }) {
           if (order.fulfillment !== 'delivery') throw new HttpError(422, 'validation_failed', { fields: { deliveryFee: 'invalid' } });
           deliveryFee = toHalalas(body.deliveryFee);
         }
+        // سعر مؤكد أقل من نص سعر الإعلان: احتمال يكمّلون الباقي برا فزعة — تنبيه للإدارة (ما يوقف الصفقة: التفاوض مسموح)
+        if (unitPrice * 2 < listing.unit_price_halalas) {
+          await raiseFlag({ userId: user.id, companyId: order.company_id, kind: 'scam_attempt', severity: 'medium', orderId: order.id, listingId: listing.id, data: { reason: 'price_drop', listed: toSar(listing.unit_price_halalas), confirmed: toSar(unitPrice) } }, tx);
+        }
         const subtotal = lineTotal(order.quantity, unitPrice);
         const total = subtotal + deliveryFee;
         const min = toHalalas(settings.minOrderAmount);

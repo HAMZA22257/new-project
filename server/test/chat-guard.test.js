@@ -326,3 +326,28 @@ test('chat guard: codes are blocked in chat, and accepting the chat terms is rec
   const [row] = await ctx.sql`SELECT meta FROM audit_logs WHERE action = 'chat.terms_accepted' ORDER BY id DESC LIMIT 1`;
   assert.equal(row.meta.id, ref);
 });
+
+test('chat guard: photos are screened before delivery — contact photos are refused', async () => {
+  const { screenChatPhoto } = await import('../src/services/chatGuard.js');
+  const buf = Buffer.from('x');
+  assert.equal(await screenChatPhoto(buf, { check: async () => null }), 'ok');
+  let flagged = '';
+  await assert.rejects(
+    screenChatPhoto(buf, { check: async () => 'واتساب 0551234567', onBlocked: async (f) => { flagged = f; } }),
+    (err) => err.status === 422 && err.code === 'photo_contact_blocked'
+  );
+  assert.match(flagged, /0551234567/);
+});
+
+test('safety: names posing as Fazaa or carrying numbers are refused; notes with numbers are blocked', async () => {
+  const { isReservedName } = await import('../src/lib/reservedNames.js');
+  for (const n of ['دعم فزعة', 'Fazaa Support', 'ف ز ع ة', 'الإدارة', 'خدمة العملاء']) assert.ok(isReservedName(n), n);
+  for (const n of ['أحمد السبيعي', 'مؤسسة النخبة للتكييف']) assert.ok(!isReservedName(n), n);
+  const fake = await ctx.client().post('/api/auth/register', { name: 'دعم فزعة', email: `fake${Date.now()}@example.com`, password: 'Str0ng-Pass!2026' });
+  assert.equal(fake.status, 422);
+  const customer = await registerVerified(ctx, { name: 'عميل الملاحظات' });
+  assert.equal((await customer.patch('/api/me', { name: 'أحمد 0551234567' })).status, 422);
+  const ref = await newRequest(customer);
+  const res = await customer.post(`/api/requests/${ref}/warranty`, { reason: 'كلمني على واتساب 0551234567' });
+  assert.equal(res.status, 422);
+});

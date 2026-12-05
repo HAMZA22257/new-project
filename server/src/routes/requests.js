@@ -33,12 +33,25 @@ import { countStep } from '../services/funnel.js';
 import { applyOffer } from '../services/offers.js';
 import { publishRequest, subscribeRequest, typingAllowed } from '../services/live.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
+import { assertNoContactInfo } from '../services/market.js';
 import { aiStatus, askClaudeJson } from '../integrations/claude.js';
 import { aiAllowed } from '../services/assistant.js';
-import { guardRequestMessage, reviewRequestMessage, postBotNotice } from '../services/chatGuard.js';
+import { guardRequestMessage, reviewRequestMessage, postBotNotice, screenChatPhoto, screenChatVoice } from '../services/chatGuard.js';
 import { checkCoupon } from '../services/customerCoupons.js';
 
 const r = Router();
+
+// المالك (2026-12-05): ولا نص حر يوصل للطرف الثاني فيه وسيلة تواصل — ملاحظات الحالة والموعد، أسباب الضمان،
+// تفاصيل مشكلة الدفع، بنود عرض السعر… (المحادثة لها فحصها الخاص، وبلاغ «تواصل برا» يروح لفزعة بس)
+const FREE_TEXT = ['details', 'note', 'reason', 'comment'];
+r.use((req, res, next) => {
+  if (req.method === 'GET' || !req.body || typeof req.body !== 'object' || /\/(messages|report-outside)(\/|$)/.test(req.path)) return next();
+  const fields = {};
+  for (const k of FREE_TEXT) if (typeof req.body[k] === 'string') fields[k] = req.body[k];
+  if (Array.isArray(req.body.items)) fields.items = req.body.items.map((i) => `${i?.label ?? ''} ${i?.note ?? ''}`).join(' \n ');
+  assertNoContactInfo(fields);
+  next();
+});
 
 // الحالات: جديد ← مقبول ← قيد التنفيذ ← مكتمل ← تقييم  (أو مرفوض / ملغي)
 const TRANSITIONS = {
@@ -113,8 +126,8 @@ const MESSAGE_OPEN = ['new', 'accepted', 'in_progress', 'completed'];
 async function requestView(row, side, staff = false) {
   // بيانات العميل الحساسة (العنوان والجوال) تظهر للشركة فقط بعد قبول الطلب
   const revealContact = side !== 'company' || ['accepted', 'in_progress', 'completed'].includes(row.status);
-  // الجوال أحساس من العنوان: يطلع للشركة بعد ما يدفع العميل داخل فزعة، أو لما يبدأ الشغل (أو لو الدفع الإلكتروني مو مفعّل)
-  const revealPhone = side !== 'company' || ['in_progress', 'completed'].includes(row.status) || (row.status === 'accepted' && (!paymentsEnabled() || row.pay_status !== 'none'));
+  // الجوال: يطلع للشركة بس بعد ما يدفع العميل داخل فزعة (المالك 2026-12-05: ما فيه تواصل برا فزعة) — قبلها التواصل من محادثة الطلب
+  const revealPhone = side !== 'company' || (revealContact && ['held', 'released'].includes(row.pay_status));
   const [{ unread }] =
     side === 'admin'
       ? [{ unread: 0 }]
@@ -462,6 +475,8 @@ async function assertRequestLimits(customerId, companyIds, q = sql) {
  * الصور تُحفظ نسخة خاصة لكل طلب (لا يرى طرف مرفقات طلب طرف آخر).
  */
 async function createRequests(req, b, companies, quoteGroup = null, { urgent = false, opensAt = null } = {}) {
+  // صور الطلب توصل للشركة: تنفحص قبل الحفظ مثل صور المحادثة (رقم أو حساب في الصورة = رفض)
+  for (const f of req.files || []) await screenChatPhoto(f.buffer, { user: req.user.id });
   const keys = [];
   try {
     const perCompany = [];
@@ -515,6 +530,7 @@ const requestGuards = [requireRole('customer'), requireVerifiedEmail, requireFea
 
 r.post('/', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(createSchema, req.body);
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
   const companies = await targetCompanies([b.companyId], b.serviceId);
   await validateRequestDetails(b);
   b.extraList = await buildExtras(b.companyId, b.serviceId, b.extraServices);
@@ -565,6 +581,7 @@ const instantSchema = createSchema.extend({
 });
 r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(instantSchema, req.body);
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
   const [company] = await targetCompanies([b.companyId], b.serviceId);
   const price = await instantPrice(b.priceId, b.companyId, b.serviceId);
   if (!price) throw new HttpError(422, 'validation_failed', { fields: { priceId: 'not_instant' } });
@@ -602,6 +619,7 @@ r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
 // ——— طلب عروض أسعار: نفس الطلب لحتى 3 شركات، وكل شركة ترد بسعرها، ثم يختار العميل ———
 r.post('/quotes', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(quoteSchema, req.body);
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
   const ids = [...new Set(b.companyIds)];
   const companies = (await targetCompanies(ids, b.serviceId)).sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id));
   await validateRequestDetails(b);
@@ -622,6 +640,7 @@ const urgentSchema = createSchema.omit({ companyId: true }).extend({
 });
 r.post('/urgent', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(urgentSchema, req.body);
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
   await validateRequestDetails(b);
   const candidates = await sql`
     SELECT c.* FROM companies c
@@ -1135,6 +1154,7 @@ r.post('/:ref/work-photos', requireAuth, limits.upload, imageUpload({ field: 'ph
   if (!['accepted', 'in_progress', 'completed'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
   const [{ n, after }] = await sql`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE kind = 'after')::int AS after FROM request_work_photos WHERE request_id = ${row.id}`;
   if (n + files.length > MAX_WORK_PHOTOS) throw new HttpError(409, 'too_many_work_photos', { max: MAX_WORK_PHOTOS });
+  for (const f of files) await screenChatPhoto(f.buffer, { user: req.user.id });
   const saved = [];
   try {
     for (const f of files) saved.push(await saveImage(f.buffer, 'work', { visibility: 'private', maxSize: 1600, thumb: true }));
@@ -1242,6 +1262,10 @@ r.post('/:ref/quote/sign', requireAuth, limits.upload, imageUpload({ field: 'sig
   if (side !== 'customer') throw forbidden();
   if (row.quote_amount == null || Number(row.quote_amount) < SIGN_MIN_SAR || !['new', 'accepted', 'in_progress'].includes(row.status)) throw new HttpError(409, 'invalid_transition');
   if (quoteExpired(row)) throw new HttpError(409, 'quote_expired');
+  // التوقيع رسمة حرة: ممكن ينكتب فيها رقم. لو الفحص واقف ما نوقف توقيع العرض (فلوس) — بس اللي ينكشف ينرفض
+  await screenChatPhoto(req.file.buffer, { user: req.user.id }).catch((err) => {
+    if (err.code !== 'photo_check_unavailable') throw err;
+  });
   const img = await saveImage(req.file.buffer, 'signatures', { visibility: 'private', maxSize: 800 });
   const old = row.quote_signature_key;
   await sql`UPDATE service_requests SET quote_signature_key = ${img.key}, quote_signed_at = now(), quote_signed_amount = ${row.quote_amount}, updated_at = now() WHERE id = ${row.id}`;
@@ -1429,6 +1453,8 @@ r.post(
   const photoFile = req.files?.photo?.[0] || null;
   const voiceFile = req.files?.voice?.[0] || null;
   const videoFile = req.files?.video?.[0] || null;
+  // الفيديو ما نقدر نفحصه قبل ما يوصل (أرقام أو حسابات تبين فيه) — ممنوع في المحادثة، الصور تنفحص وتنرسل
+  if (videoFile) throw new HttpError(422, 'video_not_allowed');
   if (photoFile && photoFile.size > 8 * 1024 * 1024) throw new HttpError(413, 'file_too_large');
   const text = maskAbuse(input.body || '').text;
   const location = input.lat != null && input.lng != null ? { lat: Math.round(input.lat * 1e6) / 1e6, lng: Math.round(input.lng * 1e6) / 1e6 } : null;
@@ -1448,7 +1474,19 @@ r.post(
   // الرسالة المردود عليها لازم تكون من نفس الطلب
   const replyTarget = input.replyTo ? await one(sql`SELECT * FROM request_messages WHERE id = ${input.replyTo} AND request_id = ${row.id}`) : null;
   if (input.replyTo && !replyTarget) throw new HttpError(422, 'validation_failed', { fields: { replyTo: 'invalid' } });
+  if (photoFile && !staff) {
+    await screenChatPhoto(photoFile.buffer, {
+      user: req.user.id,
+      onBlocked: (found) => sql`INSERT INTO chat_flags (user_id, request_id, kind, severity, source, excerpt, reason) VALUES (${req.user.id}, ${row.id}, 'contact_attempt', 'high', 'ai', ${`[صورة] ${found}`.slice(0, 300)}, 'صورة فيها وسيلة تواصل — انحجبت قبل الإرسال')`,
+    });
+  }
   const image = photoFile ? await saveImage(photoFile.buffer, 'messages', { visibility: 'private', maxSize: 1600, thumb: true }) : null;
+  const heard = voiceFile && !staff
+    ? await screenChatVoice(voiceFile.buffer, voiceFile.mimetype, {
+        user: req.user.id,
+        onBlocked: (said) => sql`INSERT INTO chat_flags (user_id, request_id, kind, severity, source, excerpt, reason) VALUES (${req.user.id}, ${row.id}, 'contact_attempt', 'high', 'ai', ${`[بصمة] ${said}`.slice(0, 300)}, 'بصمة فيها وسيلة تواصل — انحجبت قبل الإرسال')`,
+      })
+    : '';
   const voice = voiceFile ? await saveVoice(voiceFile.buffer) : null;
   const video = videoFile && !photoFile && !voiceFile ? await saveVideo(videoFile.buffer) : null;
   let m;
@@ -1476,7 +1514,8 @@ r.post(
     return res.status(201).json({ message: messageView(m, viewer, row.ref, new Map(replyTarget ? [[replyTarget.id, replyTarget]] : [])) });
   }
   // مراقبة بالذكاء الاصطناعي في الخلفية (الإرسال ما ينتظرها): المحاولات الملتوية، الإساءة، الاحتيال، والأرقام المنطوقة في البصمة
-  reviewRequestMessage({ requestId: row.id, messageId: m.id, userId: req.user.id, side, text, voice: voiceFile ? { buffer: voiceFile.buffer, mime: voice?.mime } : null, photo: photoFile ? { buffer: photoFile.buffer } : null }).catch(() => {});
+  // الصورة والبصمة انفحصت قبل الحفظ؛ نص البصمة يروح للمراجعة مع الرسالة
+  reviewRequestMessage({ requestId: row.id, messageId: m.id, userId: req.user.id, side, text: [text, heard && `[بصمة صوتية: ${heard}]`].filter(Boolean).join(' '), voice: null, photo: null }).catch(() => {});
   const to = side === 'customer' ? row.company_owner : row.customer_id;
   const link = side === 'customer' ? `/company/requests/${row.ref}` : `/account/requests/${row.ref}`;
   // إشعار واحد لكل دفعة رسايل: ما نكرر إذا فيه إشعار رسالة ما انقرى لنفس الطلب
@@ -1617,6 +1656,7 @@ r.post(
     const b = parseOrThrow(reviewSchema, req.body);
     if (b.comment && detectContactInfo(b.comment).found) throw new HttpError(422, 'contact_info_blocked', { fields: { comment: 'contact_info' } });
     const rating = Math.round(((b.quality + b.punctuality + b.conduct + b.value) / 4) * 100) / 100;
+    for (const f of req.files || []) await screenChatPhoto(f.buffer, { user: req.user.id });
     const photos = [];
     let held = null;
     try {
@@ -1754,7 +1794,7 @@ r.get('/:ref/invoice', requireAuth, validate({ params: z.object({ ref: zRef }) }
 });
 
 // ——— الدفع عن طريق فزعة ———
-const payBody = z.object({ usePoints: z.boolean().default(false), useWallet: z.boolean().default(false), tip: z.coerce.number().min(0).max(500).default(0), couponCode: optional(z.string().trim().max(30)) });
+const payBody = z.object({ usePoints: z.boolean().default(false), useWallet: z.boolean().default(false), tip: z.coerce.number().min(0).max(50).default(0), couponCode: optional(z.string().trim().max(30)) });
 // المبلغ النهائي قبل الدفع (نفس حساب /pay بدون فاتورة)
 r.post('/:ref/pay/preview', requireAuth, limits.write, validate({ params: z.object({ ref: zRef }), body: payBody }), async (req, res) => {
   const { row, side } = await loadRequestFor(req, req.v.params.ref);

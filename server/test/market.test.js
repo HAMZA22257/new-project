@@ -214,6 +214,9 @@ test('money: 10% commission on 1,000 SAR = 100, seller gets 900; refunds and IBA
   assert.deepEqual(settlement({ subtotal: 100000, deliveryFee: 0, refunded: 0, bp: 1000 }), { total: 100000, net: 100000, commission: 10000, sellerAmount: 90000 });
   // التوصيل لا تُحسب عليه عمولة
   assert.equal(settlement({ subtotal: 100000, deliveryFee: 5000, refunded: 0, bp: 1000 }).sellerAmount, 95000);
+  // ...لحد 500 ريال بس: بضاعة بهللة وتوصيل 10,000 ريال (تهرّب من العمولة) ← العمولة على 9,500 ريال
+  assert.equal(settlement({ subtotal: 1, deliveryFee: 1000000, refunded: 0, bp: 1000 }).commission, 95000);
+  assert.equal(settlement({ subtotal: 100000, deliveryFee: 50000, refunded: 0, bp: 1000 }).commission, 10000);
   // استرداد جزئي 200 ريال من بضاعة 1000 ← العمولة 80 والبائع 720
   assert.deepEqual(settlement({ subtotal: 100000, deliveryFee: 0, refunded: 20000, bp: 1000 }), { total: 100000, net: 80000, commission: 8000, sellerAmount: 72000 });
   assert.equal(lineTotal(2.5, 50000), 125000);
@@ -429,7 +432,7 @@ test('full deal: inquiry → confirm → server-priced checkout → verified pay
   const done = await act(buyer, ref, 'confirm_receipt');
   assert.equal(done.status, 200);
   assert.equal(done.body.order.status, 'completed');
-  assert.ok(done.body.order.seller.contact, 'contact revealed after completion');
+  assert.equal(done.body.order.seller.contact, null, 'contacts never revealed in market (owner rule: everything stays on Fazaa)');
 
   const ledger = await ctx.sql`SELECT type, amount_halalas FROM market_transactions WHERE order_id = (SELECT id FROM market_orders WHERE ref = ${ref}) ORDER BY id`;
   assert.deepEqual(ledger.map((l) => [l.type, l.amount_halalas]), [['buyer_payment', 100000], ['processing_fee', 250], ['commission', 10000]]);
@@ -543,7 +546,7 @@ test('disputes: freeze the order, evidence stays private, admin partial refund s
   const ev = await buyer.upload(`/api/market/disputes/${dref}/evidence`, 'file', await makeImage(), { note: 'صورة التلف' });
   assert.equal(ev.status, 201, JSON.stringify(ev.body));
   const fileUrl = ev.body.dispute.entries.find((e) => e.file).file.url;
-  assert.equal((await seller.owner.get(fileUrl)).status, 200);
+  assert.equal((await seller.owner.get(fileUrl)).status, 404, 'evidence files stay with the author side and admin (a file is an open channel)');
   assert.equal((await admin.get(fileUrl)).status, 200);
   assert.equal((await stranger.get(fileUrl)).status, 404);
   assert.equal((await ctx.client().get(fileUrl)).status, 401);
@@ -802,7 +805,7 @@ test('openapi documents the market endpoints', async () => {
   assert.ok(doc.paths['/api/market/seller/listings'].post);
 });
 
-test('messaging: asking for a verification code is blocked and flagged; paying outside posts one warning', async () => {
+test('messaging: asking for a verification code or paying outside is blocked and flagged', async () => {
   const listingId = await publishListing(seller.owner, { title: 'سكراب ألمنيوم', categoryId: category('copper').id, unit: 'kg', quantity: 300, minOrderQty: 50, unitPrice: 20 });
   const first = await buyer.post(`/api/market/listings/${listingId}/messages`, { body: 'السلام عليكم، الكمية متاحة؟' });
   const threadId = first.body.threadId;
@@ -811,11 +814,14 @@ test('messaging: asking for a verification code is blocked and flagged; paying o
   assert.equal(code.body.error.code, 'scam_blocked');
   const [flag] = await ctx.sql`SELECT severity FROM market_flags WHERE thread_id = ${threadId} AND kind = 'scam_attempt'`;
   assert.equal(flag?.severity, 'high');
+  // الدفع برا فزعة في ماركت ينحجب (مو بس تنبيه)
   for (const body of ['حوّل لي العربون على حسابي', 'او ادفع على stc pay']) {
-    assert.equal((await seller.owner.post(`/api/market/threads/${threadId}/messages`, { body })).status, 201);
+    const res = await seller.owner.post(`/api/market/threads/${threadId}/messages`, { body });
+    assert.equal(res.status, 422);
+    assert.equal(res.body.error.code, 'pay_outside_blocked');
   }
   const warns = await ctx.sql`SELECT 1 FROM market_messages WHERE thread_id = ${threadId} AND sender_side = 'system' AND body = 'scam_warning'`;
-  assert.equal(warns.length, 1);
+  assert.equal(warns.length, 1, 'the other side still sees one warning');
 });
 
 test('AI watch: 50%+ scam risk warns inside the chat and reaches the admin; admin verdicts become lessons', async () => {

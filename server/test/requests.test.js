@@ -61,7 +61,7 @@ test('full lifecycle: new → accepted → in_progress → completed → review;
 
   assert.equal((await co.owner.post(`/api/requests/${ref}/status`, { status: 'accepted' })).status, 200);
   const revealed = await co.owner.get(`/api/requests/${ref}`);
-  assert.equal(revealed.body.request.contactPhone, '+966559876543');
+  assert.equal(revealed.body.request.contactPhone, null, 'phone stays hidden until the customer pays inside Fazaa');
   assert.equal((await co.owner.post(`/api/requests/${ref}/status`, { status: 'in_progress' })).status, 200);
   assert.equal((await co.owner.post(`/api/requests/${ref}/status`, { status: 'completed', note: 'تم التنظيف' })).status, 200);
 

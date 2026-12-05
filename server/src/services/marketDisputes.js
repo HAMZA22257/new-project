@@ -3,7 +3,7 @@ import { HttpError, notFound, forbidden } from '../lib/errors.js';
 import { randomRef } from '../lib/crypto.js';
 import { toSar, toHalalas } from '../lib/money.js';
 import { notify, notifyAdmins } from './notifications.js';
-import { marketLog } from './market.js';
+import { marketLog, assertNoContactInfo } from './market.js';
 import { loadOrderFor, DISPUTABLE, issueRefund, completeOrder } from './marketOrders.js';
 
 // نزاعات فزعة ماركت: يفتحها المشتري أو البائع قبل اكتمال الطلب، فيُجمَّد الطلب ومستحق البائع
@@ -50,13 +50,16 @@ export async function disputeView(dispute, side) {
       authorSide: e.author_side,
       kind: e.kind,
       body: e.body,
-      file: e.has_file ? { url: `/api/market/disputes/${dispute.ref}/entries/${e.id}/file`, mime: e.mime, size: e.size_bytes } : null,
+      file: e.has_file && (side === 'admin' || e.author_side === side) ? { url: `/api/market/disputes/${dispute.ref}/entries/${e.id}/file`, mime: e.mime, size: e.size_bytes } : null,
+      fileForAdmin: e.has_file && side !== 'admin' && e.author_side !== side,
       createdAt: e.created_at,
     })),
   };
 }
 
 export async function openDispute({ user, ref, body, ip }) {
+  // وصف النزاع يشوفه الطرف الثاني: ممنوع فيه أرقام أو وسائل تواصل (الأدلة ترفق كملف تشوفه الإدارة)
+  assertNoContactInfo({ description: body.description });
   return sql.begin(async (tx) => {
     const { order, side } = await loadOrderFor(user, ref, tx, { lock: true });
     if (side !== 'buyer' && side !== 'seller') throw forbidden();
@@ -102,6 +105,7 @@ export async function openDispute({ user, ref, body, ip }) {
 
 /** ملاحظة أو دليل من أحد الطرفين (الملف يُحفظ قبل الاستدعاء ويُمرر storage) */
 export async function addDisputeEntry({ user, ref, body = null, file = null, ip }) {
+  assertNoContactInfo({ [file ? 'note' : 'body']: body });
   return sql.begin(async (tx) => {
     const { dispute, order, side } = await loadDisputeFor(user, ref, tx, { lock: true });
     if (side === 'admin') throw forbidden();

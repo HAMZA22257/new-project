@@ -8,6 +8,7 @@ import { encrypt, decrypt } from '../lib/crypto.js';
 import { audit } from '../lib/audit.js';
 import { requireRole } from '../middleware/auth.js';
 import { imageUpload, documentUpload } from '../middleware/upload.js';
+import { screenChatPhoto } from '../services/chatGuard.js';
 import { limits } from '../middleware/security.js';
 import { storage, publicUrl } from '../integrations/storage.js';
 import { saveImage, saveCompanyDocument } from '../services/media.js';
@@ -436,6 +437,11 @@ r.post(
     const [{ n: n0 }] = await sql`SELECT COUNT(*)::int AS n FROM market_listing_images WHERE listing_id = ${l0.id}`;
     if (n0 + files.length > settings.maxImages) throw conflict('listing_images_limit', { max: settings.maxImages });
 
+    for (const f of files) {
+      await screenChatPhoto(f.buffer, { user: req.user.id }).catch((err) => {
+        if (err.code !== 'photo_check_unavailable' || !settings.requireListingReview) throw err;
+      });
+    }
     const saved = [];
     try {
       for (const f of files) saved.push(await saveImage(f.buffer, 'market', { maxSize: 1600, thumb: true }));

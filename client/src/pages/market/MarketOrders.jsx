@@ -176,7 +176,7 @@ function ConfirmOrderForm({ order, onDone }) {
         hint={order.listing?.negotiable ? tr('السعر قابل للتفاوض في هذا الإعلان.', 'This listing is negotiable.') : tr('تقدر تنزّل السعر بس (الإعلان ما فيه تفاوض).', 'You can only lower the price (non-negotiable listing).')}
       />
       {order.fulfillment === 'delivery' && (
-        <TextField label={tr('رسوم التوصيل (ريال)', 'Delivery fee (SAR)')} type="number" inputMode="decimal" step="any" min="0" value={f.values.deliveryFee} onChange={f.set('deliveryFee')} error={f.errors.deliveryFee} />
+        <TextField label={tr('رسوم التوصيل (ريال)', 'Delivery fee (SAR)')} hint={tr('بدون عمولة لحد 500 ريال، والزيادة تنحسب عليها العمولة.', 'No commission up to SAR 500; commission applies to anything above.')} type="number" inputMode="decimal" step="any" min="0" value={f.values.deliveryFee} onChange={f.set('deliveryFee')} error={f.errors.deliveryFee} />
       )}
       <TextArea rows={2} label={tr('ملاحظة للمشتري (اختياري)', 'Note to the buyer (optional)')} value={f.values.note} onChange={f.set('note')} error={f.errors.note} maxLength={1000} />
       <div className="rounded-xl bg-ink-50 p-3 text-sm">
@@ -671,6 +671,7 @@ export function DisputeView({ dispute, onChange, admin = false }) {
                   ? <a href={e.file.url} target="_blank" rel="noopener noreferrer"><img src={e.file.url} alt={tr('دليل', 'Evidence')} className="mt-2 max-h-48 rounded-lg" loading="lazy" /></a>
                   : <a className="link mt-1 flex items-center gap-1.5 text-sm" href={e.file.url}><FileText className="size-4" /> {tr('نزّل المستند', 'Download document')}</a>
               )}
+              {e.fileForAdmin && <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500"><FileText className="size-4" /> {tr('مرفق ملف — تراجعه إدارة فزعة بس', 'A file is attached — only the Fazaa team reviews it')}</p>}
             </li>
           ))}
         </ul>

@@ -53,7 +53,7 @@ const form = (fields) => {
   for (const [k, v] of Object.entries(fields)) f.append(k, String(v));
   return f;
 };
-const fields = (extra = {}) => ({ companyId: co.companyId, serviceId: co.service.id, details: `المكيف ما يبرد ويطلع صوت غريب ${crypto.randomUUID()}`, cityId: riyadh().id, contactPhone: '0559876543', ...extra });
+const fields = (extra = {}) => ({ companyId: co.companyId, serviceId: co.service.id, details: `المكيف ما يبرد ويطلع صوت غريب ${crypto.randomUUID().replace(/[^a-f]/g, '')}`, cityId: riyadh().id, contactPhone: '0559876543', ...extra });
 async function newRequest(customer, extra) {
   const res = await customer.request('POST', '/api/requests', { form: form(fields(extra)) });
   assert.equal(res.status, 201, JSON.stringify(res.body));

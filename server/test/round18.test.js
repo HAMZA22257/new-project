@@ -52,26 +52,15 @@ test('"don’t wait": an unanswered request goes to the 2 best other companies a
   assert.equal((await customer.get(`/api/requests/${ref}`)).body.request.forwarded, true);
 });
 
-test('a short video of the problem: saved privately, plays in ranges (iPhone), fakes rejected', async () => {
+test('chat videos are refused: they cannot be checked for numbers before delivery', async () => {
   const customer = await registerVerified(ctx);
-  const stranger = await registerVerified(ctx);
   const ref = await newRequest(customer);
   const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(2000, 7)]);
-  const send = (client, buf, type = 'video/mp4') => {
-    const f = new FormData();
-    f.append('video', new Blob([buf], { type }), 'clip.mp4');
-    return client.request('POST', `/api/requests/${ref}/messages`, { form: f });
-  };
-  assert.equal((await send(customer, Buffer.alloc(3000, 1))).body.error.code, 'invalid_video');
-  const ok = await send(customer, mp4);
-  assert.equal(ok.status, 201, JSON.stringify(ok.body));
-  const url = ok.body.message.video;
-  assert.ok(url);
-  const part = await ac.owner.get(url, { headers: { range: 'bytes=0-11' } });
-  assert.equal(part.status, 206);
-  assert.equal(part.headers.get('content-range'), `bytes 0-11/${mp4.length}`);
-  assert.equal(part.buffer.subarray(4, 8).toString(), 'ftyp');
-  assert.notEqual((await stranger.get(url)).status, 200);
+  const f = new FormData();
+  f.append('video', new Blob([mp4], { type: 'video/mp4' }), 'clip.mp4');
+  const res = await customer.request('POST', `/api/requests/${ref}/messages`, { form: f });
+  assert.equal(res.status, 422);
+  assert.equal(res.body.error.code, 'video_not_allowed');
 });
 
 test('neighborhood deal: unlocks when enough neighbors join, each gets a discounted request; expired ones fail', async () => {

@@ -1,7 +1,8 @@
 import { sql, one } from '../db/index.js';
 import { adminCan } from '../middleware/adminScopes.js';
 import { HttpError, notFound } from '../lib/errors.js';
-import { detectContactInfo, detectScam } from '../lib/contactGuard.js';
+import { detectContactInfo, detectScam, detectSplitContact } from '../lib/contactGuard.js';
+import { assertNotMuted, MUTE_AFTER } from './chatGuard.js';
 import { reviewMarketMessage } from './marketWatch.js';
 import { publicUrl } from '../integrations/storage.js';
 import { notify } from './notifications.js';
@@ -84,9 +85,9 @@ export async function listThreads(user) {
       (SELECT storage_key FROM market_listing_images i WHERE i.listing_id = t.listing_id ORDER BY i.sort_order, i.id LIMIT 1) AS cover_key,
       (SELECT CASE WHEN m.body = '' AND m.image_key IS NOT NULL THEN '📷' ELSE m.body END FROM market_messages m WHERE m.thread_id = t.id AND m.hidden_at IS NULL ORDER BY m.id DESC LIMIT 1) AS last_body,
       (SELECT sender_side FROM market_messages m WHERE m.thread_id = t.id ORDER BY m.id DESC LIMIT 1) AS last_side,
-      (SELECT COUNT(*) FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'buyer'
+      (SELECT COUNT(*) FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'buyer' AND m.hidden_at IS NULL
          AND m.created_at > COALESCE(t.buyer_last_read_at, '-infinity'))::int AS unread_buyer,
-      (SELECT COUNT(*) FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'seller'
+      (SELECT COUNT(*) FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'seller' AND m.hidden_at IS NULL
          AND m.created_at > COALESCE(t.seller_last_read_at, '-infinity'))::int AS unread_seller
     FROM market_threads t
     JOIN market_listings l ON l.id = t.listing_id
@@ -115,23 +116,41 @@ export async function listThreads(user) {
 export async function unreadThreadsCount(userId) {
   const [{ n }] = await sql`
     SELECT COUNT(*)::int AS n FROM market_threads t JOIN companies co ON co.id = t.company_id
-    WHERE (t.buyer_id = ${userId} AND EXISTS (SELECT 1 FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'buyer'
+    WHERE (t.buyer_id = ${userId} AND EXISTS (SELECT 1 FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'buyer' AND m.hidden_at IS NULL
              AND m.created_at > COALESCE(t.buyer_last_read_at, '-infinity')))
-       OR (co.owner_id = ${userId} AND EXISTS (SELECT 1 FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'seller'
+       OR (co.owner_id = ${userId} AND EXISTS (SELECT 1 FROM market_messages m WHERE m.thread_id = t.id AND m.sender_side <> 'seller' AND m.hidden_at IS NULL
              AND m.created_at > COALESCE(t.seller_last_read_at, '-infinity')))`;
   return n;
 }
 
 /** فحص الرسالة قبل حفظها (يرمي 422 مع أنواع المخالفة، ويسجل المحاولة) */
 async function guardMessage({ user, thread, side, body }) {
+  await assertNotMuted(user.id); // موقوف 24 ساعة بعد تكرار محاولات الأرقام (نفس إيقاف محادثة الطلبات)
   if (!body) return; // صورة بدون نص
   // طلب كود تحقق / بيانات بطاقة / كلمة مرور / نفاذ: يتحجب دايمًا حتى بعد اكتمال الصفقة
   if (detectScam(body).kinds.includes('credentials')) {
     await raiseFlag({ userId: user.id, companyId: side === 'seller' ? thread.company_id : null, kind: 'scam_attempt', severity: 'high', threadId: thread.id, listingId: thread.listing_id, data: { side, excerpt: body.slice(0, 160) } });
     throw new HttpError(422, 'scam_blocked');
   }
+  // دفع أو تحويل برا فزعة (حسابي، STC Pay، عربون كاش، بطاقات شحن…): ينحجب، وينزل تنبيه في المحادثة عشان الطرف الثاني يدري
+  const scam = detectScam(body);
+  // «حساب فزعة» مسموح ("حولت على حساب فزعة") — بس لو باقي الرسالة لسا فيه دفع برا ("على حسابي مو حساب فزعة") تنحجب
+  const rest = body.replace(/(?:على|علي|ل|في)?\s*حساب\s+(?:فزعه|فزعة|المنصه|المنصة)/g, ' ');
+  if (scam.kinds.includes('pay_outside') && detectScam(rest).kinds.includes('pay_outside')) {
+    await raiseFlag({ userId: user.id, companyId: side === 'seller' ? thread.company_id : null, kind: 'scam_attempt', severity: 'medium', threadId: thread.id, listingId: thread.listing_id, data: { kinds: ['pay_outside'], side, excerpt: body.slice(0, 160) } });
+    const warned = await one(sql`SELECT 1 FROM market_messages WHERE thread_id = ${thread.id} AND sender_side = 'system' AND body = 'scam_warning' AND created_at > now() - interval '6 hours' LIMIT 1`);
+    if (!warned) await sql`INSERT INTO market_messages (thread_id, sender_side, body) VALUES (${thread.id}, 'system', 'scam_warning')`;
+    throw new HttpError(422, 'pay_outside_blocked');
+  }
   if (!(await threadUnlocked(thread.id))) {
-    const result = detectContactInfo(body);
+    let result = detectContactInfo(body);
+    if (!result.found) {
+      // رقم مقسوم على كذا رسالة ("0551" ثم "234567") — نجمع أرقام آخر رسايل نفس المرسل
+      const recent = await sql`
+        SELECT body FROM market_messages WHERE thread_id = ${thread.id} AND sender_id = ${user.id} AND body <> ''
+          AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 8`;
+      if (recent.length) result = detectSplitContact(recent.map((m) => m.body).reverse(), body);
+    }
     if (result.found) {
       const [{ n }] = await sql`
         SELECT COUNT(*)::int AS n FROM market_flags WHERE user_id = ${user.id} AND kind = 'contact_info_attempt' AND created_at > now() - interval '24 hours'`;
@@ -144,6 +163,7 @@ async function guardMessage({ user, thread, side, body }) {
         listingId: thread.listing_id,
         data: { kinds: result.kinds, side, excerpt: body.slice(0, 160) },
       });
+      if (n + 1 >= MUTE_AFTER) await sql`UPDATE users SET chat_muted_until = now() + interval '24 hours' WHERE id = ${user.id}`;
       throw new HttpError(422, 'contact_info_blocked', { kinds: result.kinds });
     }
   }

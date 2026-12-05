@@ -15,7 +15,7 @@ export const MARKET_DEFAULTS = {
   inquiryExpiryDays: 7,
   autoCompleteDays: 7,
   // متى تظهر بيانات التواصل للطرفين: بعد اكتمال الصفقة (الافتراضي) أو بعد الدفع أو لا تظهر أبدًا
-  contactReveal: 'completed',
+  contactReveal: 'never', // المالك: ما فيه تبادل أرقام أبدًا في ماركت (حتى بعد الصفقة) — كل التواصل والدفع داخل فزعة
   maxImages: 10,
   maxListingsPerSeller: 200,
   minOrderAmount: 50,

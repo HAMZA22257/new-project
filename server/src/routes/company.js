@@ -10,7 +10,12 @@ import { HttpError, notFound, badRequest, conflict } from '../lib/errors.js';
 import { validate, parseOrThrow, z, zText, zOptText, zPhone, zMobile, zEmail, zUrl, optional, zId, zRef, zPage } from '../lib/validation.js';
 import { companyAiWrite } from '../services/companyAi.js';
 import { detectContactInfo } from '../lib/contactGuard.js';
-import { checkBeforeAfter } from '../services/chatGuard.js';
+import { zPublicName } from '../lib/reservedNames.js';
+/** نص يطلع للعميل (اسم، وصف، خدمة، باقة، رد جاهز، تعليق صورة): ممنوع فيه أرقام أو وسائل تواصل */
+// اسم الشركة ما ينتحل فزعة ("فزعة للصيانة"، "Fazaa Official") — الكلمات العامة (الدعم، الإدارة) مسموحة لأنها أسماء شركات عادية
+const brandFree = (schema) => schema.refine((v) => !/فزعه|فزعة|fazaa|faz3a/i.test(String(v).replace(/[\sً-ْـ._-]+/g, '')), { message: 'reserved_name' });
+const clean = (schema) => schema.refine((v) => !v || !detectContactInfo(v).found, { message: 'contact_info' });
+import { checkBeforeAfter, screenChatPhoto } from '../services/chatGuard.js';
 import { audienceIds, monthlyLimit, notifyFollowers, sendCampaign, sentThisMonth } from '../services/campaigns.js';
 import { randomDigits, randomSlug, hmac, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
 import { hashPassword } from '../lib/password.js';
@@ -156,6 +161,7 @@ async function ownView(c) {
     faqs: c.faqs || [],
     autoAssign: !!c.auto_assign,
     introVideo: c.intro_video ? `/api/companies/${c.slug}/video` : null,
+    introVideoEnabled: config.companyIntroVideo,
     weeklyReport: c.weekly_report,
     instantCapacity: c.instant_capacity,
     instantDepositPercent: c.instant_deposit_percent,
@@ -289,7 +295,7 @@ r.post(
       kind: z.enum(['business', 'individual']).default('business'),
       crNumber: z.string().trim().max(20).optional(),
       freelanceDoc: optional(z.string().trim().regex(/^[A-Za-z0-9-]{4,30}$/)),
-      name: zText(2, 100),
+      name: brandFree(clean(zText(2, 100))),
       legalName: zOptText(150),
       cityId: zId,
       phone: zPhone,
@@ -363,9 +369,9 @@ const socialsSchema = z
 const year = new Date().getUTCFullYear();
 const patchSchema = z
   .object({
-    name: zText(2, 100),
+    name: brandFree(clean(zText(2, 100))),
     slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, { message: 'invalid_slug' }),
-    description: zText(0, 3000),
+    description: clean(zText(0, 3000)),
     phone: zPhone,
     whatsapp: optional(zMobile),
     email: optional(zEmail),
@@ -373,7 +379,7 @@ const patchSchema = z
     socials: socialsSchema,
     cityId: zId,
     areaId: optional(zId),
-    address: zOptText(300),
+    address: clean(zOptText(300)),
     lat: z.coerce.number().min(15).max(33).nullable(),
     lng: z.coerce.number().min(34).max(57).nullable(),
     foundedYear: z.coerce.number().int().min(1900).max(year).nullable(),
@@ -390,7 +396,7 @@ const patchSchema = z
     instantBlockedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60),
     // وضع الإجازة: الطلبات توقف لين هذا التاريخ (null = رجعنا)
     vacationUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-    vacationNote: zOptText(200),
+    vacationNote: clean(zOptText(200)),
     // الرقم الضريبي (15 رقم يبدأ وينتهي بـ 3) — يطلع في عرض السعر
     vatNumber: z.string().trim().regex(/^3\d{13}3$/).nullable(),
     // رسوم الطوارئ والشغل بالليل (تطلع للعميل قبل ما يطلب)، وأسئلة شائعة خاصة بالشركة، والتوزيع التلقائي على الفنيين
@@ -572,6 +578,7 @@ r.post('/logo', limits.upload, imageUpload({ field: 'logo', maxFiles: 1, maxSize
   const c = await getOwnCompany(req);
   assertEditable(c);
   if (!req.file) throw badRequest('file_required');
+  await screenChatPhoto(req.file.buffer, { user: req.user.id });
   const img = await saveLogo(req.file.buffer);
   await sql`UPDATE companies SET logo = ${img.key}, logo_fitted = true, updated_at = now() WHERE id = ${c.id}`;
   await storage.delete(c.logo);
@@ -594,7 +601,7 @@ const priceSchema = z
     max: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
     unit: zOptText(30),
     // وش تشمل الباقة (مثلًا: تنظيف الفلاتر وفحص الفريون)
-    includes: zOptText(200),
+    includes: clean(zOptText(200)),
     // الحجز الفوري: للسعر الثابت بس — العميل يحجز وقت فاضي ويتأكد على طول
     instant: z.boolean().optional(),
   })
@@ -606,9 +613,9 @@ const priceSchema = z
 const offeringSchema = z.object({
   serviceId: zId,
   serviceTypeId: optional(zId),
-  title: zText(2, 100),
-  description: zOptText(600),
-  duration: zOptText(60),
+  title: clean(zText(2, 100)),
+  description: clean(zOptText(600)),
+  duration: clean(zOptText(60)),
   prices: z.array(priceSchema).min(1).max(10),
 });
 
@@ -757,10 +764,10 @@ r.delete('/offers/:id', validate({ params: z.object({ id: zId }) }), async (req,
 // ——— باقات الصيانة السنوية: زيارات دورية بسعر واحد (العميل يشترك من صفحة الشركة) ———
 const planSchema = z.object({
   serviceId: zId,
-  title: zText(3, 120),
+  title: clean(zText(3, 120)),
   visits: z.coerce.number().int().refine((v) => PLAN_VISITS.includes(v)),
   price: z.coerce.number().positive().max(100000),
-  notes: zOptText(500),
+  notes: clean(zOptText(500)),
   active: z.boolean().optional(),
 });
 const maintenancePlanView = (p) => ({ id: p.id, serviceId: p.service_id, title: p.title, visits: p.visits, price: Number(p.price), notes: p.notes, active: p.is_active, subscribers: p.subscribers ?? 0 });
@@ -833,7 +840,7 @@ r.get('/gallery', async (req, res) => {
 });
 
 r.post('/gallery', limits.upload, imageUpload({ field: 'photos', maxFiles: 6, maxSizeMb: 6 }), async (req, res) => {
-  const meta = parseOrThrow(z.object({ caption: zOptText(120), kind: z.enum(['work', 'before', 'after']).default('work') }), req.body);
+  const meta = parseOrThrow(z.object({ caption: clean(zOptText(120)), kind: z.enum(['work', 'before', 'after']).default('work') }), req.body);
   const files = req.files || [];
   if (!files.length) throw badRequest('file_required');
 
@@ -847,6 +854,7 @@ r.post('/gallery', limits.upload, imageUpload({ field: 'photos', maxFiles: 6, ma
 
   const saved = [];
   try {
+    for (const f of files) await screenChatPhoto(f.buffer, { user: req.user.id });
     for (const f of files) saved.push(await saveImage(f.buffer, 'portfolio', { maxSize: 1600, thumb: true }));
     await sql.begin(async (tx) => {
       const c = await getOwnCompany(req, { q: tx, lock: true });
@@ -869,7 +877,7 @@ r.post('/gallery', limits.upload, imageUpload({ field: 'photos', maxFiles: 6, ma
 
 // "قبل وبعد": صورتين مع بعض (الأولى قبل والثانية بعد) — العميل يقارن بينها بسحبة صباع
 r.post('/gallery/pair', limits.upload, imageUpload({ field: 'photos', maxFiles: 2, maxSizeMb: 6 }), async (req, res) => {
-  const meta = parseOrThrow(z.object({ caption: zOptText(120) }), req.body);
+  const meta = parseOrThrow(z.object({ caption: clean(zOptText(120)) }), req.body);
   const files = req.files || [];
   if (files.length !== 2) throw badRequest('two_photos_required');
   const c0 = await getOwnCompany(req);
@@ -877,6 +885,7 @@ r.post('/gallery/pair', limits.upload, imageUpload({ field: 'photos', maxFiles: 
   const saved = [];
   let pair = null;
   try {
+    for (const f of files) await screenChatPhoto(f.buffer, { user: req.user.id });
     for (const f of files) saved.push(await saveImage(f.buffer, 'portfolio', { maxSize: 1600, thumb: true }));
     await sql.begin(async (tx) => {
       const c = await getOwnCompany(req, { q: tx, lock: true });
@@ -903,7 +912,7 @@ r.post('/gallery/pair', limits.upload, imageUpload({ field: 'photos', maxFiles: 
 r.patch(
   '/gallery/:id',
   limits.write,
-  validate({ params: z.object({ id: zId }), body: z.object({ caption: zOptText(120), kind: z.enum(['work', 'before', 'after']) }) }),
+  validate({ params: z.object({ id: zId }), body: z.object({ caption: clean(zOptText(120)), kind: z.enum(['work', 'before', 'after']) }) }),
   async (req, res) => {
     const c = await getOwnCompany(req);
     const updated = await sql`
@@ -1262,7 +1271,7 @@ r.get('/stats', validate({ query: z.object({ days: z.coerce.number().int().min(7
 });
 
 // ——— الردود الجاهزة: قوالب تحفظها الشركة وترد بيها على الطلبات وعروض الأسعار بضغطة ———
-const replySchema = z.object({ title: zText(2, 60), body: zText(2, 1000) });
+const replySchema = z.object({ title: clean(zText(2, 60)), body: clean(zText(2, 1000)) });
 r.get('/replies', async (req, res) => {
   const c = await getOwnCompany(req);
   const rows = await sql`SELECT id, title, body FROM company_reply_templates WHERE company_id = ${c.id} ORDER BY created_at`;
@@ -1552,7 +1561,7 @@ r.get('/team', async (req, res) => {
 r.post(
   '/team',
   limits.write,
-  validate({ body: z.object({ name: zText(2, 80), email: zEmail, phone: optional(zMobile), title: zOptText(60) }) }),
+  validate({ body: z.object({ name: zPublicName(2, 80), email: zEmail, phone: optional(zMobile), title: clean(zOptText(60)) }) }),
   async (req, res) => {
     const c = await getOwnCompany(req);
     assertEditable(c);
@@ -1669,6 +1678,8 @@ r.post('/intro-video', limits.upload, chatUpload({ maxSizeMb: 25 }), async (req,
   assertEditable(c);
   const file = req.files?.video?.[0];
   if (!file) throw new HttpError(422, 'validation_failed', { fields: { video: 'required' } });
+  // الفيديو ما ينفحص آليًا قبل النشر (رقم مكتوب أو منطوق فيه يطلع للزوار) — موقوف لين يتفعّل COMPANY_INTRO_VIDEO
+  if (!config.companyIntroVideo) throw new HttpError(403, 'intro_video_paused');
   const video = await saveVideo(file.buffer, 'company-video');
   await sql`UPDATE companies SET intro_video = ${video.key}, intro_video_mime = ${video.mime}, updated_at = now() WHERE id = ${c.id}`;
   if (c.intro_video) await storage.delete(c.intro_video).catch(() => {});
@@ -1772,13 +1783,13 @@ r.get('/customers/:id', validate({ params: z.object({ id: zId }) }), async (req,
   const c = await getOwnCompany(req);
   await requireProFeature(c, 'crm');
   const rows = await sql`
-    SELECT sr.ref, sr.status, sr.created_at, sr.quote_amount, sr.package_amount, sr.contact_phone, sr.city_id, s.name_ar AS service_ar, s.name_en AS service_en, s.icon AS service_icon,
+    SELECT sr.ref, sr.status, sr.created_at, sr.quote_amount, sr.package_amount, sr.contact_phone, sr.pay_status, sr.city_id, s.name_ar AS service_ar, s.name_en AS service_en, s.icon AS service_icon,
            u.name AS customer_name
     FROM service_requests sr JOIN services s ON s.id = sr.service_id JOIN users u ON u.id = sr.customer_id
     WHERE sr.company_id = ${c.id} AND sr.customer_id = ${req.v.params.id} ORDER BY sr.created_at DESC LIMIT 100`;
   if (!rows.length) throw notFound();
-  // الجوال يطلع بس من طلب قبلته الشركة (نفس قاعدة الخصوصية في صفحة الطلب)
-  const phone = rows.find((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && x.contact_phone)?.contact_phone || null;
+  // الجوال يطلع بس من طلب قبلته الشركة واندفع داخل فزعة (نفس قاعدة صفحة الطلب) — قبل الدفع الرقم طريق للخروج برا المنصة
+  const phone = rows.find((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && ['held', 'released'].includes(x.pay_status) && x.contact_phone)?.contact_phone || null;
   const note = await one(sql`SELECT note, updated_at FROM company_customer_notes WHERE company_id = ${c.id} AND customer_id = ${req.v.params.id}`);
   res.json({
     customer: { id: req.v.params.id, name: rows[0].customer_name, phone },

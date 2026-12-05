@@ -83,7 +83,9 @@ test('quotes: one request to several companies, each sends a price, the customer
   assert.equal((await customer.post(`/api/requests/quotes/${group}/choose`, { ref: refs[0] })).status, 409, 'only one quote can be chosen');
   assert.ok((await types(a.owner)).includes('quote_not_chosen'));
   assert.ok((await types(b.owner)).includes('quote_chosen'));
-  // الشركة المختارة ترى بيانات التواصل الآن
+  // الجوال ما يطلع للشركة المختارة إلا بعد ما يدفع العميل داخل فزعة
+  assert.equal((await b.owner.get(`/api/requests/${refs[1]}`)).body.request.contactPhone, null);
+  await ctx.sql`UPDATE service_requests SET pay_status = 'held' WHERE ref = ${refs[1]}`;
   assert.equal((await b.owner.get(`/api/requests/${refs[1]}`)).body.request.contactPhone, '+966559876543');
   chosenRef = refs[1];
 });

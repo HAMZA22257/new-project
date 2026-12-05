@@ -57,13 +57,15 @@ test('female team: a badge on the card and a search filter', async () => {
   assert.ok(!results.some((x) => x.id === ac.companyId));
 });
 
-test('a request for someone else: the person on site appears to the company, the phone only after accepting', async () => {
+test('a request for someone else: the person on site appears to the company, the phone only after an in-app payment', async () => {
   const customer = await registerVerified(ctx);
   const ref = await newRequest(customer, ac, { onSiteName: 'أبوي محمد', onSitePhone: '0551112233' });
   const before = (await ac.owner.get(`/api/requests/${ref}`)).body.request.onSite;
   assert.equal(before.name, 'أبوي محمد');
   assert.equal(before.phone, null);
   await ac.owner.post(`/api/requests/${ref}/status`, { status: 'accepted' });
+  assert.equal((await ac.owner.get(`/api/requests/${ref}`)).body.request.onSite.phone, null, 'accepting alone does not reveal it');
+  await ctx.sql`UPDATE service_requests SET pay_status = 'held' WHERE ref = ${ref}`;
   assert.ok((await ac.owner.get(`/api/requests/${ref}`)).body.request.onSite.phone);
 });
 

@@ -131,7 +131,7 @@ test('team: the owner adds a technician, assigns a job, and the technician only 
   assert.deepEqual(view.allowedActions, ['in_progress']);
   assert.equal(view.canQuote, false);
   assert.equal(view.canAssign, false);
-  assert.ok(view.contactPhone, 'the technician sees the phone after acceptance');
+  assert.equal(view.contactPhone, null, 'no phone before an in-app payment');
   assert.equal((await tech.get(`/api/requests/${other}`)).status, 404);
   assert.equal((await tech.post(`/api/requests/${ref}/quote`, { amount: 100 })).status, 403);
   assert.equal((await tech.post(`/api/requests/${ref}/assign`, { userId: null })).status, 403);
@@ -197,7 +197,10 @@ test('customers list: repeat customers, private notes, and the phone only after 
   assert.equal(detail.customer.phone, null, 'not accepted yet → no phone');
   await company.owner.post(`/api/requests/${ref2}/status`, { status: 'accepted' });
   detail = (await company.owner.get(`/api/company/customers/${id}`)).body;
-  assert.ok(detail.customer.phone);
+  assert.equal(detail.customer.phone, null, 'accepted but not paid inside Fazaa → still no phone');
+  await ctx.sql`UPDATE service_requests SET pay_status = 'held' WHERE ref = ${ref2}`;
+  detail = (await company.owner.get(`/api/company/customers/${id}`)).body;
+  assert.ok(detail.customer.phone, 'paid inside Fazaa → phone shows');
   assert.equal((await company.owner.put(`/api/company/customers/${id}/note`, { note: 'يفضّل الزيارة بعد العصر' })).status, 200);
   list = (await company.owner.get('/api/company/customers')).body.customers;
   assert.equal(list.find((c) => c.id === id).note, 'يفضّل الزيارة بعد العصر');

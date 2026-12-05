@@ -60,7 +60,8 @@ export function CompanyExtrasEditor({ company: c, onSaved }) {
         </div>
         <Button type="submit" loading={f.submitting}>{tr('احفظ', 'Save')}</Button>
       </form>
-      <IntroVideoEditor company={c} onSaved={onSaved} />
+      {/* موقوف من الخادم لين ينفحص الفيديو قبل النشر — يبقى ظاهر بس لو فيه فيديو قديم عشان ينشال */}
+      {(c.introVideoEnabled || c.introVideo) && <IntroVideoEditor company={c} onSaved={onSaved} />}
     </div>
   );
 }
