@@ -732,7 +732,7 @@ r.get(
     res.json({
       total, page, pageSize: SIZE,
       flags: rows.map((f) => ({
-        id: f.id, kind: f.kind, severity: f.severity, data: f.data, reviewed: !!f.reviewed_at, createdAt: f.created_at,
+        id: f.id, kind: f.kind, severity: f.severity, data: f.data, reviewed: !!f.reviewed_at, verdict: f.verdict, createdAt: f.created_at,
         user: f.user_id ? { id: f.user_id, name: f.user_name, email: f.user_email, marketSuspended: !!f.user_suspended, flags30d: f.user_flags_30d } : null,
         company: f.company_id ? { id: f.company_id, name: f.company_name } : null,
         orderRef: f.order_ref, threadId: f.thread_id, listingId: f.listing_id,
@@ -741,10 +741,12 @@ r.get(
   }
 );
 
-r.post('/flags/:id/review', validate({ params: z.object({ id: zId }) }), async (req, res) => {
-  const updated = await sql`UPDATE market_flags SET reviewed_at = now(), reviewed_by = ${req.user.id} WHERE id = ${req.v.params.id} AND reviewed_at IS NULL RETURNING id`;
+// verdict: «fine» = تنبيه عادي، «important» = مهم — المراقب يتعلم من آخر الأحكام
+r.post('/flags/:id/review', validate({ params: z.object({ id: zId }), body: z.object({ verdict: z.enum(['fine', 'important']).optional() }).default({}) }), async (req, res) => {
+  const verdict = req.v.body?.verdict ?? null;
+  const updated = await sql`UPDATE market_flags SET reviewed_at = now(), reviewed_by = ${req.user.id}, verdict = ${verdict} WHERE id = ${req.v.params.id} AND reviewed_at IS NULL RETURNING id`;
   if (!updated.count) throw notFound();
-  await audit(req, 'admin.market_flag_reviewed', { targetType: 'market_flag', targetId: req.v.params.id });
+  await audit(req, 'admin.market_flag_reviewed', { targetType: 'market_flag', targetId: req.v.params.id, meta: verdict ? { verdict } : null });
   res.json({ ok: true });
 });
 

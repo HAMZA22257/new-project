@@ -227,12 +227,13 @@ test('add the visit to the phone calendar (.ics with a reminder)', async () => {
   const customer = await registerVerified(ctx);
   const ref = await openRequest(customer);
   assert.equal((await customer.request('GET', `/api/requests/${ref}/calendar.ics`)).status, 404, 'no visit yet');
-  await company.owner.post(`/api/requests/${ref}/status`, { status: 'accepted', appointmentDate: '2026-12-01', appointmentTime: 'evening' });
+  const day = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10); // موعد قدّام دايمًا (التاريخ الثابت انتهى)
+  await company.owner.post(`/api/requests/${ref}/status`, { status: 'accepted', appointmentDate: day, appointmentTime: 'evening' });
   const res = await customer.request('GET', `/api/requests/${ref}/calendar.ics`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /text\/calendar/);
   const ics = Buffer.from(res.buffer).toString('utf8');
-  assert.match(ics, /DTSTART;TZID=Asia\/Riyadh:20261201T170000/);
+  assert.ok(ics.includes(`DTSTART;TZID=Asia/Riyadh:${day.replaceAll('-', '')}T170000`), ics);
   assert.match(ics, /BEGIN:VALARM/);
   assert.equal((await new Client(ctx.base).request('GET', `/api/requests/${ref}/calendar.ics`)).status, 401);
 });

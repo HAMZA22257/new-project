@@ -48,6 +48,8 @@ test('assistant: platform questions in any dialect get the right answer', async 
     ['فيه خصم لاول طلب', 'coupon'],
     ['تطبيقكم موجود في الايفون؟', 'app'],
     ['how do i cancel', 'cancel'],
+    ['واحد يبيني احول له العربون على حسابه', 'scam'],
+    ['الشركة طلبت مني الكود اللي وصلني', 'scam'],
   ];
   for (const [q, want] of cases) {
     const reply = await ask(c, q);
@@ -551,4 +553,15 @@ test('assistant languages: Urdu, Hindi, Bengali, Malayalam, Filipino, Indonesian
   const spotted = { 'میرا اے سی ٹھیک نہیں': 'Urdu', 'मेरा एसी खराब है': 'Hindi', 'আমার এসি নষ্ট': 'Bengali', 'എന്റെ എസി കേടായി': 'Malayalam', 'Kailangan ko po ng tubero': 'Filipino', 'Saya butuh tukang ledeng untuk rumah': 'Indonesian', 'Klimam bozuk, usta lazım': 'Turkish', "Bonjour, j'ai besoin d'un plombier": 'French' };
   for (const [q, lang] of Object.entries(spotted)) assert.match(String(otherLanguage(q)), new RegExp(lang), q);
   for (const q of ['I need a plumber in Riyadh', 'ابي سباك في الرياض', 'ana 3ayez sabbak ma3lesh ma fi', 'چذي زين وگلت لهم']) assert.equal(otherLanguage(q), null, q);
+});
+
+test('assistant languages: a short message or a pressed button keeps the customer language; a long Arabic or English message switches back', async () => {
+  const { replyLanguage } = await import('../src/services/assistant.js');
+  const urdu = [{ role: 'user', text: 'میرا اے سی ٹھیک نہیں' }, { role: 'assistant', text: 'Which city?' }];
+  assert.equal(replyLanguage('Riyadh', urdu)?.[2], 'ur');
+  assert.equal(replyLanguage('Book now', [...urdu, { role: 'user', text: 'Riyadh' }])?.[2], 'ur');
+  assert.equal(replyLanguage('I want a plumber in Jeddah please', urdu), null);
+  assert.equal(replyLanguage('Riyadh', [...urdu, { role: 'user', text: 'ابي سباك في الرياض اليوم لو سمحت' }]), null);
+  assert.equal(replyLanguage('Riyadh', []), null);
+  assert.equal(replyLanguage('मेरा एसी खराब है', [])?.[2], 'hi');
 });

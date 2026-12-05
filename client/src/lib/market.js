@@ -146,6 +146,8 @@ export function systemMessageText(code, ref, tr) {
     delivered: [`البائع سلّم الطلب ${ref}`, `Seller delivered ${ref}`],
     completed: [`اكتمل الطلب ${ref}`, `Order ${ref} completed`],
     refunded: [`رجع مبلغ الطلب ${ref}`, `Order ${ref} was refunded`],
+    ai_scam_warning: ['⚠️ مساعد فزعة لاحظ في المحادثة شي ممكن يكون محاولة نصب. لا تحوّل أي مبلغ ولا ترسل أي كود أو بيانات برا فزعة، وادفع من زر الدفع داخل الطلب بس. لو تشك بشي بلّغنا من زر «إبلاغ».', '⚠️ Fazaa assistant noticed something in this chat that may be a scam. Don’t transfer money or share any code or details outside Fazaa — pay only with the pay button in the order. If in doubt, use Report.'],
+    scam_warning: ['⚠️ تنبيه من فزعة: ادفع من زر الدفع داخل فزعة بس، ولا تحوّل عربون أو مبلغ لحساب شخصي أو بطاقات شحن، ولا تعطي أحد كود التحقق. أي دفع برا فزعة على مسؤوليتك وما يشمله الضمان.', '⚠️ Fazaa warning: pay only with the pay button inside Fazaa, never send a deposit to a personal account or gift cards, and never share a verification code. Anything paid outside Fazaa is at your own risk and not covered.'],
     disputed: [`فُتح نزاع على الطلب ${ref}`, `A dispute was opened on ${ref}`],
     dispute_resolved: [`صدر قرار الإدارة في نزاع الطلب ${ref}`, `The admin decided the dispute on ${ref}`],
   };

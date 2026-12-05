@@ -77,6 +77,8 @@ const ACCOUNT_STATUS = { pending: ['قيد المراجعة', 'In review', 'ambe
 const REPORT_STATUS = { open: ['مفتوح', 'Open', 'red'], in_review: ['قيد المراجعة', 'In review', 'amber'], resolved: ['تمت المعالجة', 'Resolved', 'green'], dismissed: ['مرفوض', 'Dismissed', 'slate'] };
 const SEVERITY = { high: ['عالية', 'High', 'red'], medium: ['متوسطة', 'Medium', 'amber'], low: ['منخفضة', 'Low', 'slate'] };
 const FLAG_KIND = {
+  ai_scam: ['مساعد فزعة شك في نصب', 'AI suspects a scam'],
+  scam_attempt: ['محاولة نصب (طلب كود/بطاقة/كلمة مرور)', 'Scam attempt (code/card/password)'],
   contact_info_attempt: ['محاولة تبادل وسائل تواصل', 'Contact-sharing attempt'],
   prohibited_term: ['محاولة نشر مادة ممنوعة', 'Prohibited item attempt'],
   duplicate_message: ['رسائل مكررة', 'Duplicate messages'],
@@ -872,7 +874,7 @@ function Flags() {
   const { run, busy } = useAction();
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">{tr('الخادم يرصدها تلقائيًا: محاولات إرسال أرقام أو روابط، كلمات ممنوعة، إلغاءات كثيرة، ودفعات مو متطابقة أو فشل استرداد.', 'Recorded automatically by the server: contact-sharing attempts, prohibited terms, repeated cancellations, mismatched payments and failed refunds.')}</p>
+      <p className="text-sm text-slate-600">{tr('الخادم يرصدها تلقائيًا: شكوك مساعد فزعة في النصب (احكم عليها «عادي» أو «مهم» وهو يتعلم منك)، محاولات إرسال أرقام أو روابط، كلمات ممنوعة، إلغاءات كثيرة، ودفعات مو متطابقة أو فشل استرداد.', 'Recorded automatically by the server: AI scam suspicions (mark them fine or important and it learns), contact-sharing attempts, prohibited terms, repeated cancellations, mismatched payments and failed refunds.')}</p>
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'open', label: tr('غير مراجعة', 'Unreviewed') }, { value: 'all', label: tr('الكل', 'All') }]} />
       <ErrorAlert error={error} />
       {isLoading ? <PageLoader /> : data.flags.length ? (
@@ -889,10 +891,19 @@ function Flags() {
                 <td className="max-w-xs px-4 py-3 text-xs text-slate-600">
                   {f.orderRef && <Link className="link ltr font-mono" to={`/admin/market/orders/${f.orderRef}`}>{f.orderRef}</Link>}
                   {f.threadId && <Link className="link ms-2" to={`/admin/market/threads/${f.threadId}`}>{tr('المحادثة', 'thread')}</Link>}
+                  {f.data?.risk != null && <p className="mt-1 font-bold text-red-700">{tr(`احتمال النصب ${f.data.risk}%`, `Scam risk ${f.data.risk}%`)}{f.data.reason ? ` — ${f.data.reason}` : ''}</p>}
                   {f.data && <p className="mt-1 break-words">{f.data.kinds ? f.data.kinds.join(', ') : ''}{f.data.excerpt ? ` — «${f.data.excerpt}»` : ''}{f.data.terms ? f.data.terms.join(', ') : ''}</p>}
                 </td>
                 <td className="px-4 py-3 text-sm text-slate-500">{formatDateTime(f.createdAt, locale)}</td>
-                <td className="px-4 py-3">{!f.reviewed && <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => post(`/admin/market/flags/${f.id}/review`), ['admin-market-flags', 'admin-market-overview'])}>{tr('تمت المراجعة', 'Reviewed')}</Button>}</td>
+                <td className="px-4 py-3">
+                  {f.reviewed && f.verdict && <Badge tone={f.verdict === 'important' ? 'red' : 'slate'}>{f.verdict === 'important' ? tr('مهم', 'Important') : tr('عادي', 'Fine')}</Badge>}
+                  {!f.reviewed && (f.kind === 'ai_scam' || f.kind === 'scam_attempt' ? (
+                    <div className="flex flex-col gap-1.5">
+                      <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => post(`/admin/market/flags/${f.id}/review`, { verdict: 'fine' }), ['admin-market-flags', 'admin-market-overview'])}>{tr('عادي، عدّيها', 'Fine, ignore')}</Button>
+                      <Button size="sm" loading={busy} onClick={() => run(() => post(`/admin/market/flags/${f.id}/review`, { verdict: 'important' }), ['admin-market-flags', 'admin-market-overview'])}>{tr('مهم، ركّز عليه', 'Important, watch for it')}</Button>
+                    </div>
+                  ) : <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => post(`/admin/market/flags/${f.id}/review`), ['admin-market-flags', 'admin-market-overview'])}>{tr('تمت المراجعة', 'Reviewed')}</Button>)}
+                </td>
               </tr>
             ))}
           </Table>

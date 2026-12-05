@@ -124,6 +124,12 @@ async function serviceAlertsOf(userId) {
 r.get('/service-alerts', async (req, res) => {
   res.json({ alerts: await serviceAlertsOf(req.user.id) });
 });
+// إقرار شروط المحادثة قبل كل محادثة — يتسجل في سجل العمليات كإثبات إن المستخدم قرأها ووافق
+r.post('/chat-terms', limits.write, validate({ body: z.object({ chat: z.enum(['request', 'market']), id: optional(z.string().max(40)) }) }), async (req, res) => {
+  await audit(req, 'chat.terms_accepted', { meta: { chat: req.body.chat, id: req.body.id ?? null, version: 1 } });
+  res.json({ ok: true });
+});
+
 r.post('/service-alerts', limits.write, validate({ body: z.object({ serviceId: zId, cityId: optional(zId) }) }), async (req, res) => {
   if (req.user.role !== 'customer') throw forbidden('customers_only');
   const { serviceId, cityId } = req.v.body;

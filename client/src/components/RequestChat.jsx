@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, CalendarClock, Camera, Check, CheckCheck, Reply, EyeOff, Flag, Lock, ShieldCheck, ExternalLink, Loader2, MapPin, MessagesSquare, Mic, Send, Square, Sun, Sunset, Moon, Clock, X } from 'lucide-react';
 import { SavedReplyChips } from './SavedReplies.jsx';
+import { ChatSafetyTips, ChatTermsGate } from './ChatSafetyTips.jsx';
 import { AiWriteButton } from './AiWrite.jsx';
 import { Button, ErrorAlert, Modal, TextField, cx } from './ui.jsx';
 import { Picker } from './Picker.jsx';
@@ -379,7 +380,9 @@ export function RequestChat({ r, side }) {
         </div>
       )}
       {data?.canSend ? (
+        <ChatTermsGate key={r.ref} chat="request" id={r.ref}>
         <form onSubmit={send} className="space-y-2 border-t border-[var(--line)] p-3 sm:px-5">
+          <ChatSafetyTips />
           {typing && <p className="animate-pulse text-xs font-semibold text-brand-700" aria-live="polite">{tr(`${other} يكتب…`, `${other} is typing…`)}</p>}
           {side === 'company' && !r.staff && <SavedReplyChips onPick={(t) => setText(t.slice(0, 1000))} />}
           {side === 'company' && !r.staff && messages.length >= 6 && <AiWriteButton kind="summary" requestRef={r.ref} label={tr('لخّص المحادثة', 'Summarize the chat')} onResult={(res) => setSummary(res.text)} />}
@@ -499,6 +502,7 @@ export function RequestChat({ r, side }) {
             </Button>
           </div>
         </form>
+        </ChatTermsGate>
       ) : (
         <p className="border-t border-[var(--line)] px-5 py-3 text-sm text-slate-500">{tr('المحادثة مقفلة لأن الطلب انتهى أو انلغى.', 'The conversation is closed because the request ended.')}</p>
       )}

@@ -246,6 +246,7 @@ const VALIDATION = {
   no_open_companies: ['ما فيه شركات فاتحة الحين لهذي الخدمة في مدينتك. جرّب مدينة قريبة أو اتصل بأقرب شركة.', 'No open companies for this service in your city right now.'],
   messages_closed: ['المحادثة مقفلة لأن الطلب انتهى أو انلغى.', 'This conversation is closed.'],
   duplicate_request: ['نفس الطلب أرسلته لنفس الشركة قبل شوي وهو لسا مفتوح — تابعه من «طلباتي».', 'You already sent this same request to this company and it is still open — follow it from My requests.'],
+  scam_blocked: ['ما ينفع تطلب أو ترسل كود تحقق أو بيانات بطاقة أو كلمة مرور أو موافقة نفاذ في المحادثة — هذي أشهر طرق النصب، وفزعة ما تطلبها من أحد أبدًا.', 'Verification codes, card details, passwords and Nafath approvals can’t be requested or sent in chat — that’s the most common scam, and Fazaa never asks for them.'],
   chat_muted: ['انوقفت المحادثة عندك مؤقتًا (24 ساعة) لتكرار محاولة إرسال أرقام أو التواصل خارج فزعة. لو تشوفه غلط كلّم الدعم.', 'Your chat is paused for 24 hours after repeated attempts to share contact details or move outside Fazaa. Contact support if this is a mistake.'],
   too_many_messages: ['أرسلت رسايل كثير. استنّ شوي وكمّل.', 'Too many messages — please wait a bit.'],
   too_soon: ['بلّغت العميل قبل شوي. تقدر تحدّث الوقت بعد 5 دقايق.', 'You just told the customer. You can update it in 5 minutes.'],

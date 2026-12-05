@@ -24,7 +24,11 @@ export function DashboardShell({ title, subtitle, nav, children, aside }) {
           <nav aria-label={tr('قائمة لوحة التحكم', 'Dashboard menu')} className="no-scrollbar -mx-4 overflow-x-auto px-4 lg:mx-0 lg:overflow-visible lg:px-0">
             <div className="lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:-m-2 lg:max-h-[calc(100dvh-var(--header-h)-1.5rem)] lg:overflow-y-auto lg:overscroll-contain lg:p-2">
               <ul className="flex gap-1.5 lg:flex-col lg:gap-0.5 lg:rounded-[22px] lg:bg-[var(--surface)] lg:p-2 lg:shadow-[var(--shadow-card)] lg:ring-1 lg:ring-[var(--line)]">
-                {nav.filter(Boolean).map((item) => (
+                {nav.filter(Boolean).map((item, i, list) => [
+                  // عنوان مجموعة (اختياري): يظهر على الشاشة الكبيرة بس، لأن القائمة على الجوال شريط أفقي
+                  item.group && item.group !== list[i - 1]?.group && (
+                    <li key={`g-${item.group}`} className="hidden px-3 pb-1 pt-3 text-xs font-bold text-slate-500 first:pt-1 lg:block">{item.group}</li>
+                  ),
                   <li key={item.to} className="shrink-0">
                     <NavLink to={item.to} end={item.end} className={({ isActive }) => cx('dash-link', isActive && 'is-active')}>
                       {item.icon && <item.icon className="size-[18px] shrink-0" aria-hidden="true" />}
@@ -32,7 +36,7 @@ export function DashboardShell({ title, subtitle, nav, children, aside }) {
                       {item.badge > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">{item.badge}</span>}
                     </NavLink>
                   </li>
-                ))}
+                ])}
               </ul>
               {aside && <div className="mt-4 hidden lg:block">{aside}</div>}
             </div>
@@ -340,6 +344,7 @@ export function notificationText(n, tr) {
     gallery_pair_rejected: [d.reason === 'contact' ? 'صورة «قبل وبعد» فيها رقم أو وسيلة تواصل — رجّعناها صور عادية. ارفعها بدون أرقام' : 'صورتين «قبل وبعد» ما يبينون نفس المكان — رجّعناهم صور عادية في معرضك', d.reason === 'contact' ? 'A before/after photo showed contact details — it is now a normal photo' : 'Your before/after photos did not show the same place — they are now normal photos'],
     contacts_hidden: ['تحديث مهم: جوالك وواتسابك صاروا ما يطلعون للعملاء — العملاء يطلبون منك ويكلمونك من محادثة الطلب داخل فزعة، والدفع محمي. رد على الطلبات بسرعة عشان ترتفع درجتك.', 'Important update: your phone and WhatsApp are no longer shown publicly — customers request and chat with you inside Fazaa, with protected payment. Reply fast to raise your score.'],
     winback: ['وحشتنا 👋 صار لك فترة ما طلبت — أي شي في البيت يحتاج صيانة؟ شركات موثّقة جاهزة تخدمك في فزعة', 'We miss you 👋 Anything at home need fixing? Verified companies are ready on Fazaa'],
+    market_ai_scam: [`مساعد فزعة شك في محاولة نصب في محادثة ماركت (${d.risk}%) — راجعها وقول عادي ولا مهم`, `Fazaa assistant suspects a scam in a market chat (${d.risk}%) — review it`],
     chat_flag_high: ['مخالفة خطيرة في محادثة (أرقام أو تواصل برا فزعة) — شوف مراقبة المحادثات', 'Serious chat violation (contact details / off-platform) — see Chat watch'],
     contact_new: [`رسالة جديدة في تواصل معنا: ${d.subject}`, `New contact message: ${d.subject}`],
     plan_activated: [`تفعّل اشتراك Pro لين ${d.until}`, `Pro is active until ${d.until}`],

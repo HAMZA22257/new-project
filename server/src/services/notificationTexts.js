@@ -131,6 +131,7 @@ export function notificationPair(type, d = {}) {
     gallery_pair_rejected: [d.reason === 'contact' ? 'صورة «قبل وبعد» فيها رقم أو وسيلة تواصل — رجّعناها صور عادية. ارفعها بدون أرقام' : 'صورتين «قبل وبعد» ما يبينون نفس المكان — رجّعناهم صور عادية في معرضك', d.reason === 'contact' ? 'A before/after photo showed contact details — it is now a normal photo' : 'Your before/after photos did not show the same place — they are now normal photos'],
     contacts_hidden: ['تحديث مهم: جوالك وواتسابك صاروا ما يطلعون للعملاء — العملاء يطلبون منك ويكلمونك من محادثة الطلب داخل فزعة، والدفع محمي. رد على الطلبات بسرعة عشان ترتفع درجتك.', 'Important update: your phone and WhatsApp are no longer shown publicly — customers request and chat with you inside Fazaa, with protected payment. Reply fast to raise your score.'],
     winback: ['وحشتنا 👋 صار لك فترة ما طلبت — أي شي في البيت يحتاج صيانة؟ شركات موثّقة جاهزة تخدمك في فزعة', 'We miss you 👋 Anything at home need fixing? Verified companies are ready on Fazaa'],
+    market_ai_scam: [`مساعد فزعة شك في محاولة نصب في محادثة ماركت (${d.risk}%) — راجعها وقول عادي ولا مهم`, `Fazaa assistant suspects a scam in a market chat (${d.risk}%) — review it`],
     chat_flag_high: ['مخالفة خطيرة في محادثة (أرقام أو تواصل برا فزعة) — شوف مراقبة المحادثات', 'Serious chat violation (contact details / off-platform) — see Chat watch'],
     contact_new: [`رسالة جديدة في تواصل معنا: ${d.subject}`, `New contact message: ${d.subject}`],
     plan_activated: [`تفعّل اشتراك Pro لين ${d.until}`, `Pro is active until ${d.until}`],

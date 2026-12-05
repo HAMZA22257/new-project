@@ -296,3 +296,33 @@ test('replying to a message keeps a short quote of it, and only messages of the 
   const otherRef = await newRequest(await registerVerified(ctx, { name: 'عميل ثاني' }));
   assert.equal((await co.owner.post(`/api/requests/${otherRef}/messages`, { body: 'هلا', replyTo: first.id })).status, 422, 'a message from another request cannot be quoted');
 });
+
+test('chat guard: scam messages — codes/cards blocked, paying outside flagged, normal talk passes', async () => {
+  const { detectScam } = await import('../src/lib/contactGuard.js');
+  const want = {
+    'ارسل لي الكود اللي وصلك': ['credentials'],
+    'ابي رقم البطاقة وتاريخ الانتهاء': ['credentials'],
+    'وافق على طلب نفاذ اللي جاك': ['credentials'],
+    'حوّل لي العربون على حسابي': ['pay_outside'],
+    'خلنا نكمل برا التطبيق': ['pay_outside'],
+    'السعر 250 ريال شامل': [],
+    'الكود حق المكيف مكتوب E5': [],
+    'ارسل لي صورة المكيف': [],
+    'وش رمز الوصول': [],
+    'السلام عليكم رمز الوصول 4521': [],
+    'وش كود الخصم': [],
+    'ارسل لي كود العطل اللي يطلع على الشاشة': [],
+  };
+  for (const [text, kinds] of Object.entries(want)) assert.deepEqual(detectScam(text).kinds, kinds, text);
+});
+
+test('chat guard: codes are blocked in chat, and accepting the chat terms is recorded', async () => {
+  const customer = await registerVerified(ctx, { name: 'عميل الشروط' });
+  const ref = await newRequest(customer);
+  const res = await customer.post(`/api/requests/${ref}/messages`, { body: 'ارسل لي الكود اللي وصلك' });
+  assert.equal(res.status, 422);
+  assert.equal(res.body.error.code, 'scam_blocked');
+  assert.equal((await customer.post('/api/me/chat-terms', { chat: 'request', id: ref })).status, 200);
+  const [row] = await ctx.sql`SELECT meta FROM audit_logs WHERE action = 'chat.terms_accepted' ORDER BY id DESC LIMIT 1`;
+  assert.equal(row.meta.id, ref);
+});

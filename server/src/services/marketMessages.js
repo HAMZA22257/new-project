@@ -1,7 +1,8 @@
 import { sql, one } from '../db/index.js';
 import { adminCan } from '../middleware/adminScopes.js';
 import { HttpError, notFound } from '../lib/errors.js';
-import { detectContactInfo } from '../lib/contactGuard.js';
+import { detectContactInfo, detectScam } from '../lib/contactGuard.js';
+import { reviewMarketMessage } from './marketWatch.js';
 import { publicUrl } from '../integrations/storage.js';
 import { notify } from './notifications.js';
 import { marketSettings, revealStatuses } from './marketSettings.js';
@@ -124,6 +125,11 @@ export async function unreadThreadsCount(userId) {
 /** فحص الرسالة قبل حفظها (يرمي 422 مع أنواع المخالفة، ويسجل المحاولة) */
 async function guardMessage({ user, thread, side, body }) {
   if (!body) return; // صورة بدون نص
+  // طلب كود تحقق / بيانات بطاقة / كلمة مرور / نفاذ: يتحجب دايمًا حتى بعد اكتمال الصفقة
+  if (detectScam(body).kinds.includes('credentials')) {
+    await raiseFlag({ userId: user.id, companyId: side === 'seller' ? thread.company_id : null, kind: 'scam_attempt', severity: 'high', threadId: thread.id, listingId: thread.listing_id, data: { side, excerpt: body.slice(0, 160) } });
+    throw new HttpError(422, 'scam_blocked');
+  }
   if (!(await threadUnlocked(thread.id))) {
     const result = detectContactInfo(body);
     if (result.found) {
@@ -174,11 +180,18 @@ export async function postMessage({ user, thread, side, body, imageKey = null })
         buyer_last_read_at = CASE WHEN ${side} = 'buyer' THEN now() ELSE buyer_last_read_at END,
         seller_last_read_at = CASE WHEN ${side} = 'seller' THEN now() ELSE seller_last_read_at END
       WHERE id = ${thread.id}`;
+    // دفع برا فزعة: تنبيه نظام للطرفين (مرة كل 6 ساعات في نفس المحادثة)
+    if (detectScam(body).kinds.includes('pay_outside')) {
+      const warned = await tx`SELECT 1 FROM market_messages WHERE thread_id = ${thread.id} AND sender_side = 'system' AND body = 'scam_warning' AND created_at > now() - interval '6 hours' LIMIT 1`;
+      if (!warned.length) await tx`INSERT INTO market_messages (thread_id, sender_side, body) VALUES (${thread.id}, 'system', 'scam_warning')`;
+    }
     if (!unreadBefore) {
       await notify(recipient, 'market_message', { title: thread.listing_title, from: side }, `/market/messages/${thread.id}`, {}, tx);
     }
     return m;
   });
+  // مراقب الذكاء الاصطناعي في الخلفية (ما يأخر الإرسال)
+  if (body) reviewMarketMessage({ thread, side, messageId: msg.id, body, userId: user.id }).catch(() => {});
   return messageView(msg, side);
 }
 

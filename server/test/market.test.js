@@ -801,3 +801,47 @@ test('openapi documents the market endpoints', async () => {
   assert.ok(doc.paths['/api/admin/market/settings'].put);
   assert.ok(doc.paths['/api/market/seller/listings'].post);
 });
+
+test('messaging: asking for a verification code is blocked and flagged; paying outside posts one warning', async () => {
+  const listingId = await publishListing(seller.owner, { title: 'سكراب ألمنيوم', categoryId: category('copper').id, unit: 'kg', quantity: 300, minOrderQty: 50, unitPrice: 20 });
+  const first = await buyer.post(`/api/market/listings/${listingId}/messages`, { body: 'السلام عليكم، الكمية متاحة؟' });
+  const threadId = first.body.threadId;
+  const code = await seller.owner.post(`/api/market/threads/${threadId}/messages`, { body: 'ارسل لي الكود اللي وصلك عشان أأكد الطلب' });
+  assert.equal(code.status, 422);
+  assert.equal(code.body.error.code, 'scam_blocked');
+  const [flag] = await ctx.sql`SELECT severity FROM market_flags WHERE thread_id = ${threadId} AND kind = 'scam_attempt'`;
+  assert.equal(flag?.severity, 'high');
+  for (const body of ['حوّل لي العربون على حسابي', 'او ادفع على stc pay']) {
+    assert.equal((await seller.owner.post(`/api/market/threads/${threadId}/messages`, { body })).status, 201);
+  }
+  const warns = await ctx.sql`SELECT 1 FROM market_messages WHERE thread_id = ${threadId} AND sender_side = 'system' AND body = 'scam_warning'`;
+  assert.equal(warns.length, 1);
+});
+
+test('AI watch: 50%+ scam risk warns inside the chat and reaches the admin; admin verdicts become lessons', async () => {
+  const { reviewMarketMessage, adminLessons } = await import('../src/services/marketWatch.js');
+  const listingId = await publishListing(seller.owner, { title: 'سكراب حديد', categoryId: category('copper').id, unit: 'kg', quantity: 400, minOrderQty: 50, unitPrice: 10 });
+  const first = await buyer.post(`/api/market/listings/${listingId}/messages`, { body: 'السلام عليكم، متاح؟' });
+  const threadId = first.body.threadId;
+  const [thread] = await ctx.sql`SELECT * FROM market_threads WHERE id = ${threadId}`;
+  const [msg] = await ctx.sql`INSERT INTO market_messages (thread_id, sender_id, sender_side, body) VALUES (${threadId}, ${thread.seller_owner_id ?? null}, 'seller', 'الشحن عليك 300 ريال قبل لا أرسل') RETURNING id`;
+  const args = { thread, side: 'seller', messageId: msg.id, body: 'الشحن عليك 300 ريال قبل لا أرسل', userId: null };
+
+  assert.equal((await reviewMarketMessage(args, { ask: async () => ({ risk: 20, reason: 'كلام عادي' }) })).risk, 20);
+  assert.equal((await ctx.sql`SELECT 1 FROM market_flags WHERE thread_id = ${threadId} AND kind = 'ai_scam'`).length, 0);
+
+  let seen = '';
+  const out = await reviewMarketMessage(args, { ask: async ({ content }) => { seen = content; return { risk: 85, reason: 'يطلب رسوم شحن مقدمة' }; } });
+  assert.equal(out.risk, 85);
+  assert.match(seen, /<last_message from="seller">/);
+  const [flag] = await ctx.sql`SELECT id, severity, data FROM market_flags WHERE thread_id = ${threadId} AND kind = 'ai_scam'`;
+  assert.equal(flag.severity, 'high');
+  assert.equal(flag.data.risk, 85);
+  assert.equal((await ctx.sql`SELECT 1 FROM market_messages WHERE thread_id = ${threadId} AND body = 'ai_scam_warning'`).length, 1);
+
+  const listed = await admin.get('/api/admin/market/flags?kind=ai_scam');
+  assert.ok(listed.body.flags.some((f) => f.id === flag.id && f.data.reason));
+  assert.equal((await admin.post(`/api/admin/market/flags/${flag.id}/review`, { verdict: 'important' })).status, 200);
+  assert.match(await adminLessons(), /important: الشحن عليك 300 ريال/);
+  assert.equal((await admin.post(`/api/admin/market/flags/${flag.id}/review`, { verdict: 'nope' })).status, 422);
+});

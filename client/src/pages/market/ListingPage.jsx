@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MapPin, Truck, Warehouse, FileText, Flag, MessagesSquare, ShoppingCart, CalendarDays, Factory, Lock, Info, Eye, Pencil, Images, HandCoins } from 'lucide-react';
+import { ChatTermsGate } from '../../components/ChatSafetyTips.jsx';
 import { Alert, Avatar, Button, ErrorAlert, Modal, PageLoader, SelectField, TextArea, TextField, useForm, cx } from '../../components/ui.jsx';
 import { ListingCard, SellerBadges, FavoriteButton, SpecRow, ProtectionNote, ListingStatusBadge } from '../../components/market/MarketUI.jsx';
 import NotFound from '../NotFound.jsx';
@@ -216,13 +217,17 @@ function MessageModal({ listing, open, onClose }) {
   const { tr } = useI18n();
   const navigate = useNavigate();
   const f = useForm({ body: '' });
+  const [agreed, setAgreed] = useState(false);
+  useEffect(() => {
+    if (open) setAgreed(false); // الشروط تظهر كل مرة قبل المحادثة
+  }, [open]);
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={tr('راسل البائع', 'Message the seller')}
       footer={
-        <>
+        agreed && <>
           <Button variant="secondary" onClick={onClose}>{tr('إلغاء', 'Cancel')}</Button>
           <Button loading={f.submitting} onClick={() => f.submit(async (v) => {
             const res = await post(`/market/listings/${listing.id}/messages`, { body: v.body });
@@ -231,9 +236,12 @@ function MessageModal({ listing, open, onClose }) {
         </>
       }
     >
+      {!agreed && <ChatTermsGate chat="market" id={listing.id} onAccept={() => setAgreed(true)} />}
+      {agreed && <>
       <ErrorAlert error={f.error} className="mb-3" />
       <TextArea rows={4} label={tr('رسالتك', 'Your message')} value={f.values.body} onChange={f.set('body')} error={f.errors.body} maxLength={2000} />
       <p className="mt-2 text-xs text-slate-500">{tr('المحادثة تبقى داخل فزعة عشان تحمي الطرفين. أرقام الجوال والإيميل والروابط ما تنرسل قبل ما تكتمل الصفقة.', 'Conversations stay on Fazaa to protect both sides. Phone numbers, emails and links are blocked until the deal completes.')}</p>
+      </>}
     </Modal>
   );
 }

@@ -2,6 +2,7 @@
 
 const LABELS = {
   'auth.register': ['سوّى حساب جديد', 'Signed up'],
+  'chat.terms_accepted': ['وافق على شروط المحادثة وإخلاء مسؤولية فزعة', 'Accepted chat terms and Fazaa disclaimer'],
   'auth.login': ['دخل لحسابه', 'Signed in'],
   'auth.login_failed': ['محاولة دخول فاشلة', 'Failed sign-in'],
   'auth.logout': ['طلع من حسابه', 'Signed out'],

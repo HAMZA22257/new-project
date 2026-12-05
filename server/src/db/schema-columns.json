@@ -564,6 +564,7 @@
 "market_flags.severity",
 "market_flags.thread_id",
 "market_flags.user_id",
+"market_flags.verdict",
 "market_listing_documents.created_at",
 "market_listing_documents.id",
 "market_listing_documents.listing_id",

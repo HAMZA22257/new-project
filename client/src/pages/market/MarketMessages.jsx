@@ -12,6 +12,7 @@ import { errorMessage } from '../../lib/messages.js';
 import { timeAgo, formatDateTime } from '../../lib/format.js';
 import { systemMessageText } from '../../lib/market.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
+import { ChatSafetyTips, ChatTermsGate } from '../../components/ChatSafetyTips.jsx';
 
 function ThreadList({ threads, activeId }) {
   const { tr, locale } = useI18n();
@@ -163,7 +164,9 @@ function ThreadView({ id }) {
         <div ref={endRef} />
       </div>
       {t.side !== 'admin' && (
+        <ChatTermsGate key={t.id} chat="market" id={t.id}>
         <form onSubmit={send} className="border-t border-ink-100 p-3">
+          <div className="mb-2"><ChatSafetyTips /></div>
           {sendError && (
             <p className={cx('mb-2 flex items-start gap-2 rounded-lg p-2.5 text-sm', sendError.code === 'contact_info_blocked' ? 'bg-amber-50 text-amber-900' : 'bg-red-50 text-red-700')} role="alert">
               {sendError.code === 'contact_info_blocked' && <Lock className="mt-0.5 size-4 shrink-0" />}
@@ -211,6 +214,7 @@ function ThreadView({ id }) {
             <Button type="submit" loading={sending} disabled={!body.trim() && !photo} className="size-11 rounded-full! p-0!" aria-label={tr('أرسل', 'Send')}>{!sending && <Send className="size-4.5 rtl:-scale-x-100" />}</Button>
           </div>
         </form>
+        </ChatTermsGate>
       )}
       <ReportModal open={!!reportId} onClose={() => setReportId(null)} target={{ targetType: 'message', messageId: reportId }} />
     </div>
