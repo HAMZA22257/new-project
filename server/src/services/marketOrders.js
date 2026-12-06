@@ -704,6 +704,17 @@ export async function recordBankTransfer({ admin, ref, amount, reference, note, 
 }
 
 // ——— الاسترداد ———
+// الرد ضاع (مهلة أو انقطاع) وميسّر نفّذ الاسترداد فعلًا: نسأله قبل ما نسجّل الفشل، وإلا يكمل الطلب ويتحول المبلغ للبائع بعد ما رجع للمشتري
+async function gatewayRefund(paymentId, amount, alreadyRefunded = 0) {
+  try {
+    return await gateway.refundPayment(paymentId, amount);
+  } catch (err) {
+    const p = await gateway.getPayment(paymentId).catch(() => null);
+    if (Number(p?.refunded) >= alreadyRefunded + amount) return p;
+    throw err;
+  }
+}
+
 /**
  * استرداد مبلغ للمشتري على 3 مراحل حتى لا تُحجز أقفال قاعدة البيانات أثناء الاتصال بالبوابة:
  *  1) معاملة: التحقق + تسجيل طلب استرداد "قيد التنفيذ" (فهرس فريد يمنع استردادين متزامنين)
@@ -739,7 +750,7 @@ export async function issueRefund({ orderId, amount, actorId = null, actorRole, 
   if (prep.charge.provider === 'moyasar') {
     try {
       if (!prep.charge.provider_payment_id) throw new gateway.GatewayError('missing_payment_id');
-      const res = await gateway.refundPayment(prep.charge.provider_payment_id, amount);
+      const res = await gatewayRefund(prep.charge.provider_payment_id, amount, prep.order.refunded_halalas);
       ok = res.status === 'refunded' || Number(res.refunded) >= amount;
       if (!ok) failure = `gateway_status_${res.status}`;
     } catch (err) {
@@ -790,7 +801,7 @@ export async function refundOrphanPayment(paymentId) {
     VALUES (${`MP-${randomRef(10)}`}, ${p.order_id}, ${p.user_id}, 'refund', ${p.amount_halalas}, 'pending', 'moyasar', ${p.id}, ${p.test_mode}, 'payment not applied')
     RETURNING id`;
   try {
-    const res = await gateway.refundPayment(p.provider_payment_id, p.amount_halalas);
+    const res = await gatewayRefund(p.provider_payment_id, p.amount_halalas);
     const ok = res.status === 'refunded' || Number(res.refunded) >= p.amount_halalas;
     await sql`UPDATE market_payments SET status = ${ok ? 'succeeded' : 'failed'}, paid_at = ${ok ? new Date() : null}, updated_at = now() WHERE id = ${refund.id}`;
     if (!ok) throw new Error('refund not confirmed');
@@ -841,9 +852,11 @@ export async function runMarketJobs() {
     const pending = await sql`
       SELECT * FROM market_payments WHERE kind = 'charge' AND status = 'pending' AND provider = 'moyasar' AND provider_id IS NOT NULL
         AND created_at < now() - interval '10 minutes' AND created_at > now() - interval '3 days'
-      ORDER BY id LIMIT 50`;
+      ORDER BY updated_at, id LIMIT 50`;
     for (const p of pending) {
       await verifyMarketPayment(p).catch((err) => log.error('market payment sync failed', { ref: p.ref, err }));
+      // الأقدم فحصًا أول: الفواتير المتروكة ما تحجز الدور عن دفعة ضاع إشعارها
+      await sql`UPDATE market_payments SET updated_at = now() WHERE id = ${p.id} AND status = 'pending'`;
       result.synced += 1;
     }
   }

@@ -299,7 +299,8 @@ export function AssignBox({ r, onUpdated }) {
 
 const round2 = (n) => Math.round(n * 100) / 100;
 export function quoteTotals(items, vat) {
-  const subtotal = round2(items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0));
+  // نفس ما ينرسل للخادم (RequestDetail): البند بلا اسم ما ينحسب، والكمية الفاضية = 1
+  const subtotal = round2(items.filter((it) => String(it.label ?? '').trim()).reduce((s, it) => s + (Number(it.qty) || 1) * (Number(it.price) || 0), 0));
   const vatAmount = vat === 'added' ? round2(subtotal * 0.15) : vat === 'included' ? round2(subtotal - subtotal / 1.15) : 0;
   return { subtotal, vatAmount, total: vat === 'added' ? round2(subtotal + vatAmount) : subtotal };
 }

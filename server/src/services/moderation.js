@@ -13,6 +13,7 @@ import { sql, one } from '../db/index.js';
 export function normalizeForModeration(text) {
   return String(text || '')
     .toLowerCase()
+    .replace(/\p{Cf}/gu, '') // حرف مخفي وسط الكلمة ما يعدّيها
     .replace(/[ً-ْـ]/g, '')
     .replace(/[إأآٱ]/g, 'ا')
     .replace(/ى/g, 'ي')
@@ -31,7 +32,8 @@ const word = (w) => `(?<![\\p{L}\\p{N}])${escapeRe(w)}(?![\\p{L}\\p{N}])`;
 const PATTERNS = [
   ...VULGAR.map((w) => new RegExp(word(w), 'giu')),
   // "يا حمار" / "يا كلب" / "انت غبي" / "you idiot"
-  new RegExp(`(?<![\\p{L}])(?:يا|انت|انتم|انتو|you)\\s+(?:${DIRECTED.map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'giu'),
+  // "ياحمار" ملزوقة شائعة في الكتابة
+  new RegExp(`(?<![\\p{L}])(?:يا\\s*|(?:انت|انتا|انتي|انتم|انتو|you)\\s+)(?:${DIRECTED.map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'giu'),
   ...CURSES.map((w) => new RegExp(word(w), 'giu')),
 ];
 

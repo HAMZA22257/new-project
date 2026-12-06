@@ -64,6 +64,7 @@ function useAction() {
       return res;
     } catch (err) {
       toast.error(errorMessage(err, locale));
+      for (const k of invalidate) qc.invalidateQueries({ queryKey: [k] }); // الرفض غالباً لأن القائمة قديمة: نحدّثها
       return undefined;
     } finally {
       setBusy(false);
@@ -173,7 +174,7 @@ function Listings() {
         </form>
       </div>
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : data.listings.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.listings.length ? (
         <>
           <Table head={['', tr('الإعلان', 'Listing'), tr('البائع', 'Seller'), tr('السعر', 'Price'), tr('الحالة', 'Status'), tr('التحديث', 'Updated')]}>
             {data.listings.map((l) => (
@@ -359,7 +360,7 @@ function Orders() {
         </form>
       </div>
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : data.orders.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.orders.length ? (
         <>
           <Table head={[tr('الطلب', 'Order'), tr('البائع', 'Seller'), tr('المشتري', 'Buyer'), tr('الإجمالي', 'Total'), tr('الحالة', 'Status'), tr('التحديث', 'Updated')]} min={860}>
             {data.orders.map((o) => (
@@ -483,7 +484,7 @@ function Disputes() {
     <div className="space-y-4">
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: tr('نشطة', 'Active') }, { value: 'resolved', label: tr('محسومة', 'Resolved') }, { value: 'closed', label: tr('مغلقة', 'Closed') }, { value: 'all', label: tr('الكل', 'All') }]} />
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : data.disputes.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.disputes.length ? (
         <>
           <Table head={[tr('النزاع', 'Dispute'), tr('السبب', 'Reason'), tr('الأطراف', 'Parties'), tr('القيمة', 'Value'), tr('الحالة', 'Status'), tr('آخر تحديث', 'Updated')]} min={860}>
             {data.disputes.map((d) => (
@@ -616,7 +617,7 @@ function Payouts() {
                 <td className="ltr px-4 py-3 font-mono text-sm">•••• {a.ibanLast4}</td>
                 <td className="px-4 py-3"><Tag map={ACCOUNT_STATUS} value={a.status} /></td>
                 <td className="px-4 py-3">
-                  {a.status !== 'verified' && <Button size="sm" loading={busy} onClick={() => run(() => post(`/admin/market/payout-accounts/${a.companyId}`, { action: 'verify' }), ['admin-market-accounts', 'admin-market-payouts', 'admin-market-overview'])}>{tr('اعتماد', 'Verify')}</Button>}
+                  {a.status !== 'verified' && <Button size="sm" loading={busy} onClick={() => run(() => post(`/admin/market/payout-accounts/${a.companyId}`, { action: 'verify', seen: a.updatedAt }), ['admin-market-accounts', 'admin-market-payouts', 'admin-market-overview'])}>{tr('اعتماد', 'Verify')}</Button>}
                   {a.status !== 'rejected' && <Button size="sm" variant="ghost" disabled={!note.trim()} title={tr('اكتب سبب الرفض في الحقل تحت', 'Type the reason below')} onClick={() => run(() => post(`/admin/market/payout-accounts/${a.companyId}`, { action: 'reject', note }), ['admin-market-accounts'])}>{tr('رفض', 'Reject')}</Button>}
                 </td>
               </tr>
@@ -632,7 +633,7 @@ function Payouts() {
           <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'pending', label: tr('جاهزة', 'Ready') }, { value: 'on_hold', label: tr('معلّقة', 'On hold') }, { value: 'paid', label: tr('محوّلة', 'Paid') }, { value: 'all', label: tr('الكل', 'All') }]} />
         </div>
         <ErrorAlert error={error} />
-        {isLoading ? <PageLoader /> : data.payouts.length ? (
+        {!data ? (isLoading && <PageLoader />) : data.payouts.length ? (
           <>
             <Table head={[tr('الطلب', 'Order'), tr('المنشأة', 'Business'), tr('المبلغ', 'Amount'), tr('الحالة', 'Status'), tr('المرجع', 'Reference'), '']} min={820}>
               {data.payouts.map((p) => (
@@ -695,7 +696,7 @@ function ServicePayouts() {
         <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'pending', label: tr('جاهزة', 'Ready') }, { value: 'on_hold', label: tr('معلّقة', 'On hold') }, { value: 'paid', label: tr('محوّلة', 'Paid') }, { value: 'all', label: tr('الكل', 'All') }]} />
       </div>
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : data.payouts.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.payouts.length ? (
         <>
           <Table head={[tr('الطلب', 'Request'), tr('المنشأة', 'Business'), tr('المبلغ', 'Amount'), tr('الحالة', 'Status'), tr('المرجع', 'Reference'), '']} min={820}>
             {data.payouts.map((p) => (
@@ -799,7 +800,7 @@ function Finance() {
           <Segmented value={kind} onChange={(v) => { setKind(v); pays.setPage(1); }} options={[{ value: '', label: tr('الكل', 'All') }, { value: 'charge', label: tr('دفع', 'Charges') }, { value: 'refund', label: tr('استرداد', 'Refunds') }]} />
         </div>
         <ErrorAlert error={pays.error} />
-        {pays.isLoading ? <PageLoader /> : pays.data.payments.length ? (
+        {!pays.data ? (pays.isLoading && <PageLoader />) : pays.data.payments.length ? (
           <>
             <Table head={[tr('المرجع', 'Ref'), tr('الطلب', 'Order'), tr('النوع', 'Kind'), tr('المبلغ', 'Amount'), tr('الحالة', 'Status'), tr('التاريخ', 'Date')]} min={760}>
               {pays.data.payments.map((p) => (
@@ -833,7 +834,7 @@ function Reports() {
     <div className="space-y-4">
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'open', label: tr('مفتوحة', 'Open') }, { value: 'in_review', label: tr('قيد المراجعة', 'In review') }, { value: 'resolved', label: tr('معالجة', 'Resolved') }, { value: 'dismissed', label: tr('مرفوضة', 'Dismissed') }, { value: 'all', label: tr('الكل', 'All') }]} />
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : data.reports.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.reports.length ? (
         <>
           <div className="space-y-3">
             {data.reports.map((r) => (
@@ -877,7 +878,7 @@ function Flags() {
       <p className="text-sm text-slate-600">{tr('الخادم يرصدها تلقائيًا: شكوك مساعد فزعة في النصب (احكم عليها «عادي» أو «مهم» وهو يتعلم منك)، محاولات إرسال أرقام أو روابط، كلمات ممنوعة، إلغاءات كثيرة، ودفعات مو متطابقة أو فشل استرداد.', 'Recorded automatically by the server: AI scam suspicions (mark them fine or important and it learns), contact-sharing attempts, prohibited terms, repeated cancellations, mismatched payments and failed refunds.')}</p>
       <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'open', label: tr('غير مراجعة', 'Unreviewed') }, { value: 'all', label: tr('الكل', 'All') }]} />
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : data.flags.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.flags.length ? (
         <>
           <Table head={[tr('النوع', 'Kind'), tr('الخطورة', 'Severity'), tr('المستخدم / المنشأة', 'User / business'), tr('التفاصيل', 'Details'), tr('الوقت', 'When'), '']} min={900}>
             {data.flags.map((f) => (
@@ -1131,7 +1132,7 @@ function SettingsForm({ initial }) {
   const qc = useQueryClient();
   const f = useForm(initial);
   const v = f.values;
-  const num = (k, label, props = {}) => <TextField label={label} type="number" step="any" value={v[k]} onChange={f.set(k)} error={f.errors[k]} {...props} />;
+  const num = (k, label, props = {}) => <TextField label={label} type="number" step="any" required value={v[k]} onChange={f.set(k)} error={f.errors[k]} {...props} />;
   return (
     <form
       className="space-y-5"

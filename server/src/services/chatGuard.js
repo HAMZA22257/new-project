@@ -8,6 +8,7 @@ import { aiAllowed } from './assistant.js';
 import { publishRequest } from './live.js';
 import { notify, notifyAdmins } from './notifications.js';
 import sharp from 'sharp';
+import { oneAtATime } from './media.js';
 import { config } from '../config.js';
 
 /*
@@ -32,8 +33,9 @@ async function addFlag({ userId, requestId, messageId = null, kind, severity = '
     if (today === 1) await notifyAdmins('chat_flag_high', { kind }, '/admin/chat-flags', { email: false }).catch(() => {});
   }
   if (kind === 'contact_attempt' || kind === 'off_platform') {
+    // بلاغات الطرف الثاني (source = report) ما تنحسب: 5 بلاغات كيدية كانت تكتم الشركة عند أول رسالة تنرفض لها
     const [{ n }] = await sql`
-      SELECT COUNT(*)::int AS n FROM chat_flags WHERE user_id = ${userId} AND kind IN ('contact_attempt', 'off_platform') AND created_at > now() - interval '24 hours'`;
+      SELECT COUNT(*)::int AS n FROM chat_flags WHERE user_id = ${userId} AND kind IN ('contact_attempt', 'off_platform') AND source <> 'report' AND created_at > now() - interval '24 hours'`;
     if (n >= MUTE_AFTER) await sql`UPDATE users SET chat_muted_until = now() + make_interval(hours => ${MUTE_HOURS}) WHERE id = ${userId}`;
   }
 }
@@ -57,19 +59,26 @@ export async function guardRequestMessage({ userId, requestId, text }) {
     throw new HttpError(422, 'scam_blocked');
   }
   let result = detectContactInfo(text);
-  if (!result.found) {
-    // الرقم المقسوم على كذا رسالة ("0551" ثم "234" ثم "567")
-    const recent = await sql`
-      SELECT body FROM request_messages WHERE request_id = ${requestId} AND sender_id = ${userId} AND body <> ''
-        AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 8`;
-    if (recent.length) {
-      const split = detectSplitContact(recent.map((m) => m.body).reverse(), text);
-      if (split.found) result = split;
-    }
-  }
+  if (!result.found) result = await detectSplitInChat({ userId, requestId, text });
   if (!result.found) return;
-  await addFlag({ userId, requestId, kind: 'contact_attempt', severity: result.kinds.includes('phone') ? 'medium' : 'low', excerpt: text, reason: result.kinds.join(',') });
-  throw new HttpError(422, 'contact_info_blocked', { kinds: result.kinds });
+  await rejectContactMessage({ userId, requestId, text, kinds: result.kinds });
+}
+
+/**
+ * الرقم المقسوم على كذا رسالة ("0551" ثم "234" ثم "567").
+ * q: معاملة ماسكة قفل المرسل لما الفحص لازم يكون ورا الحفظ مباشرة (رسالتان متزامنتان كل وحدة ما تشوف الثانية).
+ */
+export async function detectSplitInChat({ userId, requestId, text }, q = sql) {
+  const recent = await q`
+    SELECT body FROM request_messages WHERE request_id = ${requestId} AND sender_id = ${userId} AND body <> ''
+      AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 8`;
+  return recent.length ? detectSplitContact(recent.map((m) => m.body).reverse(), text) : { found: false, kinds: [] };
+}
+
+/** تسجيل محاولة التواصل ورفض الرسالة (برا أي معاملة: التسجيل يستخدم اتصاله الخاص) */
+export async function rejectContactMessage({ userId, requestId, text, kinds }) {
+  await addFlag({ userId, requestId, kind: 'contact_attempt', severity: kinds.includes('phone') ? 'medium' : 'low', excerpt: text, reason: kinds.join(',') });
+  throw new HttpError(422, 'contact_info_blocked', { kinds });
 }
 
 const VERDICT = {
@@ -143,7 +152,7 @@ async function mediaQuota(userId) {
 }
 
 export async function photoHasContact(buffer) {
-  const small = await sharp(buffer, { limitInputPixels: 40_000_000 }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+  const small = await oneAtATime(() => sharp(buffer, { limitInputPixels: 40_000_000 }).rotate().resize(1024, 1024, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer());
   const out = await askClaudeJson({
     system: PHOTO_SYSTEM,
     content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: small.toString('base64') } }, { type: 'text', text: 'Check this chat photo.' }],
@@ -293,7 +302,7 @@ const PAIR_VERDICT = {
   required: ['samePlace', 'hasContact'],
   additionalProperties: false,
 };
-const toJpeg = (buf) => sharp(buf, { limitInputPixels: 40_000_000 }).rotate().resize(768, 768, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer();
+const toJpeg = (buf) => oneAtATime(() => sharp(buf, { limitInputPixels: 40_000_000 }).rotate().resize(768, 768, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer());
 
 /** يرجع 'ok' أو 'mismatch' أو 'contact' (أو null لو الذكاء الاصطناعي مو متاح) — في الخلفية بعد رفع الزوج */
 export async function checkBeforeAfter({ companyId, ownerId, beforeId, afterId, before, after }) {

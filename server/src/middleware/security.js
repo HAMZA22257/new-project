@@ -143,7 +143,9 @@ class PostgresStore {
 }
 
 // في الاختبارات تُرفع الحدود (عدا اختبار تحديد المعدل نفسه الذي يضبط RATE_LIMIT_FACTOR=1)
-const factor = Number(process.env.RATE_LIMIT_FACTOR || (config.isTest ? 1000 : 1));
+const rawFactor = Number(process.env.RATE_LIMIT_FACTOR || (config.isTest ? 1000 : 1));
+// قيمة غلط (نص، صفر، سالب) كانت تحوّل كل الحدود إلى NaN فتتعطل بصمت؛ وفي الإنتاج ما ترتفع الحدود أبدًا
+const factor = !Number.isFinite(rawFactor) || rawFactor <= 0 || (config.isProd && rawFactor > 1) ? 1 : rawFactor;
 
 function limiter(name, { windowMs, limit, byUser = false, shared = false, onlyFailed = false, code = 'too_many_requests', key, exact = false }) {
   return rateLimit({

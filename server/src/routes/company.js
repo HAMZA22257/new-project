@@ -16,7 +16,7 @@ import { zPublicName } from '../lib/reservedNames.js';
 const brandFree = (schema) => schema.refine((v) => !/فزعه|فزعة|fazaa|faz3a/i.test(String(v).replace(/[\sً-ْـ._-]+/g, '')), { message: 'reserved_name' });
 const clean = (schema) => schema.refine((v) => !v || !detectContactInfo(v).found, { message: 'contact_info' });
 import { checkBeforeAfter, screenChatPhoto } from '../services/chatGuard.js';
-import { audienceIds, monthlyLimit, notifyFollowers, sendCampaign, sentThisMonth } from '../services/campaigns.js';
+import { audienceIds, monthlyLimit, notifyFollowers, saveCampaign, deliverCampaign, sentThisMonth } from '../services/campaigns.js';
 import { randomDigits, randomSlug, hmac, safeEqual, randomToken, sha256 } from '../lib/crypto.js';
 import { hashPassword } from '../lib/password.js';
 import { destroyAllSessions } from '../services/sessions.js';
@@ -595,11 +595,11 @@ r.delete('/logo', async (req, res) => {
 // ——— الخدمات والأسعار ———
 const priceSchema = z
   .object({
-    label: zOptText(60),
+    label: clean(zOptText(60)),
     priceType: z.enum(['fixed', 'from', 'range', 'quote']),
     min: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
     max: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
-    unit: zOptText(30),
+    unit: clean(zOptText(30)),
     // وش تشمل الباقة (مثلًا: تنظيف الفلاتر وفحص الفريون)
     includes: clean(zOptText(200)),
     // الحجز الفوري: للسعر الثابت بس — العميل يحجز وقت فاضي ويتأكد على طول
@@ -733,14 +733,22 @@ r.post('/offers', limits.write, validate({ body: offerSchema }), async (req, res
   }
   if ((b.discountPercent == null) === (b.offerPrice == null)) throw new HttpError(422, 'validation_failed', { fields: { discountPercent: 'one_required' } });
   if (!(await one(sql`SELECT 1 FROM company_services WHERE company_id = ${c.id} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
+  // رفض مبكر بنفس ترتيب الأخطاء القديم؛ الفحص الحاسم تحت القفل تحت
   if ((await liveOffersCount(c.id)) >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
   const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
   const max = new Date(Date.now() + 3 * 3600_000 + 31 * 86_400_000).toISOString().slice(0, 10);
   if (b.endsOn < today || b.endsOn > max) throw new HttpError(422, 'validation_failed', { fields: { endsOn: 'invalid_date' } });
-  const [o] = await sql`
-    INSERT INTO company_offers (company_id, service_id, title, details, discount_percent, offer_price, ends_on, max_uses)
-    VALUES (${c.id}, ${b.serviceId}, ${b.title}, ${b.details ?? null}, ${b.discountPercent}, ${b.offerPrice}, ${b.endsOn}, ${b.maxUses})
-    RETURNING *`;
+  const o = await sql.begin(async (tx) => {
+    // قفل صف الشركة: طلبات بنفس اللحظة ما تتجاوز حد العروض الشغّالة (كل الاستعلامات على اتصال المعاملة نفسه)
+    await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM company_offers o WHERE o.company_id = ${c.id} AND ${liveWhere()}`;
+    if (n >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
+    const [row] = await tx`
+      INSERT INTO company_offers (company_id, service_id, title, details, discount_percent, offer_price, ends_on, max_uses)
+      VALUES (${c.id}, ${b.serviceId}, ${b.title}, ${b.details ?? null}, ${b.discountPercent}, ${b.offerPrice}, ${b.endsOn}, ${b.maxUses})
+      RETURNING *`;
+    return row;
+  });
   await audit(req, 'company.offer_created', { targetType: 'company', targetId: c.id });
   // المتابعين ينبَّهون مرة باليوم بالكثير — حتى ما يصير إنشاء العروض قناة إزعاج
   const recent = await one(sql`SELECT 1 FROM company_offers WHERE company_id = ${c.id} AND id <> ${o.id} AND created_at > now() - interval '1 day'`);
@@ -749,8 +757,16 @@ r.post('/offers', limits.write, validate({ body: offerSchema }), async (req, res
 });
 r.patch('/offers/:id', limits.write, validate({ params: z.object({ id: zId }), body: z.object({ active: z.boolean() }) }), async (req, res) => {
   const c = await getOwnCompany(req);
-  if (req.v.body.active && (await liveOffersCount(c.id)) >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
-  const [o] = await sql`UPDATE company_offers SET is_active = ${req.v.body.active} WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING *`;
+  const o = await sql.begin(async (tx) => {
+    // نفس قفل الإنشاء: عرضان موقوفان ما يتفعّلان مع بعض فوق الحد
+    await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
+    if (req.v.body.active) {
+      const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM company_offers o WHERE o.company_id = ${c.id} AND ${liveWhere()}`;
+      if (n >= maxActiveFor(c)) throw new HttpError(409, 'too_many_offers_live');
+    }
+    const [row] = await tx`UPDATE company_offers SET is_active = ${req.v.body.active} WHERE id = ${req.v.params.id} AND company_id = ${c.id} RETURNING *`;
+    return row;
+  });
   if (!o) throw notFound();
   res.json({ offer: offerView(o) });
 });
@@ -1727,7 +1743,8 @@ r.post('/coupons', limits.write, validate({ body: customerCouponSchema }), async
     await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
     const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM customer_coupons WHERE company_id = ${c.id} AND is_active`;
     if (n >= MAX_ACTIVE_COUPONS) throw new HttpError(409, 'too_many_coupons', { max: MAX_ACTIVE_COUPONS });
-    await createCustomerCoupon(req.v.body, { userId: req.user.id, companyId: c.id });
+    // على نفس اتصال المعاملة: لو أخذ اتصال ثاني والباقي ينتظرون القفل، تخلص اتصالات القاعدة كلها ويوقف الموقع
+    await createCustomerCoupon(req.v.body, { userId: req.user.id, companyId: c.id, q: tx });
   });
   await audit(req, 'company.coupon_created', { targetType: 'company', targetId: c.id, meta: { code: req.v.body.code } });
   res.status(201).json({ coupons: await ownCoupons(c.id) });
@@ -1970,13 +1987,15 @@ r.post('/campaigns', limits.write, validate({ body: z.object({ title: zText(3, 8
   for (const [field, text] of [['title', b.title], ['body', b.body]]) {
     if (detectContactInfo(text).found) throw new HttpError(422, 'contact_info_blocked', { fields: { [field]: 'contact_info' } });
   }
-  // قفل صف الشركة طول الإرسال: حملتان بنفس اللحظة ما تتجاوزان الحد الشهري
+  // قفل صف الشركة: حملتان بنفس اللحظة ما تتجاوزان الحد الشهري (الإرسال بعد المعاملة)
   const sent = await sql.begin(async (tx) => {
     await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
-    if ((await sentThisMonth(c.id)) >= monthlyLimit(c)) throw new HttpError(409, 'campaign_limit');
-    return sendCampaign(c, { title: maskAbuse(b.title).text, body: maskAbuse(b.body).text, audience: b.audience, serviceId: b.serviceId });
+    if ((await sentThisMonth(c.id, tx)) >= monthlyLimit(c)) throw new HttpError(409, 'campaign_limit');
+    return saveCampaign(c, { title: maskAbuse(b.title).text, body: maskAbuse(b.body).text, audience: b.audience, serviceId: b.serviceId }, tx);
   });
   if (!sent.recipients) throw new HttpError(409, 'campaign_no_audience');
+  // الإرسال بعد ما تنقفل المعاملة: ما نمسك قفل الشركة واتصال القاعدة طول ألفين إشعار
+  await deliverCampaign(c, sent);
   await audit(req, 'company.campaign_sent', { targetType: 'company', targetId: c.id, meta: { recipients: sent.recipients } });
   res.status(201).json({ recipients: sent.recipients });
 });

@@ -123,10 +123,38 @@ export async function unreadThreadsCount(userId) {
   return n;
 }
 
-/** فحص الرسالة قبل حفظها (يرمي 422 مع أنواع المخالفة، ويسجل المحاولة) */
+/**
+ * الرقم المقسوم على كذا رسالة ("0551" ثم "234567") — نجمع أرقام آخر رسايل نفس المرسل.
+ * q: معاملة ماسكة قفل المرسل لما الفحص لازم يكون ورا الحفظ مباشرة (رسالتان متزامنتان كل وحدة ما تشوف الثانية).
+ */
+async function detectSplitInThread({ user, thread, body }, q = sql) {
+  const recent = await q`
+    SELECT body FROM market_messages WHERE thread_id = ${thread.id} AND sender_id = ${user.id} AND body <> ''
+      AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 8`;
+  return recent.length ? detectSplitContact(recent.map((m) => m.body).reverse(), body) : { found: false, kinds: [] };
+}
+
+/** تسجيل محاولة التواصل (مع الإيقاف بعد التكرار) ورفض الرسالة — برا أي معاملة */
+async function rejectContact({ user, thread, side, body, kinds }) {
+  const [{ n }] = await sql`
+    SELECT COUNT(*)::int AS n FROM market_flags WHERE user_id = ${user.id} AND kind = 'contact_info_attempt' AND created_at > now() - interval '24 hours'`;
+  await raiseFlag({
+    userId: user.id,
+    companyId: side === 'seller' ? thread.company_id : null,
+    kind: 'contact_info_attempt',
+    severity: n >= 4 ? 'high' : n >= 2 ? 'medium' : 'low',
+    threadId: thread.id,
+    listingId: thread.listing_id,
+    data: { kinds, side, excerpt: body.slice(0, 160) },
+  });
+  if (n + 1 >= MUTE_AFTER) await sql`UPDATE users SET chat_muted_until = now() + interval '24 hours' WHERE id = ${user.id}`;
+  throw new HttpError(422, 'contact_info_blocked', { kinds });
+}
+
+/** فحص الرسالة قبل حفظها (يرمي 422 مع أنواع المخالفة، ويسجل المحاولة). يرجع true لو قاعدة منع التواصل سارية على المحادثة */
 async function guardMessage({ user, thread, side, body }) {
   await assertNotMuted(user.id); // موقوف 24 ساعة بعد تكرار محاولات الأرقام (نفس إيقاف محادثة الطلبات)
-  if (!body) return; // صورة بدون نص
+  if (!body) return false; // صورة بدون نص
   // طلب كود تحقق / بيانات بطاقة / كلمة مرور / نفاذ: يتحجب دايمًا حتى بعد اكتمال الصفقة
   if (detectScam(body).kinds.includes('credentials')) {
     await raiseFlag({ userId: user.id, companyId: side === 'seller' ? thread.company_id : null, kind: 'scam_attempt', severity: 'high', threadId: thread.id, listingId: thread.listing_id, data: { side, excerpt: body.slice(0, 160) } });
@@ -142,30 +170,11 @@ async function guardMessage({ user, thread, side, body }) {
     if (!warned) await sql`INSERT INTO market_messages (thread_id, sender_side, body) VALUES (${thread.id}, 'system', 'scam_warning')`;
     throw new HttpError(422, 'pay_outside_blocked');
   }
-  if (!(await threadUnlocked(thread.id))) {
+  const locked = !(await threadUnlocked(thread.id));
+  if (locked) {
     let result = detectContactInfo(body);
-    if (!result.found) {
-      // رقم مقسوم على كذا رسالة ("0551" ثم "234567") — نجمع أرقام آخر رسايل نفس المرسل
-      const recent = await sql`
-        SELECT body FROM market_messages WHERE thread_id = ${thread.id} AND sender_id = ${user.id} AND body <> ''
-          AND created_at > now() - interval '30 minutes' ORDER BY id DESC LIMIT 8`;
-      if (recent.length) result = detectSplitContact(recent.map((m) => m.body).reverse(), body);
-    }
-    if (result.found) {
-      const [{ n }] = await sql`
-        SELECT COUNT(*)::int AS n FROM market_flags WHERE user_id = ${user.id} AND kind = 'contact_info_attempt' AND created_at > now() - interval '24 hours'`;
-      await raiseFlag({
-        userId: user.id,
-        companyId: side === 'seller' ? thread.company_id : null,
-        kind: 'contact_info_attempt',
-        severity: n >= 4 ? 'high' : n >= 2 ? 'medium' : 'low',
-        threadId: thread.id,
-        listingId: thread.listing_id,
-        data: { kinds: result.kinds, side, excerpt: body.slice(0, 160) },
-      });
-      if (n + 1 >= MUTE_AFTER) await sql`UPDATE users SET chat_muted_until = now() + interval '24 hours' WHERE id = ${user.id}`;
-      throw new HttpError(422, 'contact_info_blocked', { kinds: result.kinds });
-    }
+    if (!result.found) result = await detectSplitInThread({ user, thread, body });
+    if (result.found) await rejectContact({ user, thread, side, body, kinds: result.kinds });
   }
   const dup = await one(sql`
     SELECT 1 FROM market_messages WHERE sender_id = ${user.id} AND body = ${body} AND created_at > now() - interval '10 minutes' LIMIT 1`);
@@ -173,6 +182,7 @@ async function guardMessage({ user, thread, side, body }) {
     await raiseFlag({ userId: user.id, kind: 'duplicate_message', threadId: thread.id, data: { side } });
     throw new HttpError(429, 'duplicate_message');
   }
+  return locked;
 }
 
 export async function postMessage({ user, thread, side, body, imageKey = null }) {
@@ -184,11 +194,16 @@ export async function postMessage({ user, thread, side, body, imageKey = null })
     if (co.status === 'suspended' || co.market_suspended_at) throw new HttpError(403, 'market_seller_suspended');
   }
   body = maskAbuse(body).text;
-  await guardMessage({ user, thread, side, body });
+  const locked = await guardMessage({ user, thread, side, body });
 
   const recipient = side === 'buyer' ? thread.seller_owner_id : thread.buyer_id;
   const lastRead = side === 'buyer' ? thread.seller_last_read_at : thread.buyer_last_read_at;
+  let split = null;
   const msg = await sql.begin(async (tx) => {
+    // قفل المرسل، ثم فحص الرقم المقسوم من جديد والحفظ ورا بعض: رسالتان متزامنتان («0551» و«234567») كانت كل وحدة تعدّي الفحص لأنها ما تشوف الثانية
+    await tx`SELECT pg_advisory_xact_lock(73215700, ${user.id})`;
+    if (locked) split = await detectSplitInThread({ user, thread, body }, tx);
+    if (split?.found) return null;
     // إشعار واحد فقط لكل دفعة رسائل غير مقروءة (لا إغراق للإشعارات)
     const [{ n: unreadBefore }] = await tx`
       SELECT COUNT(*)::int AS n FROM market_messages
@@ -210,6 +225,8 @@ export async function postMessage({ user, thread, side, body, imageKey = null })
     }
     return m;
   });
+  // التسجيل والرفض بعد ما تنقفل المعاملة: ما نمسك اتصالين من المجمّع مع بعض
+  if (!msg) await rejectContact({ user, thread, side, body, kinds: split.kinds });
   // مراقب الذكاء الاصطناعي في الخلفية (ما يأخر الإرسال)
   if (body) reviewMarketMessage({ thread, side, messageId: msg.id, body, userId: user.id }).catch(() => {});
   return messageView(msg, side);

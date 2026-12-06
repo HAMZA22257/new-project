@@ -76,13 +76,18 @@ r.post(
     if (!(await one(sql`SELECT 1 FROM company_services WHERE company_id = ${c.id} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
     if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
     if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
-    const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM group_deals WHERE company_id = ${c.id} AND status = 'open' AND ends_at > now()`;
-    if (n >= MAX_OPEN) throw new HttpError(409, 'too_many_deals');
-    const [d] = await sql`
-      INSERT INTO group_deals (company_id, service_id, city_id, area_id, title, details, base_price, discount_percent, min_people, max_people, ends_at)
-      VALUES (${c.id}, ${b.serviceId}, ${b.cityId}, ${b.areaId}, ${b.title}, ${b.details ?? null}, ${b.basePrice}, ${b.discountPercent}, ${b.minPeople}, ${b.maxPeople},
-              now() + make_interval(days => ${b.days}))
-      RETURNING *, 0 AS joined`;
+    const d = await sql.begin(async (tx) => {
+      // قفل صف الشركة: طلبات بنفس اللحظة ما تتجاوز حد العروض المفتوحة
+      await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
+      const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM group_deals WHERE company_id = ${c.id} AND status = 'open' AND ends_at > now()`;
+      if (n >= MAX_OPEN) throw new HttpError(409, 'too_many_deals');
+      const [row] = await tx`
+        INSERT INTO group_deals (company_id, service_id, city_id, area_id, title, details, base_price, discount_percent, min_people, max_people, ends_at)
+        VALUES (${c.id}, ${b.serviceId}, ${b.cityId}, ${b.areaId}, ${b.title}, ${b.details ?? null}, ${b.basePrice}, ${b.discountPercent}, ${b.minPeople}, ${b.maxPeople},
+                now() + make_interval(days => ${b.days}))
+        RETURNING *, 0 AS joined`;
+      return row;
+    });
     await audit(req, 'company.deal_created', { targetType: 'group_deal', targetId: d.id });
     notifyFollowers(c, { title: d.title, link: `/deals/${d.id}`, kind: 'deal' }).catch(() => {});
     res.status(201).json({ deal: dealView(d) });
@@ -116,6 +121,8 @@ r.post(
   validate({ params: z.object({ id: zId }), body: z.object({ contactPhone: zMobile, address: zOptText(300) }) }),
   async (req, res) => {
     if (req.user.role !== 'customer') throw forbidden();
+    // العنوان ينتقل لطلب الخدمة ويطلع للشركة قبل الدفع
+    if (req.v.body.address && detectContactInfo(req.v.body.address).found) throw new HttpError(422, 'contact_info_blocked', { fields: { address: 'contact_info' } });
     const out = await sql.begin(async (tx) => {
       const [d] = await tx`SELECT d.*, c.owner_id FROM group_deals d JOIN companies c ON c.id = d.company_id AND c.status = 'verified' WHERE d.id = ${req.v.params.id} FOR UPDATE OF d`;
       if (!d) throw notFound();

@@ -121,7 +121,7 @@ const ERRORS = {
   otp_cooldown: ['انتظر دقيقة قبل ما تطلب رمز جديد.', 'Wait a minute before requesting a new code.'],
   otp_expired: ['الرمز انتهت صلاحيته. اطلب رمز جديد.', 'The code expired. Request a new one.'],
   has_open_requests: ['عندك طلبات أو طلبيات شغالة للحين. خلّصها أو ألغِها، وبعدين تقدر تحذف الحساب.', 'You still have requests or orders in progress. Finish or cancel them, then you can delete your account.'],
-  has_pending_payouts: ['عندك مستحقات من فزعة ماركت للحين ما تحولت. ننتظر تحويلها، وبعدين تقدر تحذف الحساب.', 'You have Fazaa Market payouts still pending. Once they are paid you can delete your account.'],
+  has_pending_payouts: ['عندك مبالغ من فزعة للحين ما تحولت. ننتظر تحويلها، وبعدين تقدر تحذف الحساب.', 'You have Fazaa payouts still pending. Once they are paid you can delete your account.'],
   admin_cannot_self_delete: ['حساب الإدارة ما ينحذف من هنا.', 'The admin account cannot be deleted here.'],
   contact_support_to_delete: ['عشان تحذف حساب شركة كلّم فريق فزعة.', 'Contact support to delete a company account.'],
   favorites_limit: ['وصلت للحد الأقصى من الشركات المحفوظة.', 'Saved companies limit reached.'],

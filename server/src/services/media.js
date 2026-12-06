@@ -20,6 +20,15 @@ function randomName() {
   return crypto.randomBytes(16).toString('hex');
 }
 
+// فك صورة مرفوعة: وحدة في نفس اللحظة. صورة 40 ميجابكسل ملفها أقل من 200 ك.ب تأخذ ~300 ميجا ذاكرة وقت فكها،
+// وأربع مع بعض (عدد خيوط sharp) كانت تأخذ 1.2 جيجا وتطيّح الخادم. كل من يفك صورة من مستخدم يمر من هنا.
+let decodeQueue = Promise.resolve();
+export function oneAtATime(fn) {
+  const run = decodeQueue.then(() => fn());
+  decodeQueue = run.catch(() => {});
+  return run;
+}
+
 export async function processImage(buffer, { maxSize = 1600, quality = 80 } = {}) {
   let meta;
   try {
@@ -29,11 +38,13 @@ export async function processImage(buffer, { maxSize = 1600, quality = 80 } = {}
   }
   if (!ALLOWED_IMAGE_FORMATS.has(meta.format)) throw badRequest('invalid_image');
   try {
-    const { data, info } = await sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false })
-      .rotate()
-      .resize({ width: maxSize, height: maxSize, fit: 'inside', withoutEnlargement: true })
-      .webp({ quality })
-      .toBuffer({ resolveWithObject: true });
+    const { data, info } = await oneAtATime(() =>
+      sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false })
+        .rotate()
+        .resize({ width: maxSize, height: maxSize, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality })
+        .toBuffer({ resolveWithObject: true })
+    );
     return { buffer: data, width: info.width, height: info.height };
   } catch {
     throw badRequest('invalid_image');
@@ -62,11 +73,13 @@ export async function processLogo(buffer) {
   // الشعار يطلع 344px: نصغّره لـ2000px أولًا، فما ننشئ نسخة PNG بحجم الأصل (لحد 40 ميجابكسل) قبل القص
   let work;
   try {
-    work = await sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false })
-      .rotate()
-      .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
-      .png()
-      .toBuffer();
+    work = await oneAtATime(() =>
+      sharp(buffer, { limitInputPixels: MAX_PIXELS, animated: false })
+        .rotate()
+        .resize({ width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true })
+        .png()
+        .toBuffer()
+    );
   } catch {
     throw badRequest('invalid_image');
   }
@@ -115,20 +128,28 @@ function isPdf(buf) {
 
 const unhashNames = (s) => s.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 const MAX_OBJSTM_TOTAL = 60 * 1024 * 1024;
+// كل محاولة فك فاشلة تكلف ~0.05 مللي ثانية والفحص متزامن: 20 ألف ≈ ثانية (الشهادات والفواتير فيها عشرات إلى مئات الستريمات)
+const MAX_PDF_STREAMS = 20_000;
 
 /** الـPDF الحديث يخزّن الكائنات مضغوطة داخل /ObjStm، فنفكّها ونفحصها بنفس القائمة (وإلا يختبئ /JavaScript داخلها) */
 function inspectObjectStreams(raw, buf) {
-  const re = />>\s*stream\r?\n/g;
+  // «stream» ثم نهاية السطر بأي شكل: القرّاء المتساهلون يقبلون CR لحاله أو مسافات بعدها أو تعليقًا قبلها، والصيغة الصارمة كانت تخفي الستريم عن الفحص
+  const re = /(?<!end)stream[^\r\n]*(?:\r\n|\r|\n)/g;
   let seen = 0;
   let budget = MAX_OBJSTM_TOTAL;
+  // المسح خطّي: كان كل ستريم يعيد البحث في الملف كله، فملف فيه آلاف «stream» الوهمية يوقف الخادم دقائق
+  let prev = 0;
+  let end = -1;
   for (let m; (m = re.exec(raw)); ) {
-    if (++seen > 100_000) throw badRequest('unsafe_document');
+    if (++seen > MAX_PDF_STREAMS) throw badRequest('unsafe_document');
     const start = m.index + m[0].length;
-    const end = raw.indexOf('endstream', start);
-    if (end < 0) throw badRequest('invalid_document');
-    // قاموس الستريم من بداية كائنه («N G obj»)، مو نافذة ثابتة: قاموس طويل أو فيه نص «endobj» كان يخفي أنه ObjStm
-    const dictStart = raw.lastIndexOf(' obj', m.index);
-    const isObjStm = /\/ObjStm\b/.test(unhashNames(raw.slice(dictStart < 0 ? 0 : dictStart, m.index)));
+    if (end < start) {
+      end = raw.indexOf('endstream', start);
+      if (end < 0) end = raw.length; // بدون endstream القارئ يعتمد على /Length: نفحص لآخر الملف
+    }
+    // القاموس = كل ما بين الستريم السابق وهذا (البحث عن « obj» قبله كان ينخدع بنص « obj» داخل القاموس نفسه)
+    const isObjStm = /\/ObjStm\b/.test(unhashNames(raw.slice(prev, m.index)));
+    prev = start;
     let inner;
     try {
       inner = zlib.inflateSync(buf.subarray(start, end), { maxOutputLength: Math.min(budget, 20 * 1024 * 1024) });

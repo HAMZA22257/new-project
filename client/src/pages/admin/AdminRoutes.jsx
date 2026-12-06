@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react';
 import { Link, Routes, Route } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { UserCog, LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, MessageSquareWarning, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, FileText, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge, TicketPercent } from 'lucide-react';
+import { UserCog, LayoutDashboard, Building2, Users, Tags, MapPin, Flag, Star, ClipboardList, Mail, History, ShieldAlert, MessageSquareWarning, TrendingUp, TrendingDown, Palette, CreditCard, PlugZap, Wallet, Store, BookOpen, AlertOctagon, DatabaseBackup, Gauge, TicketPercent } from 'lucide-react';
 
 import { BarChart, DashboardShell } from '../../components/Dashboard.jsx';
 import { Alert, Button, ErrorAlert, PageLoader, StatCard, cx } from '../../components/ui.jsx';
@@ -56,7 +56,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { useSite } from '../../lib/site.jsx';
 import { get } from '../../lib/api.js';
-import { formatNumber } from '../../lib/format.js';
+import { formatDateTime, formatNumber, formatPrice } from '../../lib/format.js';
 import { usePageTitle } from '../../lib/usePageTitle.js';
 import { page, usePreload } from '../../lib/lazyPage.jsx';
 
@@ -186,53 +186,202 @@ function Pulse() {
   );
 }
 
+/** قائمة الإدارة: مجموعات بأسماء واضحة، وكل قسم معه سطر يشرح وش فيه، وعدّاد لما يكون فيه شي ينتظرك */
+function useAdminNav() {
+  const { tr } = useI18n();
+  const { user } = useAuth();
+  const { data } = useQuery({ queryKey: ['admin-stats'], queryFn: () => get('/admin/stats'), refetchInterval: 60_000, enabled: !user.mfaSetupRequired });
+  const t = data?.totals || {};
+  const q = data?.queue || {};
+  const scopes = user.adminScopes;
+  const allowed = (item) => !scopes || (item.scope !== 'owner' && (!item.scope || [].concat(item.scope).some((x) => scopes.includes(x))));
+  const g = {
+    home: tr('الرئيسية', 'Home'),
+    act: tr('ينتظر قرارك', 'Needs your decision'),
+    people: tr('الناس والطلبات', 'People & requests'),
+    market: tr('فزعة ماركت', 'Fazaa Market'),
+    money: tr('الفلوس', 'Money'),
+    content: tr('محتوى الموقع', 'Site content'),
+    tech: tr('الإعدادات التقنية', 'Technical'),
+  };
+  const nav = [
+    { group: g.home, to: '/admin', end: true, label: tr('الملخص', 'Summary'), hint: tr('وش ينتظرك، أرقام اليوم، وكل أرقام الموقع', 'What needs you, today, and all site numbers'), icon: LayoutDashboard },
+    { group: g.act, to: '/admin/companies', scope: 'companies', label: tr('الشركات وتوثيقها', 'Companies & verification'), hint: tr('طلبات تسجيل الشركات، وثائق السجل التجاري، الإيقاف والتفعيل', 'Sign-ups, CR documents, suspend and reactivate'), icon: Building2, badge: (t.companiesPending || 0) + (t.documentsPending || 0) },
+    { group: g.act, to: '/admin/reports', scope: 'moderation', label: tr('بلاغات الناس', 'User reports'), hint: tr('شكاوى العملاء والشركات على حساب أو طلب أو تقييم', 'Complaints about an account, request or review'), icon: Flag, badge: t.reportsOpen },
+    { group: g.act, to: '/admin/chat-flags', scope: 'moderation', label: tr('رسائل مشبوهة', 'Suspicious messages'), hint: tr('رسائل في المحادثات فيها رقم جوال أو احتيال أو سب، يكشفها النظام تلقائيًا', 'Chat messages with phone numbers, scams or abuse, caught automatically'), icon: MessageSquareWarning, badge: q.chatFlags },
+    { group: g.act, to: '/admin/fraud', scope: 'owner', label: tr('حسابات مكررة', 'Duplicate accounts'), hint: tr('نفس الجوال أو نفس الجهاز على أكثر من حساب', 'Same phone or device on several accounts'), icon: ShieldAlert },
+    { group: g.act, to: '/admin/reviews', scope: 'moderation', label: tr('التقييمات', 'Reviews'), hint: tr('تقييمات العملاء للشركات: إخفاء أو إظهار', 'Customer reviews: hide or show'), icon: Star },
+    { group: g.act, to: '/admin/messages', scope: 'support', label: tr('رسائل «تواصل معنا»', 'Contact messages'), hint: tr('الرسائل اللي توصلنا من صفحة تواصل معنا، والرد عليها', 'Messages from the contact page, and replies'), icon: Mail, badge: t.messagesNew },
+    { group: g.people, to: '/admin/requests', scope: 'support', label: tr('طلبات الخدمة', 'Service requests'), hint: tr('كل طلب من عميل لشركة: حالته، العروض، والمحادثة', 'Every customer request: status, quotes, chat'), icon: ClipboardList },
+    { group: g.people, to: '/admin/users', scope: 'owner', label: tr('كل الحسابات', 'All accounts'), hint: tr('العملاء والشركات والفنيين: بياناتهم، إيقاف، حذف', 'Customers, companies, technicians: details, suspend, delete'), icon: Users },
+    { group: g.market, to: '/admin/market', scope: ['finance', 'moderation'], label: tr('السوق (بيع وشراء)', 'Market (buy & sell)'), hint: tr('الإعلانات، طلبات الشراء، النزاعات، ومستحقات البائعين', 'Listings, orders, disputes and seller payouts'), icon: Store, badge: (q.marketListings || 0) + (q.marketFlags || 0) + (q.marketDisputes || 0) + (q.marketReports || 0) },
+    { group: g.money, to: '/admin/billing', scope: 'finance', label: tr('الاشتراكات والمدفوعات', 'Subscriptions & payments'), hint: tr('باقات الشركات، فزعة بلس، العمولة، وتقرير الإيرادات بالشهر', 'Company plans, Plus, commission, monthly revenue'), icon: CreditCard },
+    { group: g.money, to: '/admin/coupons', scope: 'finance', label: tr('أكواد الخصم', 'Discount codes'), hint: tr('أكواد خصم للعملاء وللشركات', 'Codes for customers and companies'), icon: TicketPercent },
+    { group: g.content, to: '/admin/catalog', scope: 'content', label: tr('الخدمات وأقسامها', 'Services & categories'), hint: tr('الأقسام (سباكة، كهرباء…) والخدمات اللي تحتها وأسئلتها', 'Categories, services under them and their questions'), icon: Tags },
+    { group: g.content, to: '/admin/cities', scope: 'content', label: tr('المدن والأحياء', 'Cities & areas'), hint: tr('المدن اللي يشتغل فيها الموقع', 'Cities the site covers'), icon: MapPin },
+    { group: g.content, to: '/admin/site', scope: 'content', label: tr('شكل الموقع ونصوصه', 'Look & texts'), hint: tr('الشعار، الألوان، نصوص الصفحات، وضع الصيانة', 'Logo, colors, page texts, maintenance mode'), icon: Palette },
+    { group: g.content, to: '/admin/articles', scope: 'content', label: tr('المقالات والنصائح', 'Articles & tips'), hint: tr('مقالات «نصائح فزعة» اللي تطلع للزوار', 'The “Fazaa tips” articles visitors read'), icon: BookOpen },
+    { group: g.tech, to: '/admin/system', scope: 'owner', label: tr('الربط والإشعارات', 'Connections & notices'), hint: tr('الإيميل، الرسائل، واتساب، الدفع — وإرسال إشعار لكل المستخدمين', 'Email, SMS, WhatsApp, payments — and broadcast a notice'), icon: PlugZap },
+    { group: g.tech, to: '/admin/assistants', scope: 'owner', label: tr('فريق الإدارة وصلاحياتهم', 'Admin team & permissions'), hint: tr('أضف شخص يساعدك وحدد الأقسام اللي يدخلها', 'Add a helper and choose what they can open'), icon: UserCog },
+    { group: g.tech, to: '/admin/audit', scope: 'owner', label: tr('سجل العمليات', 'Audit log'), hint: tr('مين سوّى وش ومتى داخل لوحة الإدارة', 'Who did what, and when, in the admin panel'), icon: History },
+    { group: g.tech, to: '/admin/errors', scope: 'owner', label: tr('أخطاء الموقع', 'Site errors'), hint: tr('أخطاء تقنية صارت للزوار أو الخادم', 'Technical errors visitors or the server hit'), icon: AlertOctagon, badge: q.errors },
+    { group: g.tech, to: '/admin/backups', scope: 'owner', label: tr('النسخ الاحتياطي', 'Backups'), hint: tr('نسخة يومية تلقائية من البيانات، والاسترجاع', 'Automatic daily copy of the data, and restore'), icon: DatabaseBackup },
+    { group: g.tech, to: '/admin/performance', label: tr('سرعة الموقع', 'Site speed'), hint: tr('كم ياخذ الموقع عشان يفتح عند الزوار', 'How fast pages open for visitors'), icon: Gauge },
+  ].filter(allowed);
+  return { nav, allowed, data };
+}
+
+/** خانة رقم صغيرة (أرقام اليوم) */
+function Mini({ label, value, to }) {
+  const { locale } = useI18n();
+  const body = (
+    <>
+      <p className="text-sm text-slate-500">{label}</p>
+      <p className="text-2xl font-bold tabular-nums">{typeof value === 'number' ? formatNumber(value, locale) : value}</p>
+    </>
+  );
+  return to ? <Link to={to} className="block rounded-2xl bg-[var(--mist)] p-4 hover:ring-2 hover:ring-brand-200">{body}</Link> : <div className="rounded-2xl bg-[var(--mist)] p-4">{body}</div>;
+}
+
+function Section({ title, hint, children }) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="font-sans text-lg font-bold">{title}</h2>
+        {hint && <p className="text-sm text-slate-500">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function AdminHome() {
   const { tr, locale } = useI18n();
   usePageTitle(tr('لوحة الإدارة', 'Admin'));
+  const { nav, allowed } = useAdminNav();
   const { data, isLoading, error } = useQuery({ queryKey: ['admin-stats'], queryFn: () => get('/admin/stats'), refetchInterval: 60_000 });
   if (isLoading) return <PageLoader />;
   if (error) return <ErrorAlert error={error} />;
   const t = data.totals;
+  const q = data.queue;
+  const d = data.today;
   const n = (v) => formatNumber(v, locale);
+  const can = (to) => nav.some((x) => to.startsWith(x.to) && x.to !== '/admin');
+  const backupOld = data.backup && (!data.backup.at || data.backup.failed || Date.now() - new Date(data.backup.at) > 2 * 86_400_000);
+  const todo = [
+    [t.companiesPending, '/admin/companies?status=pending', tr('شركات تنتظر التوثيق', 'Companies awaiting verification')],
+    [t.documentsPending, '/admin/companies?status=pending', tr('وثائق سجل تجاري تنتظر مراجعتك', 'CR documents to review')],
+    [t.reportsOpen, '/admin/reports', tr('بلاغات مفتوحة من الناس', 'Open user reports')],
+    [q.chatFlags, '/admin/chat-flags', tr('رسائل مشبوهة في المحادثات', 'Suspicious chat messages')],
+    [t.messagesNew, '/admin/messages', tr('رسائل جديدة من «تواصل معنا»', 'New contact messages')],
+    [q.marketListings, '/admin/market/listings', tr('إعلانات في السوق تنتظر موافقتك', 'Market listings awaiting approval'), 'moderation'],
+    [q.marketFlags, '/admin/market/flags', tr('نشاط مشبوه في السوق', 'Suspicious market activity'), 'finance'],
+    [q.marketDisputes, '/admin/market/disputes', tr('نزاعات مفتوحة في السوق', 'Open market disputes'), 'finance'],
+    [q.marketReports, '/admin/market/reports', tr('بلاغات في السوق', 'Market reports'), 'moderation'],
+    [q.marketPayouts, '/admin/market/payouts', tr('مستحقات بائعين جاهزة للتحويل', 'Seller payouts ready to send'), 'finance'],
+    [q.errors, '/admin/errors', tr('أخطاء تقنية ما انحلّت', 'Unresolved technical errors')],
+  ].filter(([count, to, , scope]) => count > 0 && can(to) && (!scope || allowed({ scope })));
+  const queuesBelow = (q.identity > 0 && allowed({ scope: 'moderation' })) || (q.crDisputes > 0 && allowed({ scope: 'companies' }));
+  const groups = [...new Set(nav.map((x) => x.group))];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <AdminSearch />
-      {(t.companiesPending > 0 || t.reportsOpen > 0 || t.messagesNew > 0 || t.documentsPending > 0) && (
-        <div className="flex flex-wrap gap-2">
-          {t.companiesPending > 0 && <Button to="/admin/companies?status=pending" variant="soft">{tr(`${t.companiesPending} شركة تنتظر المراجعة`, `${t.companiesPending} companies awaiting review`)}</Button>}
-          {t.documentsPending > 0 && <Button to="/admin/companies?status=pending" variant="secondary"><FileText className="size-4" /> {tr(`${t.documentsPending} وثيقة سجل للمراجعة`, `${t.documentsPending} CR documents to review`)}</Button>}
-          {t.reportsOpen > 0 && <Button to="/admin/reports" variant="danger-soft">{tr(`${t.reportsOpen} بلاغ مفتوح`, `${t.reportsOpen} open reports`)}</Button>}
-          {t.messagesNew > 0 && <Button to="/admin/messages" variant="secondary">{tr(`${t.messagesNew} رسالة جديدة`, `${t.messagesNew} new messages`)}</Button>}
+
+      <Section title={tr('ينتظر قرارك الآن', 'Needs your decision now')} hint={tr('اضغط على أي سطر يوديك للمكان اللي تتصرف منه.', 'Tap any line to go where you act on it.')}>
+        {todo.length === 0 && !queuesBelow && !backupOld ? (
+          <Alert tone="success">{tr('كل شي تمام، ما في شي ينتظرك.', 'All clear — nothing is waiting for you.')}</Alert>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {todo.map(([count, to, label]) => (
+              <li key={label}>
+                <Link to={to} className="card flex items-center gap-3 p-4 hover:ring-2 hover:ring-brand-200">
+                  <span className="min-w-9 rounded-full bg-red-600 px-2 py-0.5 text-center font-bold tabular-nums text-white">{n(count)}</span>
+                  <span className="font-semibold">{label}</span>
+                </Link>
+              </li>
+            ))}
+            {backupOld && (
+              <li>
+                <Link to="/admin/backups" className="card flex items-center gap-3 p-4 hover:ring-2 hover:ring-brand-200">
+                  <DatabaseBackup className="size-5 shrink-0 text-amber-600" />
+                  <span className="font-semibold">{data.backup.failed ? tr('آخر نسخة احتياطية فشلت', 'The last backup failed') : tr('ما في نسخة احتياطية من أكثر من يومين', 'No backup in over two days')}</span>
+                </Link>
+              </li>
+            )}
+          </ul>
+        )}
+        <IdentityQueue />
+        <CrDisputeQueue />
+      </Section>
+
+      <Section title={tr('اليوم بالأرقام', 'Today in numbers')} hint={tr('من الساعة 12 الليل بتوقيت السعودية.', 'Since midnight, Saudi time.')}>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Mini label={tr('حسابات جديدة', 'New accounts')} value={d.users} to={can('/admin/users') ? '/admin/users' : null} />
+          <Mini label={tr('شركات سجّلت', 'Companies signed up')} value={d.companies} to={can('/admin/companies') ? '/admin/companies' : null} />
+          <Mini label={tr('طلبات خدمة جديدة', 'New service requests')} value={d.requests} to={can('/admin/requests') ? '/admin/requests' : null} />
+          <Mini label={tr('طلبات خلصت', 'Requests completed')} value={d.completed} />
+          <Mini label={tr('تقييمات جديدة', 'New reviews')} value={d.reviews} to={can('/admin/reviews') ? '/admin/reviews' : null} />
+          <Mini label={tr('طلبات شراء في السوق', 'Market orders')} value={d.marketOrders} />
+          <Mini label={tr('إعلانات جديدة في السوق', 'New market listings')} value={d.marketListings} />
+          {d.revenue != null && <Mini label={tr('دخل الاشتراكات اليوم', 'Subscription income today')} value={formatPrice(d.revenue, locale)} />}
         </div>
-      )}
-      <Pulse />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatCard label={tr('المستخدمون', 'Users')} value={n(t.users)} hint={tr(`${n(t.customers)} عميل، ${n(t.companyAccounts)} حساب شركة`, `${t.customers} customers, ${t.companyAccounts} business`)} icon={Users} />
-        <StatCard label={tr('الشركات', 'Companies')} value={n(t.companies)} hint={tr(`${n(t.companiesVerified)} موثّقة، ${n(t.companiesPending)} تنتظر المراجعة`, `${t.companiesVerified} verified, ${t.companiesPending} awaiting review`)} icon={Building2} tone="green" />
-        <StatCard label={tr('اشتراكات Pro فعّالة', 'Active Pro subscriptions')} value={n(t.activeSubscriptions)} hint={tr(`إيرادات هذا الشهر: ${n(t.revenueMonth)} ريال`, `Revenue this month: SAR ${t.revenueMonth}`)} icon={Wallet} tone="violet" />
-        <StatCard label={tr('الخدمات المفعلة', 'Active services')} value={n(t.services)} icon={Tags} tone="slate" />
-        <StatCard label={tr('الطلبات', 'Requests')} value={n(t.requests)} hint={tr(`${n(t.requestsCompleted)} مكتمل`, `${t.requestsCompleted} completed`)} icon={ClipboardList} tone="amber" />
-        <StatCard label={tr('التقييمات', 'Reviews')} value={n(t.reviews)} icon={Star} tone="amber" />
-        <StatCard label={tr('البلاغات المفتوحة', 'Open reports')} value={n(t.reportsOpen)} icon={Flag} tone="red" />
-      </div>
-      <div className="grid gap-4 md:grid-cols-3">
-        <Growth label={tr('نمو المستخدمين', 'User growth')} g={data.growth.users} />
-        <Growth label={tr('نمو الشركات', 'Company growth')} g={data.growth.companies} />
-        <Growth label={tr('نمو الطلبات', 'Request growth')} g={data.growth.requests} />
-      </div>
-      <WeeklyInsights />
-      <FunnelCard />
-      <CoverageCard />
-      <IdentityQueue />
-      <CrDisputeQueue />
-      <div className="card grid gap-6 p-5 md:grid-cols-3">
-        <BarChart data={data.series.users} label={tr('تسجيلات يومية', 'Daily sign-ups')} />
-        <BarChart data={data.series.companies} label={tr('شركات جديدة', 'New companies')} />
-        <BarChart data={data.series.requests} label={tr('طلبات يومية', 'Daily requests')} />
-      </div>
+        {data.backup?.at && <p className="text-sm text-slate-500">{tr(`آخر نسخة احتياطية: ${formatDateTime(data.backup.at, locale)}`, `Last backup: ${formatDateTime(data.backup.at, locale)}`)}</p>}
+      </Section>
+
+      <Section title={tr('الموقع كامل', 'The whole site')} hint={tr('المجموع من أول يوم. اضغط على أي خانة تفتح القسم.', 'All-time totals. Tap a card to open its section.')}>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+          {[
+            ['/admin/users', <StatCard key="u" label={tr('كل الحسابات', 'All accounts')} value={n(t.users)} hint={tr(`${n(t.customers)} عميل، ${n(t.companyAccounts)} حساب شركة`, `${t.customers} customers, ${t.companyAccounts} business`)} icon={Users} />],
+            ['/admin/companies', <StatCard key="c" label={tr('الشركات', 'Companies')} value={n(t.companies)} hint={tr(`${n(t.companiesVerified)} موثّقة، ${n(t.companiesPending)} تنتظر، ${n(t.companiesSuspended)} موقوفة`, `${t.companiesVerified} verified, ${t.companiesPending} waiting, ${t.companiesSuspended} suspended`)} icon={Building2} />],
+            ['/admin/billing', <StatCard key="s" label={tr('اشتراكات Pro شغّالة', 'Active Pro subscriptions')} value={n(t.activeSubscriptions)} hint={t.revenueMonth != null ? tr(`دخل هذا الشهر: ${n(t.revenueMonth)} ريال`, `This month: SAR ${t.revenueMonth}`) : undefined} icon={Wallet} />],
+            ['/admin/catalog', <StatCard key="sv" label={tr('الخدمات المفعّلة', 'Active services')} value={n(t.services)} icon={Tags} />],
+            ['/admin/requests', <StatCard key="r" label={tr('طلبات الخدمة', 'Service requests')} value={n(t.requests)} hint={tr(`${n(t.requestsCompleted)} خلصت`, `${t.requestsCompleted} completed`)} icon={ClipboardList} />],
+            ['/admin/reviews', <StatCard key="rv" label={tr('التقييمات', 'Reviews')} value={n(t.reviews)} icon={Star} />],
+          ].map(([to, card]) => (can(to) ? <Link key={to} to={to} className="block rounded-[22px] hover:ring-2 hover:ring-brand-200">{card}</Link> : card))}
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          <Growth label={tr('نمو الحسابات', 'Account growth')} g={data.growth.users} />
+          <Growth label={tr('نمو الشركات', 'Company growth')} g={data.growth.companies} />
+          <Growth label={tr('نمو الطلبات', 'Request growth')} g={data.growth.requests} />
+        </div>
+        <div className="card grid gap-6 p-5 md:grid-cols-3">
+          <BarChart data={data.series.users} label={tr('تسجيلات كل يوم (آخر 30 يوم)', 'Daily sign-ups (30 days)')} />
+          <BarChart data={data.series.companies} label={tr('شركات جديدة كل يوم', 'New companies per day')} />
+          <BarChart data={data.series.requests} label={tr('طلبات كل يوم', 'Requests per day')} />
+        </div>
+      </Section>
+
+      <Section title={tr('تحليلات أعمق', 'Deeper analytics')} hint={tr('من وين يجون الناس، وين يوقفون، ومتى يطلبون.', 'Where people come from, where they drop off, and when they order.')}>
+        <WeeklyInsights />
+        <FunnelCard />
+        <CoverageCard />
+        <Pulse />
+      </Section>
+
+      <Section title={tr('دليل اللوحة', 'Panel guide')} hint={tr('كل قسم في القائمة ووش تلقى فيه.', 'Every menu section and what you find there.')}>
+        <div className="grid gap-4 md:grid-cols-2">
+          {groups.filter((x) => x !== nav[0].group).map((group) => (
+            <div key={group} className="card p-5">
+              <h3 className="font-bold">{group}</h3>
+              <ul className="mt-2 space-y-2">
+                {nav.filter((x) => x.group === group).map((x) => (
+                  <li key={x.to}>
+                    <Link to={x.to} className="flex gap-2 rounded-xl p-1.5 hover:bg-[var(--mist)]">
+                      <x.icon className="mt-0.5 size-[18px] shrink-0 text-brand-700" aria-hidden="true" />
+                      <span><span className="font-semibold">{x.label}</span><span className="block text-sm text-slate-500">{x.hint}</span></span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Section>
     </div>
   );
 }
+
 
 const ADMIN_PAGES = [loadAdminSite, loadAdminMarket, loadAdminBilling, loadAdminSystem, loadArticles, loadCompanies, loadCatalog, loadLists, loadOps];
 
@@ -241,6 +390,7 @@ export default function AdminRoutes() {
   const { tr } = useI18n();
   const { user } = useAuth();
   const site = useSite();
+  const { nav } = useAdminNav();
 
   if (user.mfaSetupRequired) {
     return (
@@ -253,32 +403,6 @@ export default function AdminRoutes() {
   }
 
   const maintenanceOn = !!site.maintenance?.enabled;
-  const scopes = user.adminScopes;
-  const allowed = (item) => !scopes || (item.scope !== 'owner' && (!item.scope || [].concat(item.scope).some((x) => scopes.includes(x))));
-  const nav = [
-    { to: '/admin', end: true, label: tr('الإحصائيات', 'Overview'), icon: LayoutDashboard },
-    { to: '/admin/companies', scope: 'companies', label: tr('الشركات', 'Companies'), icon: Building2 },
-    { to: '/admin/users', scope: 'owner', label: tr('المستخدمون', 'Users'), icon: Users },
-    { to: '/admin/chat-flags', scope: 'moderation', label: tr('مراقبة المحادثات', 'Chat watch'), icon: MessageSquareWarning },
-    { to: '/admin/fraud', scope: 'owner', label: tr('تنبيهات الاحتيال', 'Fraud signals'), icon: ShieldAlert },
-    { to: '/admin/reports', scope: 'moderation', label: tr('البلاغات', 'Reports'), icon: Flag },
-    { to: '/admin/reviews', scope: 'moderation', label: tr('التقييمات', 'Reviews'), icon: Star },
-    { to: '/admin/requests', scope: 'support', label: tr('الطلبات', 'Requests'), icon: ClipboardList },
-    { to: '/admin/market', scope: ['finance', 'moderation'], label: tr('إدارة فزعة ماركت', 'Fazaa Market'), icon: Store },
-    { to: '/admin/catalog', scope: 'content', label: tr('التصنيفات والخدمات', 'Categories & services'), icon: Tags },
-    { to: '/admin/cities', scope: 'content', label: tr('المدن', 'Cities'), icon: MapPin },
-    { to: '/admin/billing', scope: 'finance', label: tr('الباقات والمدفوعات', 'Plans & payments'), icon: CreditCard },
-    { to: '/admin/coupons', scope: 'finance', label: tr('أكواد الخصم', 'Discount codes'), icon: TicketPercent },
-    { to: '/admin/site', scope: 'content', label: tr('محتوى الموقع والمظهر', 'Site content & theme'), icon: Palette },
-    { to: '/admin/articles', scope: 'content', label: tr('نصائح فزعة (المقالات)', 'Tips (articles)'), icon: BookOpen },
-    { to: '/admin/messages', scope: 'support', label: tr('رسائل التواصل', 'Messages'), icon: Mail },
-    { to: '/admin/system', scope: 'owner', label: tr('التكاملات والإشعارات', 'Integrations & notices'), icon: PlugZap },
-    { to: '/admin/audit', scope: 'owner', label: tr('سجل العمليات', 'Audit log'), icon: History },
-    { to: '/admin/errors', scope: 'owner', label: tr('سجل الأخطاء', 'Error log'), icon: AlertOctagon },
-    { to: '/admin/backups', scope: 'owner', label: tr('النسخ الاحتياطي', 'Backups'), icon: DatabaseBackup },
-    { to: '/admin/performance', label: tr('السرعة', 'Speed'), icon: Gauge },
-    { to: '/admin/assistants', scope: 'owner', label: tr('مساعدين الإدارة', 'Admin assistants'), icon: UserCog },
-  ].filter(allowed);
 
   return (
     <DashboardShell

@@ -559,7 +559,11 @@ export function useForm(initial) {
     if (errors[name]) setErrors((s) => ({ ...s, [name]: undefined }));
   };
 
+  // ضغطتان أو Enter مرتين قبل ما يتقفل الزر: الإرسال الثاني ما يطلع
+  const busy = useRef(false);
   async function submit(fn) {
+    if (busy.current) return undefined;
+    busy.current = true;
     setSubmitting(true);
     setError(null);
     setMeta(null);
@@ -573,6 +577,7 @@ export function useForm(initial) {
       setFailed((n) => n + 1);
       return undefined;
     } finally {
+      busy.current = false;
       setSubmitting(false);
     }
   }

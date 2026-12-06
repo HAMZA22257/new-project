@@ -126,9 +126,9 @@ const DEFAULTS = {
       {
         audience: 'customers',
         qAr: 'كيف أعرف إن الشركة موثوقة؟',
-        aAr: 'نراجع السجل التجاري لكل شركة قبل ما ننشرها، والشارات في صفحتها توضح بالضبط وش تحققنا منه (السجل التجاري ورقم التواصل). والتقييمات ما يكتبها إلا عميل خلّص طلب حقيقي.',
+        aAr: 'نتحقق من السجل التجاري لكل شركة قبل ما تطلع. والفني المستقل (اللي يشتغل لحاله بدون سجل) يوثّق جواله وتطلع عليه شارة «فني مستقل»، ولو وثّق هويته تطلع له شارة زيادة. الشارات في كل صفحة توضح بالضبط وش تحققنا منه، والتقييمات ما يكتبها إلا عميل خلّص طلب حقيقي.',
         qEn: 'How do I know a company is trustworthy?',
-        aEn: 'We review every company’s commercial registration before it goes live, and the badges on its page show exactly what we verified (CR and contact number). Only customers who completed a real job can leave a review.',
+        aEn: 'We verify every company’s commercial registration before it goes live. Independent technicians (working on their own, without a CR) verify their phone and carry an “Independent technician” badge, plus an extra badge once their ID is verified. The badges on each page show exactly what we verified, and only customers who completed a real job can leave a review.',
       },
       {
         audience: 'customers',
@@ -139,10 +139,10 @@ const DEFAULTS = {
       },
       {
         audience: 'customers',
-        qAr: 'أدفع لفزعة مقابل الخدمة؟',
-        aAr: 'لا. في خدمات الشركات الاتفاق والدفع يكون على طول بينك وبين مقدم الخدمة. الدفع عن طريق المنصة بس في فزعة ماركت.',
-        qEn: 'Do I pay Fazaa for the service?',
-        aEn: 'No. For services, you agree on the work and pay the provider directly. Payments through the platform only apply to Fazaa Market.',
+        qAr: 'كيف أدفع؟ وفلوسي مضمونة؟',
+        aAr: 'لما الشركة تحدد السعر تدفع عن طريق فزعة (مدى، فيزا، ماستركارد، أبل باي). المبلغ ينحفظ عندنا وما يوصل الشركة إلا بعد ما يخلص الشغل وتأكد أنت، أو تلقائيًا بعد أيام من انتهائه. ولو انلغى الطلب يرجع لك المبلغ كامل.',
+        qEn: 'How do I pay, and is my money safe?',
+        aEn: 'Once the company sets a price you pay through Fazaa (mada, Visa, Mastercard, Apple Pay). We hold the money and release it to the company only after the job is done and you confirm, or automatically a few days after it ends. If the request is cancelled you get a full refund.',
       },
       {
         audience: 'customers',
@@ -161,9 +161,16 @@ const DEFAULTS = {
       {
         audience: 'companies',
         qAr: 'كيف أسجّل شركتي؟',
-        aAr: 'سوّ حساب شركة، وأدخل رقم السجل التجاري، وكمّل ملفك (الشعار والخدمات والأسعار ومناطق الخدمة)، وبعدين أرسله للمراجعة.',
+        aAr: 'سوّ حساب شركة وأدخل رقم السجل التجاري (نتحقق منه من وزارة التجارة)، وكمّل ملفك (الشعار والخدمات والأسعار ومناطق الخدمة) وأرسله. ما عندك سجل؟ سجّل كفني مستقل من صفحة «سجّل كفني» وتوثّق برقم جوالك.',
         qEn: 'How do I list my company?',
-        aEn: 'Create a business account, enter your CR number, complete your profile (logo, services, prices and service areas) and submit it for review.',
+        aEn: 'Create a business account, enter your CR number (checked with the Ministry of Commerce), complete your profile (logo, services, prices and service areas) and submit it. No CR? Join as an independent technician and verify with your phone number.',
+      },
+      {
+        audience: 'companies',
+        qAr: 'أقدر أسجّل بدون سجل تجاري؟',
+        aAr: 'إيه، كفني مستقل: توثّق رقم جوالك برمز، ورقم وثيقة العمل الحر اختياري، وتوثيق هويتك يعطيك شارة زيادة. تستقبل الطلبات وتقدّم عروض أسعار مثل الشركات وتطلع بشارة «فني مستقل». البيع في فزعة ماركت للمنشآت اللي عندها سجل بس، والشراء متاح لك.',
+        qEn: 'Can I join without a commercial registration?',
+        aEn: 'Yes, as an independent technician: verify your phone with a code; a freelance document number is optional and verifying your ID adds a badge. You get requests and send quotes like companies, with an “Independent technician” badge. Selling on Fazaa Market is for businesses with a CR only — you can still buy.',
       },
       {
         audience: 'companies',
@@ -175,9 +182,9 @@ const DEFAULTS = {
       {
         audience: 'companies',
         qAr: 'متى تطلع شركتي للعملاء؟',
-        aAr: 'بعد ما يراجع فريقنا ملفك ويعتمده، ويوصلك إشعار وإيميل. الشركة تطلع بشرط إنها تقدم خدمة وحدة على الأقل.',
+        aAr: 'بعد ما ترسل ملفك: أول ما يتوثّق سجلك التجاري (أو جوالك لو فني مستقل) ويكون ملفك مكتمل — فيه خدمة وحدة على الأقل — تطلع للعملاء تلقائيًا ويوصلك إشعار وإيميل.',
         qEn: 'When will customers see my company?',
-        aEn: 'As soon as our team reviews and approves your profile — we’ll notify you by email. Your company needs at least one service listed to appear.',
+        aEn: 'After you submit your profile: as soon as your CR (or your phone, for independent technicians) is verified and your profile is complete — with at least one service — you go live automatically and we notify you by email.',
       },
       {
         audience: 'companies',

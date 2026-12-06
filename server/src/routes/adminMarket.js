@@ -387,7 +387,7 @@ r.get(
 
 r.get('/commissions', async (_req, res) => {
   const months = await sql`
-    SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
+    SELECT to_char(date_trunc('month', created_at AT TIME ZONE 'Asia/Riyadh'), 'YYYY-MM') AS month,
       SUM(amount_halalas) FILTER (WHERE type = 'buyer_payment')::bigint AS collected,
       SUM(amount_halalas) FILTER (WHERE type = 'refund')::bigint AS refunded,
       SUM(amount_halalas) FILTER (WHERE type = 'commission')::bigint AS commission,
@@ -577,13 +577,15 @@ r.get('/payout-accounts', validate({ query: z.object({ status: optional(z.enum([
 r.post(
   '/payout-accounts/:companyId',
   requireRecentMfa,
-  validate({ params: z.object({ companyId: zId }), body: z.object({ action: z.enum(['verify', 'reject']), note: zOptText(300) }) }),
+  validate({ params: z.object({ companyId: zId }), body: z.object({ action: z.enum(['verify', 'reject']), note: zOptText(300), seen: z.string().datetime().optional() }) }),
   async (req, res) => {
     const b = req.v.body;
     if (b.action === 'reject' && !b.note) throw new HttpError(422, 'validation_failed', { fields: { note: 'required' } });
     await sql.begin(async (tx) => {
       const a = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${req.v.params.companyId} FOR UPDATE`);
       if (!a) throw notFound();
+      // البائع بدّل الآيبان بعد ما فتحت الإدارة القائمة: الاعتماد كان للحساب القديم، ما ينطبق على الجديد بدون مراجعة
+      if (b.action === 'verify' && b.seen && new Date(b.seen).getTime() !== a.updated_at.getTime()) throw new HttpError(409, 'invalid_status', { status: a.status });
       const status = b.action === 'verify' ? 'verified' : 'rejected';
       await tx`
         UPDATE market_payout_accounts SET status = ${status}, review_note = ${b.note}, reviewed_by = ${req.user.id}, reviewed_at = now(), updated_at = now()

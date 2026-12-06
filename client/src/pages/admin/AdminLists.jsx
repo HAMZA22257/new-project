@@ -60,7 +60,7 @@ export function AdminUsers() {
         </form>
       </div>
       <ErrorAlert error={error} />
-      {isLoading ? <PageLoader /> : (
+      {!data ? (isLoading && <PageLoader />) : (
         <>
           <div className="card overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[720px] text-[0.9375rem]">
@@ -270,7 +270,7 @@ export function AdminReports() {
   const qc = useQueryClient();
   const toast = useToast();
   const [status, setStatus] = useState('open');
-  const { data, isLoading, page, setPage } = usePaged('admin-reports', `/admin/reports?status=${status}`, [status]);
+  const { data, isLoading, error, page, setPage } = usePaged('admin-reports', `/admin/reports?status=${status}`, [status]);
   const [handling, setHandling] = useState(null);
   const [note, setNote] = useState('');
 
@@ -295,7 +295,7 @@ export function AdminReports() {
         { value: 'dismissed', label: tr('مرفوضة', 'Dismissed') },
         { value: 'all', label: tr('الكل', 'All') },
       ]} />
-      {isLoading ? <PageLoader /> : data.reports.length ? (
+      {!data ? (isLoading ? <PageLoader /> : <ErrorAlert error={error} />) : data.reports.length ? (
         <>
           <ul className="space-y-3">
             {data.reports.map((r) => (
@@ -351,7 +351,7 @@ export function AdminReviews() {
   const qc = useQueryClient();
   const toast = useToast();
   const [status, setStatus] = useState('all');
-  const { data, isLoading, page, setPage } = usePaged('admin-reviews', `/admin/reviews?status=${status}`, [status]);
+  const { data, isLoading, error, page, setPage } = usePaged('admin-reviews', `/admin/reviews?status=${status}`, [status]);
   const [hiding, setHiding] = useState(null);
   const [note, setNote] = useState('');
   const selection = useSelection();
@@ -387,7 +387,7 @@ export function AdminReviews() {
         <ExportButton kind="reviews" />
       </div>
       {status === 'flagged' && <p className="text-sm text-slate-500">{tr('هذي التقييمات انوقفت تلقائيًا (كلام مسيء أو إشارات تقييم وهمي) وما تنحسب في تقييم الشركة لين تنشرها.', 'These were held automatically (abusive words or fake-review signals) and do not count until you publish them.')}</p>}
-      {isLoading ? <PageLoader /> : data.reviews.length ? (
+      {!data ? (isLoading ? <PageLoader /> : <ErrorAlert error={error} />) : data.reviews.length ? (
         <>
           <ul className="space-y-3">
             {data.reviews.map((r) => (
@@ -447,7 +447,7 @@ export function AdminRequests() {
   const { cityById } = useCatalog();
   usePageTitle(tr('الطلبات', 'Requests'));
   const [status, setStatus] = useState('all');
-  const { data, isLoading, page, setPage } = usePaged('admin-requests', `/admin/requests?status=${status}`, [status]);
+  const { data, isLoading, error, page, setPage } = usePaged('admin-requests', `/admin/requests?status=${status}`, [status]);
   return (
     <div className="space-y-4">
       <div className="flex justify-end"><ExportButton kind="requests" /></div>
@@ -459,7 +459,7 @@ export function AdminRequests() {
         { value: 'completed', label: tr('مكتملة', 'Completed') },
         { value: 'cancelled', label: tr('ملغاة', 'Cancelled') },
       ]} />
-      {isLoading ? <PageLoader /> : (
+      {!data ? (isLoading ? <PageLoader /> : <ErrorAlert error={error} />) : (
         <>
           <div className="card overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[640px] text-[0.9375rem]">
@@ -527,7 +527,7 @@ export function AdminMessages() {
   const qc = useQueryClient();
   const [status, setStatus] = useState('new');
   const [open, setOpen] = useState(null);
-  const { data, isLoading, page, setPage } = usePaged('admin-messages', `/admin/messages?status=${status}`, [status]);
+  const { data, isLoading, error, page, setPage } = usePaged('admin-messages', `/admin/messages?status=${status}`, [status]);
   async function setMsg(id, next) {
     await post(`/admin/messages/${id}`, { status: next });
     qc.invalidateQueries({ queryKey: ['admin-messages'] });
@@ -542,7 +542,7 @@ export function AdminMessages() {
         { value: 'archived', label: tr('مؤرشفة', 'Archived') },
         { value: 'all', label: tr('الكل', 'All') },
       ]} />
-      {isLoading ? <PageLoader /> : data.messages.length ? (
+      {!data ? (isLoading ? <PageLoader /> : <ErrorAlert error={error} />) : data.messages.length ? (
         <>
           <ul className="space-y-3">
             {data.messages.map((m) => (
@@ -575,7 +575,7 @@ export function AdminAudit() {
   const { tr, locale } = useI18n();
   usePageTitle(tr('سجل العمليات', 'Audit log'));
   const [action, setAction] = useState('');
-  const { data, isLoading, page, setPage } = usePaged('admin-audit', `/admin/audit${toQuery({ action })}`, [action]);
+  const { data, isLoading, error, page, setPage } = usePaged('admin-audit', `/admin/audit${toQuery({ action })}`, [action]);
   return (
     <div className="space-y-4">
       <Segmented value={action} onChange={(v) => { setAction(v); setPage(1); }} options={[
@@ -585,7 +585,7 @@ export function AdminAudit() {
         { value: 'company.', label: tr('الشركات', 'Companies') },
         { value: 'request.', label: tr('الطلبات', 'Requests') },
       ]} />
-      {isLoading ? <PageLoader /> : (
+      {!data ? (isLoading ? <PageLoader /> : <ErrorAlert error={error} />) : (
         <>
           <div className="card overflow-x-auto" tabIndex={0}>
             <table className="w-full min-w-[720px] text-sm">

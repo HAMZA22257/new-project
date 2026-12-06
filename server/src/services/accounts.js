@@ -32,7 +32,11 @@ export async function deletionBlocker(user) {
       AS n`;
   if (n > 0) return 'has_open_requests';
   if (company) {
-    const [{ p }] = await sql`SELECT COUNT(*)::int AS p FROM market_payouts WHERE company_id = ${company.id} AND status IN ('pending', 'on_hold')`;
+    // الحذف يمسح الحساب البنكي: مستحقات الماركت والخدمات، والمبلغ المحجوز لطلب خدمة، كلها تمنعه لين تتسوى
+    const [{ p }] = await sql`
+      SELECT ((SELECT COUNT(*) FROM market_payouts WHERE company_id = ${company.id} AND status IN ('pending', 'on_hold'))
+            + (SELECT COUNT(*) FROM request_payouts WHERE company_id = ${company.id} AND status IN ('pending', 'on_hold'))
+            + (SELECT COUNT(*) FROM service_requests WHERE company_id = ${company.id} AND pay_status = 'held'))::int AS p`;
     if (p > 0) return 'has_pending_payouts';
   }
   return null;
@@ -46,9 +50,13 @@ async function scrubUser(tx, user, reason = 'self_deleted') {
       password_hash = ${placeholder}, status = 'deleted', status_reason = ${reason}, google_sub = NULL,
       totp_enabled = false, totp_secret_enc = NULL, recovery_codes = NULL, locked_until = NULL, avatar = NULL, updated_at = now()
     WHERE id = ${user.id}`;
-  for (const t of ['favorites', 'market_favorites', 'notifications', 'user_addresses', 'push_subscriptions', 'user_devices', 'service_alerts', 'market_saved_searches', 'auth_tokens', 'email_codes', 'mfa_challenges']) {
+  for (const t of ['favorites', 'market_favorites', 'notifications', 'user_addresses', 'push_subscriptions', 'user_devices', 'service_alerts', 'market_saved_searches', 'auth_tokens', 'email_codes', 'mfa_challenges', 'home_assets']) {
     await tx`DELETE FROM ${tx(t)} WHERE user_id = ${user.id}`;
   }
+  // «انشر شغلك» و«مطلوب»: تتسكر مثل ما يسكرها صاحبها (الشركات كانت تشوفها وتقدّم عليها بعد الحذف)، والجوال والعنوان ينشالون
+  await tx`UPDATE job_bids SET status = 'lost', updated_at = now() WHERE status = 'active' AND job_id IN (SELECT id FROM open_jobs WHERE customer_id = ${user.id} AND status = 'open')`;
+  await tx`UPDATE open_jobs SET status = CASE WHEN status = 'open' THEN 'closed' ELSE status END, contact_phone = '', address = NULL, updated_at = now() WHERE customer_id = ${user.id}`;
+  await tx`UPDATE market_wanted SET status = 'closed', updated_at = now() WHERE user_id = ${user.id} AND status = 'open'`;
   await tx`DELETE FROM company_customer_notes WHERE customer_id = ${user.id}`;
   await tx`DELETE FROM company_members WHERE user_id = ${user.id}`;
   // رابط مشاركة السجل (/history/<token>) يموت مع الحساب، وتذاكر الدعم تفقد بياناتها الشخصية (الاسم والإيميل والجوال ونصوص المستخدم)

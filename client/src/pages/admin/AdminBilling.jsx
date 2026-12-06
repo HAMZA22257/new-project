@@ -106,9 +106,9 @@ function PlanForm({ plan, onClose }) {
 
 function Plans() {
   const { tr, L, locale } = useI18n();
-  const { data, isLoading } = useQuery({ queryKey: ['admin-plans'], queryFn: () => get('/admin/plans') });
+  const { data, isLoading, error } = useQuery({ queryKey: ['admin-plans'], queryFn: () => get('/admin/plans') });
   const [editing, setEditing] = useState(null);
-  if (isLoading) return <PageLoader />;
+  if (!data) return isLoading ? <PageLoader /> : <ErrorAlert error={error} />;
   return (
     <section className="space-y-3">
       <h2 className="font-sans text-lg font-bold">{tr('الباقات', 'Plans')}</h2>
@@ -271,7 +271,7 @@ function Subscriptions() {
   const { tr, L, locale } = useI18n();
   const [status, setStatus] = useState('active');
   const [page, setPage] = useState(1);
-  const { data, isLoading } = useQuery({ queryKey: ['admin-subscriptions', status, page], queryFn: () => get(`/admin/subscriptions?status=${status}&page=${page}`) });
+  const { data, isLoading, error } = useQuery({ queryKey: ['admin-subscriptions', status, page], queryFn: () => get(`/admin/subscriptions?status=${status}&page=${page}`) });
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -283,7 +283,7 @@ function Subscriptions() {
           { value: 'all', label: tr('الكل', 'All') },
         ]} />
       </div>
-      {isLoading ? <PageLoader /> : data.subscriptions.length ? (
+      {!data ? (isLoading ? <PageLoader /> : <ErrorAlert error={error} />) : data.subscriptions.length ? (
         <div className="card overflow-x-auto" tabIndex={0}>
           <table className="w-full min-w-[640px] text-[0.9375rem]">
             <thead className="bg-slate-50 text-sm text-slate-600">
@@ -342,7 +342,7 @@ function Payments() {
           { value: 'refunded', label: tr('مستردة', 'Refunded') },
         ]} />
       </div>
-      {isLoading ? <PageLoader /> : data.payments.length ? (
+      {!data ? (isLoading && <PageLoader />) : data.payments.length ? (
         <div className="card overflow-x-auto" tabIndex={0}>
           <table className="w-full min-w-[760px] text-[0.9375rem]">
             <thead className="bg-slate-50 text-sm text-slate-600">
@@ -468,7 +468,7 @@ function ServiceCommissionForm({ c, onSaved }) {
   const f = useForm({ regularPercent: String(c.regularPercent), proPercent: String(c.proPercent) });
   async function submit(e) {
     e.preventDefault();
-    const res = await f.submit((v) => put('/admin/billing/service-commission', { regularPercent: Number(v.regularPercent) || 0, proPercent: Number(v.proPercent) || 0 }));
+    const res = await f.submit((v) => put('/admin/billing/service-commission', { regularPercent: v.regularPercent === '' ? undefined : Number(v.regularPercent), proPercent: v.proPercent === '' ? undefined : Number(v.proPercent) }));
     if (res?.commission) onSaved();
   }
   return (

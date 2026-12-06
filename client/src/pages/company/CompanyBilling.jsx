@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Receipt, ShieldCheck, Landmark, Copy, Check, Clock, Infinity as InfinityIcon } from 'lucide-react';
-import { Alert, Badge, Button, ConfirmModal, Modal, PageLoader, TextField, cx } from '../../components/ui.jsx';
+import { Alert, Badge, Button, ConfirmModal, ErrorAlert, Modal, PageLoader, TextField, cx } from '../../components/ui.jsx';
 import PlanFeatures from '../../components/PlanFeatures.jsx';
 import PaymentMethods from '../../components/PaymentMethods.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -256,7 +256,7 @@ export default function CompanyBilling({ data: companyData }) {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   usePageTitle(tr('الاشتراك', 'Subscription'));
-  const { data, isLoading } = useQuery({ queryKey: ['company-billing'], queryFn: () => get('/company/billing') });
+  const { data, isLoading, error } = useQuery({ queryKey: ['company-billing'], queryFn: () => get('/company/billing') });
   const [busy, setBusy] = useState(null);
   const [paying, setPaying] = useState(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -316,7 +316,7 @@ export default function CompanyBilling({ data: companyData }) {
     }
   }
 
-  if (isLoading) return <PageLoader />;
+  if (!data) return isLoading ? <PageLoader /> : <ErrorAlert error={error} />;
   const b = data.billing;
   const paidPlans = data.plans.filter((p) => p.tier === 'pro');
   const monthly = paidPlans.find((p) => p.billingPeriod === 'monthly');

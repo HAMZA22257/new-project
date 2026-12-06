@@ -32,7 +32,7 @@ export const COLUMNS = [
 const YES = new Set(['نعم', 'اي', 'ايه', 'ايوه', 'صح', 'yes', 'y', 'true', '1', '✓']);
 const yes = (v) => YES.has(normalize(String(v ?? '')).trim());
 const num = (v) => {
-  const n = Number(String(v ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[,\s]/g, ''));
+  const n = Number(String(v ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[,٬\s]/g, ''));
   return Number.isFinite(n) ? n : NaN;
 };
 
@@ -100,12 +100,14 @@ export function mapRows(rows, { categories, cities }) {
     return Object.entries(labels).find(([key, [ar, en]]) => n && (key === n || normalize(ar) === n || normalize(en) === n || normalize(ar).includes(n)))?.[0] || null;
   };
 
-  const data = rows
+  const all = rows
     .map((r, i) => ({ r, line: i + 1 }))
     .slice(headerAt + 1)
-    .filter(({ r }) => !isBlank(r) && !/^(مثال|example)\s*[:：]/i.test(cellText(r[index.title] ?? r[0])))
-    .slice(0, MAX_ROWS);
-  return data.map(({ r, line }) => {
+    .filter(({ r }) => !isBlank(r) && !/^(مثال|example)\s*[:：]/i.test(cellText(r[index.title] ?? r[0])));
+  const out = all.slice(0, MAX_ROWS).map(toRow);
+  out.dropped = Math.max(0, all.length - MAX_ROWS); // الصفوف الزايدة عن الحد: نقولها للبائع بدل ما تختفي بصمت
+  return out;
+  function toRow({ r, line }) {
     const get = (key) => (index[key] >= 0 ? r[index[key]] : '');
     const errors = [];
     const cat = findCat(get('category'));
@@ -149,7 +151,7 @@ export function mapRows(rows, { categories, cities }) {
         specs: [],
       },
     };
-  });
+  }
 }
 
 // قالب Excel بهوية فزعة من الخادم: قوائم منسدلة جاهزة (التصنيف، الوحدة، المدينة...) وورقة "طريقة التعبئة"
@@ -229,7 +231,7 @@ export default function BulkListings() {
         </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <Button variant="secondary" href={TEMPLATE_URL} download="قالب-إعلانات-فزعة-ماركت.xlsx"><Download className="size-4.5" /> {tr('حمّل قالب Excel', 'Download the Excel template')}</Button>
-          <label className={cx('inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-brand-600 px-5 font-semibold text-white transition hover:bg-brand-700', reading && 'pointer-events-none opacity-70')}>
+          <label className={cx('inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-brand-600 px-5 font-semibold text-white transition hover:bg-brand-700', (reading || running) && 'pointer-events-none opacity-70')}>
             {reading ? <Loader2 className="size-4.5 animate-spin" /> : <Upload className="size-4.5" />} {tr('ارفع الملف (xlsx أو csv)', 'Upload file (xlsx or csv)')}
             <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="sr-only" onChange={onFile} />
           </label>
@@ -245,6 +247,7 @@ export default function BulkListings() {
               <p className="text-sm text-slate-500">
                 {tr(`${rows.length} صف — ${valid.length} جاهز`, `${rows.length} rows — ${valid.length} ready`)}
                 {rows.length - valid.length > 0 && tr(` و${rows.length - valid.length} يحتاج تعديل`, `, ${rows.length - valid.length} need fixes`)}
+                {rows.dropped > 0 && <span className="font-semibold text-amber-700">{tr(` — تجاهلنا ${rows.dropped} صف زايد عن ${MAX_ROWS}، ارفعها في ملف ثاني`, ` — ${rows.dropped} rows over ${MAX_ROWS} were ignored; upload them in another file`)}</span>}
               </p>
             </div>
             <Button onClick={createAll} loading={running} disabled={!valid.length || done === valid.length}>

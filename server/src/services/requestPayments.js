@@ -41,6 +41,13 @@ export async function commissionPercentFor(company) {
   return isPro(company) ? s.proPercent : s.regularPercent;
 }
 const OPEN_STATUSES = ['accepted', 'in_progress'];
+// دفعة ما اندفعت عندنا، وفاتورتها ممكن تندفع عند ميسّر للحين
+const UNPAID = ['pending', 'failed', 'cancelled', 'expired'];
+// اللي نسأل ميسّر عنها: المعلقة، واللي فشلت بطاقتها (العميل يعيد المحاولة في نفس الصفحة)،
+// واللي لغيناها لما فتح العميل دفعة جديدة. الفاتورة تعيش يومين عند ميسّر
+const PAYABLE = sql`(status = 'pending' OR ((status = 'failed' OR (status = 'cancelled' AND failure_reason = 'superseded')) AND created_at > now() - interval '2 days'))`;
+// شركة ما تقدر تشتغل: موقوفة، أو انرفض سجلها (نزاع سجل تجاري)، أو انحذف حسابها
+const BLOCKED_COMPANY = ['suspended', 'rejected', 'deleted'];
 const toHalalas = (sar) => Math.round(Number(sar || 0) * 100);
 export const payableHalalas = (row) => (row.deposit_halalas ? Number(row.deposit_halalas) : toHalalas(row.quote_amount ?? row.package_amount ?? 0));
 export const paymentsEnabled = () => gateway.moyasarConfigured();
@@ -100,13 +107,17 @@ export function paymentView(row, side, issue = null, commissionPercent = null) {
 export async function createRequestCheckout(user, requestId, { usePoints = false, useWallet = false, tipHalalas = 0, couponCode = null, preview = false } = {}) {
   if (!paymentsEnabled()) throw new HttpError(503, 'payments_not_configured');
   const testMode = !!gateway.moyasarStatus().testMode;
+  // المعاينة تحسب داخل المعاملة ثم تتراجع عنها: ما تلغي فاتورة ولا ترجّع نقاط فعلًا
+  const rollback = {};
+  // تنقرأ قبل المعاملة: قراءتها تحت قفل الطلب تحتاج اتصال ثاني، وطلبات متزامنة تجمّد القاعدة
+  const plus = await plusSettings();
   const prep = await sql.begin(async (tx) => {
     const [r] = await tx`SELECT * FROM service_requests WHERE id = ${requestId} FOR UPDATE`;
     if (!r || r.customer_id !== user.id) throw forbidden();
     if (r.pay_status !== 'none' || !OPEN_STATUSES.includes(r.status)) throw new HttpError(409, 'invalid_transition');
     if (quoteExpired(r)) throw new HttpError(409, 'quote_expired');
     // ما نحجز فلوس العميل لشركة موقوفة (ما تقدر تشتغل على الطلب)
-    if ((await one(tx`SELECT status FROM companies WHERE id = ${r.company_id}`))?.status === 'suspended') throw new HttpError(409, 'company_suspended');
+    if (BLOCKED_COMPANY.includes((await one(tx`SELECT status FROM companies WHERE id = ${r.company_id}`))?.status)) throw new HttpError(409, 'company_suspended');
     const gross = payableHalalas(r);
     if (gross < 100) throw new HttpError(409, 'nothing_to_pay');
     // إكرامية للفني (اختيارية، لين 500 ريال وما تزيد على سعر الطلب)
@@ -121,6 +132,18 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
         AND checkout_url IS NOT NULL AND created_at > now() - interval '30 minutes'
       ORDER BY id DESC LIMIT 1`);
     if (recent && !preview) return { reused: recent };
+    // فاتورة سابقة لنفس الطلب ما اندفعت وحاجزة نقاط أو رصيد أو كود: نلغيها ونرجّعها، عشان الدفعة الجديدة تحسبها
+    // (وإلا «الكود مستخدم» لين تنتهي الفاتورة القديمة بعد يومين). لو اندفعت القديمة بعدين ترجع للعميل.
+    // اللي لسه تنشأ فاتورتها (بدون رابط) أو تتفعّل الحين (مقفولة) ما نلمسها
+    const stale = await tx`
+      SELECT * FROM request_payments
+      WHERE request_id = ${r.id} AND kind = 'charge' AND status = 'pending' AND checkout_url IS NOT NULL
+        AND (points_used > 0 OR wallet_used_halalas > 0 OR coupon_id IS NOT NULL)
+      FOR UPDATE SKIP LOCKED`;
+    for (const old of stale) {
+      await tx`UPDATE request_payments SET status = 'cancelled', failure_reason = 'superseded', updated_at = now() WHERE id = ${old.id}`;
+      await returnRedeemedPoints(old, tx);
+    }
     let points = 0;
     // قفل لكل عميل: ما تنصرف نفس النقاط على دفعتين بنفس اللحظة
     if (usePoints) await tx`SELECT pg_advisory_xact_lock(73215400, ${user.id})`;
@@ -136,7 +159,6 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     // فزعة بلس: خصم إضافي (تتحمله فزعة)
     const [cu] = await tx`SELECT plus_until FROM users WHERE id = ${user.id}`;
     if (isPlus(cu)) {
-      const plus = await plusSettings();
       discount += plusOff = Math.min(Math.floor((price * plus.payDiscountPercent) / 100), plus.payDiscountMaxSar * 100, Math.max(0, price - 100));
     }
     if (usePoints) {
@@ -159,7 +181,8 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     }
     if (preview) {
       const sar = (h) => h / 100;
-      return { preview: { total: sar(gross - discount + tip), amount: sar(gross), points, pointsOff: sar(pointsOff), plusOff: sar(plusOff), couponOff: sar(coupon?.discount ?? 0), wallet: sar(wallet), tip: sar(tip) } };
+      rollback.preview = { total: sar(gross - discount + tip), amount: sar(gross), points, pointsOff: sar(pointsOff), plusOff: sar(plusOff), couponOff: sar(coupon?.discount ?? 0), wallet: sar(wallet), tip: sar(tip) };
+      throw rollback;
     }
     const [p] = await tx`
       INSERT INTO request_payments (ref, request_id, user_id, kind, amount_halalas, gross_halalas, points_used, wallet_used_halalas, tip_halalas, coupon_id, status, test_mode)
@@ -172,6 +195,9 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
     if (wallet) await tx`INSERT INTO wallet_ledger (user_id, amount_halalas, reason, payment_id) VALUES (${user.id}, ${-wallet}, 'payment', ${p.id})`;
     if (points) await tx`INSERT INTO loyalty_ledger (user_id, points, reason, request_id, payment_id) VALUES (${user.id}, ${-points}, 'redeem', ${r.id}, ${p.id})`;
     return { r, p };
+  }).catch((err) => {
+    if (err === rollback) return rollback;
+    throw err;
   });
   if (prep.preview) return prep.preview;
   if (prep.reused) return { ref: prep.reused.ref, url: prep.reused.checkout_url, reused: true };
@@ -206,12 +232,14 @@ export async function createRequestCheckout(user, requestId, { usePoints = false
 export async function activateRequestPayment(paymentId, { providerPaymentId = null, fee = null } = {}) {
   const res = await sql.begin(async (tx) => {
     const [p] = await tx`SELECT * FROM request_payments WHERE id = ${paymentId} FOR UPDATE`;
-    if (!p || p.status === 'paid') return { status: 'paid' };
+    if (!p || !UNPAID.includes(p.status)) return { status: 'paid' };
     const [r] = await tx`
       SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
       WHERE sr.id = ${p.request_id} FOR UPDATE OF sr`;
     // فاتورة قديمة والسعر تغيّر بعدها: ما تنحسب سداد للطلب، وترجع للعميل ويدفع السعر الجديد
-    const apply = r.pay_status === 'none' && [...OPEN_STATUSES, 'completed'].includes(r.status) && Number(p.gross_halalas) === payableHalalas(r);
+    // دفعة انلغت أو فشلت ورجّعنا نقاطها ورصيدها وكودها: ما تنطبق بمبلغها المخفّض، ترجع للعميل
+    const kept = p.status === 'pending' || !(p.points_used || Number(p.wallet_used_halalas) || p.coupon_id);
+    const apply = kept && r.pay_status === 'none' && [...OPEN_STATUSES, 'completed'].includes(r.status) && Number(p.gross_halalas) === payableHalalas(r);
     await tx`
       UPDATE request_payments SET status = 'paid', applied = ${apply}, provider_payment_id = ${providerPaymentId}, fee_halalas = ${fee}, paid_at = now(), updated_at = now()
       WHERE id = ${p.id}`;
@@ -235,7 +263,7 @@ export async function activateRequestPayment(paymentId, { providerPaymentId = nu
 
 /** نتأكد من حالة الدفعة من ميسّر مباشرة (ما نثق بأي شي يجي من المتصفح) */
 export async function verifyRequestPayment(payment) {
-  if (payment.status !== 'pending' || payment.kind !== 'charge' || !payment.provider_id) return { status: payment.status };
+  if (!UNPAID.includes(payment.status) || payment.kind !== 'charge' || !payment.provider_id) return { status: payment.status };
   if (!paymentsEnabled()) return { status: payment.status, error: 'payments_not_configured' };
   let inv;
   try {
@@ -272,7 +300,7 @@ export async function verifyRequestPayment(payment) {
 }
 
 export async function syncRequestPayments(requestId) {
-  const rows = await sql`SELECT * FROM request_payments WHERE request_id = ${requestId} AND kind = 'charge' AND status = 'pending' AND provider_id IS NOT NULL ORDER BY id DESC LIMIT 3`;
+  const rows = await sql`SELECT * FROM request_payments WHERE request_id = ${requestId} AND kind = 'charge' AND ${PAYABLE} AND provider_id IS NOT NULL ORDER BY id DESC LIMIT 5`;
   for (const p of rows) await verifyRequestPayment(p);
 }
 
@@ -310,10 +338,14 @@ export async function refundCharge(chargeId) {
   try {
     await gateway.refundPayment(charge.provider_payment_id, Number(charge.amount_halalas));
   } catch (err) {
-    // ضغطتين مع بعض: الثانية ترجع خطأ من البوابة، وما تمسح نجاح الأولى
-    await sql`UPDATE request_payments SET status = 'failed', failure_reason = ${err.code || 'gateway_error'}, updated_at = now() WHERE id = ${refund.id} AND status <> 'succeeded'`;
-    log.error('request refund failed', { ref: refund.ref, err });
-    return false;
+    // الرد ضاع (مهلة أو انقطاع) وميسّر نفّذ الاسترداد فعلًا: نسأله قبل ما نسجّل الفشل، وإلا المبلغ يبقى «محجوز» عندنا ويتحول للشركة بعد ما رجع للعميل
+    const refunded = await gateway.getPayment(charge.provider_payment_id).then((x) => Number(x?.refunded) >= Number(charge.amount_halalas), () => false);
+    if (!refunded) {
+      // ضغطتين مع بعض: الثانية ترجع خطأ من البوابة، وما تمسح نجاح الأولى
+      await sql`UPDATE request_payments SET status = 'failed', failure_reason = ${err.code || 'gateway_error'}, updated_at = now() WHERE id = ${refund.id} AND status <> 'succeeded'`;
+      log.error('request refund failed', { ref: refund.ref, err });
+      return false;
+    }
   }
   await sql.begin(async (tx) => {
     await tx`UPDATE request_payments SET status = 'succeeded', paid_at = now(), updated_at = now() WHERE id = ${refund.id}`;
@@ -331,6 +363,8 @@ export async function refundCharge(chargeId) {
 
 /** المبلغ يتحول للشركة (العميل أكّد، أو مرت 3 أيام من انتهاء الشغل) */
 export async function releaseRequestPayment(requestId, { force = false } = {}) {
+  // تنقرأ قبل المعاملة: قراءتها جوّا (والطلب مقفول وباقي الطلبات تنتظره) تاخذ اتصال ثاني وتخلّص اتصالات القاعدة
+  const rates = await serviceCommission();
   return sql.begin(async (tx) => {
     const [r] = await tx`
       SELECT sr.*, c.owner_id AS company_owner, c.plan, c.plan_expires_at, c.status AS company_status FROM service_requests sr JOIN companies c ON c.id = sr.company_id
@@ -349,14 +383,14 @@ export async function releaseRequestPayment(requestId, { force = false } = {}) {
     const gross = Number(charge.gross_halalas || charge.amount_halalas);
     // كود خصم الشركة نفسها: ينقص من مبلغها، والعمولة على السعر بعد خصمها
     const price = gross - (await companyCouponDiscount(charge.id, tx));
-    const percent = await commissionPercentFor(r);
+    const percent = isPro(r) ? rates.proPercent : rates.regularPercent;
     const commission = Math.round((price * percent) / 100);
     // الإكرامية توصل كاملة (بدون عمولة)
     const tip = Number(charge.tip_halalas || 0);
     const amount = Math.max(0, price - fee - commission) + tip;
     const acct = await one(tx`SELECT * FROM market_payout_accounts WHERE company_id = ${r.company_id}`);
     // الشركة الموقوفة: المبلغ ينحجز لين تقرر الإدارة (ما يطلع تلقائيًا لشركة ممنوعة تشتغل)
-    const suspended = ['suspended', 'rejected', 'deleted'].includes(r.company_status);
+    const suspended = BLOCKED_COMPANY.includes(r.company_status);
     const ready = acct?.status === 'verified' && !suspended;
     const holdReason = suspended ? 'company_suspended' : ready ? null : 'no_payout_account';
     await tx`
@@ -428,11 +462,13 @@ export async function runRequestPaymentJobs() {
     WHERE a.company_id = p.company_id AND a.status = 'verified' AND p.status = 'on_hold' AND p.hold_reason = 'no_payout_account'`;
   // 4) دفعات معلقة: نسأل ميسّر عن حالتها (لو ما وصلنا الإشعار)
   const pending = await sql`
-    SELECT * FROM request_payments WHERE kind = 'charge' AND status = 'pending' AND provider_id IS NOT NULL
+    SELECT * FROM request_payments WHERE kind = 'charge' AND ${PAYABLE} AND provider_id IS NOT NULL
       AND created_at < now() - interval '10 minutes' AND created_at > now() - interval '4 days'
-    ORDER BY id LIMIT 20`;
+    ORDER BY updated_at, id LIMIT 20`;
   for (const p of pending) {
     await verifyRequestPayment(p).catch(() => {});
+    // الأقدم فحصًا أول: الفواتير المتروكة ما تحجز الدور عن دفعة ضاع إشعارها
+    await sql`UPDATE request_payments SET updated_at = now() WHERE id = ${p.id} AND status <> 'paid'`;
     out.requestPaymentsSynced++;
   }
   // فاتورة ما انفتحت أصلًا من 4 أيام: تنتهي وترجع النقاط

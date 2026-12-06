@@ -36,7 +36,7 @@ import { detectContactInfo } from '../lib/contactGuard.js';
 import { assertNoContactInfo } from '../services/market.js';
 import { aiStatus, askClaudeJson } from '../integrations/claude.js';
 import { aiAllowed } from '../services/assistant.js';
-import { guardRequestMessage, reviewRequestMessage, postBotNotice, screenChatPhoto, screenChatVoice } from '../services/chatGuard.js';
+import { guardRequestMessage, detectSplitInChat, rejectContactMessage, reviewRequestMessage, postBotNotice, screenChatPhoto, screenChatVoice } from '../services/chatGuard.js';
 import { checkCoupon } from '../services/customerCoupons.js';
 
 const r = Router();
@@ -49,6 +49,8 @@ r.use((req, res, next) => {
   const fields = {};
   for (const k of FREE_TEXT) if (typeof req.body[k] === 'string') fields[k] = req.body[k];
   if (Array.isArray(req.body.items)) fields.items = req.body.items.map((i) => `${i?.label ?? ''} ${i?.note ?? ''}`).join(' \n ');
+  // هذا الفحص يشتغل قبل تسجيل الدخول وقبل حدود الطول: نص عملاق من زائر ينرفض بدون ما ينفحص (أطول حقل هنا 2000 حرف)
+  if (Object.values(fields).some((v) => v.length > 8000)) throw new HttpError(422, 'validation_failed');
   assertNoContactInfo(fields);
   next();
 });
@@ -122,6 +124,7 @@ function assertCompanyActive(row, side) {
 }
 
 const MESSAGE_OPEN = ['new', 'accepted', 'in_progress', 'completed'];
+const paidInApp = (row) => ['held', 'released'].includes(row.pay_status);
 
 async function requestView(row, side, staff = false) {
   // بيانات العميل الحساسة (العنوان والجوال) تظهر للشركة فقط بعد قبول الطلب
@@ -140,6 +143,8 @@ async function requestView(row, side, staff = false) {
     sql`SELECT id, kind FROM request_work_photos WHERE request_id = ${row.id} ORDER BY id`,
   ]);
   const f = await features();
+  // جوال الشركة وواتسابها للعميل: مثل صفحتها العامة (إعداد المالك)، أو بعد الدفع داخل فزعة — وإلا يفتح طلب مجاني عشان الرقم بس
+  const companyContacts = side !== 'customer' || f.publicContacts || paidInApp(row);
   const photos = review ? await reviewPhotos([review.id]) : new Map();
   const techStats = side === 'customer' && row.assigned_to ? await technicianStats([row.assigned_to]) : new Map();
   const schedule = side === 'admin' ? null : await scheduleForRequest(row);
@@ -174,8 +179,8 @@ async function requestView(row, side, staff = false) {
       name: row.company_name,
       slug: row.company_slug,
       logo: publicUrl(row.company_logo),
-      phone: side === 'admin' ? undefined : row.company_phone,
-      whatsapp: side === 'customer' ? row.company_whatsapp : undefined,
+      phone: side === 'admin' || !companyContacts ? undefined : row.company_phone,
+      whatsapp: side === 'customer' && companyContacts ? row.company_whatsapp : undefined,
       // لعرض السعر المطبوع
       crNumber: row.company_cr,
       vatNumber: row.company_vat,
@@ -443,7 +448,9 @@ export async function buildAnswers(serviceId, raw, { strict = true } = {}) {
       else out.push({ id: q.id, q: q.ar, qEn: q.en, a: String(Math.round(n)), aEn: String(Math.round(n)) });
     } else {
       const t = cleanText(String(v)).slice(0, q.max || 100);
-      if (t) out.push({ id: q.id, q: q.ar, qEn: q.en, a: t, aEn: t });
+      // إجابة مكتوبة تطلع للشركة مع الطلب: تنفحص مثل التفاصيل
+      if (detectContactInfo(t).found) bad[`answers.${q.id}`] = 'contact_info_not_allowed';
+      else if (t) out.push({ id: q.id, q: q.ar, qEn: q.en, a: t, aEn: t });
     }
   }
   if (Object.keys(bad).length) throw new HttpError(422, 'validation_failed', { fields: bad });
@@ -490,6 +497,12 @@ async function createRequests(req, b, companies, quoteGroup = null, { urgent = f
       // قفل لكل عميل: الإرسال المتزامن ما يعدّي حد الطلبات المفتوحة
       await tx`SELECT pg_advisory_xact_lock(73215500, ${req.user.id})`;
       await assertRequestLimits(req.user.id, companies.map((c) => c.id), tx);
+      // العرض ينحسب داخل نفس المعاملة: طلب ما انعمل (صورة مرفوضة، حد الطلبات) ما ينقص من عدد مرات العرض
+      if (b.offerId && !quoteGroup) {
+        const offer = await applyOffer(b.offerId, companies[0].id, b.serviceId, tx);
+        if (!offer) throw new HttpError(409, 'offer_ended');
+        b.pkg = { label: offer.label, amount: offer.amount };
+      }
       const out = [];
       for (const { company, keys: photos, ref } of perCompany) {
         const [row] = await tx`
@@ -530,7 +543,7 @@ const requestGuards = [requireRole('customer'), requireVerifiedEmail, requireFea
 
 r.post('/', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(createSchema, req.body);
-  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName, district: b.district, address: b.address });
   const companies = await targetCompanies([b.companyId], b.serviceId);
   await validateRequestDetails(b);
   b.extraList = await buildExtras(b.companyId, b.serviceId, b.extraServices);
@@ -555,11 +568,8 @@ r.post('/', ...requestGuards, dedupe(), async (req, res) => {
     SELECT ref FROM service_requests WHERE customer_id = ${req.user.id} AND company_id = ${b.companyId} AND service_id = ${b.serviceId}
       AND status IN ('new', 'accepted') AND details = ${b.details} AND created_at > now() - interval '24 hours' LIMIT 1`);
   // ما نمنعه (يمكن يبي زيارة ثانية فعلًا): ننبّه العميل بس إن عنده طلب مفتوح بنفس الوصف
-  if (b.offerId) {
-    const offer = await applyOffer(b.offerId, b.companyId, b.serviceId);
-    if (!offer) throw new HttpError(409, 'offer_ended');
-    b.pkg = { label: offer.label, amount: offer.amount };
-  }
+  // سعر العرض ما يشتري باقة زيارات كاملة: كانت تنحفظ الباقة (4 زيارات) بسعر العرض
+  if (b.offerId && b.planId) throw new HttpError(422, 'validation_failed', { fields: { offerId: 'invalid' } });
   const [created] = await createRequests(req, b, companies);
   if (b.sameTechFrom) await assignSameTech(req, b.sameTechFrom, b.companyId, created).catch(() => {});
   await countStep('request_sent').catch(() => {});
@@ -581,7 +591,7 @@ const instantSchema = createSchema.extend({
 });
 r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(instantSchema, req.body);
-  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName, district: b.district, address: b.address });
   const [company] = await targetCompanies([b.companyId], b.serviceId);
   const price = await instantPrice(b.priceId, b.companyId, b.serviceId);
   if (!price) throw new HttpError(422, 'validation_failed', { fields: { priceId: 'not_instant' } });
@@ -594,6 +604,9 @@ r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
   if (await instantBlockedFor(req.user.id)) throw new HttpError(409, 'instant_blocked_late_cancels');
   const ref = `SL-${randomRef(8)}`;
   await sql.begin(async (tx) => {
+    // قفل العميل أولًا ثم الحد من جديد داخل المعاملة (مثل createRequests): حجوزات متزامنة ما تعدّي حد الطلبات المفتوحة
+    await tx`SELECT pg_advisory_xact_lock(73215500, ${req.user.id})`;
+    await assertRequestLimits(req.user.id, [b.companyId], tx);
     // قفل قصير لكل شركة: ما ينحجز آخر مكان في الفترة مرتين في نفس اللحظة
     await tx`SELECT pg_advisory_xact_lock(73215200, ${b.companyId})`;
     const c = await one(tx`SELECT * FROM companies WHERE id = ${b.companyId}`);
@@ -619,7 +632,7 @@ r.post('/instant', ...requestGuards, dedupe(), async (req, res) => {
 // ——— طلب عروض أسعار: نفس الطلب لحتى 3 شركات، وكل شركة ترد بسعرها، ثم يختار العميل ———
 r.post('/quotes', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(quoteSchema, req.body);
-  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName, district: b.district, address: b.address });
   const ids = [...new Set(b.companyIds)];
   const companies = (await targetCompanies(ids, b.serviceId)).sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id));
   await validateRequestDetails(b);
@@ -640,7 +653,7 @@ const urgentSchema = createSchema.omit({ companyId: true }).extend({
 });
 r.post('/urgent', ...requestGuards, dedupe(), async (req, res) => {
   const b = parseOrThrow(urgentSchema, req.body);
-  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName });
+  assertNoContactInfo({ details: b.details, onSiteName: b.onSiteName, district: b.district, address: b.address });
   await validateRequestDetails(b);
   const candidates = await sql`
     SELECT c.* FROM companies c
@@ -692,13 +705,14 @@ r.post('/urgent', ...requestGuards, dedupe(), async (req, res) => {
 /** عروض الأسعار في مجموعة واحدة (للعميل صاحبها فقط) — للمقارنة جنبًا إلى جنب */
 r.get('/quotes/:group', requireAuth, validate({ params: z.object({ group: zGroup }) }), async (req, res) => {
   const rows = await sql`
-    SELECT sr.ref, sr.status, sr.quote_amount, sr.quote_note, sr.quoted_at, sr.created_at, sr.service_id, sr.city_id, sr.opens_at,
+    SELECT sr.ref, sr.status, sr.quote_amount, sr.quote_note, sr.quoted_at, sr.created_at, sr.service_id, sr.city_id, sr.opens_at, sr.pay_status,
            s.name_ar AS service_ar, s.name_en AS service_en,
            c.name, c.slug, c.logo, c.rating_avg, c.rating_count, c.cr_verified_at, c.phone_verified_at, c.phone, c.whatsapp
     FROM service_requests sr JOIN companies c ON c.id = sr.company_id JOIN services s ON s.id = sr.service_id
     WHERE sr.quote_group = ${req.v.params.group} AND sr.customer_id = ${req.user.id}
     ORDER BY sr.quote_amount ASC NULLS LAST, sr.id`;
   if (!rows.length) throw notFound();
+  const contactsOk = !!(await features()).publicContacts;
   res.json({
     group: req.v.params.group,
     service: { id: rows[0].service_id, nameAr: rows[0].service_ar, nameEn: rows[0].service_en },
@@ -721,8 +735,9 @@ r.get('/quotes/:group', requireAuth, validate({ params: z.object({ group: zGroup
         ratingCount: x.rating_count,
         crVerified: !!x.cr_verified_at,
         contactVerified: !!x.phone_verified_at,
-        phone: x.phone,
-        whatsapp: x.whatsapp,
+        // نفس قاعدة صفحة الطلب: الرقم بعد الدفع داخل فزعة (أو لو المالك فتح وسائل التواصل للعامة)
+        phone: contactsOk || paidInApp(x) ? x.phone : null,
+        whatsapp: contactsOk || paidInApp(x) ? x.whatsapp : null,
       },
     })),
   });
@@ -743,11 +758,13 @@ r.post(
 /** اختيار عرض من مجموعة العروض (زر «اختار»، أو الموافقة/التوقيع على عرض منها): يُقبل الطلب مع الشركة، وتُلغى الباقي ويُبلَّغ أصحابها */
 async function chooseFromGroup(tx, req, group, ref) {
   const rows = await tx`
-    SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name FROM service_requests sr JOIN companies c ON c.id = sr.company_id
+    SELECT sr.*, c.owner_id AS company_owner, c.name AS company_name, c.status AS company_status FROM service_requests sr JOIN companies c ON c.id = sr.company_id
     WHERE sr.quote_group = ${group} AND sr.customer_id = ${req.user.id} FOR UPDATE OF sr`;
   if (!rows.length) throw notFound();
   const chosen = rows.find((x) => x.ref === ref);
   if (!chosen) throw notFound();
+  // شركة توقفت بعد ما أرسلت عرضها: اختيارها كان يلغي باقي العروض ويترك العميل مع شركة ما تقدر تشتغل ولا تستلم دفع
+  if (BLOCKED_COMPANY.includes(chosen.company_status)) throw new HttpError(409, 'company_suspended');
   if (rows.some((x) => ['accepted', 'in_progress', 'completed'].includes(x.status) && x.id !== chosen.id)) throw new HttpError(409, 'quote_already_chosen');
   if (!chosen.quoted_at || !['new', 'accepted'].includes(chosen.status)) throw new HttpError(409, 'invalid_transition');
   if (quoteExpired(chosen)) throw new HttpError(409, 'quote_expired');
@@ -880,7 +897,7 @@ r.post(
           appointment_date = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentDate ?? null}::date ELSE appointment_date END,
           appointment_time = CASE WHEN ${next} = 'accepted' AND ${side === 'company'} AND ${appointmentDate ?? null}::date IS NOT NULL THEN ${appointmentTime ?? 'any'} ELSE appointment_time END,
           cancel_reason = CASE WHEN ${next} = 'cancelled' AND ${side === 'customer'} THEN ${req.v.body.reason ?? 'other'} ELSE cancel_reason END,
-          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !row.missed_at && row.company_status !== 'suspended'},
+          late_cancelled = ${next === 'cancelled' && side === 'customer' && isLateCancel(row) && !row.missed_at && !BLOCKED_COMPANY.includes(row.company_status)},
           reschedule_date = NULL, reschedule_time = NULL, reschedule_note = NULL, reschedule_requested_at = NULL
         WHERE id = ${row.id}`;
       await tx`INSERT INTO request_events (request_id, actor_id, status, note) VALUES (${row.id}, ${req.user.id}, ${next}, ${req.v.body.note})`;
@@ -1491,11 +1508,21 @@ r.post(
   const video = videoFile && !photoFile && !voiceFile ? await saveVideo(videoFile.buffer) : null;
   let m;
   try {
-    [m] = await sql`
+    let split = null;
+    m = await sql.begin(async (tx) => {
+      // قفل المرسل، ثم فحص الرقم المقسوم من جديد والحفظ ورا بعض: رسايل متزامنة («0551» و«234567») كانت كل وحدة تعدّي الفحص لأنها ما تشوف الثانية
+      await tx`SELECT pg_advisory_xact_lock(73215600, ${req.user.id})`;
+      if (!staff && text) split = await detectSplitInChat({ userId: req.user.id, requestId: row.id, text }, tx);
+      if (split?.found) return null;
+      const [saved] = await tx`
       INSERT INTO request_messages (request_id, sender_id, sender_side, body, image_key, lat, lng, voice_key, voice_mime, voice_seconds, video_key, video_mime, reply_to_id)
       VALUES (${row.id}, ${req.user.id}, ${side}, ${text}, ${image?.key ?? null}, ${location?.lat ?? null}, ${location?.lng ?? null},
               ${voice?.key ?? null}, ${voice?.mime ?? null}, ${voice ? (input.voiceSeconds ?? null) : null}, ${video?.key ?? null}, ${video?.mime ?? null},
               ${replyTarget?.id ?? null}) RETURNING *`;
+      return saved;
+    });
+    // التسجيل والرفض بعد ما تنقفل المعاملة: ما نمسك اتصالين من المجمّع مع بعض
+    if (!m) await rejectContactMessage({ userId: req.user.id, requestId: row.id, text, kinds: split.kinds });
   } catch (err) {
     if (image) {
       await storage.delete(image.key);
@@ -1786,11 +1813,13 @@ r.put(
 
 // ——— الفاتورة الضريبية المبسطة (للعميل والشركة) ———
 r.get('/:ref/invoice', requireAuth, validate({ params: z.object({ ref: zRef }) }), async (req, res) => {
-  const { row } = await loadRequestFor(req, req.v.params.ref);
+  const { row, side } = await loadRequestFor(req, req.v.params.ref);
   if (!invoiceEligible(row)) throw new HttpError(404, 'invoice_unavailable');
   const inv = await issueInvoice(row);
+  // جوال الشركة في الفاتورة بنفس قاعدة صفحة الطلب: العميل يشوفه بعد الدفع داخل فزعة، أو لو المالك فتح وسائل التواصل
+  const phone = side !== 'customer' || (await features()).publicContacts || paidInApp(row) ? row.company_phone : null;
   res.setHeader('Cache-Control', 'private, no-store');
-  res.json({ invoice: await invoiceView(inv, { ...row, company_logo_url: publicUrl(row.company_logo) }) });
+  res.json({ invoice: await invoiceView(inv, { ...row, company_phone: phone, company_logo_url: publicUrl(row.company_logo) }) });
 });
 
 // ——— الدفع عن طريق فزعة ———

@@ -149,6 +149,8 @@ export async function bestList(serviceId, cityId) {
   let [row] = await sql`SELECT company_ids, created_at FROM best_lists WHERE service_id = ${serviceId} AND city_id = ${cityId} AND month = ${month}`;
   if (!row) {
     const ids = (await rankCompanies(serviceId, cityId)).map((x) => x.id);
+    // قائمة ناقصة ما تنحفظ: كانت تقفل الصفحة على 404 لآخر الشهر حتى بعد انضمام شركة ثالثة
+    if (ids.length < BEST_MIN) return null;
     [row] = await sql`
       INSERT INTO best_lists (service_id, city_id, month, company_ids) VALUES (${serviceId}, ${cityId}, ${month}, ${ids})
       ON CONFLICT (service_id, city_id, month) DO UPDATE SET company_ids = best_lists.company_ids

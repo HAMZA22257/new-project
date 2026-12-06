@@ -161,4 +161,13 @@ test('market scope guard ignores path case, and /stats hides integrations from a
   assert.equal(s.body.integrations, undefined, 'assistants do not get integrations (WhatsApp QR)');
   assert.ok(s.body.totals, 'dashboard numbers stay');
   assert.ok((await admin.get('/api/admin/stats')).body.integrations, 'owner keeps integrations');
+  // «يحتاج تدخلك» وأرقام اليوم: أعداد للكل، والمبلغ لصاحب المالية، وحالة النسخ الاحتياطي للمالك
+  assert.equal(typeof s.body.queue.chatFlags, 'number');
+  assert.equal(typeof s.body.today.revenue, 'number', 'finance sees today income');
+  assert.equal(s.body.backup, undefined, 'backup status is owner-only');
+  const sup = await createAdmin(ctx);
+  await ctx.sql`UPDATE users SET admin_scopes = '{support}' WHERE email = ${sup.email}`;
+  const ss = (await sup.get('/api/admin/stats')).body;
+  assert.equal(typeof ss.today.requests, 'number');
+  assert.equal(ss.today.revenue, undefined, 'support does not see money');
 });

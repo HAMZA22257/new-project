@@ -107,10 +107,7 @@ test('the daily cap on anonymous emails stops resets past the limit, and sign-up
   const saved = config.anonEmailsDailyLimit;
   const users = [];
   for (let i = 0; i < 3; i++) users.push(await registerVerified(ctx));
-  const [{ n }] = await ctx.sql`
-    SELECT (SELECT count(*) FROM auth_tokens WHERE purpose = 'reset_password' AND created_at > now() - interval '1 day')
-         + (SELECT count(*) FROM email_codes e JOIN users u ON u.id = e.user_id
-            WHERE e.created_at > now() - interval '1 day' AND e.created_at > u.created_at + interval '1 minute') AS n`;
+  const [{ n }] = await ctx.sql`SELECT COALESCE((SELECT hits FROM rate_limits WHERE key = 'anon-emails-day' AND reset_at > now()), 0) AS n`;
   config.anonEmailsDailyLimit = Number(n) + 2; // the three new sign-ups are not counted
   try {
     const sent = [];

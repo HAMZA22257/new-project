@@ -379,7 +379,8 @@ r.get('/companies/:slug/instant-slots', validate({ params: slugParams }), async 
 
 r.get('/companies/:slug/video', limits.search, validate({ params: slugParams }), async (req, res) => {
   const c = await one(sql`SELECT intro_video, intro_video_mime FROM companies WHERE slug = ${req.v.params.slug} AND status = 'verified'`);
-  if (!c?.intro_video) throw notFound();
+  // الميزة موقوفة (الفيديو ما ينفحص آليًا): اللي انرفع قبل الإيقاف ما ينعرض كمان
+  if (!config.companyIntroVideo || !c?.intro_video) throw notFound();
   await sendPrivateVideo(req, res, c.intro_video, c.intro_video_mime);
 });
 
@@ -498,7 +499,7 @@ r.get('/companies/:slug', validate({ params: slugParams }), async (req, res) => 
       urgentFee: c.urgent_fee != null ? Number(c.urgent_fee) : null,
       nightFee: c.night_fee != null ? Number(c.night_fee) : null,
       faqs: c.faqs || [],
-      introVideo: c.intro_video ? `/api/companies/${c.slug}/video` : null,
+      introVideo: config.companyIntroVideo && c.intro_video ? `/api/companies/${c.slug}/video` : null,
       fazaaScoreParts: c.fazaa_score_at ? c.fazaa_score_parts : null,
       responseMinutes: c.response_sample >= 3 ? c.response_minutes : null,
       rating: round1(c.rating_avg),

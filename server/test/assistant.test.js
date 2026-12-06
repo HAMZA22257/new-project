@@ -193,6 +193,14 @@ test('assistant: companies and technicians get their own numbers; greeting shows
   for (const [k, v] of Object.entries({ companyId: co.companyId, serviceId: co.service.id, details: 'المكيف يطلع ماء من الوحدة الداخلية', cityId: catalog.cities[0].id, contactPhone: '0551112233' })) f.append(k, String(v));
   const ref = (await customer.request('POST', '/api/requests', { form: f })).body.ref;
 
+  // سياسة الفني المستقل: السجل التجاري مو شرط، والبيع في الماركت للمنشآت بس
+  for (const q of ['هل السجل التجاري شرط؟', 'اقدر اسجل بدون سجل تجاري']) {
+    const r = await ask(co.owner, q);
+    assert.equal(r.topic, 'technician', `"${q}" → ${r.topic}`);
+    assert.match(r.text, /مو شرط/);
+    assert.match(r.text, /فزعة ماركت للمنشآت/);
+  }
+
   const fresh = await ask(co.owner, 'كم طلب جديد عندي؟');
   assert.match(fresh.text, /عندك \*\*1\*\* طلب جديد/);
   assert.equal(fresh.incoming[0].ref, ref);
@@ -349,6 +357,12 @@ test('assistant for the site owner: today/week numbers, what is waiting, and pri
   assert.match(stats.text, /آخر 7 أيام:\*\* \d+ طلب/);
   assert.match(stats.text, /المدفوع عن طريق فزعة/, 'the owner sees the money');
   assert.match((await ask(admin, 'وش المطلوب مني؟')).text, /ينتظرك|ما فيه شي ينتظرك/);
+  // دليل لوحة الإدارة بالأسماء الجديدة
+  assert.equal((await ask(admin, 'وين ألقى النسخ الاحتياطي؟')).go.to, '/admin/backups');
+  assert.equal((await ask(admin, 'وين أغيّر الشعار؟')).go.to, '/admin/site');
+  assert.equal((await ask(admin, 'وين الرسائل المشبوهة؟')).go.to, '/admin/chat-flags');
+  assert.equal((await ask(admin, 'وين أضيف مساعد وأحدد صلاحياته')).go.to, '/admin/assistants');
+  assert.match((await ask(admin, 'اشرح لي لوحة الإدارة')).text, /ينتظر قرارك/);
   const hi = await ask(admin, '');
   assert.ok(hi.chips.some((c) => c.send === 'كم طلب اليوم؟'));
   // العميل ما يوصل لأرقام الإدارة

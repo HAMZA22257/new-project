@@ -39,12 +39,14 @@ const save = (state) => {
 export const CATEGORY_ICONS = { clipboard: ClipboardList, wallet: Wallet, gift: Gift, search: Search, shield: ShieldCheck, user: UserRound, briefcase: Briefcase };
 
 /** نص الجواب: كل سطر فقرة، و**كذا** يصير عريض */
-/** يقرا الرد بصوت المتصفح (عربي/إنجليزي/أردو) — الضغطة الثانية توقفه */
+// لغة الرد (الخادم يرجع رمزها لو العميل كتب بلغة ثانية) ← صوت المتصفح
+const VOICES = { en: 'en-US', ur: 'ur-PK', hi: 'hi-IN', bn: 'bn-BD', ml: 'ml-IN', ta: 'ta-IN', te: 'te-IN', si: 'si-LK', am: 'am-ET', fil: 'fil-PH', id: 'id-ID', tr: 'tr-TR', fr: 'fr-FR' };
+/** يقرا الرد بصوت المتصفح بلغة الرد — الضغطة الثانية توقفه */
 function speak(text, locale) {
   const synth = window.speechSynthesis;
   if (synth.speaking) return synth.cancel();
   const u = new SpeechSynthesisUtterance(String(text || '').replace(/[*_#>]/g, ''));
-  u.lang = locale === 'en' ? 'en-US' : locale === 'ur' ? 'ur-PK' : 'ar-SA';
+  u.lang = VOICES[locale] || 'ar-SA';
   synth.speak(u);
 }
 
@@ -395,7 +397,7 @@ export default function Assistant({ open, onClose, initialMessage }) {
               <p className={cx('w-fit rounded-2xl rounded-ss-md px-3.5 py-2.5 text-[0.9375rem] leading-7', m.error ? 'bg-red-50 text-red-800' : 'bg-[var(--mist)] text-slate-800')}>
                 <RichText text={m.text} />
                 {!m.error && typeof window !== 'undefined' && 'speechSynthesis' in window && (
-                  <button type="button" onClick={() => speak(m.text, locale)} className="ms-1.5 inline-flex align-middle text-slate-500 hover:text-brand-700" aria-label={tr('اسمع الرد', 'Listen to the reply')}>
+                  <button type="button" onClick={() => speak(m.text, m.reply?.lang || locale)} className="ms-1.5 inline-flex align-middle text-slate-500 hover:text-brand-700" aria-label={tr('اسمع الرد', 'Listen to the reply')}>
                     <Volume2 className="size-4" />
                   </button>
                 )}

@@ -286,7 +286,8 @@ r.patch('/listings/:id', limits.marketWrite, validate({ params: z.object({ id: z
   if (status === 'sold_out' && b.quantity > 0) status = 'published';
 
   await sql.begin(async (tx) => {
-    await tx`
+    // الحالة تغيّرت بعد ما قرأناها (الإدارة حذفت أو رفضت الإعلان بنفس اللحظة): ما نكتب فوقها الحالة القديمة
+    const saved = await tx`
       UPDATE market_listings SET category_id = ${b.categoryId}, title = ${b.title}, material = ${b.material}, description = ${b.description},
         condition = ${b.condition}, grade = ${b.grade}, specs = ${tx.json(b.specs)}, unit = ${b.unit}, quantity_available = ${b.quantity},
         min_order_qty = ${b.minOrderQty}, unit_price_halalas = ${toHalalas(b.unitPrice)}, price_negotiable = ${b.priceNegotiable},
@@ -296,7 +297,8 @@ r.patch('/listings/:id', limits.marketWrite, validate({ params: z.object({ id: z
         status_reason = ${status === 'pending_review' && current.status !== 'pending_review' ? 'edited' : current.status_reason},
         submitted_at = CASE WHEN ${status} = 'pending_review' AND status <> 'pending_review' THEN now() ELSE submitted_at END,
         flagged_terms = ${review.length ? tx.json(review) : null}, updated_at = now()
-      WHERE id = ${current.id}`;
+      WHERE id = ${current.id} AND status = ${current.status}`;
+    if (!saved.count) throw new HttpError(409, 'invalid_status');
     await refreshListingSearch(current.id, tx);
     await marketLog(tx, {
       entityType: 'listing', entityId: current.id, actorId: req.user.id, actorRole: 'seller', action: 'updated', from: current.status, to: status, ip: req.ip,
@@ -368,7 +370,7 @@ r.post(
           await tx`UPDATE market_listings SET quantity_available = ${next}, status = ${status}, updated_at = now() WHERE id = ${l.id}`;
           await marketLog(tx, { entityType: 'listing', entityId: l.id, actorId: req.user.id, actorRole: 'seller', action: 'bulk_quantity', from: l.status, to: status, ip: req.ip, data: { from: cur, to: next } });
         }
-        await refreshListingSearch(l.id, tx);
+        // نص البحث ما فيه سعر ولا كمية: ما يتحدّث هنا (تحديثه يقرأ المدن على الاتصال العام والصفوف مقفلة)
         n++;
       }
       return n;
@@ -519,7 +521,9 @@ r.post(
       throw err;
     }
     if (settings.requireListingReview && ['published', 'paused', 'sold_out'].includes(listing.status)) {
-      await sql`UPDATE market_listings SET status = 'pending_review', status_reason = 'edited', submitted_at = now(), updated_at = now() WHERE id = ${listing.id}`;
+      await sql`
+        UPDATE market_listings SET status = 'pending_review', status_reason = 'edited', submitted_at = now(), updated_at = now()
+        WHERE id = ${listing.id} AND status IN ('published', 'paused', 'sold_out')`;
     }
     await audit(req, 'market.listing_document_uploaded', { targetType: 'market_listing', targetId: listing.id });
     res.status(201).json({ listing: await fullListing(listing.id) });

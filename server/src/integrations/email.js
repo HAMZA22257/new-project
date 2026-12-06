@@ -18,21 +18,25 @@ export function emailConfigured() {
   return emailStatus().configured;
 }
 
+// pool: إشعارات كثيرة بنفس اللحظة (حملة شركة لألفين عميل) تمر على 3 اتصالات بالدور،
+// بدل اتصال SMTP لكل رسالة — المزود يرفض الاتصالات الكثيرة وتضيع الرسايل
+export const smtpOptions = () => ({
+  pool: true,
+  maxConnections: 3,
+  host: config.smtp.host,
+  port: config.smtp.port,
+  secure: config.smtp.secure,
+  auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
+  requireTLS: !config.smtp.secure,
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 20_000,
+});
+
 let transport = null;
 function getTransport() {
   if (!config.smtp.host) return null;
-  if (!transport) {
-    transport = nodemailer.createTransport({
-      host: config.smtp.host,
-      port: config.smtp.port,
-      secure: config.smtp.secure,
-      auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
-      requireTLS: !config.smtp.secure,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-    });
-  }
+  if (!transport) transport = nodemailer.createTransport(smtpOptions());
   return transport;
 }
 

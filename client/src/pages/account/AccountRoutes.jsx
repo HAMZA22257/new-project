@@ -389,7 +389,7 @@ export function Notifications() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
-  const { data, isLoading } = useQuery({ queryKey: ['notifications', page], queryFn: () => get(`/me/notifications?page=${page}`) });
+  const { data, isLoading, error } = useQuery({ queryKey: ['notifications', page], queryFn: () => get(`/me/notifications?page=${page}`) });
 
   async function markAll() {
     await post('/me/notifications/read', { all: true });
@@ -406,6 +406,7 @@ export function Notifications() {
   }
 
   if (isLoading) return <PageLoader />;
+  if (!data) return <ErrorAlert error={error} />;
   // تجميع حسب اليوم مع الحفاظ على الترتيب (الأحدث أول)
   const groups = [];
   for (const n of data.notifications) {

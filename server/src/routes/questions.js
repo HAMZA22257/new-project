@@ -175,9 +175,12 @@ r.delete('/answers/:id', requireAuth, validate({ params: z.object({ id: zId }) }
   if (a.author_id !== req.user.id && !adminCan(req.user, 'moderation')) throw forbidden();
   await sql.begin(async (tx) => {
     // صاحب الجواب يحذفه نهائي (عشان يقدر يجاوب من جديد)، والإدارة تخفيه وما يرجع
-    if (a.author_id === req.user.id) await tx`DELETE FROM question_answers WHERE id = ${a.id}`;
-    else await tx`UPDATE question_answers SET status = 'hidden' WHERE id = ${a.id}`;
-    await tx`UPDATE questions SET answers_count = GREATEST(answers_count - 1, 0) WHERE id = ${a.question_id}`;
+    // العدّاد ينقص بس لو هذا الطلب هو اللي شال الجواب فعلًا (ضغطتان بنفس اللحظة كانتا تنقصانه مرتين)
+    const gone =
+      a.author_id === req.user.id
+        ? await tx`DELETE FROM question_answers WHERE id = ${a.id} AND status = 'visible' RETURNING id`
+        : await tx`UPDATE question_answers SET status = 'hidden' WHERE id = ${a.id} AND status = 'visible' RETURNING id`;
+    if (gone.length) await tx`UPDATE questions SET answers_count = GREATEST(answers_count - 1, 0) WHERE id = ${a.question_id}`;
   });
   await audit(req, 'answer.hidden', { targetType: 'question_answer', targetId: a.id });
   res.json({ ok: true });

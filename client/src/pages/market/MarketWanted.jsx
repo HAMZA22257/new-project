@@ -146,8 +146,10 @@ export function WantedPage() {
       await fn();
       refresh();
       toast.success(ok);
+      return true;
     } catch (err) {
       toast.error(errorMessage(err, locale));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -164,7 +166,7 @@ export function WantedPage() {
           <h2 className="font-bold">{tr('اعرض إعلانك على هذا الطلب', 'Offer one of your listings')}</h2>
           <Picker label={tr('الإعلان', 'Listing')} value={listingId} onChange={setListingId} placeholder={tr('اختر إعلان', 'Choose a listing')} options={data.myListings.map((l) => ({ value: String(l.id), label: `${l.title} — ${formatPrice(l.unitPrice, locale)}` }))} />
           <TextField label={tr('ملاحظة (اختياري)', 'Note (optional)')} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
-          <Button disabled={!listingId} loading={busy} onClick={() => act(() => post(`/market/wanted/${w.id}/offers`, { listingId: Number(listingId), note }), tr('وصل عرضك 👍', 'Offer sent 👍')).then(() => { setListingId(''); setNote(''); })}>
+          <Button disabled={!listingId} loading={busy} onClick={() => act(() => post(`/market/wanted/${w.id}/offers`, { listingId: Number(listingId), note }), tr('وصل عرضك 👍', 'Offer sent 👍')).then((ok) => { if (ok) { setListingId(''); setNote(''); } })}>
             <Send className="size-4.5 rtl:-scale-x-100" /> {tr('أرسل العرض', 'Send offer')}
           </Button>
         </section>

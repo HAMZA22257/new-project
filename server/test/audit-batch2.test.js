@@ -15,10 +15,11 @@ test('a failed Wathq check never replaces the legal name the owner typed (so a r
   const { saveCrResult } = await import('../src/services/crAuto.js');
   const typed = 'اسم كتبه المالك';
   await ctx.sql`UPDATE companies SET cr_legal_name = ${typed} WHERE id = ${co.companyId}`;
+  const [{ cr_number }] = await ctx.sql`SELECT cr_number FROM companies WHERE id = ${co.companyId}`; // الحفظ مشروط بأن رقم السجل لم يتغيّر (الجزء ١٠)
   const wathq = { legalName: 'الاسم الحقيقي في واثق', status: 'active', activities: [] };
-  await ctx.sql.begin((tx) => saveCrResult(tx, { id: co.companyId }, { verified: false, cr: wathq }));
+  await ctx.sql.begin((tx) => saveCrResult(tx, { id: co.companyId, cr_number }, { verified: false, cr: wathq }));
   assert.equal((await ctx.sql`SELECT cr_legal_name FROM companies WHERE id = ${co.companyId}`)[0].cr_legal_name, typed, 'still the typed name after a failed check');
-  await ctx.sql.begin((tx) => saveCrResult(tx, { id: co.companyId }, { verified: true, cr: wathq }));
+  await ctx.sql.begin((tx) => saveCrResult(tx, { id: co.companyId, cr_number }, { verified: true, cr: wathq }));
   assert.equal((await ctx.sql`SELECT cr_legal_name FROM companies WHERE id = ${co.companyId}`)[0].cr_legal_name, wathq.legalName, 'a successful check records the registered name');
 });
 

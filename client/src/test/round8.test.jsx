@@ -147,6 +147,17 @@ describe('branded Excel template', () => {
     expect(mapped[0].errors).toEqual([]);
     expect(mapped[0].body).toMatchObject({ title: 'حديد تسليح فائض', categoryId: 7, cityId: 3, unit: 'ton', quantity: 12, unitPrice: 2600 });
   });
+  it('reports rows over the limit instead of dropping them silently', () => {
+    const rows = [['العنوان *', 'التصنيف *', 'الوحدة *', 'الكمية *', 'سعر الوحدة *', 'المدينة *']];
+    for (let i = 0; i < 60; i++) rows.push([`حديد تسليح ${i}`, 'حديد وصلب', 'طن', '1٫5', '2,600', 'الرياض']);
+    const mapped = mapRows(rows, {
+      categories: [{ id: 1, nameAr: 'معادن', nameEn: 'Metals', children: [{ id: 7, nameAr: 'حديد وصلب', nameEn: 'Steel', children: [] }] }],
+      cities: [{ id: 3, nameAr: 'الرياض', nameEn: 'Riyadh' }],
+    });
+    expect(mapped).toHaveLength(50);
+    expect(mapped.dropped).toBe(10);
+    expect(mapped[0].body).toMatchObject({ quantity: 1.5, unitPrice: 2600 });
+  });
 });
 
 describe('responsive images', () => {

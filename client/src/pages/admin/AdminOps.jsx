@@ -296,13 +296,13 @@ export function AdminErrors() {
   usePageTitle(tr('سجل الأخطاء', 'Error log'));
   const qc = useQueryClient();
   const [status, setStatus] = useState('open');
-  const { data, isLoading } = useQuery({ queryKey: ['admin-errors', status], queryFn: () => get(`/admin/errors?status=${status}`), refetchInterval: 60_000 });
+  const { data, isLoading, error } = useQuery({ queryKey: ['admin-errors', status], queryFn: () => get(`/admin/errors?status=${status}`), refetchInterval: 60_000 });
   const [open, setOpen] = useState(null);
   async function resolve(id) {
     await post(id ? `/admin/errors/${id}/resolve` : '/admin/errors/resolve-all');
     qc.invalidateQueries({ queryKey: ['admin-errors'] });
   }
-  if (isLoading) return <PageLoader />;
+  if (!data) return isLoading ? <PageLoader /> : <ErrorAlert error={error} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">

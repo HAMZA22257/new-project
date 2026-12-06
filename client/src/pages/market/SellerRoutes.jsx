@@ -178,7 +178,7 @@ function SellerListings() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Segmented
           value={status}
-          onChange={(v) => { setStatus(v); setPage(1); }}
+          onChange={(v) => { setStatus(v); setPage(1); setPicked([]); }}
           options={[{ value: 'all', label: tr('الكل', 'All') }, ...['published', 'pending_review', 'draft', 'rejected', 'paused', 'sold_out', 'removed'].map((s) => ({ value: s, label: tr(LISTING_STATUS[s][0], LISTING_STATUS[s][1]) }))]}
         />
         <div className="flex flex-wrap gap-2">
@@ -192,14 +192,14 @@ function SellerListings() {
         <label className="relative min-w-0 flex-1 basis-56">
           <span className="sr-only">{tr('ابحث في إعلاناتك', 'Search your listings')}</span>
           <Search className="pointer-events-none absolute inset-y-0 start-3.5 my-auto size-4.5 text-slate-400" aria-hidden="true" />
-          <input className="input rounded-full! ps-10" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={tr('عنوان الإعلان أو المادة', 'Listing title or material')} maxLength={60} />
+          <input className="input rounded-full! ps-10" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); setPicked([]); }} placeholder={tr('عنوان الإعلان أو المادة', 'Listing title or material')} maxLength={60} />
         </label>
         <Picker
           className="w-full sm:w-60"
           label={tr('الترتيب', 'Sort')}
           icon={ArrowDownUp}
           value={sort}
-          onChange={(v) => { setSort(v); setPage(1); }}
+          onChange={(v) => { setSort(v); setPage(1); setPicked([]); }}
           options={[
             { value: 'updated', label: tr('آخر تعديل', 'Recently updated') },
             { value: 'views', label: tr('الأكثر مشاهدة', 'Most viewed') },
@@ -241,7 +241,7 @@ function SellerListings() {
               </div>
             ))}
           </div>
-          <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={setPage} />
+          <Pagination page={data.page} pageSize={data.pageSize} total={data.total} onChange={(p) => { setPage(p); setPicked([]); }} />
           {selecting && (
             <div className="sticky bottom-3 z-20 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-full bg-[var(--surface)] px-4 py-2.5 shadow-[var(--shadow-float)] ring-1 ring-[var(--line)]">
               <span className="flex items-center gap-3 text-sm font-semibold text-slate-700">
@@ -545,8 +545,8 @@ function ListingForm({ initial, listingId, onSaved }) {
         {v.unitPrice && v.quantity && (
           <p className="rounded-xl bg-ink-50 p-3 text-sm text-slate-700">
             {tr(
-              `بيع الكمية كاملة = ${money(Math.round(Number(v.unitPrice) * Number(v.quantity) * 100) / 100, locale)} — عمولة فزعة ${meta?.commissionPercent ?? 10}% على الصفقات المكتملة بس.`,
-              `If everything sells: ${money(Math.round(Number(v.unitPrice) * Number(v.quantity) * 100) / 100, locale)} — Fazaa takes ${meta?.commissionPercent ?? 10}% commission on completed deals only.`
+              `بيع الكمية كاملة = ${money(Math.round(Number(v.unitPrice) * Number(v.quantity) * 100) / 100, locale)} — عمولة فزعة ${meta?.commissionPercent ?? 7}% على الصفقات المكتملة بس.`,
+              `If everything sells: ${money(Math.round(Number(v.unitPrice) * Number(v.quantity) * 100) / 100, locale)} — Fazaa takes ${meta?.commissionPercent ?? 7}% commission on completed deals only.`
             )}
           </p>
         )}

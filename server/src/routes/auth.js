@@ -508,12 +508,15 @@ r.post('/verify-email', limits.passwordReset, validate({ body: z.object({ token:
  * سكربت يغيّر عناوينه ما يقدر يستهلك حصة الإرسال فتتوقف رموز التأكيد والدخول عن الكل. الرد يبقى نفسه.
  */
 async function anonEmailsLeft() {
-  const [{ n }] = await sql`
-    SELECT (SELECT count(*) FROM auth_tokens WHERE purpose = 'reset_password' AND created_at > now() - interval '1 day')
-         + (SELECT count(*) FROM email_codes e JOIN users u ON u.id = e.user_id
-            -- كود التسجيل الأول ما ينحسب: يوم فيه تسجيلات كثيرة ما يوقف «نسيت كلمة المرور» عن الكل
-            WHERE e.created_at > now() - interval '1 day' AND e.created_at > u.created_at + interval '1 minute') AS n`;
-  if (Number(n) < config.anonEmailsDailyLimit) return true;
+  // عدّاد لكل رسالة: صفوف الرموز تنحذف مع كل طلب جديد وعند انتهائها، فعدّها كان يحسب الحسابات لا الرسائل (حساب واحد = رسالة كل دقيقة بلا سقف).
+  // كود التسجيل الأول ما يمر من هنا فما ينحسب.
+  const [{ hits }] = await sql`
+    INSERT INTO rate_limits (key, hits, reset_at) VALUES ('anon-emails-day', 1, now() + interval '1 day')
+    ON CONFLICT (key) DO UPDATE SET
+      hits = CASE WHEN rate_limits.reset_at <= now() THEN 1 ELSE rate_limits.hits + 1 END,
+      reset_at = CASE WHEN rate_limits.reset_at <= now() THEN EXCLUDED.reset_at ELSE rate_limits.reset_at END
+    RETURNING hits`;
+  if (hits <= config.anonEmailsDailyLimit) return true;
   log.warn('anonymous email daily limit reached', { limit: config.anonEmailsDailyLimit });
   return false;
 }

@@ -1,14 +1,15 @@
 import { normalizeArabic } from './text.js';
-import { detectContactInfo } from './contactGuard.js';
+import { detectContactInfo, foldLookalikes } from './contactGuard.js';
 import { zText } from './validation.js';
 
-// أسماء تنتحل فزعة أو فريقها ("دعم فزعة"، "Fazaa Support"، "الإدارة") — يستغلها النصاب يكلم الناس باسم المنصة
-const RESERVED = /فزعه|فزعة|fazaa|faz3a|الدعم|الاداره|الاداري|خدمه العملاء|admin|support|official|رسمي/;
+// أسماء تنتحل فزعة أو فريقها ("دعم فزعة"، "Fazaa Support"، "الإدارة"، "ادمن") — يستغلها النصاب يكلم الناس باسم المنصة
+const RESERVED =
+  /فزعه|فزعة|fazaa|faz3a|الدعم|الاداره|الاداري|(?:خدمه|دعم)\s*(?:ال)?عملا|اداره\s*(?:ال)?(?:موقع|منصه|تطبيق)|(?<![ء-ي])(?:ال)?ادمن(?![ء-ي])|admin|support|official|customer\s*(?:service|care)|help\s*desk|moderator|رسمي/;
 
-/** هل الاسم ينتحل فزعة؟ (يتجاهل المسافات والتشكيل والتطويل والرموز بين الحروف) */
+/** هل الاسم ينتحل فزعة؟ (يتجاهل المسافات والتشكيل والتطويل والرموز بين الحروف، والحروف الروسية اللي شكلها لاتيني) */
 export function isReservedName(name) {
-  const flat = normalizeArabic(name).replace(/\s+/g, '');
-  return RESERVED.test(normalizeArabic(name)) || RESERVED.test(flat);
+  const text = foldLookalikes(normalizeArabic(name));
+  return RESERVED.test(text) || RESERVED.test(text.replace(/\s+/g, ''));
 }
 
 /** اسم شخص أو منشأة يظهر للطرف الثاني: لا ينتحل فزعة ولا يحمل رقم أو وسيلة تواصل */

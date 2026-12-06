@@ -21,10 +21,10 @@ export const customerCouponSchema = z
   .refine((b) => (b.percentOff == null) !== (b.amountOff == null), { message: 'one_discount', path: ['percentOff'] });
 
 /** يحفظ كود جديد (للإدارة companyId = null) */
-export async function createCustomerCoupon(b, { userId, companyId = null }) {
+export async function createCustomerCoupon(b, { userId, companyId = null, q = sql }) {
   const h = (v) => (v == null ? null : Math.round(v * 100));
   try {
-    await sql`
+    await q`
       INSERT INTO customer_coupons (code, percent_off, amount_off, max_discount, min_amount, max_uses, first_order_only, city_id, service_id, expires_at, note, created_by, company_id)
       VALUES (${b.code}, ${b.percentOff ?? null}, ${h(b.amountOff)}, ${h(b.maxDiscount)}, ${h(b.minAmount)}, ${b.maxUses ?? null}, ${b.firstOrderOnly},
               ${companyId ? null : (b.cityId ?? null)}, ${companyId ? null : (b.serviceId ?? null)}, ${b.expiresAt ? `${b.expiresAt}T23:59:59+03:00` : null}, ${b.note}, ${userId}, ${companyId})`;

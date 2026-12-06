@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  LayoutTemplate, MapPin, BadgeCheck, MessageCircle, BarChart3, Store, FileCheck2, ListChecks, ShieldCheck, Inbox, Check, Minus, Eye, PhoneCall, Bell,
+  LayoutTemplate, MapPin, BadgeCheck, MessageCircle, BarChart3, Store, FileCheck2, ListChecks, ShieldCheck, Inbox, Check, Minus, Eye, Bell, Wrench,
 } from 'lucide-react';
 import { Badge, Button } from '../components/ui.jsx';
 import FaqItem from '../components/FaqItem.jsx';
@@ -40,7 +40,7 @@ function DashboardPreview() {
           <Badge tone="brand">Pro</Badge>
         </div>
         <div className="mt-5 grid grid-cols-3 gap-2">
-          {[[Eye, tr('مشاهدات', 'Views')], [PhoneCall, tr('اتصالات', 'Calls')], [MessageCircle, tr('واتساب', 'WhatsApp')]].map(([IconC, label]) => (
+          {[[Eye, tr('مشاهدات', 'Views')], [Inbox, tr('طلبات', 'Requests')], [MessageCircle, tr('رسائل', 'Messages')]].map(([IconC, label]) => (
             <div key={label} className="rounded-xl bg-slate-50 p-3">
               <IconC className="size-4 text-brand-600" />
               <p className="mt-2 text-xs font-semibold text-slate-600">{label}</p>
@@ -220,15 +220,15 @@ export default function Business() {
   const benefits = [
     [LayoutTemplate, tr('صفحة احترافية لشركتك', 'A professional page'), tr('شعارك وخدماتك وأسعارك وصور شغلك وأوقات الدوام في صفحة وحدة تشاركها مع عملائك.', 'Your logo, services, prices, photos and hours on one page you can share with customers.')],
     [MapPin, tr('عملاء من مدينتك وحيّك', 'Customers near you'), tr('تطلع للي يدوّر على خدمتك في المدن والأحياء اللي تخدمها.', 'You show up for people searching for your service in the cities and districts you cover.')],
-    [BadgeCheck, tr('شارات توثيق تبني الثقة', 'Trust badges'), tr('السجل التجاري ورقم التواصل الموثّقين يطلعون كشارات واضحة في صفحتك.', 'Your verified commercial registration and contact number appear as clear badges on your page.')],
-    [MessageCircle, tr('تواصل مباشر بدون عمولة', 'Direct contact, no commission'), tr('الاتصالات ورسائل الواتساب وطلبات الخدمة توصلك على طول، والاتفاق والدفع بينك وبين العميل.', 'Calls, WhatsApp messages and requests come straight to you; you agree on price and payment with the customer.')],
-    [BarChart3, tr('إحصائيات واضحة', 'Clear analytics'), tr('اعرف كم شخص شاف صفحتك واتصل بك وراسلك على واتساب.', 'See how many people viewed your page, called you or messaged you on WhatsApp.')],
-    [Store, tr('بِع فائضك في فزعة ماركت', 'Sell surplus on Fazaa Market'), tr('اعرض الفائض عندك من مواد ومعدات لمنشآت ثانية، والدفع آمن عن طريق المنصة.', 'List surplus materials and equipment for other businesses, with secure payment through the platform.')],
+    [BadgeCheck, tr('شارات توثيق تبني الثقة', 'Trust badges'), tr('سجلك التجاري الموثّق (أو جوالك وهويتك لو فني مستقل) يطلع كشارة واضحة في صفحتك.', 'Your verified CR (or your phone and ID as an independent technician) shows as a clear badge on your page.')],
+    [MessageCircle, tr('طلبات ومحادثة في مكان واحد', 'Requests and chat in one place'), tr('طلبات الخدمة وعروض الأسعار والمحادثة مع العميل كلها داخل فزعة، والمبلغ ينحفظ لين يخلص الشغل ثم يتحول لحسابك.', 'Requests, quotes and customer chat all happen inside Fazaa; the payment is held until the job is done, then sent to you.')],
+    [BarChart3, tr('إحصائيات واضحة', 'Clear analytics'), tr('اعرف كم شخص شاف صفحتك وكم طلب وصلك.', 'See how many people viewed your page and how many requests you got.')],
+    [Store, tr('بِع فائضك في فزعة ماركت', 'Sell surplus on Fazaa Market'), tr('للمنشآت اللي عندها سجل تجاري: اعرض الفائض عندك من مواد ومعدات لمنشآت ثانية، والدفع آمن عن طريق المنصة.', 'For businesses with a CR: list surplus materials and equipment for other businesses, with secure payment through the platform.')],
   ];
   const steps = [
-    [FileCheck2, tr('سجّل برقم السجل التجاري', 'Sign up with your CR'), tr('أنشئ حساب شركة وأدخل رقم السجل التجاري.', 'Create a business account and enter your CR number.')],
+    [FileCheck2, tr('سجّل حسابك', 'Sign up'), tr('منشأة: أدخل رقم السجل التجاري. فني مستقل: وثّق رقم جوالك.', 'Business: enter your CR number. Independent technician: verify your phone number.')],
     [ListChecks, tr('أكمل ملفك', 'Complete your profile'), tr('أضف الشعار والخدمات والأسعار ومناطق الخدمة والصور.', 'Add your logo, services, prices, service areas and photos.')],
-    [ShieldCheck, tr('المراجعة والنشر', 'Review & go live'), tr('فريق فزعة يراجع ملفك، وبعد الموافقة تطلع في نتائج البحث.', 'Our team reviews your profile, and once approved you appear in search.')],
+    [ShieldCheck, tr('التوثيق والنشر', 'Verify & go live'), tr('أول ما يتوثّق سجلك (أو جوالك) ويكتمل ملفك، تطلع في نتائج البحث تلقائيًا.', 'Once your CR (or phone) is verified and your profile is complete, you appear in search automatically.')],
     [Inbox, tr('استقبل العملاء', 'Get customers'), tr('اتصالات وواتساب وطلبات خدمة، وتتابع كل شي من لوحة شركتك.', 'Calls, WhatsApp and requests, all tracked from your dashboard.')],
   ];
   const questions = (faq?.items || [])
@@ -237,6 +237,31 @@ export default function Business() {
     .filter((it) => it.q && it.a)
     .slice(0, 5);
   const closed = registration?.companies === false;
+  const { user } = useAuth();
+  // مين يقدر يسجّل: نفس الشروط اللي يفرضها الخادم (companies.js / market.js)
+  const paths = [
+    {
+      icon: Store,
+      title: tr('منشأة بسجل تجاري', 'Business with a CR'),
+      items: [
+        tr('رقم السجل التجاري — نتحقق منه من وزارة التجارة، واسم المنشأة لازم يطابقه.', 'Your CR number — checked with the Ministry of Commerce; the business name must match it.'),
+        tr('شارة «سجل تجاري موثّق» في صفحتك.', 'A “CR verified” badge on your page.'),
+        tr('تقدر تبيع وتشتري في فزعة ماركت.', 'You can buy and sell on Fazaa Market.'),
+      ],
+      cta: { to: '/register?type=company', label: tr('سجّل منشأتك', 'List your business') },
+    },
+    {
+      icon: Wrench,
+      title: tr('فني مستقل بدون سجل', 'Independent technician, no CR'),
+      items: [
+        tr('ما تحتاج سجل تجاري — توثّق رقم جوالك برمز يوصلك.', 'No CR needed — you verify your phone with a code.'),
+        tr('رقم وثيقة العمل الحر اختياري، وتوثيق هويتك يعطيك شارة إضافية.', 'A freelance document number is optional; verifying your ID adds an extra badge.'),
+        tr('تستقبل الطلبات وتقدّم عروض أسعار مثل الشركات، بشارة «فني مستقل».', 'You get requests and send quotes like companies, with an “Independent technician” badge.'),
+        tr('البيع في فزعة ماركت للمنشآت بس — الشراء متاح لك.', 'Selling on Fazaa Market is for businesses only — you can still buy.'),
+      ],
+      cta: { to: '/tech-register', label: tr('سجّل كفني مستقل', 'Join as a technician') },
+    },
+  ];
 
   return (
     <>
@@ -252,7 +277,7 @@ export default function Business() {
               <span className="line-mask"><span style={{ '--l': 1 }}>{tr('خلّهم يلقونك على فزعة.', 'Let them find you on Fazaa.')}</span></span>
             </h1>
             <p className="animate-rise lede mt-5 sm:text-lg" style={{ '--delay': '240ms' }}>
-              {tr('سجّل شركتك مجانًا، اعرض خدماتك وأسعارك، وتجيك الاتصالات والطلبات من عملاء في مدينتك.', 'List your business for free, show your services and prices, and get calls and requests from customers in your city.')}
+              {tr('سجّل منشأتك أو اشتغل كفني مستقل بدون سجل — مجانًا. اعرض خدماتك وأسعارك، وتجيك الطلبات من عملاء في مدينتك.', 'List your business, or join as an independent technician with no CR — for free. Show your services and prices and get requests from customers in your city.')}
             </p>
             {!closed && (
               <div className="animate-rise mt-8 flex flex-wrap gap-3" style={{ '--delay': '320ms' }}>
@@ -280,6 +305,29 @@ export default function Business() {
             <DashboardPreview />
           </div>
         </div>
+      </section>
+
+      <section id="who-can-join" className="container-page scroll-mt-28 pt-20" data-reveal>
+        <h2 className="h-section">{tr('مين يقدر يسجّل؟', 'Who can join?')}</h2>
+        <p className="lede mt-3 max-w-2xl">{tr('عندك سجل تجاري أو تشتغل لحالك — الاثنين يستقبلون طلبات على فزعة.', 'Whether you have a CR or work on your own, you can get requests on Fazaa.')}</p>
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {paths.map(({ icon: IconC, title, items, cta }) => (
+            <article key={title} className="flex flex-col rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-6">
+              <h3 className="flex items-center gap-3 text-lg font-bold">
+                <span className="service-icon"><IconC className="size-[22px]" aria-hidden="true" /></span> {title}
+              </h3>
+              <ul className="mt-5 flex-1 space-y-2.5">
+                {items.map((it) => (
+                  <li key={it} className="flex gap-2 text-slate-600">
+                    <Check className="mt-1 size-4 shrink-0 text-brand-600" aria-hidden="true" /> {it}
+                  </li>
+                ))}
+              </ul>
+              {!closed && !user && <Button className="mt-6 self-start" variant="secondary" to={cta.to}>{cta.label}</Button>}
+            </article>
+          ))}
+        </div>
+        <p className="mt-4 text-sm text-slate-500">{tr('في الحالتين: التواصل والدفع داخل فزعة، والمبلغ ينحفظ لين يخلص الشغل ثم يتحول لحسابك.', 'Either way, chat and payment stay inside Fazaa; the payment is held until the job is done, then sent to you.')}</p>
       </section>
 
       <section className="container-page py-20" data-reveal>

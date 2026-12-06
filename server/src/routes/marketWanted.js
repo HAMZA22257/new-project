@@ -104,13 +104,18 @@ r.post('/', requireAuth, requireVerifiedEmail, limits.write, validate({ body: cr
   assertNoContactInfo({ title: b.title, details: b.details, quantity: b.quantity });
   if (!(await one(sql`SELECT 1 FROM market_categories WHERE id = ${b.categoryId}`))) throw new HttpError(422, 'validation_failed', { fields: { categoryId: 'invalid' } });
   if (!(await one(sql`SELECT 1 FROM cities WHERE id = ${b.cityId} AND is_active`))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
-  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM market_wanted WHERE user_id = ${req.user.id} AND status = 'open' AND expires_at > now()`;
-  if (n >= MAX_OPEN) throw new HttpError(409, 'too_many_wanted');
-  const [w] = await sql`
-    INSERT INTO market_wanted (user_id, category_id, city_id, title, details, quantity, budget_halalas)
-    VALUES (${req.user.id}, ${b.categoryId}, ${b.cityId}, ${maskAbuse(b.title).text}, ${b.details ? maskAbuse(b.details).text : null},
-            ${b.quantity ?? null}, ${b.budget ? Math.round(b.budget * 100) : null})
-    RETURNING *`;
+  // قفل لكل مستخدم: طلبات متزامنة كانت كلها تعدّ نفس العدد وتتجاوز الحد
+  const w = await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(73215701, ${req.user.id})`;
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM market_wanted WHERE user_id = ${req.user.id} AND status = 'open' AND expires_at > now()`;
+    if (n >= MAX_OPEN) throw new HttpError(409, 'too_many_wanted');
+    const [row] = await tx`
+      INSERT INTO market_wanted (user_id, category_id, city_id, title, details, quantity, budget_halalas)
+      VALUES (${req.user.id}, ${b.categoryId}, ${b.cityId}, ${maskAbuse(b.title).text}, ${b.details ? maskAbuse(b.details).text : null},
+              ${b.quantity ?? null}, ${b.budget ? Math.round(b.budget * 100) : null})
+      RETURNING *`;
+    return row;
+  });
   await audit(req, 'market.wanted_created', { targetType: 'market_wanted', targetId: w.id });
   res.status(201).json({ wanted: wantedView({ ...w, user_name: req.user.name }, { mine: true }) });
 });
@@ -140,12 +145,16 @@ r.post(
       SELECT l.id, l.title FROM market_listings l JOIN companies co ON co.id = l.company_id
       WHERE l.id = ${req.v.body.listingId} AND l.company_id = ${company.id} AND ${publicListingWhere(sql)}`);
     if (!listing) throw new HttpError(422, 'validation_failed', { fields: { listingId: 'invalid' } });
-    const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM market_wanted_offers WHERE wanted_id = ${w.id} AND company_id = ${company.id}`;
-    if (n >= 3) throw new HttpError(409, 'too_many_offers');
-    const [o] = await sql`
-      INSERT INTO market_wanted_offers (wanted_id, listing_id, company_id, note)
-      VALUES (${w.id}, ${listing.id}, ${company.id}, ${req.v.body.note ? maskAbuse(req.v.body.note).text : null})
-      ON CONFLICT (wanted_id, listing_id) DO NOTHING RETURNING id`;
+    const o = await sql.begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(73215702, ${company.id})`;
+      const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM market_wanted_offers WHERE wanted_id = ${w.id} AND company_id = ${company.id}`;
+      if (n >= 3) throw new HttpError(409, 'too_many_offers');
+      const [row] = await tx`
+        INSERT INTO market_wanted_offers (wanted_id, listing_id, company_id, note)
+        VALUES (${w.id}, ${listing.id}, ${company.id}, ${req.v.body.note ? maskAbuse(req.v.body.note).text : null})
+        ON CONFLICT (wanted_id, listing_id) DO NOTHING RETURNING id`;
+      return row;
+    });
     if (o) await notify(w.user_id, 'market_wanted_offer', { title: w.title, company: company.name }, `/market/wanted/${w.id}`, { email: true });
     res.status(201).json({ ok: true });
   }

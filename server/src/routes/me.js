@@ -49,6 +49,8 @@ r.patch(
     // تغيير الاسم بعد توثيق الهوية: الشارة كانت تبقى جنب اسم ما انفحص — نرجعها «تحتاج توثيق» عشان يعيد الرفع
     if (b.name && b.name !== current.name) {
       await sql`UPDATE identity_checks SET status = 'rejected', reason = 'name_changed', decided_at = now() WHERE user_id = ${req.user.id} AND status = 'verified'`;
+      // وطلب ينتظر الإدارة بعلامة «الفحص التلقائي سليم»: العلامة كانت على الاسم القديم
+      await sql`UPDATE identity_checks SET reason = 'name_mismatch' WHERE user_id = ${req.user.id} AND status = 'pending' AND reason = 'ai_pass'`;
     }
     await sql`
       UPDATE users SET name = ${b.name ?? current.name}, phone = ${'phone' in req.body ? b.phone : current.phone},
@@ -422,16 +424,31 @@ r.get('/identity', async (req, res) => {
 r.post('/identity', limits.upload, imageUpload({ field: 'photo', maxFiles: 1, maxSizeMb: 8 }), async (req, res) => {
   if (!['staff', 'company'].includes(req.user.role)) throw forbidden();
   if (!req.file) throw new HttpError(422, 'validation_failed', { fields: { photo: 'required' } });
-  const cur = await one(sql`SELECT status, storage_key, created_at FROM identity_checks WHERE user_id = ${req.user.id}`);
-  if (cur?.status === 'verified') throw new HttpError(409, 'identity_already_verified');
-  // كل رفع يكلّف فحص ذكاء اصطناعي وتنبيه للإدارة: رفع جديد بعد 10 دقايق من اللي قبله بس
-  if (cur?.status === 'pending' && Date.now() - new Date(cur.created_at).getTime() < 10 * 60_000) throw new HttpError(429, 'identity_wait');
+  const current = (q) => one(q`SELECT status, storage_key, created_at FROM identity_checks WHERE user_id = ${req.user.id}`);
+  const assertCanUpload = (cur) => {
+    if (cur?.status === 'verified') throw new HttpError(409, 'identity_already_verified');
+    // كل رفع يكلّف فحص ذكاء اصطناعي وتنبيه للإدارة: رفع جديد بعد 10 دقايق من اللي قبله بس
+    if (cur?.status === 'pending' && Date.now() - new Date(cur.created_at).getTime() < 10 * 60_000) throw new HttpError(429, 'identity_wait');
+  };
+  assertCanUpload(await current(sql));
   const img = await saveImage(req.file.buffer, 'identity', { visibility: 'private', maxSize: 1800 });
-  await sql`
-    INSERT INTO identity_checks (user_id, status, storage_key) VALUES (${req.user.id}, 'pending', ${img.key})
-    ON CONFLICT (user_id) DO UPDATE SET status = 'pending', storage_key = EXCLUDED.storage_key, reason = NULL, method = NULL,
-      decided_at = NULL, decided_by = NULL, created_at = now()`;
-  if (cur?.storage_key) await dropIdentityPhoto(cur.storage_key);
+  // رفعان بنفس اللحظة: كل واحد كان يحفظ صورة، وصورة الخاسر تبقى في التخزين للأبد — قفل صف المستخدم ثم الفحص من جديد
+  const old = await sql
+    .begin(async (tx) => {
+      await tx`SELECT 1 FROM users WHERE id = ${req.user.id} FOR NO KEY UPDATE`;
+      const cur = await current(tx);
+      assertCanUpload(cur);
+      await tx`
+        INSERT INTO identity_checks (user_id, status, storage_key) VALUES (${req.user.id}, 'pending', ${img.key})
+        ON CONFLICT (user_id) DO UPDATE SET status = 'pending', storage_key = EXCLUDED.storage_key, reason = NULL, method = NULL,
+          decided_at = NULL, decided_by = NULL, created_at = now()`;
+      return cur?.storage_key;
+    })
+    .catch(async (err) => {
+      await dropIdentityPhoto(img.key);
+      throw err;
+    });
+  await dropIdentityPhoto(old);
   await audit(req, 'user.identity_submitted');
   // الفحص التلقائي في الخلفية (الرد ما ينتظره)
   autoCheckIdentity(req.user.id, req.file.buffer).catch((err) => log.error('identity auto-check failed', { err }));

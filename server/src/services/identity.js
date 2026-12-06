@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { oneAtATime } from './media.js';
 import { sql, one } from '../db/index.js';
 import { log } from '../lib/logger.js';
 import { storage } from '../integrations/storage.js';
@@ -59,7 +60,7 @@ export async function autoCheckIdentity(userId, imageBuffer) {
     return 'pending';
   }
   const user = await one(sql`SELECT name FROM users WHERE id = ${userId}`);
-  const jpeg = await sharp(imageBuffer, { limitInputPixels: 40_000_000 }).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+  const jpeg = await oneAtATime(() => sharp(imageBuffer, { limitInputPixels: 40_000_000 }).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer());
   const today = new Date().toISOString().slice(0, 10);
   const r = await askClaudeJson({
     system: SYSTEM.replace('${today}', today),
@@ -78,7 +79,8 @@ export async function autoCheckIdentity(userId, imageBuffer) {
   if (r && r.isIdDocument && ['saudi_id', 'iqama'].includes(r.documentType) && r.nameMatches && !r.expired && notExpired && r.clearAndUnedited && last4) {
     // الذكاء الاصطناعي يقترح بس: الصورة والاسم من صاحب الطلب، فممكن يخدع النموذج بنص مكتوب في الصورة.
     // التوثيق (الشارة اللي يشوفها العملاء) يصير بضغطة من الإدارة، والطلب يطلع لها مميّز «الفحص التلقائي سليم»
-    await sql`UPDATE identity_checks SET reason = 'ai_pass', id_last4 = ${last4}, expires_on = ${expiry}::date WHERE user_id = ${userId} AND status = 'pending'`;
+    await sql`UPDATE identity_checks SET reason = 'ai_pass', id_last4 = ${last4}, expires_on = ${expiry}::date WHERE user_id = ${userId} AND status = 'pending'
+      AND EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND name = ${user?.name ?? null})`; // الاسم تغيّر والفحص شغّال = «سليم» ما تنكتب على اسم ما انفحص
     await notifyAdmins('identity_pending', {}, '/admin').catch(() => {});
     return 'pending';
   }

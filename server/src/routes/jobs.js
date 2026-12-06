@@ -26,7 +26,7 @@ const MAX_OPEN_JOBS = 3;
 const MAX_BIDS = 12;
 // الباقة المجانية: عدد العروض الجديدة بالشهر (Pro بلا حد)
 const FREE_BIDS_MONTHLY = 10;
-const bidsThisMonth = (companyId) => one(sql`SELECT COUNT(*)::int AS n FROM job_bids WHERE company_id = ${companyId} AND created_at >= date_trunc('month', now())`);
+const bidsThisMonth = (companyId, q = sql) => one(q`SELECT COUNT(*)::int AS n FROM job_bids WHERE company_id = ${companyId} AND created_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh')`);
 
 const jobView = (j, { mine = false } = {}) => ({
   id: j.id,
@@ -71,18 +71,24 @@ r.post('/', requireAuth, requireVerifiedEmail, limits.write, async (req, res) =>
   const b = parseOrThrow(jobSchema, req.body || {});
   noContacts(b.details, 'details');
   noContacts(b.district, 'district');
+  noContacts(b.address, 'address'); // العنوان يطلع للشركة بعد القبول، قبل الدفع
   if (b.preferredDate && !dayInRange(b.preferredDate)) throw new HttpError(422, 'validation_failed', { fields: { preferredDate: 'invalid_date' } });
   if (!(await one(sql`SELECT 1 FROM services WHERE id = ${b.serviceId} AND is_active`))) throw new HttpError(422, 'validation_failed', { fields: { serviceId: 'invalid' } });
   if (b.serviceTypeId && !(await one(sql`SELECT 1 FROM service_types WHERE id = ${b.serviceTypeId} AND service_id = ${b.serviceId}`))) throw new HttpError(422, 'validation_failed', { fields: { serviceTypeId: 'invalid' } });
   if (!(await findCity(b.cityId))) throw new HttpError(422, 'validation_failed', { fields: { cityId: 'invalid' } });
   if (b.areaId && !(await findArea(b.cityId, b.areaId))) throw new HttpError(422, 'validation_failed', { fields: { areaId: 'invalid' } });
-  const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM open_jobs WHERE customer_id = ${req.user.id} AND status = 'open' AND expires_at > now()`;
-  if (n >= MAX_OPEN_JOBS) throw new HttpError(409, 'too_many_open_jobs');
-  const [job] = await sql`
-    INSERT INTO open_jobs (customer_id, service_id, service_type_id, city_id, area_id, district, details, budget, preferred_date, preferred_time, contact_phone, address)
-    VALUES (${req.user.id}, ${b.serviceId}, ${b.serviceTypeId}, ${b.cityId}, ${b.areaId}, ${b.district ?? null}, ${maskAbuse(b.details).text}, ${b.budget},
-            ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone}, ${b.address ?? null})
-    RETURNING *`;
+  // قفل لكل عميل: طلبات كثيرة بنفس اللحظة ما تتجاوز حد الشغلات المفتوحة (كل شغل يشعر 40 شركة)
+  const job = await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(73215703, ${req.user.id})`;
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM open_jobs WHERE customer_id = ${req.user.id} AND status = 'open' AND expires_at > now()`;
+    if (n >= MAX_OPEN_JOBS) throw new HttpError(409, 'too_many_open_jobs');
+    const [row] = await tx`
+      INSERT INTO open_jobs (customer_id, service_id, service_type_id, city_id, area_id, district, details, budget, preferred_date, preferred_time, contact_phone, address)
+      VALUES (${req.user.id}, ${b.serviceId}, ${b.serviceTypeId}, ${b.cityId}, ${b.areaId}, ${b.district ?? null}, ${maskAbuse(b.details).text}, ${b.budget},
+              ${b.preferredDate}, ${b.preferredTime}, ${b.contactPhone}, ${b.address ?? null})
+      RETURNING *`;
+    return row;
+  });
   const notified = await announceJob(job);
   await audit(req, 'job.posted', { targetType: 'open_job', targetId: job.id, meta: { companies: notified } });
   res.status(201).json({ job: jobView(job, { mine: true }), notified });
@@ -165,24 +171,31 @@ r.post(
     const b = req.v.body;
     noContacts(b.note, 'note');
     if (b.earliestDate && !dayInRange(b.earliestDate)) throw new HttpError(422, 'validation_failed', { fields: { earliestDate: 'invalid_date' } });
-    const j = await one(sql`
-      SELECT j.* FROM open_jobs j WHERE j.id = ${req.v.params.id} AND j.status = 'open' AND j.expires_at > now()
-        AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)
-        AND (${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))`);
-    if (!j) throw notFound();
-    if (j.customer_id === req.user.id) throw forbidden();
-    if (!isPro(c)) {
-      if (!j.free_notified_at) throw notFound();
-      const earlier = await one(sql`SELECT 1 FROM job_bids WHERE job_id = ${j.id} AND company_id = ${c.id}`);
-      if (!earlier && (await bidsThisMonth(c.id)).n >= FREE_BIDS_MONTHLY) throw new HttpError(403, 'job_bids_limit');
-    }
-    const [{ n }] = await sql`SELECT COUNT(*)::int AS n FROM job_bids WHERE job_id = ${j.id} AND status <> 'withdrawn' AND company_id <> ${c.id}`;
-    if (n >= MAX_BIDS) throw new HttpError(409, 'job_full');
-    const [bid] = await sql`
-      INSERT INTO job_bids (job_id, company_id, amount, note, earliest_date)
-      VALUES (${j.id}, ${c.id}, ${b.amount}, ${b.note ? maskAbuse(b.note).text : null}, ${b.earliestDate})
-      ON CONFLICT (job_id, company_id) DO UPDATE SET amount = EXCLUDED.amount, note = EXCLUDED.note, earliest_date = EXCLUDED.earliest_date, status = 'active', updated_at = now()
-      RETURNING *, (xmax = 0) AS inserted`;
+    // قفل صف الشركة ثم صف الشغل: عروض كثيرة بنفس اللحظة ما تتجاوز حد الباقة المجانية ولا حد العروض على الشغل،
+    // وعرض يتعدل لحظة اختيار العميل ما يرجع «شغّال» على شغل انتهى
+    const { j, bid } = await sql.begin(async (tx) => {
+      await tx`SELECT 1 FROM companies WHERE id = ${c.id} FOR NO KEY UPDATE`;
+      const j = await one(tx`
+        SELECT j.* FROM open_jobs j WHERE j.id = ${req.v.params.id} AND j.status = 'open' AND j.expires_at > now()
+          AND EXISTS (SELECT 1 FROM company_services cs WHERE cs.company_id = ${c.id} AND cs.service_id = j.service_id)
+          AND (${c.city_id} = j.city_id OR EXISTS (SELECT 1 FROM company_service_areas sa WHERE sa.company_id = ${c.id} AND sa.city_id = j.city_id AND (sa.area_id IS NULL OR j.area_id IS NULL OR sa.area_id = j.area_id)))
+        FOR UPDATE OF j`);
+      if (!j) throw notFound();
+      if (j.customer_id === req.user.id) throw forbidden();
+      if (!isPro(c)) {
+        if (!j.free_notified_at) throw notFound();
+        const earlier = await one(tx`SELECT 1 FROM job_bids WHERE job_id = ${j.id} AND company_id = ${c.id}`);
+        if (!earlier && (await bidsThisMonth(c.id, tx)).n >= FREE_BIDS_MONTHLY) throw new HttpError(403, 'job_bids_limit');
+      }
+      const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM job_bids WHERE job_id = ${j.id} AND status <> 'withdrawn' AND company_id <> ${c.id}`;
+      if (n >= MAX_BIDS) throw new HttpError(409, 'job_full');
+      const [bid] = await tx`
+        INSERT INTO job_bids (job_id, company_id, amount, note, earliest_date)
+        VALUES (${j.id}, ${c.id}, ${b.amount}, ${b.note ? maskAbuse(b.note).text : null}, ${b.earliestDate})
+        ON CONFLICT (job_id, company_id) DO UPDATE SET amount = EXCLUDED.amount, note = EXCLUDED.note, earliest_date = EXCLUDED.earliest_date, status = 'active', updated_at = now()
+        RETURNING *, (xmax = 0) AS inserted`;
+      return { j, bid };
+    });
     if (bid.inserted) await notify(j.customer_id, 'open_job_bid', { company: c.name, amount: Number(b.amount) }, `/account/jobs/${j.id}`, { email: true });
     res.status(201).json({ bid: bidView(bid) });
   }

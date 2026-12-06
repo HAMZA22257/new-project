@@ -3,7 +3,8 @@
 // يعمل في الخادم على كل رسالة وكل نص يظهر للطرف الآخر — الواجهة لا تُعتمد للحماية أبدًا.
 
 const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
-const HIDDEN = /[­​-‏‪-‮⁠-⁩﻿]/g;
+// كل حرف ما ينشاف (تنسيق، اتجاه، فواصل صفرية، حشوات): ينحشر بين الأرقام عشان يقطع الرقم
+const HIDDEN = /[\p{Cf}\u{34f}\u{115f}\u{1160}\u{17b4}\u{17b5}\u{180b}-\u{180f}\u{3164}\u{fe00}-\u{fe0f}\u{ffa0}]/gu;
 
 // الأرقام المكتوبة بالحروف (عربي/إنجليزي) — تُستخدم أحيانًا للتحايل: "صفر خمسة خمسة ..."
 const DIGIT_WORDS = new Map(
@@ -17,41 +18,67 @@ const DIGIT_WORDS = new Map(
 
 // قنوات تواصل خارجية (بدون كلمات عامة قد تظهر في وصف المواد مثل "رقمي" = digital أو signal)
 const CHANNELS =
-  /(واتس|واتساب|وتساب|واتسب|whats\s*app|whatsapp|\bwa\.me\b|تلي?جرام|تيليجرام|telegram|\bt\.me\b|سناب|snap\s*chat|snapchat|انستا|انستغرام|انستقرام|instagram|\binsta\b|تويتر|twitter|فيسبوك|فيس بوك|facebook|تيك\s*توك|tiktok|سيجنال|ايمو|\bimo\b|لينكد\s*ان|linkedin|ايميلي|ايميل|إيميل|الايميل|بريدي|\be-?mail\b|جوالي|رقم جوالي|رقم تلفوني|رقم الجوال|اتصل بي|اتصل علي|كلمني|دق علي|call me|text me|dm me|تلقرام|تليقرام|ديسكورد|discord|skype|سكايب|botim|بوتيم|w(?:h)?[a4]ts[a4]p+|watsap|رقمك|رقم\s*(?:جوالك|تلفونك|هاتفك|واتسك)|(?:your|ur|my)\s+(?:number|phone|mobile|cell)|راسلني|(?:عال|ع ال|بال)خاص|(?:على|علي|في)\s+الخاص)/i;
+  /(وا[تط][سز]|واتساب|وتساب|واتسب|whats\s*app|whatsapp|\bwa\.me\b|تي?لي?[جغق]رام|telegram|\bt\.me\b|سناب(?!ل)|snap\s*chat|snapchat|انستا|انستغرام|انستقرام|instagram|\binsta\b|تويتر|twitter|فيسبوك|فيس بوك|facebook|تي?ك\s*توك|tiktok|سيجنال|ايمو(?![ء-ي])|\bimo\b|ماسنجر|مسنجر|messenger|\bviber\b|wechat|لينكد\s*ان|linkedin|ايميلي|ايميل|إيميل|الايميل|(?<!ال|رمز |صندوق |عنوان )بريدي|\be-?mail\b|جوالي|رقم جوالي|رقم تلفوني|رقم الجوال|اتصل بي|اتصل علي|كلمني|دق علي|call me|text me|dm me|تلقرام|تليقرام|ديسكورد|discord|skype|سكايب|botim|بوتيم|w(?:h)?[a4]ts[a4]p+|watsap|رقمك|رقم\s*(?:جوالك|تلفونك|هاتفك|واتسك)|(?:your|ur|my)\s+(?:number|phone|mobile|cell)|راسلني|(?<![ء-ي])(?:عال|ع ال|بال)خاص|(?:على|علي|في)\s+الخاص)/i;
 
-const EMAIL = /[a-z0-9._%+-]+\s*(?:@|＠|\(at\)|\[at\]|\sat\s|\sآت\s)\s*[a-z0-9-]+(?:\s*(?:\.|\(dot\)|\[dot\]|\sdot\s|\sدوت\s)\s*[a-z0-9-]+)*\s*(?:\.|\(dot\)|\[dot\]|\sdot\s|\sدوت\s)\s*[a-z]{2,10}\b/i;
+// كل تكرار له حد (64 للاسم، 63 للمقطع): بدون حد، نص طويل بلا مسافات يعلّق الخادم (64 ألف حرف = ساعات)
+const EMAIL = /[a-z0-9._%+-]{1,64}\s*(?:@|\(at\)|\[at\])\s*[a-z0-9-]{1,63}(?:\s*(?:\.|\(dot\)|\[dot\]|\sdot\s|\sدوت\s)\s*[a-z0-9-]{1,63})*\s*(?:\.|\(dot\)|\[dot\]|\sdot\s|\sدوت\s)\s*[a-z]{2,10}\b/i;
+// "ahmed at gmail dot com": كلمة at عادية في الكلام ("I'm at home. Please come")، فلازم بعدها نطاق معروف أو كلمة dot
+const EMAIL_SPOKEN = /[a-z0-9._%+-]{1,64}\s(?:at|آت)\s+[a-z0-9-]{1,63}(?:\s*\.\s*(?:com|net|org|sa|ae|eg|io|co|info|biz|xyz)|\s*(?:\(dot\)|\[dot\])\s*[a-z]{2,10}|\s(?:dot|دوت)\s+[a-z0-9-]{2,63})\b/i;
+// بريد أو نطاق بحروف غير لاتينية ("ahmed@شركة.com"، "شركتي.com")
+const EMAIL_ANY = /[^\s@]@[^\s@.]{1,63}\.\p{L}/u;
+const URL_ANY = /[\p{L}\p{N}]\.(?:com|net|org|sa)(?![\p{L}\p{N}])/iu;
 const EMAIL_PROVIDERS = /\b(gmail|hotmail|yahoo|icloud|protonmail)\b|\b(outlook|live)\s*(\.|dot|دوت)\s*(com|sa|net)\b/i;
-const URL = /(https?:\/\/|www\s*\.|\b[a-z0-9][a-z0-9-]{1,62}\s*(\.|\(dot\)|\sdot\s)\s*(com|net|org|sa|me|io|co|info|biz|store|shop|online|app|link|ly|gl|xyz)\b)/i;
+// النطاقات اللي هي كلمات إنجليزية (me, store, app…): نقطة آخر الجملة قبلها مو رابط ("It is done. Me and Ali…")
+const URL = /(https?:\/\/|www\s*\.|\b[a-z0-9][a-z0-9-]{1,62}(?:\s*(?:\.|\(dot\)|\sdot\s)\s*(?:com|net|org|sa|io|co|biz|ly|gl|xyz)|(?:\s+\.\s*|\.|\s*\(dot\)\s*|\sdot\s+)(?:me|info|store|shop|online|app|link))\b)/i;
 // نطاقات إضافية ونطاق بحرف واحد (x.com): لازم النقطة لاصقة — "the form. Click pay" مو رابط
-const URL_TIGHT = /\b(?:[a-z0-9-]*[a-z][a-z0-9-]*\.(?:ae|eg|kw|qa|bh|om|site|page|dev|ee|tv|cc|pro|live|click|top|vip|tech|web)|[a-z]\.(?:com|net|org|sa|me|io|co))\b(?!\.)/i;
+// المقطع له حد 63 حرف وفيه حرف واحد على الأقل: الصيغة القديمة بدون حد كانت تكعيبية على "a-a-a-…"
+const URL_TIGHT = /\b(?:(?=[0-9-]{0,62}[a-z])[a-z0-9-]{1,63}\.(?:ae|eg|kw|qa|bh|om|site|page|dev|ee|tv|cc|pro|live|click|top|vip|tech|web)|[a-z]\.(?:com|net|org|sa|me|io|co))\b(?!\.)/i;
 const HANDLE = /(?:^|[^a-z0-9])@[a-z][a-z0-9_.]{2,29}/i;
 const IBAN = /\bSA\s*\d{2}(?:\s*[0-9A-Z]){18,22}\b/i;
 
 // محددات الإيموجي: "5️⃣" = الرقم 5 + علامتين مخفيتين — نشيلها عشان يرجع رقم عادي
 const KEYCAP = /[︎️⃣]/g;
 
+// أرقام أي كتابة ثانية (هندي، بنغالي، تايلندي…): كل مجموعة في يونيكود عشرة أرقام متتالية من 0 إلى 9
+const anyDigit = (d) => {
+  const c = d.codePointAt(0);
+  let v = 0;
+  while (v < 9 && /\p{Nd}/u.test(String.fromCodePoint(c - v - 1))) v += 1;
+  return String(v);
+};
+// حروف روسية ويونانية شكلها لاتيني ("whаtsаpp" بحرف а الروسي، أو О بدل الصفر)
+const LOOKALIKE_FROM = 'аеорсхуіјѕкмнтвοαειρτυχκν';
+const LOOKALIKE_TO = 'aeopcxyijskmhtboaeiptuxkv';
+export const foldLookalikes = (text) => text.replace(/[а-яіјѕα-ω]/g, (c) => LOOKALIKE_TO[LOOKALIKE_FROM.indexOf(c)] || c);
+
 function normalize(text) {
-  return String(text ?? '')
-    .normalize('NFKC')
-    .replace(HIDDEN, '')
-    .replace(KEYCAP, '')
-    .replace(/[ً-ْـ]/g, '')
-    .replace(/[❶-➓]/g, (c) => String((((c.charCodeAt(0) - 0x2776) % 10) + 1) % 10))
-    .replace(ARABIC_DIGITS, (d) => String(d.charCodeAt(0) - (d >= '۰' ? 0x6f0 : 0x660)))
-    .toLowerCase();
+  return foldLookalikes(
+    String(text ?? '')
+      .normalize('NFKC')
+      .replace(HIDDEN, '')
+      .replace(KEYCAP, '')
+      .replace(/[ً-ْـ]/g, '')
+      .replace(/[❶-➓]/g, (c) => String((((c.charCodeAt(0) - 0x2776) % 10) + 1) % 10))
+      .replace(ARABIC_DIGITS, (d) => String(d.charCodeAt(0) - (d >= '۰' ? 0x6f0 : 0x660)))
+      .replace(/\p{Nd}/gu, (d) => (d <= '9' ? d : anyDigit(d)))
+      .toLowerCase()
+  );
 }
 
 function arabicWordKey(w) {
   return w.replace(/[إأآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
 }
 
-/** قيمة الكلمة الرقمية (مع واو العطف: "وخمسة") أو undefined */
+/** قيمة الكلمة الرقمية (مع واو العطف وأل التعريف: "وخمسة"، "الخمسة"، "والخمسة") أو undefined */
 function digitWordValue(raw) {
   const key = arabicWordKey(raw);
   if (DIGIT_WORDS.has(key)) return DIGIT_WORDS.get(key);
-  if (key.startsWith('و') && DIGIT_WORDS.has(key.slice(1))) return DIGIT_WORDS.get(key.slice(1));
-  return undefined;
+  return DIGIT_WORDS.get(key.replace(/^و?(?:ال)?/, ''));
 }
+// كلمات رقمية ملزوقة بدون مسافات ("صفرخمسةخمسة…"): ثلاث أو أكثر في كلمة وحدة
+const WORD_ALT = [...DIGIT_WORDS.keys()].sort((a, b) => b.length - a.length).join('|');
+const GLUED = new RegExp(`^(?:${WORD_ALT}){3,}$`);
+const GLUED_PARTS = new RegExp(WORD_ALT, 'g');
 
 // العشرات والمئات بالحروف: الناس تنطق الرقم "خمسة وخمسين، مية وثلاثة وعشرين…" — تنحسب كلمات رقمية
 const TENS_WORDS = new Set(
@@ -61,7 +88,8 @@ const TENS_WORDS = new Set(
 const FILLERS = new Set('ثم بعدين وبعدين بعدها وبعدها بعده وبعده then dash شرطه داش فاصله مسافه'.split(' '));
 // رقم طويل بعد هذي الكلمات = رقم موديل/فاتورة/سجل، مو وسيلة تواصل (لو طلع جوال سعودي بالضبط ينحجب برضو)
 const LABELS = /^(?:ال)?(?:موديل|سيريال|شحنه|فاتوره|سجل|تجاري|ضريبي|تتبع|باركود|model|serial|sn|tracking|invoice|barcode|sku|vat|cr)$/;
-const SEPARATORS = /[\s\-–—_.,،/\\|()[\]{}+*#:;"'`~]+/;
+// أي شي مو حرف ولا رقم يفصل (علامات، رموز، إيموجي): "55=12=34" و "55😀12😀34" نفس "55 12 34"
+const SEPARATORS = /[^\p{L}\p{N}]+/u;
 
 /** يحوّل تسلسل الأرقام (مع الفواصل والأرقام المكتوبة بالحروف) إلى سلاسل أرقام متصلة */
 function digitRuns(text) {
@@ -95,6 +123,13 @@ function digitRuns(text) {
     if (value !== undefined) {
       current += String(value);
       words += 1;
+      parts += 1;
+      continue;
+    }
+    const glued = raw.length <= 120 && GLUED.test(arabicWordKey(raw)) ? arabicWordKey(raw).match(GLUED_PARTS) : null;
+    if (glued) {
+      for (const w of glued) current += String(DIGIT_WORDS.get(w));
+      words += glued.length;
       parts += 1;
       continue;
     }
@@ -142,16 +177,19 @@ function digitStream(text) {
     .join('');
 }
 
+// مقاس كامل من مضروبين أو ثلاثة ("5x4"، "50x50x5"). سلسلة أطول ("0x5x5x1x2…") مو مقاس
+const DIMENSIONS = /(?<![\dx×*])\d{1,4}(?:[.,]\d{1,2})?(?:[x×*]\d{1,4}(?:[.,]\d{1,2})?){1,2}(?![x×*]?\d)/g;
+
 /** أرقام محشورة بحروف أو إيموجي: "0a5b5c1…" أو "0😀5😀5…" أو "055x123x4567" */
 function obfuscatedPhone(text) {
   const tight = text.replace(/\s+/g, '');
   for (const m of tight.matchAll(/\d(?:[^\d]{0,2}?\d){6,}/gu)) {
     const seps = m[0].replace(/\d/g, '');
     if (/^[-–—_.,،/\\|()[\]{}+*#:;"'`~]*$/.test(seps)) continue; // فواصل عادية: يغطيها digitRuns
-    const groups = m[0].split(/\D+/u).filter(Boolean);
-    const digits = groups.join('');
-    if (groups.filter((g) => g.length === 1).length >= 7 && digits.length >= 8) return true;
-    if (PREFIXED_MOBILE.test(digits)) return true;
+    if (PREFIXED_MOBILE.test(m[0].replace(/\D+/gu, ''))) return true;
+    // مقاسات الغرف والمواد ("5x4 و 3x4 و 5x6 و 2x2") مو رقم محشور: المضروبات ما تنحسب خانات مفردة
+    const groups = m[0].replace(DIMENSIONS, '').split(/\D+/u).filter(Boolean);
+    if (groups.filter((g) => g.length === 1).length >= 7 && groups.join('').length >= 8) return true;
   }
   return false;
 }
@@ -174,9 +212,9 @@ function joinSpelled(text) {
 
 // قنوات مكتوبة بتحايل (بعد توحيد الحروف وشيل التكرار): طرق توصل للشخص برا فزعة بدون رقم
 const FIND_ME =
-  /(?:قوقل|جوجل|google)\s*(?:ماب|مابس|maps?)|خرا[يئ]ط\s*(?:قوقل|جوجل)|(?:ابحث|دور|دورني|سيرش|search)\s+(?:عني|عن اسمي|عن اسم|باسم|باسمي|for me|my name)|اكتب\s+اسم(?:ي|\s+(?:المحل|الشركه|المؤسسه))|نتواصل\s+(?:برا|بره|خارج)|رقمي\s+(?:هو|نفس|:)|رن\s+علي|(?:^|\s)(?:وتس|وتس اب|تيلي|الفيس|snap|ig|fb|qr)(?=[\s:]|$)|(?:جيميل|جي ميل|g\s*-?\s*mail|gmai1|ياهو|هوتميل|اوتلوك|\boutlook\b)|\[\s*[@.]\s*\]|(?:^|\s)(?:يوزري|اليوزر|يوزر|يوزرنيم|username|user\s*name|ضيفني|ضفني|اضفني|ضيفيني|تابعني|فولو|add me|follow me)(?:\s|$)|(?:d[o0]t|دوت|نقطه)\s*(?:c[o0]m|net|org|sa|كوم|نت)(?![a-z؀-ۿ])|[a-z][a-z0-9-]{1,62}\s+(?:دوت\s+)?كوم(?:\s|$)/i;
+  /(?:قوقل|جوجل|google)\s*(?:ماب|مابس|maps?)|خرا[يئ]ط\s*(?:قوقل|جوجل)|(?:ابحث|دور|دورني|سيرش|search)\s+(?:عني|عن اسمي|عن اسم|باسم|باسمي|for me|my name)|اكتب\s+اسم(?:ي|\s+(?:المحل|الشركه|المؤسسه))|نتواصل\s+(?:برا|بره|خارج)|رقمي\s+(?:هو|نفس|:)|رن\s+علي|(?:^|\s)(?:وتس|وتس اب|تيلي|الفيس|snap|ig|fb|qr)(?=[\s:]|$)|(?:جيميل|جي ميل|g\s*-?\s*mail|gmai1|ياهو|هوتميل|اوتلوك|\boutlook\b)|[[({]\s*[@.]\s*[\])}]|(?:^|\s)(?:يوزري|اليوزر|يوزر|يوزرنيم|username|user\s*name|ضيفني|ضفني|اضفني|ضيفيني|تابعني|فولو|add me|follow me)(?=[\s:،,.]|$)|(?:d[o0]t|دوت|نقطه)\s*(?:c[o0]m|net|org|sa|كوم|نت)(?![a-z؀-ۿ])|[a-z][a-z0-9-]{1,62}\s+(?:دوت\s+)?كوم(?:\s|$)/i;
 const BANK_WORDS =
-  /(?:رقم\s+(?:ال)?حساب|حسابي|الحساب\s+البنكي|ايبان|الايبان|iban|account\s*(?:no|number|#)|الراجحي|الاهلي|الانماء|بنك\s+(?:الرياض|البلاد|الجزيره)|ساب|stc\s*pay|urpay|بنك|bank)/i;
+  /(?:رقم\s+(?:ال)?حساب|حسابي|الحساب\s+البنكي|ايبان|الايبان|iban|account\s*(?:no|number|#)|الراجحي|الاهلي|الانماء|بنك\s+(?:الرياض|البلاد|الجزيره)|(?<![ء-ي])ساب(?![ء-ي])|stc\s*pay|urpay|بنك|bank)/i;
 // آيبان أي دولة قريبة (مو السعودية بس)
 const IBAN_ANY = /\b(?:sa|ae|eg|kw|bh|qa|om|jo|tr|gb|pk|in|lb|iq|ye|sd|ma|tn|dz)\s*\d{2}(?:\s*[0-9a-z]){11,30}\b/i;
 
@@ -193,8 +231,8 @@ export function detectContactInfo(input) {
   const tight = text.replace(/(?<=^|\s)(\S)\s+(?=\S(?:\s|$))/g, '$1');
   const iban = text.match(IBAN_ANY);
   if (IBAN.test(text) || (iban && iban[0].replace(/\D/g, '').length >= 12)) kinds.add('bank_account');
-  if (EMAIL.test(text) || EMAIL_PROVIDERS.test(text) || EMAIL.test(tight)) kinds.add('email');
-  if (URL.test(text) || URL.test(tight) || URL_TIGHT.test(text)) kinds.add('url');
+  if (EMAIL.test(text) || EMAIL_SPOKEN.test(text) || EMAIL_ANY.test(text) || EMAIL_PROVIDERS.test(text) || EMAIL.test(tight)) kinds.add('email');
+  if (URL.test(text) || URL.test(tight) || URL_TIGHT.test(text) || URL_ANY.test(text)) kinds.add('url');
   if (HANDLE.test(text)) kinds.add('handle');
   if (CHANNELS.test(text) || CHANNELS.test(plain) || (spelled && CHANNELS.test(spelled)) || FIND_ME.test(plain)) kinds.add('external_channel');
   const digitsText = lookalikes(text);
@@ -227,13 +265,17 @@ export function detectSplitContact(previous, current) {
   if (!now) return { found: false, kinds: [] };
   const onlyDigits = (t) => !/\p{L}/u.test(normalize(t).replace(/\p{L}+/gu, (w) => (digitWordValue(w) !== undefined || FILLERS.has(arabicWordKey(w)) ? '' : w)));
   let acc = now;
+  let bare = now; // الرسايل اللي كلها أرقام بس: رسالة عادية فيها رقم ("الساعة 5") بين نصّي الجوال ما تقطعها
   let pure = onlyDigits(current);
   for (const body of [...previous].reverse()) {
     const d = digitStream(body);
     if (!d) continue;
     acc = d + acc;
-    pure = pure && onlyDigits(body);
-    if (PREFIXED_MOBILE.test(acc) || /^00\d{9,14}$/.test(acc) || (pure && (/^5\d{8}$/.test(acc) || acc.length >= 15))) {
+    if (onlyDigits(body)) bare = d + bare;
+    else pure = false;
+    // النص الثاني أول ("234567" ثم "0551"): بس لما الرسايل أرقام خام، عشان تاريخ مثل "05/12" بعد أسعار ما ينحسب
+    const flipped = pure && PREFIXED_MOBILE.test(now + acc.slice(0, acc.length - now.length));
+    if (flipped || PREFIXED_MOBILE.test(acc) || PREFIXED_MOBILE.test(bare) || /^00\d{9,14}$/.test(acc) || (pure && (/^5\d{8}$/.test(acc) || acc.length >= 15))) {
       return { found: true, kinds: [acc.length >= 15 ? 'bank_account' : 'phone'] };
     }
   }

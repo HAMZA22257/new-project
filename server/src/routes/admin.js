@@ -39,7 +39,7 @@ import { serviceSearchText } from '../db/seed.js';
 import { sendPrivateFile, saveImage } from '../services/media.js';
 import { imageUpload } from '../middleware/upload.js';
 import { storage, publicUrl } from '../integrations/storage.js';
-import { lookupCommercialRegistration, isValidCrNumber, wathqStatus } from '../integrations/wathq.js';
+import { lookupCommercialRegistration, isValidCrNumber, wathqStatus, crNameMatches } from '../integrations/wathq.js';
 import { emailStatus, sendMail, emails, verifySmtp } from '../integrations/email.js';
 import { smsStatus, sendSms } from '../integrations/sms.js';
 import { whatsappStatus, sendWhatsappCode } from '../integrations/whatsapp.js';
@@ -127,9 +127,41 @@ r.get('/stats', async (req, res) => {
       (SELECT COUNT(*) FROM commercial_documents WHERE status = 'pending')::int AS "documentsPending",
       (SELECT COUNT(*) FROM subscriptions WHERE status = 'active')::int AS "activeSubscriptions",
       (SELECT COALESCE(SUM(amount_halalas), 0) FROM payments WHERE status = 'paid' AND NOT test_mode
-         AND paid_at >= date_trunc('month', now()))::int AS "revenueMonthHalalas"`;
+         AND paid_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh'))::int AS "revenueMonthHalalas"`;
+  // «اليوم» بتوقيت السعودية (من 12 الليل)، مو آخر 24 ساعة
+  const dayStart = sql`(date_trunc('day', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh')`;
+  // أعداد فقط (بدون مبالغ) لقائمة «يحتاج تدخلك» والعدّادات جنب أقسام القائمة
+  const [queue] = await sql`
+    SELECT
+      (SELECT COUNT(*) FROM chat_flags WHERE reviewed_at IS NULL)::int AS "chatFlags",
+      (SELECT COUNT(*) FROM identity_checks WHERE status = 'pending')::int AS identity,
+      (SELECT COUNT(*) FROM cr_disputes WHERE status = 'open')::int AS "crDisputes",
+      (SELECT COUNT(*) FROM error_logs WHERE resolved_at IS NULL)::int AS errors,
+      (SELECT COUNT(*) FROM market_listings WHERE status = 'pending_review')::int AS "marketListings",
+      (SELECT COUNT(*) FROM market_flags WHERE reviewed_at IS NULL)::int AS "marketFlags",
+      (SELECT COUNT(*) FROM market_disputes WHERE status IN ('open', 'under_review', 'awaiting_evidence'))::int AS "marketDisputes",
+      (SELECT COUNT(*) FROM market_reports WHERE status IN ('open', 'in_review'))::int AS "marketReports",
+      (SELECT COUNT(*) FROM market_payouts WHERE status = 'pending')::int AS "marketPayouts"`;
+  const [today] = await sql`
+    SELECT
+      (SELECT COUNT(*) FROM users WHERE created_at >= ${dayStart})::int AS users,
+      (SELECT COUNT(*) FROM companies WHERE created_at >= ${dayStart})::int AS companies,
+      (SELECT COUNT(*) FROM service_requests WHERE created_at >= ${dayStart})::int AS requests,
+      (SELECT COUNT(*) FROM service_requests WHERE status = 'completed' AND completed_at >= ${dayStart})::int AS completed,
+      (SELECT COUNT(*) FROM reviews WHERE created_at >= ${dayStart})::int AS reviews,
+      (SELECT COUNT(*) FROM market_orders WHERE created_at >= ${dayStart})::int AS "marketOrders",
+      (SELECT COUNT(*) FROM market_listings WHERE created_at >= ${dayStart})::int AS "marketListings",
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM payments WHERE status = 'paid' AND NOT test_mode AND paid_at >= ${dayStart})::int AS "revenueHalalas"`;
+  const { revenueHalalas, ...todayCounts } = today;
+  const { revenueMonthHalalas, ...counts } = t;
+  const [backup] = isOwner(req.user) ? await sql`SELECT last_run_at, last_result FROM job_runs WHERE name = 'backup'` : [];
   res.json({
-    totals: { ...t, revenueMonth: t.revenueMonthHalalas / 100 },
+    // دخل الشهر مثل دخل اليوم: لصاحب صلاحية المالية فقط
+    totals: { ...counts, ...(adminCan(req.user, 'finance') ? { revenueMonth: revenueMonthHalalas / 100 } : {}) },
+    queue,
+    // مبلغ اليوم لصاحب صلاحية المالية فقط
+    today: { ...todayCounts, ...(adminCan(req.user, 'finance') ? { revenue: revenueHalalas / 100 } : {}) },
+    ...(isOwner(req.user) ? { backup: { at: backup?.last_run_at ?? null, failed: String(backup?.last_result || '').startsWith('error') } } : {}),
     growth: { users: await growth('users'), companies: await growth('companies'), requests: await growth('service_requests') },
     series: { users: await series('users'), companies: await series('companies'), requests: await series('service_requests') },
     // لوحة الأرقام مفتوحة لكل مساعد، لكن حالة التكاملات (ومنها QR ربط الواتساب) للمالك فقط كما في /integrations
@@ -545,14 +577,17 @@ r.post('/companies/:id/recheck-cr', validate({ params: z.object({ id: zId }) }),
   const c = await loadCompany(req.v.params.id);
   const cr = await lookupCommercialRegistration(c.cr_number);
   if (cr.mode === 'wathq') {
-    const ok = !!(cr.found && cr.active);
+    // نفس شرط التوثيق التلقائي (الاسم يطابق السجل): بدونه زر «إعادة الفحص» يوثّق شركة سجّلت برقم سجل غيرها ويكتب اسم صاحب السجل عليها
+    const nameOk = !cr.legalName || [c.cr_legal_name, c.name].some((n) => n && crNameMatches(n, cr.legalName));
+    const ok = !!(cr.found && cr.active && nameOk);
+    if (cr.found && cr.active && !nameOk) cr.reason = 'name_mismatch';
     await sql.begin(async (tx) => {
       await tx`
-        UPDATE companies SET cr_legal_name = COALESCE(${cr.legalName ?? null}, cr_legal_name), cr_status = ${cr.status ?? null},
+        UPDATE companies SET cr_legal_name = CASE WHEN ${ok} THEN COALESCE(${cr.legalName ?? null}, cr_legal_name) ELSE cr_legal_name END, cr_status = ${cr.status ?? null},
           cr_expiry = ${cr.expiryDate ?? null}, cr_activities = ${tx.json(cr.activities || [])}, cr_checked_at = now(),
           cr_verified_at = CASE WHEN ${ok} THEN COALESCE(cr_verified_at, now()) WHEN cr_verify_method = 'wathq' THEN NULL ELSE cr_verified_at END,
           cr_verify_method = CASE WHEN ${ok} THEN 'wathq' WHEN cr_verify_method = 'wathq' THEN NULL ELSE cr_verify_method END
-        WHERE id = ${c.id}`;
+        WHERE id = ${c.id} AND cr_number IS NOT DISTINCT FROM ${c.cr_number}`;
       await logVerification(tx, c.id, {
         action: ok ? 'cr_verified' : 'cr_check_failed',
         method: 'wathq',
@@ -846,7 +881,7 @@ r.get(
       WHERE ${w()} ORDER BY p.id DESC LIMIT ${SIZE} OFFSET ${offset(page)}`;
     const [revenue] = await sql`
       SELECT
-        COALESCE(SUM(amount_halalas) FILTER (WHERE paid_at >= date_trunc('month', now())), 0)::int AS month,
+        COALESCE(SUM(amount_halalas) FILTER (WHERE paid_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') AT TIME ZONE 'Asia/Riyadh')), 0)::int AS month,
         COALESCE(SUM(amount_halalas), 0)::int AS total
       FROM payments WHERE status = 'paid' AND NOT test_mode`;
     const [{ n: activePro }] = await sql`SELECT COUNT(*)::int AS n FROM subscriptions WHERE status = 'active'`;
@@ -1288,18 +1323,18 @@ r.post('/chat-flags/users/:id/unmute', validate({ params: z.object({ id: zId }) 
 // ——— تقرير الإيرادات الشهري (آخر 12 شهر): الاشتراكات، العمولات، بلس، وخصومات أكواد فزعة ———
 r.get('/revenue', async (_req, res) => {
   const rows = await sql`
-    WITH m AS (SELECT generate_series(date_trunc('month', now()) - interval '11 months', date_trunc('month', now()), interval '1 month') AS month)
+    WITH m AS (SELECT generate_series(date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') - interval '11 months', date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh'), interval '1 month') AS month)
     SELECT to_char(m.month, 'YYYY-MM') AS month,
-      (SELECT COALESCE(SUM(amount_halalas), 0) FROM payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at) = m.month)::bigint AS subscriptions,
-      (SELECT COALESCE(SUM(commission_halalas), 0) FROM request_payouts WHERE date_trunc('month', created_at) = m.month)::bigint AS services,
-      (SELECT COALESCE(SUM(amount_halalas), 0) FROM market_transactions WHERE type = 'commission' AND date_trunc('month', created_at) = m.month)::bigint AS market,
-      (SELECT COALESCE(SUM(amount_halalas), 0) FROM plus_payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at) = m.month)::bigint AS plus,
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at AT TIME ZONE 'Asia/Riyadh') = m.month)::bigint AS subscriptions,
+      (SELECT COALESCE(SUM(commission_halalas), 0) FROM request_payouts WHERE date_trunc('month', created_at AT TIME ZONE 'Asia/Riyadh') = m.month)::bigint AS services,
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM market_transactions WHERE type = 'commission' AND date_trunc('month', created_at AT TIME ZONE 'Asia/Riyadh') = m.month)::bigint AS market,
+      (SELECT COALESCE(SUM(amount_halalas), 0) FROM plus_payments WHERE status = 'paid' AND NOT test_mode AND date_trunc('month', paid_at AT TIME ZONE 'Asia/Riyadh') = m.month)::bigint AS plus,
       -- خصومات على حساب فزعة (أكواد الإدارة + بلس + النقاط) على الطلبات اللي تحولت للشركة: الشركة تاخذ السعر كامل وفزعة تدفع الفرق.
       -- (خصم كود الشركة نفسها عليها هي، والرصيد مدفوع من قبل)
       (SELECT COALESCE(SUM(sr.pay_discount_halalas - COALESCE(sr.pay_own_discount_halalas, 0) - COALESCE(p.wallet_used_halalas, 0)), 0)
         FROM request_payouts po JOIN service_requests sr ON sr.id = po.request_id
         LEFT JOIN request_payments p ON p.request_id = sr.id AND p.kind = 'charge' AND p.applied
-        WHERE date_trunc('month', po.created_at) = m.month)::bigint AS coupons
+        WHERE date_trunc('month', po.created_at AT TIME ZONE 'Asia/Riyadh') = m.month)::bigint AS coupons
     FROM m ORDER BY m.month DESC`;
   const sar = (h) => Number(h) / 100;
   res.json({

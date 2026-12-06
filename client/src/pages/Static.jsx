@@ -8,7 +8,7 @@ import PhoneField from '../components/PhoneField.jsx';
 import PageHero from '../components/PageHero.jsx';
 import { CountUp } from '../components/Motion.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { useAuth, useHideBusiness, useIsCustomer } from '../lib/auth.jsx';
+import { useAuth, useHideBusiness } from '../lib/auth.jsx';
 import { useSite } from '../lib/site.jsx';
 import { useCatalog } from '../lib/catalog.js';
 import { post } from '../lib/api.js';
@@ -86,7 +86,7 @@ export function HowItWorks() {
 
 export function About() {
   const { tr, isAr, locale } = useI18n();
-  const customer = useIsCustomer();
+  const customer = useHideBusiness();
   const { content } = useSite();
   const { services, cities, categories } = useCatalog();
   usePageTitle(tr('عن فزعة', 'About'));
